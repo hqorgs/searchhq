@@ -1,0 +1,96 @@
+@extends('default')
+@section('content')
+<script server>
+/**
+ * The planned move from one engine to SearchHQ (/migrate/typesense,
+ * /migrate/meilisearch): which parts of its API are covered, the steps, and
+ * what will behave differently. The engines are resources/data/engines.ts.
+ * An unknown engine is a 404.
+ */
+import { findEngine } from '~/resources/data/engines'
+
+const engine = findEngine(String(params.engine ?? ''))
+if (!engine)
+  notFound()
+
+const name = engine?.name ?? ''
+const migration = engine?.migration ?? null
+const pageTitle = name ? `Migrate from ${name}` : 'Migrate'
+const pageDescription = name ? `The planned path from ${name} to SearchHQ: what the compatible API covers, the steps, and what behaves differently. Not available yet.` : ''
+const canonicalPath = engine ? `/migrate/${engine.id}` : '/migrate'
+const navActive = '/migrate'
+const steps = (migration?.steps ?? []).map((step, index) => ({ ...step, number: index + 1 }))
+</script>
+
+@if(engine && migration)
+<article aria-labelledby="migrate-title">
+  <section class="border-b border-line site-hero">
+    <div class="site-glow" aria-hidden="true"></div>
+    <div class="relative mx-auto pb-12 pt-10 px-4 sm:pb-16 sm:pt-14 sm:px-6 max-w-6xl">
+      <nav aria-label="Breadcrumb" class="text-sm">
+        <ol class="flex flex-wrap gap-2 items-center text-fg-muted">
+          <li><a href="/migrate" class="hover:text-fg">Migrate</a></li>
+          <li aria-hidden="true" class="text-fg-subtle">/</li>
+          <li>{{ name }}</li>
+        </ol>
+      </nav>
+      <h1 id="migrate-title" class="mt-6 font-semibold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Migrate from {{ name }}</h1>
+      <p class="mt-5 max-w-2xl font-medium text-fg text-xl site-balance">{{ migration.tagline }}</p>
+      <p class="mt-4 max-w-2xl text-fg-muted text-lg">{{ migration.body }}</p>
+      <div class="mt-6"><StatusNote text="In development. This is the planned path. Only the first step works today." /></div>
+    </div>
+  </section>
+
+  <section class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="covered-title">
+    <h2 id="covered-title" class="font-semibold text-2xl text-fg tracking-tight">What the compatible API is planned to cover</h2>
+    <ul class="flex flex-wrap gap-2 mt-6">
+      @foreach(migration.covered as part)
+        <li class="px-3 py-1.5 text-fg bg-panel border border-line rounded-pill">{{ part }}</li>
+      @endforeach
+    </ul>
+  </section>
+
+  <section class="bg-content border-line border-y" aria-labelledby="steps-title">
+    <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
+      <h2 id="steps-title" class="font-semibold text-2xl text-fg tracking-tight">The steps</h2>
+      <ol class="flex flex-col gap-4 mt-8">
+        @foreach(steps as step)
+          <li class="grid gap-6 lg:grid-cols-2 p-6 sm:p-8 bg-panel border border-line rounded-panel">
+            <div class="flex gap-4 min-w-0">
+              <span class="grid place-items-center shrink-0 size-9 font-semibold text-accent-ink text-sm bg-accent-solid rounded-pill" aria-hidden="true">{{ step.number }}</span>
+              <div class="min-w-0">
+                <h3 class="font-semibold text-fg text-lg">{{ step.title }}</h3>
+                <p class="mt-2 text-fg-muted">{{ step.body }}</p>
+                @if(step.availableNow)
+                  <p class="mt-3"><span class="inline-flex px-2 py-0.5 font-medium text-success-soft-ink text-xs bg-success-soft rounded-pill">Works today</span></p>
+                @else
+                  <p class="mt-3"><span class="inline-flex px-2 py-0.5 font-medium text-fg-muted text-xs bg-content border border-line rounded-pill">Planned</span></p>
+                @endif
+              </div>
+            </div>
+            @if(step.example)
+              <div class="min-w-0"><CodeSample :label="step.example.label" :code="step.example.code" /></div>
+            @endif
+          </li>
+        @endforeach
+      </ol>
+    </div>
+  </section>
+
+  <section class="mx-auto pt-12 px-4 sm:pt-16 sm:px-6 max-w-6xl" aria-labelledby="differences-title">
+    <h2 id="differences-title" class="font-semibold text-2xl text-fg tracking-tight">What will behave differently</h2>
+    <ul class="grid gap-3 md:grid-cols-2 mt-6">
+      @foreach(migration.differences as item)
+        <li class="flex gap-3 p-5 bg-panel border border-line rounded-panel">
+          <span class="shrink-0 mt-0.5 size-5 text-warning i-hugeicons-alert-02" aria-hidden="true"></span>
+          <span class="text-fg">{{ item }}</span>
+        </li>
+      @endforeach
+    </ul>
+    <p class="mt-6"><a href="/compare/{{ engine.id }}" class="font-medium text-link hover:text-link-hover">How SearchHQ compares with {{ name }}</a></p>
+  </section>
+
+  <CallToAction />
+</article>
+@endif
+@endsection

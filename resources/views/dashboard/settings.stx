@@ -1,0 +1,185 @@
+<script server>
+/**
+ * Team settings: the current team's name and the project the dashboard
+ * opens on.
+ *
+ * It reads `/api/team` and `/api/team/settings` (routes/api.ts). Owners and
+ * admins (`members.manage` in config/searchhq.ts `teamPermissions`) rename
+ * the team with the framework's `PATCH /api/teams/{id}` and choose the
+ * default project with `PATCH /api/team/settings`; everyone else sees the
+ * values without the controls, and the API refuses them either way. The
+ * requests are resources/components/SettingsApi.ts.
+ */
+definePageMeta({ middleware: ['auth'] })
+
+const pageTitle = 'Settings'
+const navActive = '/dashboard/settings'
+</script>
+
+<script client>
+import { fieldError, responseMessage, roleLabel, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+
+interface TeamContext {
+  team: { id: number, name: string, default_project: string | null }
+  role: string
+  permissions: Record<string, boolean>
+}
+
+interface TeamSettings {
+  id: number
+  name: string
+  default_project: string | null
+  projects: Array<{ uuid: string, name: string }>
+}
+
+// loading | ready | forbidden | error
+const view = state('loading')
+const pageError = state('')
+const context = state<TeamContext>({ team: { id: 0, name: '', default_project: null }, role: '', permissions: {} })
+const settings = state<TeamSettings>({ id: 0, name: '', default_project: null, projects: [] })
+
+const notice = state('')
+const actionError = state('')
+// '' | 'name' | 'project': which write is in flight.
+const busy = state('')
+const nameValue = state('')
+const nameError = state('')
+
+const routeInfo = useRoute()
+
+function send(request: Parameters<typeof sendSettingsRequest>[0]) {
+  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+}
+
+const canManage = (): boolean => context().permissions['members.manage'] === true
+
+/** "an owner", "a billing member": the member's role in a sentence. */
+function roleSentence(): string {
+  const role = context().role
+  const words = role === 'billing' ? 'billing member' : roleLabel(role).toLowerCase()
+  return `${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words}`
+}
+
+async function load(): Promise<void> {
+  const [team, saved] = await Promise.all([send(settingsApi.teamContext()), send(settingsApi.teamSettings())])
+  if (team.status === 403 || saved.status === 403) {
+    pageError.set(responseMessage(team.status === 403 ? team.data : saved.data, 'You must belong to a team to see its settings.'))
+    view.set('forbidden')
+    return
+  }
+  if (team.status !== 200 || saved.status !== 200 || !team.data?.data || !saved.data?.data) {
+    pageError.set(responseMessage(team.status !== 200 ? team.data : saved.data, 'Your team could not be loaded.'))
+    view.set('error')
+    return
+  }
+  context.set(team.data.data)
+  settings.set(saved.data.data)
+  nameValue.set(String(saved.data.data.name))
+  view.set('ready')
+}
+
+async function rename(event: Event): Promise<void> {
+  event.preventDefault()
+  if (busy())
+    return
+  const name = nameValue().trim()
+  if (!name) {
+    nameError.set('Give the team a name.')
+    return
+  }
+  busy.set('name')
+  nameError.set('')
+  actionError.set('')
+  notice.set('')
+  try {
+    const { status, data } = await send(settingsApi.renameTeam(context().team.id, name))
+    if (status !== 200) {
+      nameError.set(fieldError(data, 'name') || responseMessage(data, 'The team could not be renamed.'))
+      return
+    }
+    const saved = String(data.name ?? data.data?.name ?? name)
+    context.set({ ...context(), team: { ...context().team, name: saved } })
+    settings.set({ ...settings(), name: saved })
+    nameValue.set(saved)
+    notice.set(`The team is now called "${saved}".`)
+  }
+  finally {
+    busy.set('')
+  }
+}
+
+async function chooseDefault(event: Event): Promise<void> {
+  if (busy())
+    return
+  const uuid = (event.target as HTMLSelectElement).value || null
+  busy.set('project')
+  actionError.set('')
+  notice.set('')
+  try {
+    const { status, data } = await send(settingsApi.updateTeamSettings({ default_project: uuid }))
+    if (status !== 200 || !data?.data) {
+      actionError.set(responseMessage(data, 'The default project could not be saved.'))
+      return
+    }
+    settings.set(data.data)
+    const chosen = settings().projects.find(project => project.uuid === settings().default_project)
+    notice.set(chosen ? `"${chosen.name}" is now the team's default project.` : 'The team has no default project now.')
+  }
+  finally {
+    busy.set('')
+  }
+}
+
+load()
+</script>
+
+@extends('dashboard')
+@section('content')
+<PageHeader title="Settings" description="Your team's name and the project the dashboard opens on." />
+
+<div class="flex flex-col py-8 max-w-3xl">
+  <p :if="view() === 'loading'" class="text-fg-muted text-sm">Loading...</p>
+  <div :if="view() === 'error'" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
+  <div :if="view() === 'forbidden'" class="p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-settings="forbidden">{{ pageError() }}</div>
+
+  <div :if="view() === 'ready'" class="flex flex-col gap-8">
+    <div :if="notice()" role="status" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel">{{ notice() }}</div>
+    <div :if="actionError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ actionError() }}</div>
+
+    <p class="text-fg-muted text-sm" data-settings="role">You are {{ roleSentence() }} of {{ context().team.name }}.<span :if="!canManage()"> Its owners and admins change these settings.</span></p>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" data-settings="name" aria-labelledby="team-name-title">
+      <h2 id="team-name-title" class="font-semibold text-base text-fg">Team name</h2>
+      <p class="mt-1 text-fg-muted text-sm">Shown to everyone on the team and on invitations.</p>
+      <form :if="canManage()" @submit="rename" class="flex flex-wrap gap-3 items-start mt-4">
+        <div>
+          <label for="team-name" class="sr-only">Team name</label>
+          <input id="team-name" type="text" required maxlength="100" :model="nameValue" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-border rounded-control" :aria-invalid="nameError() ? 'true' : 'false'">
+          <p :if="nameError()" role="alert" class="mt-1 text-danger text-xs">{{ nameError() }}</p>
+        </div>
+        <button type="submit" :disabled="busy() !== '' || nameValue().trim() === context().team.name" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save</button>
+      </form>
+      <p :if="!canManage()" class="mt-4 font-medium text-fg text-sm">{{ context().team.name }}</p>
+    </section>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" data-settings="default-project" aria-labelledby="default-project-title">
+      <h2 id="default-project-title" class="font-semibold text-base text-fg">Default project</h2>
+      <p class="mt-1 text-fg-muted text-sm">The project the dashboard and API keys open on for everyone on the team.</p>
+      <div :if="canManage() && settings().projects.length > 0" class="mt-4">
+        <label for="default-project" class="sr-only">Default project</label>
+        <select id="default-project" :disabled="busy() !== ''" @change="chooseDefault($event)" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-border rounded-control">
+          <option value="" :selected="!settings().default_project">No default</option>
+          <option :for="project in settings().projects" :value="project.uuid" :selected="project.uuid === settings().default_project">{{ project.name }}</option>
+        </select>
+      </div>
+      <p :if="!canManage()" class="mt-4 font-medium text-fg text-sm">{{ settings().projects.find(project => project.uuid === settings().default_project)?.name || 'No default' }}</p>
+      <p :if="settings().projects.length === 0" class="mt-4 text-fg-muted text-sm">The team has no active projects. <a href="/dashboard/projects" class="text-link underline underline-offset-4 hover:text-link-hover">Create one</a></p>
+    </section>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" aria-labelledby="people-title">
+      <h2 id="people-title" class="font-semibold text-base text-fg">People and history</h2>
+      <p class="mt-1 text-fg-muted text-sm">Invite people and change roles on <a href="/dashboard/members" class="text-link underline underline-offset-4 hover:text-link-hover">Members</a>. See who changed what in the <a href="/dashboard/audit" class="text-link underline underline-offset-4 hover:text-link-hover">audit log</a>.</p>
+    </section>
+  </div>
+</div>
+@endsection

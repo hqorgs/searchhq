@@ -1,0 +1,154 @@
+<script server>
+/**
+ * The dashboard overview: the team, its projects and their active keys, and
+ * where search stands. Search itself is not available yet, and the page says
+ * so rather than showing empty usage charts.
+ *
+ * It reads `/api/team`, `/api/projects` and each project's keys
+ * (routes/api.ts). A role without `keys.view` sees the team alone.
+ */
+import searchhq from '~/config/searchhq'
+
+definePageMeta({ middleware: ['auth'] })
+
+const pageTitle = 'Overview'
+const navActive = '/dashboard'
+const maxKeys = searchhq.keys.maxPerProject
+
+defineClientPayload({ maxKeys })
+</script>
+
+<script client>
+import { responseMessage, roleLabel, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+
+interface TeamContext {
+  team: { id: number, name: string, default_project: string | null }
+  role: string
+  permissions: Record<string, boolean>
+}
+
+interface ProjectRow {
+  uuid: string
+  name: string
+  slug: string
+  /** Active keys by type, or null when the keys could not be read. */
+  keys: { admin: number, search: number, scoped: number } | null
+}
+
+// loading | ready | forbidden | error
+const view = state('loading')
+const pageError = state('')
+const context = state<TeamContext>({ team: { id: 0, name: '', default_project: null }, role: '', permissions: {} })
+const projects = state<ProjectRow[]>([])
+
+const routeInfo = useRoute()
+
+function send(request: Parameters<typeof sendSettingsRequest>[0]) {
+  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+}
+
+const can = (permission: string): boolean => context().permissions[permission] === true
+const keyTotal = (row: ProjectRow): number => row.keys ? row.keys.admin + row.keys.search + row.keys.scoped : 0
+const allKeys = (): number => projects().reduce((sum, row) => sum + keyTotal(row), 0)
+
+function isActive(key: any): boolean {
+  if (key.revokedAt)
+    return false
+  return !key.expiresAt || new Date(String(key.expiresAt)).getTime() > Date.now()
+}
+
+async function keysOf(uuid: string): Promise<ProjectRow['keys']> {
+  const { status, data } = await send({ method: 'GET', path: `/api/projects/${encodeURIComponent(uuid)}/keys` })
+  if (status !== 200 || !Array.isArray(data?.data))
+    return null
+  const counts = { admin: 0, search: 0, scoped: 0 }
+  for (const key of data.data.filter(isActive)) {
+    if (key.type === 'admin' || key.type === 'search' || key.type === 'scoped')
+      counts[key.type as keyof typeof counts]++
+  }
+  return counts
+}
+
+async function load(): Promise<void> {
+  const team = await send(settingsApi.teamContext())
+  if (team.status === 403) {
+    pageError.set(responseMessage(team.data, 'You must belong to a team to use the dashboard.'))
+    view.set('forbidden')
+    return
+  }
+  if (team.status !== 200 || !team.data?.data) {
+    pageError.set(responseMessage(team.data, 'Your team could not be loaded.'))
+    view.set('error')
+    return
+  }
+  context.set(team.data.data)
+  if (can('keys.view')) {
+    const list = await send({ method: 'GET', path: '/api/projects' })
+    if (list.status === 200 && Array.isArray(list.data?.data)) {
+      const rows: ProjectRow[] = list.data.data.map((row: any) => ({ uuid: String(row.uuid), name: String(row.name), slug: String(row.slug || ''), keys: null }))
+      const counts = await Promise.all(rows.map(row => keysOf(row.uuid)))
+      projects.set(rows.map((row, index) => ({ ...row, keys: counts[index] ?? null })))
+    }
+  }
+  view.set('ready')
+}
+
+load()
+</script>
+
+@extends('dashboard')
+@section('content')
+<PageHeader title="Overview" description="Your team, its projects and their keys." />
+
+<p :if="view() === 'loading'" class="mt-6 text-fg-muted text-sm">Loading...</p>
+<div :if="view() === 'error'" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
+<div :if="view() === 'forbidden'" class="mt-6 p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-overview="forbidden">{{ pageError() }}</div>
+
+<div :if="view() === 'ready'" class="flex flex-col">
+  <div class="flex gap-3 items-start mt-6 px-4 py-3 text-accent-soft-ink text-sm bg-accent-soft border border-line rounded-panel" role="note" data-status="in-development">
+    <span class="shrink-0 mt-0.5 size-4 i-hugeicons-wrench-01" aria-hidden="true"></span>
+    <p>Search is not available yet: the engine is still being built. Your team, projects and keys are real and will be the ones search is switched on for.</p>
+  </div>
+
+  <dl class="grid gap-3 sm:grid-cols-3 mt-6" data-overview="summary">
+    <div class="p-5 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-sm">Team</dt>
+      <dd class="mt-1 font-semibold text-fg text-xl truncate">{{ context().team.name }}</dd>
+      <dd class="mt-1 text-fg-muted text-xs">You are {{ roleLabel(context().role).toLowerCase() }}</dd>
+    </div>
+    <div class="p-5 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-sm">Active projects</dt>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ projects().length }}</dd>
+      <dd class="mt-1 text-xs"><a href="/dashboard/projects" class="text-link underline underline-offset-4 hover:text-link-hover">Manage projects</a></dd>
+    </div>
+    <div class="p-5 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-sm">Active API keys</dt>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ allKeys() }}</dd>
+      <dd class="mt-1 text-xs"><a href="/dashboard/keys" class="text-link underline underline-offset-4 hover:text-link-hover">Manage keys</a></dd>
+    </div>
+  </dl>
+
+  <Section title="Projects" description="One per app or environment. Each has its own keys.">
+    <div :if="!can('keys.view')" class="p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-requires="keys.view">Your role does not see the team's projects and keys.</div>
+    <div :if="can('keys.view') && projects().length === 0" data-overview="empty">
+      <EmptyState title="No projects yet" description="Create a project for each app or environment, then give it API keys.">
+        <a href="/dashboard/projects" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Create a project</a>
+      </EmptyState>
+    </div>
+    <ul :if="projects().length > 0" class="grid gap-3 md:grid-cols-2" data-overview="projects">
+      <li :for="project in projects()" class="flex flex-col p-5 bg-panel border border-line rounded-panel" :data-project="project.uuid">
+        <div class="flex gap-2 items-start justify-between">
+          <div class="min-w-0">
+            <p class="font-semibold text-fg truncate">{{ project.name }}</p>
+            <p class="font-mono text-fg-muted text-xs truncate">{{ project.slug }}</p>
+          </div>
+          <span :if="project.uuid === context().team.default_project"><Badge size="sm" variant="primary">Default</Badge></span>
+        </div>
+        <p :if="project.keys" class="mt-4 text-fg text-sm">{{ keyTotal(project) }} of {{ maxKeys }} active keys<span :if="keyTotal(project) > 0" class="text-fg-muted">: {{ project.keys.admin }} admin, {{ project.keys.search }} search-only, {{ project.keys.scoped }} scoped</span></p>
+        <p :if="!project.keys" class="mt-4 text-fg-muted text-sm">Its keys could not be read.</p>
+        <p class="mt-4"><a :href="`/dashboard/keys?project=${encodeURIComponent(project.uuid)}`" class="text-link text-sm underline underline-offset-4 hover:text-link-hover">API keys</a></p>
+      </li>
+    </ul>
+  </Section>
+</div>
+@endsection

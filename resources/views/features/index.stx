@@ -1,0 +1,57 @@
+@extends('default')
+@section('content')
+<script server>
+/**
+ * Every feature (/features), family by family, each linking to its own page
+ * (resources/views/features/[feature].stx). The same list fills the header's
+ * Features menu (resources/components/SiteHeader.stx).
+ */
+import { featureFamilies } from '~/resources/data/features'
+
+const pageTitle = 'Features'
+const pageDescription = 'What SearchHQ is being built to do: full-text and vector search, an on-disk engine, Typesense- and Meilisearch-compatible APIs, a shared pool and dedicated clusters.'
+const canonicalPath = '/features'
+const navActive = '/features'
+const families = featureFamilies
+</script>
+
+<section class="border-b border-line site-hero" aria-labelledby="features-title">
+  <div class="site-glow" aria-hidden="true"></div>
+  <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
+    <StatusNote text="In development. These pages describe what is being built; none of it is available yet." />
+    <h1 id="features-title" class="mt-5 max-w-3xl font-semibold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Everything a search service needs, on an engine built to be light</h1>
+    <p class="mt-5 max-w-2xl text-fg-muted text-lg">SearchHQ is hosted zig-search. Each feature below has a page that says what it does and how it is built.</p>
+    <nav class="flex flex-wrap gap-2 mt-8" aria-label="Feature families">
+      @foreach(families as family)
+        <a href="#{{ family.id }}" class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line rounded-pill transition-colors"><span class="size-4 text-accent {{ family.icon }}" aria-hidden="true"></span>{{ family.title }}</a>
+      @endforeach
+    </nav>
+  </div>
+</section>
+
+<div class="mx-auto px-4 py-6 sm:px-6 sm:py-10 max-w-6xl">
+  @foreach(families as family)
+    <section id="{{ family.id }}" class="py-8 sm:py-10 scroll-mt-20" aria-labelledby="family-{{ family.id }}">
+      <div class="flex gap-4 items-start">
+        <span class="grid place-items-center shrink-0 size-11 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-6 {{ family.icon }}"></span></span>
+        <div class="min-w-0">
+          <h2 id="family-{{ family.id }}" class="font-semibold text-2xl text-fg tracking-tight">{{ family.title }}</h2>
+          <p class="mt-1 max-w-2xl text-fg-muted">{{ family.body }}</p>
+        </div>
+      </div>
+      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-6">
+        @foreach(family.features as feature)
+          <li class="flex">
+            <a href="/features/{{ feature.slug }}" class="flex flex-1 flex-col p-5 bg-panel border border-line rounded-panel hover:border-accent site-card">
+              <span class="font-semibold text-fg">{{ feature.name }}</span>
+              <span class="mt-2 text-fg-muted text-sm">{{ feature.tagline }}</span>
+            </a>
+          </li>
+        @endforeach
+      </ul>
+    </section>
+  @endforeach
+</div>
+
+<CallToAction />
+@endsection

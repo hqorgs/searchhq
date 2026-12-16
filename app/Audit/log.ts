@@ -144,3 +144,19 @@ export async function listAuditLog(teamId: number, filters: AuditFilters): Promi
     next_before: rows.length > limit ? Number(page[page.length - 1]!.id) : null,
   }
 }
+
+/**
+ * Everyone who appears in the team's audit log, past members included, by
+ * name: the choices of the audit page's actor filter.
+ */
+export async function auditActors(teamId: number): Promise<Array<{ id: number, name: string, email: string | null }>> {
+  const rows = await db.selectFrom('activities')
+    .innerJoin('users', 'users.id', '=', 'activities.user_id')
+    .select(['users.id as id', 'users.name as name', 'users.email as email'])
+    .where('activities.team_id', '=', teamId)
+    .distinct()
+    .execute() as Array<{ id: number, name: string | null, email: string | null }>
+  return rows
+    .map(row => ({ id: Number(row.id), name: String(row.name ?? row.email ?? `User ${row.id}`), email: row.email ?? null }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}

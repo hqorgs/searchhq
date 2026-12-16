@@ -53,6 +53,7 @@ route.patch('/team/settings', 'Actions/Team/UpdateTeamSettingsAction').middlewar
 // The current team's audit log: owners and admins only. Entries are appended
 // by the application; nothing edits one.
 route.get('/audit-log', 'Actions/Audit/ListAuditLogAction').middleware(['auth', 'team', teamCan('audit.view')])
+route.get('/audit-log/actors', 'Actions/Audit/AuditActorsAction').middleware(['auth', 'team', teamCan('audit.view')])
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The

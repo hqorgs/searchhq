@@ -1,0 +1,97 @@
+/**
+ * Every request the dashboard's team pages and the team switcher send, as
+ * plain data, and the one function that sends them.
+ *
+ * The method, path and body of each is written once here, so the tests read
+ * the same definitions the browser runs. Nothing here decides who may do
+ * what: the routes check every request, and the pages only hide controls a
+ * role lacks.
+ *
+ * SearchHQ's own endpoints are routes/api.ts (`/api/team`,
+ * `/api/team/settings`). The rest are the framework's teams routes in
+ * defaults/routes/dashboard.ts (`/api/teams/{id}` and below).
+ */
+
+import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
+
+export type SettingsMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
+
+export interface SettingsRequest {
+  method: SettingsMethod
+  path: string
+  body?: Record<string, unknown>
+}
+
+export interface SettingsResponse {
+  status: number
+  data: any
+}
+
+/** An id in a path segment. */
+function segment(value: number | string): string {
+  return encodeURIComponent(String(value))
+}
+
+export const settingsApi = {
+  /** The current team, the member's role and permissions, and every team they are in. */
+  teamContext: (): SettingsRequest => ({ method: 'GET', path: '/api/team' }),
+  /** Name, default project and the projects it can be chosen from. */
+  teamSettings: (): SettingsRequest => ({ method: 'GET', path: '/api/team/settings' }),
+  updateTeamSettings: (changes: { default_project?: string | null }): SettingsRequest => ({ method: 'PATCH', path: '/api/team/settings', body: { ...changes } }),
+  renameTeam: (teamId: number, name: string): SettingsRequest => ({ method: 'PATCH', path: `/api/teams/${segment(teamId)}`, body: { name } }),
+  teamPeople: (teamId: number): SettingsRequest => ({ method: 'GET', path: `/api/teams/${segment(teamId)}/people` }),
+  leaveTeam: (teamId: number): SettingsRequest => ({ method: 'POST', path: `/api/teams/${segment(teamId)}/leave`, body: {} }),
+  switchTeam: (teamId: number): SettingsRequest => ({ method: 'POST', path: `/api/teams/${segment(teamId)}/switch`, body: {} }),
+
+  /** Sign this browser out (the session making the request). */
+  signOut: (): SettingsRequest => ({ method: 'POST', path: '/logout', body: {} }),
+}
+
+/**
+ * Send a request with the session cookie, and the CSRF header on a write.
+ * A 401 calls `onUnauthorized` (the pages send the person to sign in); a
+ * network failure answers status 0 with a message to show.
+ */
+export async function sendSettingsRequest(request: SettingsRequest, options: { onUnauthorized?: () => void } = {}): Promise<SettingsResponse> {
+  try {
+    const res = await fetch(request.path, {
+      method: request.method,
+      credentials: 'same-origin',
+      headers: request.method === 'GET'
+        ? { Accept: 'application/json' }
+        : withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
+      body: request.body === undefined ? undefined : JSON.stringify(request.body),
+    })
+    if (res.status === 401)
+      options.onUnauthorized?.()
+    const data = await res.json().catch(() => ({}))
+    return { status: res.status, data }
+  }
+  catch {
+    return { status: 0, data: { message: 'Network error. Please check your connection and try again.' } }
+  }
+}
+
+/** The message a response carries, or `fallback`. */
+export function responseMessage(data: any, fallback: string): string {
+  return String(data?.error || data?.message || fallback)
+}
+
+/** The first message for one field of a 422 (`{ errors: { field: [message] } }`). */
+export function fieldError(data: any, field: string): string {
+  const messages = data?.errors?.[field]
+  return Array.isArray(messages) && messages.length > 0 ? String(messages[0]) : ''
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  billing: 'Billing',
+  member: 'Member',
+  viewer: 'Viewer',
+}
+
+export function roleLabel(role: string | null | undefined): string {
+  const key = String(role ?? '')
+  return ROLE_LABELS[key] ?? (key ? key[0]!.toUpperCase() + key.slice(1) : '')
+}

@@ -35,6 +35,13 @@ export default {
   // the home page and the blog no longer fetch 69 KB before their first paint.
   lazyIslandRuntime: true,
 
+  // Every page has eager components (the header, the drawer, the theme
+  // toggle), so the runtime, its setup and the router would otherwise come as
+  // classic scripts in the head, fetched and run before the first paint.
+  // Deferred, they download while the page paints from its server-rendered
+  // HTML and run in document order once it is parsed.
+  deferScripts: true,
+
   // Components, layouts and partials directories.
   //
   // These are resolved RELATIVE TO the explicit `resources` stx root.
@@ -73,15 +80,42 @@ export default {
   // title of a page it wraps in a document, and "stx Project" / "A website
   // built with stx templating engine" in every social-preview tag.
   defaultTitle: app.name,
+  defaultDescription: app.description || app.name,
+
   app: {
-    head: { title: app.name },
-  },
-  seo: {
-    enabled: true,
-    socialPreview: true,
-    defaultConfig: {
+    /*
+     * Dark mode: stx's pre-paint boot script puts `dark` on <html> before
+     * first paint, following the system preference until the visitor picks
+     * light or dark with <ThemeToggle>, which stores the choice in
+     * localStorage under this key. resources/assets/styles/tokens.css swaps
+     * every colour token on that class.
+     */
+    colorMode: {
+      storageKey: 'searchhq-color-mode',
+      initialMode: 'auto',
+      darkClass: 'dark',
+      attribute: null,
+    },
+
+    /*
+     * What every document's <head> carries, whichever layout it uses: the
+     * design tokens and self-hosted fonts (no third-party font request) and
+     * the favicons. Titles, descriptions and canonical URLs are per page, in
+     * resources/partials/head.stx.
+     */
+    head: {
       title: app.name,
-      description: app.description || app.name,
+      link: [
+        { rel: 'preload', href: '/assets/fonts/geist/geist-latin.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
+        { rel: 'stylesheet', href: '/assets/styles/tokens.css' },
+        { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
+        { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+      ],
     },
   },
+
+  // The head partial writes the title, description, canonical and social
+  // tags itself, from the page's own values, so stx's generic injector would
+  // only duplicate them.
+  skipDefaultSeoTags: true,
 } satisfies UiConfig

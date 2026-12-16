@@ -1,0 +1,111 @@
+@extends('default')
+@section('content')
+<script server>
+/**
+ * One feature (/features/{slug}): what it does, what you get, how it is
+ * built, an example request where the API's shape is already fixed, and the
+ * rest of its family. The features are resources/data/features.ts; an
+ * unknown slug is a 404.
+ */
+import { findFeature } from '~/resources/data/features'
+
+const slug = String(params.feature ?? '')
+const found = findFeature(slug)
+if (!found)
+  notFound()
+
+const feature = found?.feature ?? null
+const family = found?.family ?? null
+const name = feature?.name ?? ''
+const pageTitle = name || 'Features'
+const pageDescription = feature ? `${name}: ${feature.tagline}` : ''
+const canonicalPath = feature ? `/features/${feature.slug}` : '/features'
+const navActive = '/features'
+const related = family ? family.features.filter(f => f.slug !== slug) : []
+const example = feature?.example ?? null
+</script>
+
+@if(feature && family)
+<article aria-labelledby="feature-title">
+  <section class="border-b border-line site-hero">
+    <div class="site-glow" aria-hidden="true"></div>
+    <div class="grid relative gap-10 items-center lg:grid-cols-12 mx-auto pb-12 pt-10 px-4 sm:pb-16 sm:pt-14 sm:px-6 max-w-6xl">
+      <div class="{{ example ? 'lg:col-span-6' : 'lg:col-span-9' }} min-w-0">
+        <nav aria-label="Breadcrumb" class="text-sm">
+          <ol class="flex flex-wrap gap-2 items-center text-fg-muted">
+            <li><a href="/features" class="hover:text-fg">Features</a></li>
+            <li aria-hidden="true" class="text-fg-subtle">/</li>
+            <li><a href="/features#{{ family.id }}" class="hover:text-fg">{{ family.title }}</a></li>
+          </ol>
+        </nav>
+        <div class="flex gap-4 items-center mt-6">
+          <span class="grid place-items-center shrink-0 size-12 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-6 {{ feature.icon }}"></span></span>
+          <h1 id="feature-title" class="font-semibold text-3xl text-fg tracking-tight sm:text-4xl xl:text-5xl site-balance">{{ name }}</h1>
+        </div>
+        <p class="mt-6 font-medium text-fg text-xl sm:text-2xl site-balance">{{ feature.tagline }}</p>
+        <p class="mt-4 max-w-xl text-fg-muted text-lg">{{ feature.body }}</p>
+        <div class="mt-6"><StatusNote /></div>
+        <div class="flex flex-wrap gap-3 mt-6">
+          <a href="/register" class="inline-flex items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors active:translate-y-px">Create account</a>
+          <a href="/features" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">All features</a>
+        </div>
+      </div>
+
+      @if(example)
+      <div class="lg:col-span-6 min-w-0">
+        <CodeSample :label="example.label" :code="example.code" />
+      </div>
+      @endif
+    </div>
+  </section>
+
+  <section class="grid gap-10 lg:grid-cols-2 mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
+    <div aria-labelledby="feature-points">
+      <h2 id="feature-points" class="font-semibold text-2xl text-fg tracking-tight">What you get</h2>
+      <ul class="flex flex-col gap-3 mt-6">
+        @foreach(feature.points as point)
+          <li class="flex gap-3 p-5 bg-panel border border-line rounded-panel">
+            <span class="shrink-0 mt-0.5 size-5 text-accent i-hugeicons-checkmark-circle-02" aria-hidden="true"></span>
+            <span class="text-fg">{{ point }}</span>
+          </li>
+        @endforeach
+      </ul>
+    </div>
+    <div aria-labelledby="feature-how">
+      <h2 id="feature-how" class="font-semibold text-2xl text-fg tracking-tight">How it is built</h2>
+      <ul class="flex flex-col gap-3 mt-6">
+        @foreach(feature.how as step)
+          <li class="flex gap-3 p-5 bg-panel border border-line rounded-panel">
+            <span class="shrink-0 mt-0.5 size-5 text-accent i-hugeicons-settings-02" aria-hidden="true"></span>
+            <span class="text-fg">{{ step }}</span>
+          </li>
+        @endforeach
+      </ul>
+    </div>
+  </section>
+
+  @if(related.length)
+  <section class="bg-content border-line border-y" aria-labelledby="feature-related">
+    <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
+      <div class="flex flex-wrap gap-4 items-end justify-between">
+        <h2 id="feature-related" class="font-semibold text-2xl text-fg tracking-tight">More in {{ family.title }}</h2>
+        <a href="/features" class="font-medium text-link text-sm hover:text-link-hover">All features</a>
+      </div>
+      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-6">
+        @foreach(related as item)
+          <li class="flex">
+            <a href="/features/{{ item.slug }}" class="flex flex-1 flex-col p-5 bg-panel border border-line rounded-panel hover:border-accent site-card">
+              <span class="font-semibold text-fg">{{ item.name }}</span>
+              <span class="mt-2 text-fg-muted text-sm">{{ item.tagline }}</span>
+            </a>
+          </li>
+        @endforeach
+      </ul>
+    </div>
+  </section>
+  @endif
+
+  <CallToAction />
+</article>
+@endif
+@endsection

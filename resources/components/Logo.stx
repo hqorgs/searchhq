@@ -1,0 +1,30 @@
+{{-- The SearchHQ mark, a magnifying glass on the accent colour, with the
+  wordmark beside it. public/favicon.svg is the same drawing.
+
+  Props: `href` (default "/"), `size` ("sm" or "md"), `wordmark` (default
+  true) and `label`, a marker shown after the wordmark such as "Admin". --}}
+<script server>
+export const href = $props.href || '/'
+export const size = $props.size === 'sm' ? 'sm' : 'md'
+export const wordmark = $bool($props.wordmark, true)
+export const label = $props.label || ''
+export const ariaLabel = label ? `SearchHQ ${label}` : 'SearchHQ home'
+export const markClasses = size === 'sm' ? 'size-6' : 'size-8'
+export const textClasses = size === 'sm' ? 'text-base' : 'text-lg'
+</script>
+
+<a href="{{ href }}" class="inline-flex gap-2 items-center rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label="{{ ariaLabel }}">
+  <svg class="{{ markClasses }} shrink-0 text-accent-solid" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <rect width="64" height="64" rx="15" fill="currentColor" />
+    <g class="text-accent-ink" fill="none" stroke="currentColor" stroke-width="6">
+      <circle cx="28" cy="28" r="12" />
+      <path d="M37.5 37.5 49 49" stroke-linecap="round" />
+    </g>
+  </svg>
+  @if(wordmark)
+    <span class="{{ textClasses }} font-semibold tracking-tight text-fg">Search<span class="text-accent">HQ</span></span>
+  @endif
+  @if(label)
+    <span class="px-1.5 py-0.5 font-medium text-accent-soft-ink text-xs tracking-wide uppercase bg-accent-soft rounded-control">{{ label }}</span>
+  @endif
+</a>

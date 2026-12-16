@@ -284,3 +284,35 @@ pre,
 samp {
   font-family: var(--shq-font-mono);
 }
+
+/*
+ * Marketing pages. These few classes are shared by the home, feature,
+ * pricing, comparison and migration pages, so they live here, in the one
+ * stylesheet every page already loads, rather than once per page.
+ */
+.site-hero { position: relative; overflow: hidden; }
+.site-glow {
+  position: absolute;
+  inset: -40% -10% auto;
+  height: 110%;
+  background:
+    radial-gradient(38% 55% at 18% 40%, color-mix(in srgb, var(--shq-color-accent-solid) 18%, transparent), transparent 70%),
+    radial-gradient(34% 50% at 82% 30%, color-mix(in srgb, var(--shq-color-accent-solid) 12%, transparent), transparent 70%);
+  pointer-events: none;
+}
+.site-balance { text-wrap: balance; }
+.site-code { box-shadow: 0 30px 70px -40px color-mix(in srgb, var(--shq-color-accent-solid) 60%, transparent); }
+.site-code-method { color: var(--shq-color-accent); font-weight: 600; }
+.site-cta {
+  background:
+    radial-gradient(60% 120% at 100% 0%, color-mix(in srgb, var(--shq-color-accent-solid) 14%, transparent), transparent 70%),
+    var(--shq-color-panel);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .site-card { transition: border-color 0.2s, transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.25s; }
+  a.site-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 16px 36px -22px color-mix(in srgb, var(--shq-color-accent-solid) 55%, transparent);
+  }
+}

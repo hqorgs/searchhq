@@ -97,6 +97,20 @@ export default {
   },
 
   /**
+   * Email verification. Signing up mails a link to the address given; opening
+   * it marks the address verified and lands on /email/verify, which says how
+   * it went. Creating or rotating an API key needs a verified address
+   * (`verified` in routes/api.ts), so a key is never issued to a mailbox
+   * nobody has shown they read. A day is long enough for a link opened the
+   * next morning; the page resends one when it has expired.
+   */
+  emailVerification: {
+    expire: 24 * 60,
+    redirectTo: '/email/verify',
+    sendOnRegister: true,
+  },
+
+  /**
    * API keys (app/Support/apiKeys.ts). A key is sent in `X-SearchHQ-Key` or
    * as a bearer token. Search-only keys are `searchhq_pk_`, safe to publish in
    * a browser; admin and scoped keys are `searchhq_sk_` and stay on servers.
@@ -108,6 +122,17 @@ export default {
     cacheTtlSeconds: 30,
     negativeCacheTtlSeconds: 30,
     usageFlushSeconds: 60,
+  },
+
+  /**
+   * Team roles. `billing` manages the plan without admin rights over keys
+   * and members. `managers` are the roles that invite people, change roles
+   * and remove members: `members.manage` in config/searchhq.ts
+   * `teamPermissions` (tests/feature/dashboard-pages.test.ts keeps the two equal).
+   */
+  teams: {
+    roles: ['owner', 'admin', 'billing', 'member', 'viewer'],
+    managers: ['owner', 'admin'],
   },
 
   /** Require built-in identity writes to commit with their model audit. */

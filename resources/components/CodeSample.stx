@@ -1,0 +1,27 @@
+{{-- A request or a snippet in a titled panel.
+
+  Props: `label`, the caption above it, and `code`, the text. When the first
+  line is an HTTP method and a path, the method is marked. --}}
+<script server>
+const source = String($props.code || '')
+export const label = $props.label || 'Request'
+
+function escape(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+/** The text with its method marked, the rest escaped as written. */
+export const markup = (() => {
+  const [first = '', ...rest] = source.split('\n')
+  const match = /^(GET|POST|PUT|PATCH|DELETE) (\S.*)$/.exec(first)
+  const head = match ? `<span class="site-code-method">${match[1]}</span> ${escape(match[2]!)}` : escape(first)
+  return [head, ...rest.map(escape)].join('\n')
+})()
+</script>
+
+<figure class="overflow-hidden min-w-0 bg-panel border border-line rounded-panel shadow-sm site-code">
+  <figcaption class="flex gap-2 items-center px-5 py-3 font-medium text-fg-muted text-xs tracking-wide uppercase border-b border-line">
+    <span class="size-2 bg-accent-solid rounded-pill" aria-hidden="true"></span>{{ label }}
+  </figcaption>
+  <pre tabindex="0" class="overflow-x-auto px-5 py-5 break-words font-mono leading-6 text-fg text-sm whitespace-pre-wrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"><code>{!! markup !!}</code></pre>
+</figure>

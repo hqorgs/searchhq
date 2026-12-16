@@ -2,40 +2,154 @@
 @section('content')
 <script server>
 /**
- * The starter page `buddy new` gives every app, at `/`.
- *
- * The document around it is `layouts/default.stx`, its <head> is
- * `resources/partials/head.stx`, and each row of the list is the `NextStep`
- * component from `resources/components`. Replace this file with your own
- * homepage and keep the three beside it.
+ * The home page (/): what SearchHQ is, why the engine is built the way it
+ * is, what it will do, the three APIs, the two ways to host it, and what
+ * works today. Everything about the engine is its plan, and the page says so.
  */
-import { config } from '@stacksjs/config'
+import { featureFamilies, findFeature } from '~/resources/data/features'
 
-const appName = config.app.name || 'My App'
+const pageTitle = 'Hosted search on zig-search'
+const pageDescription = 'SearchHQ is hosted zig-search: full-text and vector search on an engine that keeps the index on disk, with Typesense- and Meilisearch-compatible APIs. In development.'
+const canonicalPath = '/'
+const navActive = '/'
+const families = featureFamilies
+const example = findFeature('full-text-search')?.feature.example ?? null
 
-const nextSteps = [
-  { icon: 'i-hugeicons-file-edit', title: 'Edit this page', path: 'resources/views/index.stx' },
-  { icon: 'i-hugeicons-layout-01', title: 'Shape the document', path: 'resources/views/layouts/default.stx' },
-  { icon: 'i-hugeicons-database-01', title: 'Define a model', path: 'app/Models' },
-  { icon: 'i-hugeicons-route-01', title: 'Add an API route', path: 'routes/api.ts' },
-  { icon: 'i-hugeicons-settings-02', title: 'Configure the app', path: 'config/app.ts' },
+const design = [
+  { icon: 'i-hugeicons-hard-drive', href: '/features/on-disk-indexes', title: 'On disk, not in RAM', body: 'The index is immutable memory-mapped segments. Memory use is the page cache, so an index can be larger than the machine’s RAM.' },
+  { icon: 'i-hugeicons-exchange-01', href: '/features/atomic-swaps', title: 'New releases switch in one step', body: 'A new version of a collection is built beside the live one on disk, then swapped in behind an alias.' },
+  { icon: 'i-hugeicons-flash', href: '/features/instant-search', title: 'Short prefixes are precomputed', body: 'One- and two-letter prefixes are answered from lists made when a segment is built, not by scanning every match.' },
+  { icon: 'i-hugeicons-timer-02', href: '/features/deadlines', title: 'A deadline, never an empty timeout', body: 'A request that runs out of time returns the best results found so far, flagged as partial.' },
+]
+
+const apis = [
+  { href: '/features/typesense-api', title: 'Typesense-compatible', body: 'Collections, import, search, multi_search, aliases, keys, synonyms, curation and presets.' },
+  { href: '/features/meilisearch-api', title: 'Meilisearch-compatible', body: 'Indexes, documents, settings, tasks, search, multi-search, keys and tenant tokens.' },
+  { href: '/features/native-api', title: 'Native', body: 'The engine’s own API, for the things neither of the other two has a way to say.' },
+]
+
+const hosting = [
+  { href: '/features/shared-pool', icon: 'i-hugeicons-cloud', title: 'Shared pool', body: 'Sign up and your project has a namespace on shared machines. Quotas and rate limits are enforced inside the engine.' },
+  { href: '/features/dedicated-clusters', icon: 'i-hugeicons-server-stack-01', title: 'Dedicated clusters', body: 'Machines only you use, in a size and region you choose, with read replicas and failover.' },
+]
+
+const today = [
+  'Accounts, with a personal team made for you',
+  'Teams with owner, admin, member, billing and viewer roles',
+  'Projects, each with its own keys',
+  'Admin, search-only and scoped API keys, with rotation',
+  'An audit log of who changed what',
 ]
 </script>
-<div class="flex flex-col justify-center mx-auto px-6 py-16 max-w-2xl min-h-screen">
-  <p class="font-medium text-neutral-500 text-sm dark:text-neutral-400">Your app is running</p>
-  <h1 class="mt-2 font-semibold text-4xl tracking-tight">{{ appName }}</h1>
-  <p class="mt-4 text-neutral-600 dark:text-neutral-300">
-    Start with <code class="px-1.5 py-0.5 text-sm bg-neutral-200 dark:bg-neutral-800 rounded">./buddy dev</code>, then make it yours.
-  </p>
 
-  <ul class="mt-10 border-neutral-200 border-t dark:border-neutral-800">
-    @foreach(nextSteps as step)
-      <NextStep :icon="step.icon" :title="step.title" :path="step.path" />
+<section class="border-b border-line site-hero" aria-labelledby="home-title">
+  <div class="site-glow" aria-hidden="true"></div>
+  <div class="grid relative gap-10 items-center lg:grid-cols-12 mx-auto pb-14 pt-12 px-4 sm:pb-20 sm:pt-20 sm:px-6 max-w-6xl">
+    <div class="{{ example ? 'lg:col-span-7' : 'lg:col-span-10' }} min-w-0">
+      <StatusNote text="In development. The engine is being built; search is not available yet." />
+      <h1 id="home-title" class="mt-5 font-semibold text-4xl text-fg tracking-tight sm:text-5xl xl:text-6xl site-balance">Search that keeps its index on disk</h1>
+      <p class="mt-5 max-w-xl text-fg-muted text-lg sm:text-xl">SearchHQ is hosted zig-search: full-text and vector search on an open-source engine written in Zig, with Typesense- and Meilisearch-compatible APIs.</p>
+      <div class="flex flex-wrap gap-3 mt-8">
+        <a href="/register" class="inline-flex items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors active:translate-y-px">Create account</a>
+        <a href="/features" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">See the features</a>
+      </div>
+    </div>
+    @if(example)
+    <div class="lg:col-span-5 min-w-0">
+      <CodeSample :label="example.label" :code="example.code" />
+    </div>
+    @endif
+  </div>
+</section>
+
+<section class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="design-title">
+  <h2 id="design-title" class="max-w-2xl font-semibold text-2xl text-fg tracking-tight sm:text-3xl site-balance">Designed around what makes a search server expensive to run</h2>
+  <p class="mt-3 max-w-2xl text-fg-muted text-lg">An engine that holds the whole index in memory sets the size of the machine. zig-search is designed so it does not.</p>
+  <ul class="grid gap-3 sm:grid-cols-2 mt-8">
+    @foreach(design as item)
+      <li class="flex">
+        <a href="{{ item.href }}" class="flex flex-1 gap-4 p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+          <span class="grid place-items-center shrink-0 size-11 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-6 {{ item.icon }}"></span></span>
+          <span class="min-w-0">
+            <span class="block font-semibold text-fg text-lg">{{ item.title }}</span>
+            <span class="block mt-2 text-fg-muted">{{ item.body }}</span>
+          </span>
+        </a>
+      </li>
     @endforeach
   </ul>
+</section>
 
-  <p class="mt-10 text-neutral-500 text-sm dark:text-neutral-400">
-    <a class="underline underline-offset-4 hover:text-neutral-900 dark:hover:text-neutral-100" href="https://stacksjs.com/docs">Read the Stacks docs</a>
-  </p>
-</div>
+<section class="bg-content border-line border-y" aria-labelledby="families-title">
+  <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
+    <div class="flex flex-wrap gap-4 items-end justify-between">
+      <h2 id="families-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">What it is being built to do</h2>
+      <a href="/features" class="font-medium text-link text-sm hover:text-link-hover">All features</a>
+    </div>
+    <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-8">
+      @foreach(families as family)
+        <li class="flex">
+          <a href="/features#{{ family.id }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+            <span class="grid place-items-center size-10 text-accent bg-accent-soft rounded-control" aria-hidden="true"><span class="size-5 {{ family.icon }}"></span></span>
+            <span class="mt-4 font-semibold text-fg text-lg">{{ family.title }}</span>
+            <span class="mt-2 text-fg-muted">{{ family.body }}</span>
+            <span class="mt-4 text-fg-subtle text-sm">{{ family.features.map(f => f.name).join(' · ') }}</span>
+          </a>
+        </li>
+      @endforeach
+    </ul>
+  </div>
+</section>
+
+<section class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="apis-title">
+  <h2 id="apis-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Three APIs, one engine</h2>
+  <p class="mt-3 max-w-2xl text-fg-muted text-lg">Keep the client library you already use. Moving is a change of host and key, not a rewrite.</p>
+  <ul class="grid gap-3 md:grid-cols-3 mt-8">
+    @foreach(apis as api)
+      <li class="flex">
+        <a href="{{ api.href }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+          <span class="font-semibold text-fg text-lg">{{ api.title }}</span>
+          <span class="mt-2 text-fg-muted">{{ api.body }}</span>
+        </a>
+      </li>
+    @endforeach
+  </ul>
+  <p class="mt-6 text-fg-muted">Coming from another engine? See how SearchHQ compares with <a href="/compare/typesense" class="font-medium text-link hover:text-link-hover">Typesense</a> and <a href="/compare/meilisearch" class="font-medium text-link hover:text-link-hover">Meilisearch</a>, and the <a href="/migrate" class="font-medium text-link hover:text-link-hover">planned migration path</a>.</p>
+</section>
+
+<section class="bg-content border-line border-y" aria-labelledby="hosting-title">
+  <div class="grid gap-10 lg:grid-cols-2 mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
+    <div>
+      <h2 id="hosting-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Two ways to host it</h2>
+      <ul class="flex flex-col gap-3 mt-8">
+        @foreach(hosting as item)
+          <li class="flex">
+            <a href="{{ item.href }}" class="flex flex-1 gap-4 p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+              <span class="shrink-0 mt-1 size-6 text-accent {{ item.icon }}" aria-hidden="true"></span>
+              <span class="min-w-0">
+                <span class="block font-semibold text-fg text-lg">{{ item.title }}</span>
+                <span class="block mt-2 text-fg-muted">{{ item.body }}</span>
+              </span>
+            </a>
+          </li>
+        @endforeach
+      </ul>
+      <p class="mt-6"><a href="/pricing" class="font-medium text-link hover:text-link-hover">How the plans are shaped</a></p>
+    </div>
+    <div>
+      <h2 class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">What works today</h2>
+      <p class="mt-3 text-fg-muted">The account side is built. Search is switched on for your projects when the service opens.</p>
+      <ul class="flex flex-col gap-3 mt-6" data-available="now">
+        @foreach(today as item)
+          <li class="flex gap-3 items-start">
+            <span class="shrink-0 mt-0.5 size-5 text-accent i-hugeicons-checkmark-circle-02" aria-hidden="true"></span>
+            <span class="text-fg">{{ item }}</span>
+          </li>
+        @endforeach
+      </ul>
+    </div>
+  </div>
+</section>
+
+<CallToAction />
 @endsection

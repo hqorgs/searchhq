@@ -127,6 +127,14 @@ describe('teams', () => {
       expect(all.data.map(entry => entry.id).sort()).toEqual(acmeIds.sort())
     })
 
+    it('names the people in it for the actor filter, to those who may read it', async () => {
+      const actors = await (await actingAs(acme.people.owner).get('/api/audit-log/actors')).json<{ data: Array<{ id: number, name: string, email: string | null }> }>()
+      const inLog = new Set((await db.selectFrom('activities').select(['user_id']).where('team_id', '=', acme.id).execute() as Array<{ user_id: number | null }>).filter(row => row.user_id != null).map(row => Number(row.user_id)))
+      expect(actors.data.map(actor => actor.id).sort()).toEqual([...inLog].sort())
+      expect(actors.data.every(actor => actor.name.length > 0)).toBe(true)
+      expect((await actingAs(acme.people.member).get('/api/audit-log/actors')).status).toBe(403)
+    })
+
     it('refuses filters it cannot read', async () => {
       expect((await actingAs(acme.people.owner).get('/api/audit-log?action=DROP TABLE')).status).toBe(422)
       expect((await actingAs(acme.people.owner).get('/api/audit-log?limit=1000')).status).toBe(422)
