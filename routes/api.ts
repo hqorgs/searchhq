@@ -1,4 +1,5 @@
-import { response, route } from '@stacksjs/router'
+import { route } from '@stacksjs/router'
+import { teamCan } from '../app/Support/team-permissions'
 
 /**
  * This file is the entry point for your application's API routes.
@@ -19,7 +20,39 @@ import { response, route } from '@stacksjs/router'
  */
 
 // Your custom routes go here. This one answers `GET /api/hello`:
-route.get('/hello', () => response.text('hello world'))
+// Projects of the current team. Each action scopes by the requester's team,
+// so another team's project answers 404. What each role may do is
+// config/searchhq.ts `teamPermissions`: a viewer lists projects and keys, a
+// member also creates and rotates them, owners and admins manage people.
+route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
+  route.get('/', 'Actions/Project/ListProjectsAction').middleware(teamCan('keys.view'))
+  route.post('/', 'Actions/Project/CreateProjectAction').middleware(teamCan('projects.manage'))
+  route.patch('/{project}', 'Actions/Project/UpdateProjectAction').middleware(teamCan('projects.manage'))
+  route.post('/{project}/archive', 'Actions/Project/ArchiveProjectAction').middleware(teamCan('projects.manage'))
+  route.post('/{project}/restore', 'Actions/Project/RestoreProjectAction').middleware(teamCan('projects.manage'))
+
+  // API keys of a project: admin, search-only and scoped (app/Support/apiKeys.ts).
+  // Creating and rotating issue a new key, so they need a verified email
+  // address; changing and revoking do not.
+  route.get('/{project}/keys', 'Actions/ApiKey/ListApiKeysAction').middleware(teamCan('keys.view'))
+  route.post('/{project}/keys', 'Actions/ApiKey/CreateApiKeyAction').middleware(['verified', teamCan('keys.manage')])
+  route.patch('/{project}/keys/{key}', 'Actions/ApiKey/UpdateApiKeyAction').middleware(teamCan('keys.manage'))
+  route.post('/{project}/keys/{key}/rotate', 'Actions/ApiKey/RotateApiKeyAction').middleware(['verified', teamCan('keys.manage')])
+  route.post('/{project}/keys/{key}/revoke', 'Actions/ApiKey/RevokeApiKeyAction').middleware(teamCan('keys.manage'))
+})
+
+// The signed-in member's current team, role, permissions and other teams:
+// what every dashboard page reads to show only the controls the role holds.
+// Every member may read it and the team's settings; owners and admins change
+// the settings (the default project). A team's people are the framework's
+// `/api/teams/{id}/...` routes.
+route.get('/team', 'Actions/Team/TeamContextAction').middleware(['auth', 'team'])
+route.get('/team/settings', 'Actions/Team/TeamSettingsAction').middleware(['auth', 'team'])
+route.patch('/team/settings', 'Actions/Team/UpdateTeamSettingsAction').middleware(['auth', 'team', teamCan('members.manage')])
+
+// The current team's audit log: owners and admins only. Entries are appended
+// by the application; nothing edits one.
+route.get('/audit-log', 'Actions/Audit/ListAuditLogAction').middleware(['auth', 'team', teamCan('audit.view')])
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The

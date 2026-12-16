@@ -3,14 +3,26 @@ import type { CloudConfig as TsCloudConfig } from '@stacksjs/ts-cloud'
 import { env } from '@stacksjs/env'
 
 const APP_SLUG = 'searchhq'
-const APP_DOMAIN = env.APP_DOMAIN || undefined
+const APP_DOMAIN = env.APP_DOMAIN || 'searchhq.org'
+
+// The shared HQ host runs every HQ app, so each takes its own pair of loopback
+// ports: MapsHQ has 3000/3008, StatusHQ 3050/3058, PredictHQ 3070/3078.
+const WEB_PORT = 3080
+const API_PORT = 3088
 
 /**
- * Safe application cloud defaults.
+ * The SearchHQ control plane (plan S0): the site, the dashboard and the
+ * account API, deployed as a tenant of the shared HQ host (`attachTo: 'hq'`),
+ * which provides Postgres and Redis. It holds accounts, projects, keys and
+ * billing only.
  *
- * Set APP_DOMAIN and provider credentials before the first deploy. Use
- * `cloud.attachTo` only when this app is intentionally joining a server owned
- * by another ts-cloud project.
+ * The search nodes are not here. The shared pool and the dedicated clusters
+ * are separate machines that run zig-search, and search requests go to them
+ * directly, never through this app. They are added with the ts-cloud
+ * `zigSearch` service once it exists.
+ *
+ * Nothing has been deployed from this file yet: the domain's DNS, the deploy
+ * key and the production env are the owner's to set up first.
  */
 export const tsCloud: TsCloudConfig = {
   project: {
@@ -21,16 +33,17 @@ export const tsCloud: TsCloudConfig = {
 
   stateDir: 'storage/cloud',
 
-  // Deploy to Hetzner Cloud, or set `provider: 'ssh'` to deploy to a Linux box
-  // you already own over SSH (a Raspberry Pi, a NUC, an old laptop):
-  //
-  //   cloud: { provider: 'ssh' },
-  //   ssh: { profile: 'raspberry-pi', hosts: [{ host: 'pi-stacks.local', user: 'pi' }] },
-  //
-  // See `buddy server:flash`, `server:first-boot`, `server:doctor` and
-  // `server:setup` for getting a fresh board to that point.
   cloud: {
-    provider: 'hetzner',
+    provider: 'ssh',
+    // Deploy onto the shared HQ production host (`hq-production-app`).
+    attachTo: 'hq',
+  },
+
+  ssh: {
+    hosts: [{ host: '184.197.11.148', user: 'ubuntu' }],
+    hostKey: 'accept-new',
+    // The deploy user is not root: remote scripts run through `sudo -n`.
+    sudo: true,
   },
 
   mode: 'server',
@@ -44,6 +57,12 @@ export const tsCloud: TsCloudConfig = {
         APP_ENV: 'production',
         NODE_ENV: 'production',
         LOG_LEVEL: 'info',
+        DB_CONNECTION: 'postgres',
+        CACHE_DRIVER: 'redis',
+        QUEUE_DRIVER: 'database',
+        CACHE_PREFIX: 'searchhq:cache',
+        QUEUE_PREFIX: 'searchhq:queue',
+        DB_POOL_MAX: '5',
       },
     },
   },
@@ -61,7 +80,16 @@ export const tsCloud: TsCloudConfig = {
       proxy: {
         engine: 'rpx',
         onDemandTls: true,
+        onDemandTlsEmail: `hello@${APP_DOMAIN}`,
       },
+    },
+
+    appDatabase: {
+      engine: 'postgres',
+      name: APP_SLUG,
+      username: APP_SLUG,
+      password: env.DB_PASSWORD,
+      port: 5432,
     },
   },
 
@@ -71,7 +99,10 @@ export const tsCloud: TsCloudConfig = {
       path: '/',
       domain: APP_DOMAIN,
       start: 'bun node_modules/@stacksjs/buddy/dist/serve-entry.js',
-      port: 3000,
+      port: WEB_PORT,
+      framework: 'stacks',
+      memoryHigh: '256M',
+      memoryMax: '512M',
       preStart: [
         'bun install --frozen-lockfile',
         'bun node_modules/@stacksjs/buddy/dist/cli.js migrate',
@@ -79,21 +110,30 @@ export const tsCloud: TsCloudConfig = {
       env: {
         APP_ENV: 'production',
         NODE_ENV: 'production',
-        PORT_API: '3008',
-        API_URL: 'http://127.0.0.1:3008',
+        PORT: String(WEB_PORT),
+        PORT_API: String(API_PORT),
+        API_URL: `http://127.0.0.1:${API_PORT}`,
       },
     },
 
     api: {
       root: '.',
       start: 'bun node_modules/@stacksjs/actions/dist/serve/api.js',
-      port: 3008,
+      port: API_PORT,
+      memoryHigh: '256M',
+      memoryMax: '512M',
       preStart: ['bun install --frozen-lockfile'],
       env: {
         HOST: '127.0.0.1',
+        PORT_API: String(API_PORT),
         APP_ENV: 'production',
         NODE_ENV: 'production',
       },
+    },
+
+    www: {
+      domain: `www.${APP_DOMAIN}`,
+      redirect: `https://${APP_DOMAIN}`,
     },
   },
 }

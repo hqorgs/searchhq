@@ -1,0 +1,270 @@
+/**
+ * SearchHQ's API keys, on the framework's `@stacksjs/auth` keys: each key
+ * belongs to a project, which belongs to a team, and is only ever reached
+ * through the requester's team.
+ *
+ * There are three types, the ones a search service needs:
+ *
+ * - **Admin** keys (`searchhq_sk_`) do everything in their project: create
+ *   and drop collections, write documents, manage other keys. They stay on
+ *   servers and may be limited to IP ranges.
+ * - **Search-only** keys (`searchhq_pk_`) can only search. They are safe to
+ *   ship in a browser or an app, and may be limited to origins and to some
+ *   collections.
+ * - **Scoped** keys (`searchhq_sk_`) do a chosen list of actions on a chosen
+ *   list of collections: an indexer that may only write `products`, or a
+ *   backend that may only read usage.
+ *
+ * A key's actions and its collection patterns are both stored as its scopes:
+ * an action is `documents:write`, a collection limit is `collection:products`
+ * (a trailing `*` matches a prefix). A key with no `collection:` scope may
+ * touch every collection of its project.
+ *
+ * The database holds a SHA-256 of each key and a hint (its prefix and a few
+ * characters from each end, `searchhq_sk_AbCd…wxYz`); the full key is
+ * returned once, at creation or rotation.
+ */
+
+import type { ApiKeyKind, ApiKeyRecord, TeamAuthRequest } from '@stacksjs/auth'
+import { listApiKeys } from '@stacksjs/auth'
+import { config } from '@stacksjs/config'
+import { HttpError } from '@stacksjs/error-handling'
+import { findTeamProject } from './projects'
+
+export const KEY_TYPES = ['admin', 'search', 'scoped'] as const
+export type KeyType = typeof KEY_TYPES[number]
+
+/** What a key may be allowed to do. `*` is every action, and only an admin key holds it. */
+export const KEY_ACTIONS = [
+  'search',
+  'documents:read',
+  'documents:write',
+  'collections:read',
+  'collections:write',
+  'aliases:write',
+  'synonyms:write',
+  'curation:write',
+  'keys:manage',
+  'usage:read',
+] as const
+export type KeyAction = typeof KEY_ACTIONS[number]
+
+/** The scope an admin key holds: everything, now and as actions are added. */
+export const ALL_ACTIONS = '*'
+
+/**
+ * What a search-only key with no origin limit is stored with. The framework
+ * requires a publishable key to name its origins and reads `*` as any.
+ */
+export const ANY_ORIGIN = '*'
+
+/** The prefix that marks a scope as a collection limit rather than an action. */
+export const COLLECTION_SCOPE = 'collection:'
+
+/** A collection name, or a prefix ending in `*`: letters, digits, `_`, `-` and `.`. */
+const COLLECTION_PATTERN = /^[\w.-]{1,128}\*?$|^\*$/
+
+/** The owner reference keys use for a project. */
+export const projectOwner = (projectId: number) => ({ type: 'Project', id: projectId })
+
+/** The framework's kind for each type: only a search-only key may be published. */
+export function kindFor(type: KeyType): ApiKeyKind {
+  return type === 'search' ? 'publishable' : 'secret'
+}
+
+/** A key's type, read back from what is stored. */
+export function keyType(key: Pick<ApiKeyRecord, 'kind' | 'scopes'>): KeyType {
+  if (key.kind === 'publishable')
+    return 'search'
+  return key.scopes.includes(ALL_ACTIONS) ? 'admin' : 'scoped'
+}
+
+/** The actions among a key's scopes. */
+export function keyActions(key: Pick<ApiKeyRecord, 'scopes'>): string[] {
+  return key.scopes.filter(scope => !scope.startsWith(COLLECTION_SCOPE))
+}
+
+/** The collection patterns a key is limited to; empty means every collection. */
+export function keyCollections(key: Pick<ApiKeyRecord, 'scopes'>): string[] {
+  return key.scopes.filter(scope => scope.startsWith(COLLECTION_SCOPE)).map(scope => scope.slice(COLLECTION_SCOPE.length))
+}
+
+/** Whether a key may touch `collection`: it has no limit, or one of its patterns matches. */
+export function keyAllowsCollection(key: Pick<ApiKeyRecord, 'scopes'>, collection: string): boolean {
+  const patterns = keyCollections(key)
+  if (patterns.length === 0)
+    return true
+  return patterns.some(pattern => pattern.endsWith('*') ? collection.startsWith(pattern.slice(0, -1)) : pattern === collection)
+}
+
+/** Whether a key may perform `action` on `collection` (when one is named). */
+export function keyCan(key: Pick<ApiKeyRecord, 'scopes'>, action: KeyAction, collection?: string): boolean {
+  const actions = keyActions(key)
+  if (!actions.includes(ALL_ACTIONS) && !actions.includes(action))
+    return false
+  return collection === undefined || keyAllowsCollection(key, collection)
+}
+
+/**
+ * Whether a key can still authenticate: not revoked and not past its expiry.
+ * A rotated key expires when its overlap ends, so it stops counting then.
+ */
+export function isKeyActive(key: Pick<ApiKeyRecord, 'revokedAt' | 'expiresAt'>, at: Date = new Date()): boolean {
+  return !key.revokedAt && (!key.expiresAt || key.expiresAt.getTime() > at.getTime())
+}
+
+/** The project's keys that count toward `keys.maxPerProject`: the active ones. */
+export async function activeKeyCount(projectId: number): Promise<number> {
+  return (await listApiKeys(projectOwner(projectId))).filter(key => isKeyActive(key)).length
+}
+
+export interface KeyRules {
+  type: KeyType
+  actions: string[]
+  collections: string[]
+  allowedOrigins: string[]
+  allowedIps: string[]
+}
+
+const IPV4_PART = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)'
+const IPV4_RE = new RegExp(`^${IPV4_PART}(?:\\.${IPV4_PART}){3}(?:/(?:3[0-2]|[12]?\\d))?$`)
+const IPV6_RE = /^[0-9a-f:]+(?:\/(?:12[0-8]|1[01]\d|[1-9]?\d))?$/i
+
+function validateOrigin(origin: string): void {
+  if (origin === '*' || origin === 'null')
+    throw new HttpError(422, `Allowed origin "${origin}" is too broad; leave the list empty to allow any origin, or name a scheme and host such as https://app.example.com.`)
+  // Allow a wildcard subdomain such as https://*.example.com, never https://*.com
+  const normalized = origin.replace(/^(https?:\/\/)\*\./i, '$1sub.')
+  let parsed: URL
+  try {
+    parsed = new URL(normalized)
+  }
+  catch {
+    throw new HttpError(422, `Allowed origin "${origin}" is not a valid URL origin.`)
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')
+    throw new HttpError(422, `Allowed origin "${origin}" must use http:// or https://.`)
+  if (parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== '/' && parsed.pathname !== ''))
+    throw new HttpError(422, `Allowed origin "${origin}" must be an origin without path, query, or credentials.`)
+  if (origin.includes('*.') && parsed.hostname.split('.').length < 3)
+    throw new HttpError(422, `Wildcard origin "${origin}" must include a domain under the wildcard (e.g. https://*.example.com).`)
+}
+
+function validateIpOrCidr(entry: string): void {
+  if (IPV4_RE.test(entry))
+    return
+  if (entry.includes(':') && IPV6_RE.test(entry)) {
+    const [addr] = entry.split('/')
+    if (addr && !addr.includes(':::') && addr.split(':').length <= 8)
+      return
+  }
+  throw new HttpError(422, `Allowed IP "${entry}" is not a valid IPv4/IPv6 address or CIDR range.`)
+}
+
+/**
+ * Checks a key's actions, collections and restrictions against its type, and
+ * returns the rules as they are stored, with each type's fixed actions filled
+ * in. Throws 422 naming the field.
+ */
+export function checkKeyRules(rules: KeyRules): KeyRules {
+  if (!(KEY_TYPES as readonly string[]).includes(rules.type))
+    throw new HttpError(422, `type must be one of ${KEY_TYPES.join(', ')}.`)
+
+  let actions = rules.actions
+  if (rules.type === 'admin') {
+    if (actions.some(action => action !== ALL_ACTIONS))
+      throw new HttpError(422, 'An admin key holds every action; create a scoped key to choose them.')
+    if (rules.collections.length)
+      throw new HttpError(422, 'An admin key reaches every collection; create a scoped key to limit them.')
+    actions = [ALL_ACTIONS]
+  }
+  else if (rules.type === 'search') {
+    if (actions.some(action => action !== 'search'))
+      throw new HttpError(422, 'A search-only key can only search; create a scoped key for other actions.')
+    actions = ['search']
+  }
+  else {
+    if (!actions.length)
+      throw new HttpError(422, `A scoped key needs at least one action: ${KEY_ACTIONS.join(', ')}.`)
+    for (const action of actions) {
+      if (action === ALL_ACTIONS)
+        throw new HttpError(422, 'A scoped key names its actions; create an admin key for all of them.')
+      if (!(KEY_ACTIONS as readonly string[]).includes(action))
+        throw new HttpError(422, `Unknown action "${action}"; one of ${KEY_ACTIONS.join(', ')}.`)
+    }
+  }
+
+  const max = config.searchhq.keys.maxCollectionsPerKey
+  if (rules.collections.length > max)
+    throw new HttpError(422, `A key can be limited to at most ${max} collections.`)
+  for (const collection of rules.collections) {
+    if (!COLLECTION_PATTERN.test(collection))
+      throw new HttpError(422, `Collection "${collection}" is not a valid name or prefix: use letters, digits, "_", "-" and ".", with an optional trailing "*".`)
+  }
+  // `*` alone is "every collection", which is what no limit means.
+  const collections = rules.collections.includes('*') ? [] : rules.collections
+
+  if (rules.type === 'search') {
+    for (const origin of rules.allowedOrigins)
+      validateOrigin(origin)
+    if (rules.allowedIps.length)
+      throw new HttpError(422, 'IP restrictions are for admin and scoped keys; a search-only key is restricted by origin.')
+  }
+  else {
+    if (rules.allowedOrigins.length)
+      throw new HttpError(422, 'Origin restrictions are for search-only keys; admin and scoped keys are restricted by IP.')
+    for (const ip of rules.allowedIps)
+      validateIpOrCidr(ip)
+  }
+
+  return { ...rules, actions, collections }
+}
+
+/** The origins a key with these (checked) rules is stored with. */
+export function originsFor(rules: Pick<KeyRules, 'type' | 'allowedOrigins'>): string[] {
+  return rules.type === 'search' && rules.allowedOrigins.length === 0 ? [ANY_ORIGIN] : rules.allowedOrigins
+}
+
+/** The origins a key is limited to; empty means any origin. */
+export function keyOrigins(key: Pick<ApiKeyRecord, 'allowedOrigins'>): string[] {
+  return key.allowedOrigins.filter(origin => origin !== ANY_ORIGIN)
+}
+
+/** The scopes a key with these (checked) rules is stored with. */
+export function scopesFor(rules: Pick<KeyRules, 'actions' | 'collections'>): string[] {
+  return [...rules.actions, ...rules.collections.map(collection => `${COLLECTION_SCOPE}${collection}`)]
+}
+
+/** A list field from a request body: an array of non-empty strings, or a comma-separated string. */
+export function stringList(raw: unknown): string[] {
+  const items = Array.isArray(raw) ? raw : typeof raw === 'string' && raw.trim() ? raw.split(',') : []
+  return [...new Set(items.map(v => String(v).trim()).filter(Boolean))]
+}
+
+/** A key of a project of the requester's team, or 404. */
+export async function findTeamKey(request: TeamAuthRequest, projectUuid: string, keyUuid: string): Promise<{ project: Awaited<ReturnType<typeof findTeamProject>>, key: ApiKeyRecord }> {
+  const project = await findTeamProject(request, projectUuid)
+  const key = (await listApiKeys(projectOwner(project.id as number))).find(k => k.uuid === keyUuid)
+  if (!key)
+    throw new HttpError(404, 'API key not found.')
+  return { project, key }
+}
+
+/** A key as the API shows it: never the hash, only the hint. */
+export function presentKey(key: ApiKeyRecord) {
+  return {
+    id: key.uuid,
+    name: key.name,
+    type: keyType(key),
+    prefix: key.prefix,
+    hint: key.hint,
+    actions: keyActions(key),
+    collections: keyCollections(key),
+    allowedOrigins: keyOrigins(key),
+    allowedIps: key.allowedIps,
+    expiresAt: key.expiresAt,
+    lastUsedAt: key.lastUsedAt,
+    revokedAt: key.revokedAt,
+    createdAt: key.createdAt,
+  }
+}

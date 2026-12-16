@@ -1,0 +1,146 @@
+/**
+ * Reading the team's audit log. Entries are the framework's `activities`
+ * rows with the team's `team_id`; the application only appends them, and no
+ * route updates or deletes one.
+ */
+
+import { db, sqlDateTime } from '@stacksjs/database'
+import { HttpError } from '@stacksjs/error-handling'
+
+export interface AuditEntry {
+  id: number
+  action: string
+  description: string
+  actor: { user_id: number | null, name: string | null, causer: string | null }
+  target: { type: string | null, id: number | null }
+  properties: Record<string, unknown> | null
+  changes: Record<string, { from: unknown, to: unknown }> | null
+  ip_address: string | null
+  request_id: string | null
+  created_at: string
+}
+
+export interface AuditFilters {
+  actor?: unknown
+  action?: unknown
+  target?: unknown
+  from?: unknown
+  to?: unknown
+  before?: unknown
+  limit?: unknown
+}
+
+const ACTION = /^[a-z_]+(?:\.[a-z_]+)?(?:\.\*)?$/
+const TARGET = /^([A-Z]\w{0,99})(?::(\d+))?$/
+
+const present = (value: unknown): value is string | number => value !== undefined && value !== null && value !== ''
+
+
+function parseDate(value: unknown, name: string): Date {
+  const date = new Date(String(value))
+  if (Number.isNaN(date.getTime()))
+    throw new HttpError(422, `${name} must be a date, like 2026-12-01 or 2026-12-01T09:30:00Z.`)
+  return date
+}
+
+function positiveInt(value: unknown, name: string, max = Number.MAX_SAFE_INTEGER): number {
+  const n = Number(value)
+  if (!Number.isSafeInteger(n) || n < 1 || n > max)
+    throw new HttpError(422, `${name} must be a whole number from 1 to ${max === Number.MAX_SAFE_INTEGER ? 'any' : max}.`)
+  return n
+}
+
+function json(value: unknown): any {
+  if (value === null || value === undefined || value === '')
+    return null
+  if (typeof value !== 'string')
+    return value
+  try {
+    return JSON.parse(value)
+  }
+  catch {
+    return null
+  }
+}
+
+/** A stored time as ISO 8601 in UTC: SQLite keeps `2026-12-01 09:30:00`, Postgres hands back a Date. */
+function toIsoUtc(value: unknown): string {
+  if (value instanceof Date)
+    return value.toISOString()
+  const text = String(value ?? '')
+  const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
+  return Number.isNaN(date.getTime()) ? new Date(0).toISOString() : date.toISOString()
+}
+
+/**
+ * A page of the team's log, newest first.
+ *
+ * - `actor`: a user id, or `system` for jobs
+ * - `action`: `api_key.rotated`, or `api_key.*` for every key action
+ * - `target`: `ApiKey` or `ApiKey:42`
+ * - `from` / `to`: dates, inclusive
+ * - `before`: an entry id, for the next page (`next_before` of the last one)
+ * - `limit`: 1 to 100, default 50
+ */
+export async function listAuditLog(teamId: number, filters: AuditFilters): Promise<{ data: AuditEntry[], next_before: number | null }> {
+  const limit = present(filters.limit) ? positiveInt(filters.limit, 'limit', 100) : 50
+  let query = db.selectFrom('activities')
+    .select(['id', 'type', 'description', 'causer', 'user_id', 'subject_type', 'subject_id', 'properties', 'changes', 'ip_address', 'request_id', 'created_at'])
+    .where('team_id', '=', teamId)
+
+  if (present(filters.actor)) {
+    query = String(filters.actor) === 'system'
+      ? query.where('causer', '=', 'system')
+      : query.where('user_id', '=', positiveInt(filters.actor, 'actor'))
+  }
+  if (present(filters.action)) {
+    const action = String(filters.action)
+    if (!ACTION.test(action))
+      throw new HttpError(422, 'action must be like api_key.rotated, or api_key.* for every key action.')
+    query = action.endsWith('.*')
+      ? query.where('type', 'like', `${action.slice(0, -1)}%`)
+      : query.where('type', '=', action)
+  }
+  if (present(filters.target)) {
+    const match = TARGET.exec(String(filters.target))
+    if (!match)
+      throw new HttpError(422, 'target must be a type, like ApiKey, or a type and id, like ApiKey:42.')
+    query = query.where('subject_type', '=', match[1]!)
+    if (match[2])
+      query = query.where('subject_id', '=', Number(match[2]))
+  }
+  if (present(filters.from))
+    query = query.where('created_at', '>=', sqlDateTime(parseDate(filters.from, 'from')))
+  if (present(filters.to)) {
+    const to = parseDate(filters.to, 'to')
+    // A bare date means the whole of that day.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(filters.to)))
+      to.setUTCHours(23, 59, 59, 999)
+    query = query.where('created_at', '<=', sqlDateTime(to))
+  }
+  if (present(filters.before))
+    query = query.where('id', '<', positiveInt(filters.before, 'before'))
+
+  const rows = await query.orderBy('id', 'desc').limit(limit + 1).execute() as Array<Record<string, any>>
+  const page = rows.slice(0, limit)
+  const userIds = [...new Set(page.map(row => row.user_id).filter(id => id != null).map(Number))]
+  const users = userIds.length === 0
+    ? []
+    : await db.selectFrom('users').select(['id', 'name', 'email']).where('id', 'in', userIds).execute() as Array<{ id: number, name: string | null, email: string | null }>
+  const names = new Map(users.map(user => [Number(user.id), String(user.name ?? user.email ?? `User ${user.id}`)]))
+  return {
+    data: page.map(row => ({
+      id: Number(row.id),
+      action: String(row.type),
+      description: String(row.description ?? ''),
+      actor: { user_id: row.user_id == null ? null : Number(row.user_id), name: row.user_id == null ? null : names.get(Number(row.user_id)) ?? null, causer: row.causer ?? null },
+      target: { type: row.subject_type || null, id: row.subject_id == null ? null : Number(row.subject_id) },
+      properties: json(row.properties),
+      changes: json(row.changes),
+      ip_address: row.ip_address ?? null,
+      request_id: row.request_id ?? null,
+      created_at: toIsoUtc(row.created_at),
+    })),
+    next_before: rows.length > limit ? Number(page[page.length - 1]!.id) : null,
+  }
+}

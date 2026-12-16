@@ -87,6 +87,29 @@ export default {
    */
   // securityEvents: true,
 
+  /**
+   * Registration. Every account owner is a team: a new user gets a personal
+   * team, with them as owner, in the registration's transaction, and
+   * app/Listeners/Projects/CreateDefaultProject.ts gives it a first project.
+   */
+  registration: {
+    personalTeams: true,
+  },
+
+  /**
+   * API keys (app/Support/apiKeys.ts). A key is sent in `X-SearchHQ-Key` or
+   * as a bearer token. Search-only keys are `searchhq_pk_`, safe to publish in
+   * a browser; admin and scoped keys are `searchhq_sk_` and stay on servers.
+   * Only a SHA-256 of each key is stored.
+   */
+  apiKeys: {
+    header: 'X-SearchHQ-Key',
+    prefixes: { publishable: 'searchhq_pk_', secret: 'searchhq_sk_' },
+    cacheTtlSeconds: 30,
+    negativeCacheTtlSeconds: 30,
+    usageFlushSeconds: 60,
+  },
+
   /** Require built-in identity writes to commit with their model audit. */
   // identityAudit: true,
 

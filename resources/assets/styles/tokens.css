@@ -1,0 +1,286 @@
+/*
+ * SearchHQ design tokens.
+ *
+ * Every colour, type size, radius and shadow a view uses is named here, once
+ * for light and once for dark. Views never use these variables directly: they
+ * use ts-css utilities (`bg-page`, `text-fg-muted`, `rounded-panel`,
+ * `shadow-md`), and config/css.ts points those utilities at these variables
+ * through stx's role tokens. The components from @stacksjs/components draw
+ * from the same roles, so a <Button> and a hand-written header agree.
+ *
+ * Dark mode is the `dark` class stx's colour-mode boot script puts on <html>
+ * (config/ui.ts `app.colorMode`): it follows the system preference until the
+ * visitor picks light or dark with the theme toggle, which is stored locally.
+ *
+ * The admin area re-points the accent with `data-area="admin"` on <html>;
+ * it has to be the root element, because stx resolves `--stx-<role>` there.
+ *
+ * Contrast: every `fg*` role except `fg-subtle` meets WCAG AA (4.5:1) on
+ * `page`, `content` and `panel` in both modes, and every `*-ink` meets it on
+ * its `*-solid`. `fg-subtle` is for decoration and placeholder-adjacent text
+ * that is never the only carrier of meaning. `line-strong` meets 3:1 against
+ * `panel` for control borders (WCAG 1.4.11); `line` is for dividers only.
+ */
+
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/assets/fonts/geist/geist-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('/assets/fonts/geist/geist-mono-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Type */
+  --shq-font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --shq-font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  /* A 1.2 (minor third) scale from a 16px body, with line heights on a 4px grid. */
+  --shq-text-xs: 0.75rem;
+  --shq-leading-xs: 1rem;
+  --shq-text-sm: 0.875rem;
+  --shq-leading-sm: 1.25rem;
+  --shq-text-base: 1rem;
+  --shq-leading-base: 1.5rem;
+  --shq-text-lg: 1.125rem;
+  --shq-leading-lg: 1.75rem;
+  --shq-text-xl: 1.25rem;
+  --shq-leading-xl: 1.75rem;
+  --shq-text-2xl: 1.5rem;
+  --shq-leading-2xl: 2rem;
+  --shq-text-3xl: 1.875rem;
+  --shq-leading-3xl: 2.25rem;
+  --shq-text-4xl: 2.25rem;
+  --shq-leading-4xl: 2.5rem;
+  --shq-text-5xl: 3rem;
+  --shq-leading-5xl: 1.1;
+
+  /* Shape */
+  --shq-radius-control: 0.5rem;
+  --shq-radius-panel: 0.75rem;
+  --shq-radius-pill: 9999px;
+
+  /* Elevation */
+  --shq-shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.05);
+  --shq-shadow-sm: 0 1px 3px 0 rgb(15 23 42 / 0.08), 0 1px 2px -1px rgb(15 23 42 / 0.08);
+  --shq-shadow-md: 0 4px 8px -2px rgb(15 23 42 / 0.08), 0 2px 4px -2px rgb(15 23 42 / 0.06);
+  --shq-shadow-lg: 0 12px 24px -6px rgb(15 23 42 / 0.12), 0 4px 8px -4px rgb(15 23 42 / 0.08);
+  --shq-shadow-xl: 0 24px 48px -12px rgb(15 23 42 / 0.18);
+
+  /* Layout */
+  --shq-sidebar-width: 16rem;
+  --shq-header-height: 4rem;
+  --shq-content-max: 72rem;
+  --shq-prose-max: 44rem;
+
+  /* Text */
+  --shq-color-fg: #0f172a;
+  --shq-color-fg-strong: #1e293b;
+  --shq-color-fg-muted: #475569;
+  --shq-color-fg-soft: #5b6678;
+  --shq-color-fg-subtle: #94a3b8;
+
+  /* Surfaces */
+  --shq-color-page: #f6f8fa;
+  --shq-color-content: #ffffff;
+  --shq-color-panel: #ffffff;
+  --shq-color-field: #ffffff;
+  --shq-color-surface: #f6f8fa;
+  --shq-color-surface-raised: #eef2f6;
+  --shq-color-surface-sunken: #e6ebf1;
+  --shq-color-surface-hover: #eef2f6;
+  --shq-color-surface-raised-hover: #e2e8ef;
+  --shq-color-surface-sunken-hover: #d6dee7;
+  --shq-color-field-hover: #f6f8fa;
+  --shq-color-inverse: #0f172a;
+  --shq-color-inverse-ink: #f8fafc;
+
+  /* Lines */
+  --shq-color-line: #e2e8f0;
+  --shq-color-line-strong: #8794a5;
+  --shq-color-line-hover: #6b7889;
+
+  /* Links */
+  --shq-color-link: #4338ca;
+  --shq-color-link-hover: #3730a3;
+
+  /* Accent: SearchHQ indigo. #4338ca is 7.9:1 against white. */
+  --shq-color-accent: #4338ca;
+  --shq-color-accent-solid: #4338ca;
+  --shq-color-accent-solid-hover: #3730a3;
+  --shq-color-accent-ink: #ffffff;
+  --shq-color-accent-soft: #e8eafd;
+  --shq-color-accent-soft-ink: #312e81;
+
+  /* Status */
+  --shq-color-info: #1d5fc2;
+  --shq-color-info-solid: #1d5fc2;
+  --shq-color-info-solid-hover: #174c9b;
+  --shq-color-info-ink: #ffffff;
+  --shq-color-info-soft: #e5efff;
+  --shq-color-info-soft-ink: #163f80;
+
+  --shq-color-success: #17723c;
+  --shq-color-success-solid: #17723c;
+  --shq-color-success-solid-hover: #125c30;
+  --shq-color-success-ink: #ffffff;
+  --shq-color-success-soft: #e3f5ea;
+  --shq-color-success-soft-ink: #115128;
+
+  --shq-color-warning: #8a5300;
+  --shq-color-warning-solid: #8a5300;
+  --shq-color-warning-solid-hover: #6f4300;
+  --shq-color-warning-ink: #ffffff;
+  --shq-color-warning-soft: #fdf1dc;
+  --shq-color-warning-soft-ink: #6b4100;
+
+  --shq-color-danger: #b42318;
+  --shq-color-danger-solid: #c4291c;
+  --shq-color-danger-solid-hover: #a12117;
+  --shq-color-danger-ink: #ffffff;
+  --shq-color-danger-soft: #fdecea;
+  --shq-color-danger-soft-ink: #8a1b12;
+  --shq-color-danger-fg: #b42318;
+  --shq-color-danger-line: #f3b4ad;
+
+  --shq-color-secondary: #475569;
+  --shq-color-secondary-solid: #475569;
+  --shq-color-secondary-solid-hover: #334155;
+  --shq-color-secondary-ink: #ffffff;
+  --shq-color-secondary-soft: #eef2f6;
+  --shq-color-secondary-soft-ink: #334155;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --shq-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.4);
+  --shq-shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.45), 0 1px 2px -1px rgb(0 0 0 / 0.45);
+  --shq-shadow-md: 0 4px 8px -2px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.4);
+  --shq-shadow-lg: 0 12px 24px -6px rgb(0 0 0 / 0.55), 0 4px 8px -4px rgb(0 0 0 / 0.45);
+  --shq-shadow-xl: 0 24px 48px -12px rgb(0 0 0 / 0.65);
+
+  --shq-color-fg: #e8eef4;
+  --shq-color-fg-strong: #d3dce6;
+  --shq-color-fg-muted: #a9b6c4;
+  --shq-color-fg-soft: #93a2b3;
+  --shq-color-fg-subtle: #5e6d7e;
+
+  --shq-color-page: #0b1015;
+  --shq-color-content: #0f151b;
+  --shq-color-panel: #141c24;
+  --shq-color-field: #18212b;
+  --shq-color-surface: #0f151b;
+  --shq-color-surface-raised: #18212b;
+  --shq-color-surface-sunken: #1d2732;
+  --shq-color-surface-hover: #1a242e;
+  --shq-color-surface-raised-hover: #222d39;
+  --shq-color-surface-sunken-hover: #283442;
+  --shq-color-field-hover: #1d2732;
+  --shq-color-inverse: #e8eef4;
+  --shq-color-inverse-ink: #0b1015;
+
+  --shq-color-line: #233041;
+  --shq-color-line-strong: #5d6e84;
+  --shq-color-line-hover: #75879e;
+
+  --shq-color-link: #a5b4fc;
+  --shq-color-link-hover: #c7d2fe;
+
+  --shq-color-accent: #a5b4fc;
+  --shq-color-accent-solid: #818cf8;
+  --shq-color-accent-solid-hover: #a5b4fc;
+  --shq-color-accent-ink: #0f1136;
+  --shq-color-accent-soft: #1e1f4b;
+  --shq-color-accent-soft-ink: #c7d2fe;
+
+  --shq-color-info: #7cb2ff;
+  --shq-color-info-solid: #5a9cff;
+  --shq-color-info-solid-hover: #7cb2ff;
+  --shq-color-info-ink: #071a36;
+  --shq-color-info-soft: #13253f;
+  --shq-color-info-soft-ink: #a9cbff;
+
+  --shq-color-success: #5fd08c;
+  --shq-color-success-solid: #3fbf72;
+  --shq-color-success-solid-hover: #5fd08c;
+  --shq-color-success-ink: #052312;
+  --shq-color-success-soft: #112b1c;
+  --shq-color-success-soft-ink: #92e3b2;
+
+  --shq-color-warning: #f2b552;
+  --shq-color-warning-solid: #f0a83a;
+  --shq-color-warning-solid-hover: #f2b552;
+  --shq-color-warning-ink: #2a1a00;
+  --shq-color-warning-soft: #33250c;
+  --shq-color-warning-soft-ink: #f7cf8c;
+
+  --shq-color-danger: #ff8a7f;
+  --shq-color-danger-solid: #f2675a;
+  --shq-color-danger-solid-hover: #ff8a7f;
+  --shq-color-danger-ink: #2b0602;
+  --shq-color-danger-soft: #3a1512;
+  --shq-color-danger-soft-ink: #ffb4ab;
+  --shq-color-danger-fg: #ff8a7f;
+  --shq-color-danger-line: #6e2a24;
+
+  --shq-color-secondary: #a9b6c4;
+  --shq-color-secondary-solid: #a9b6c4;
+  --shq-color-secondary-solid-hover: #c3ced9;
+  --shq-color-secondary-ink: #0b1015;
+  --shq-color-secondary-soft: #18212b;
+  --shq-color-secondary-soft-ink: #d3dce6;
+}
+
+/* The admin area: the same shell with a teal accent, so it is never mistaken for a customer's dashboard. */
+[data-area='admin'] {
+  --shq-color-accent: #0d7377;
+  --shq-color-accent-solid: #0d7377;
+  --shq-color-accent-solid-hover: #0a5e61;
+  --shq-color-accent-ink: #ffffff;
+  --shq-color-accent-soft: #e0f2f1;
+  --shq-color-accent-soft-ink: #0a4f52;
+  --shq-color-link: #0b6b6f;
+  --shq-color-link-hover: #084f52;
+}
+
+.dark[data-area='admin'] {
+  --shq-color-accent: #5fd4ca;
+  --shq-color-accent-solid: #3fbfb4;
+  --shq-color-accent-solid-hover: #5fd4ca;
+  --shq-color-accent-ink: #05211f;
+  --shq-color-accent-soft: #10302f;
+  --shq-color-accent-soft-ink: #8ae4dc;
+  --shq-color-link: #5fd4ca;
+  --shq-color-link-hover: #8ae4dc;
+}
+
+html {
+  font-family: var(--shq-font-sans);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--shq-color-page);
+  color: var(--shq-color-fg);
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--shq-font-mono);
+}
