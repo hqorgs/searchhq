@@ -1,0 +1,1 @@
+# Searchhq Changelog
