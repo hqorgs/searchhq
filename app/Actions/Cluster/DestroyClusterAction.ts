@@ -1,0 +1,32 @@
+import { Action } from '@stacksjs/actions/runtime'
+import { response } from '@stacksjs/router'
+import Cluster from '../../Models/Cluster'
+import { buildClusterPlan, findTeamCluster, presentCluster } from '../../Support/clusters'
+
+export default new Action({
+  name: 'DestroyClusterAction',
+  description: 'Snapshot and destroy a dedicated cluster',
+  method: 'DELETE',
+
+  async handle(request) {
+    const cluster = await findTeamCluster(request, String(request.getParam('cluster')))
+    if (!cluster.deletedAt) {
+      const plan = buildClusterPlan({
+        action: 'destroy',
+        slug: String(cluster.slug),
+        hostname: String(cluster.hostname),
+        region: String(cluster.region),
+        size: String(cluster.size),
+        replicas: Number(cluster.replicas ?? 0),
+        version: String(cluster.version ?? 'latest'),
+      })
+      await cluster.update({
+        status: 'deleted',
+        deletedAt: new Date().toISOString(),
+        planJson: JSON.stringify(plan),
+      })
+    }
+    const updated = await Cluster.find(cluster.id)
+    return response.json({ data: presentCluster(updated) })
+  },
+})

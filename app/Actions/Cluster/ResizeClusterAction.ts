@@ -1,0 +1,47 @@
+import { Action } from '@stacksjs/actions/runtime'
+import { HttpError } from '@stacksjs/error-handling'
+import { response } from '@stacksjs/router'
+import Cluster from '../../Models/Cluster'
+import { buildClusterPlan, findClusterSize, findTeamCluster, presentCluster, validateReplicas } from '../../Support/clusters'
+
+export default new Action({
+  name: 'ResizeClusterAction',
+  description: 'Resize a dedicated cluster to a new compute size or replica count',
+  method: 'POST',
+
+  async handle(request) {
+    const cluster = await findTeamCluster(request, String(request.getParam('cluster')))
+    if (cluster.deletedAt || cluster.status === 'deleted')
+      throw new HttpError(409, 'Deleted clusters cannot be resized.')
+
+    const sizeId = request.get('size') ? String(request.get('size')) : String(cluster.size)
+    const sizeSpec = findClusterSize(sizeId)
+    const replicas = request.get('replicas') !== undefined ? validateReplicas(request.get('replicas')) : Number(cluster.replicas ?? 0)
+
+    const plan = buildClusterPlan({
+      action: 'resize',
+      slug: String(cluster.slug),
+      hostname: String(cluster.hostname),
+      region: String(cluster.region),
+      size: sizeSpec.id,
+      previousSize: String(cluster.size),
+      replicas,
+      version: String(cluster.version ?? 'latest'),
+    })
+
+    await cluster.update({
+      size: sizeSpec.id,
+      replicas,
+      vcpus: sizeSpec.vcpus,
+      memoryMb: sizeSpec.memoryMb,
+      storageGb: sizeSpec.storageGb,
+      hourlyCents: sizeSpec.hourlyCents,
+      status: 'healthy',
+      planJson: JSON.stringify(plan),
+      lastHealthCheckAt: new Date().toISOString(),
+    })
+
+    const updated = await Cluster.find(cluster.id)
+    return response.json({ data: presentCluster(updated) })
+  },
+})

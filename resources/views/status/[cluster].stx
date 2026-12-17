@@ -1,0 +1,67 @@
+<script server>
+import Cluster from '~/app/Models/Cluster'
+import { clusterStatusPayload } from '~/app/Support/clusters'
+
+const slug = String(params.cluster ?? '').trim()
+const cluster = slug ? (await Cluster.where('slug', slug).first() || await Cluster.where('uuid', slug).first()) : null
+
+if (!cluster)
+  notFound()
+
+const status = cluster ? clusterStatusPayload(cluster) : null
+const pageTitle = status ? `${status.name} status` : 'Cluster not found'
+const pageDescription = status
+  ? `Live operational health and node status for dedicated SearchHQ cluster ${status.hostname}.`
+  : 'The requested dedicated cluster status page could not be found.'
+</script>
+
+@extends('default')
+@section('content')
+<div class="mx-auto px-6 py-16 max-w-3xl">
+  @if(status)
+    <p class="font-mono text-fg-muted text-xs uppercase">Dedicated cluster status</p>
+    <h1 class="mt-2 font-semibold text-3xl text-fg">{{ status.name }}</h1>
+    <p class="mt-2 font-mono text-fg-muted text-sm">{{ status.hostname }}</p>
+
+    <div class="mt-8 p-6 bg-panel border border-line rounded-panel" data-cluster-status="{{ status.status }}">
+      <div class="flex items-center justify-between">
+        <span class="font-medium text-fg">Overall status</span>
+        <Badge size="sm" variant="{{ status.operational ? 'success' : 'warning' }}">{{ status.status }}</Badge>
+      </div>
+      <dl class="grid gap-4 sm:grid-cols-3 mt-6 pt-6 text-sm border-line border-t">
+        <div>
+          <dt class="text-fg-muted text-xs">Region</dt>
+          <dd class="mt-1 font-medium text-fg">{{ status.region }}</dd>
+        </div>
+        <div>
+          <dt class="text-fg-muted text-xs">Size</dt>
+          <dd class="mt-1 font-medium text-fg">{{ status.size }}</dd>
+        </div>
+        <div>
+          <dt class="text-fg-muted text-xs">Engine version</dt>
+          <dd class="mt-1 font-mono text-fg">{{ status.version }}</dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="mt-6 p-6 bg-panel border border-line rounded-panel">
+      <h2 class="font-semibold text-base text-fg">Nodes ({{ status.nodes.total }})</h2>
+      <ul class="flex flex-col gap-2 mt-4 text-sm">
+        <li class="flex items-center justify-between p-3 bg-surface border border-line rounded-control">
+          <span>Primary writer</span>
+          <span class="font-mono text-fg-muted text-xs">{{ status.nodes.primary.status }}</span>
+        </li>
+        @foreach(status.nodes.replicas as replica)
+          <li class="flex items-center justify-between p-3 bg-surface border border-line rounded-control">
+            <span>{{ replica.id }} (segment-shipping reader)</span>
+            <span class="font-mono text-fg-muted text-xs">{{ replica.status }}</span>
+          </li>
+        @endforeach
+      </ul>
+    </div>
+  @else
+    <h1 class="font-semibold text-3xl text-fg">Cluster not found</h1>
+    <p class="mt-3 text-fg-muted">No dedicated cluster matches that identifier.</p>
+  @endif
+</div>
+@endsection

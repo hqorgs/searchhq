@@ -1,0 +1,252 @@
+<script server>
+import searchhq from '~/config/searchhq'
+
+definePageMeta({ middleware: ['auth'] })
+
+const pageTitle = 'Clusters'
+const navActive = '/dashboard/clusters'
+const sizes = searchhq.clusters.sizes
+const regions = searchhq.clusters.regions
+const maxReplicas = searchhq.clusters.maxReplicas
+
+defineClientPayload({ sizes, regions, maxReplicas })
+</script>
+
+<script client>
+import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+
+interface ClusterRow {
+  id: string
+  name: string
+  slug: string
+  region: string
+  size: string
+  replicas: number
+  nodes: number
+  vcpus: number
+  memoryMb: number
+  storageGb: number
+  hourlyCents: number
+  hostname: string
+  endpoint: string
+  version: string
+  status: string
+  plan?: { action: string, steps: string[] } | null
+}
+
+const view = state('loading')
+const pageError = state('')
+const notice = state('')
+const actionError = state('')
+const busy = state(false)
+const permissions = state<Record<string, boolean>>({})
+const clusters = state<ClusterRow[]>([])
+
+const name = state('')
+const size = state(sizes[0]?.id ?? 's-2vcpu-4gb')
+const region = state(regions[0]?.id ?? 'fsn1')
+const replicas = state(0)
+const resizeSize = state<Record<string, string>>({})
+
+const routeInfo = useRoute()
+const canManage = (): boolean => permissions()['clusters.manage'] === true
+
+function send(request: Parameters<typeof sendSettingsRequest>[0]) {
+  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+}
+
+async function load(): Promise<void> {
+  const ctx = await send(settingsApi.teamContext())
+  if (ctx.status !== 200 || !ctx.data?.data) {
+    pageError.set(responseMessage(ctx.data, 'Could not load team context.'))
+    view.set('error')
+    return
+  }
+  permissions.set(ctx.data.data.permissions || {})
+  const res = await send({ method: 'GET', path: '/api/clusters' })
+  if (res.status !== 200) {
+    pageError.set(responseMessage(res.data, 'Could not load clusters.'))
+    view.set('error')
+    return
+  }
+  const rows: ClusterRow[] = Array.isArray(res.data?.data) ? res.data.data : []
+  clusters.set(rows)
+  const nextResize: Record<string, string> = {}
+  for (const row of rows)
+    nextResize[row.id] = row.size
+  resizeSize.set(nextResize)
+  view.set('ready')
+}
+
+async function createCluster(event: Event): Promise<void> {
+  event.preventDefault()
+  if (busy() || !name().trim())
+    return
+  busy.set(true)
+  actionError.set('')
+  notice.set('')
+  try {
+    const res = await send({
+      method: 'POST',
+      path: '/api/clusters',
+      body: { name: name().trim(), size: size(), region: region(), replicas: Number(replicas()) },
+    })
+    if (res.status !== 201) {
+      actionError.set(responseMessage(res.data, 'Could not provision cluster.'))
+      return
+    }
+    name.set('')
+    notice.set(`Provisioned dedicated cluster "${res.data.data.name}" at ${res.data.data.hostname}.`)
+    await load()
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function resizeCluster(cluster: ClusterRow): Promise<void> {
+  if (busy())
+    return
+  busy.set(true)
+  actionError.set('')
+  notice.set('')
+  try {
+    const targetSize = resizeSize()[cluster.id] || cluster.size
+    const res = await send({ method: 'POST', path: `/api/clusters/${encodeURIComponent(cluster.id)}/resize`, body: { size: targetSize, replicas: cluster.replicas } })
+    if (res.status !== 200) {
+      actionError.set(responseMessage(res.data, 'Could not resize cluster.'))
+      return
+    }
+    notice.set(`Resized "${cluster.name}" to ${targetSize}.`)
+    await load()
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function replaceCluster(cluster: ClusterRow): Promise<void> {
+  if (busy())
+    return
+  busy.set(true)
+  actionError.set('')
+  notice.set('')
+  try {
+    const res = await send({ method: 'POST', path: `/api/clusters/${encodeURIComponent(cluster.id)}/replace`, body: {} })
+    if (res.status !== 200) {
+      actionError.set(responseMessage(res.data, 'Could not replace cluster.'))
+      return
+    }
+    notice.set(`Completed blue/green replacement of "${cluster.name}".`)
+    await load()
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function destroyCluster(cluster: ClusterRow): Promise<void> {
+  if (busy())
+    return
+  busy.set(true)
+  actionError.set('')
+  notice.set('')
+  try {
+    const res = await send({ method: 'DELETE', path: `/api/clusters/${encodeURIComponent(cluster.id)}` })
+    if (res.status !== 200) {
+      actionError.set(responseMessage(res.data, 'Could not delete cluster.'))
+      return
+    }
+    notice.set(`Deleted dedicated cluster "${cluster.name}" after final snapshot.`)
+    await load()
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+function setClusterResizeSize(id: string, event: Event): void {
+  resizeSize.set({ ...resizeSize(), [id]: (event.target as HTMLSelectElement).value })
+}
+
+load()
+</script>
+
+@extends('dashboard')
+@section('content')
+<PageHeader title="Dedicated clusters" description="Isolated zig-search machines provisioned through ts-cloud with DNS, TLS and optional read replicas." />
+
+<p :if="view() === 'loading'" class="mt-6 text-fg-muted text-sm">Loading...</p>
+<div :if="view() === 'error'" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
+
+<div :if="view() === 'ready'" class="flex flex-col gap-6 mt-6">
+  <div :if="actionError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ actionError() }}</div>
+  <div :if="notice()" role="status" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel">{{ notice() }}</div>
+
+  <form :if="canManage()" @submit="createCluster" class="grid gap-4 md:grid-cols-5 p-5 bg-panel border border-line rounded-panel" data-clusters="create">
+    <div class="md:col-span-2">
+      <label for="cluster-name" class="block mb-1 font-medium text-fg-muted text-xs">Cluster name</label>
+      <input id="cluster-name" type="text" required maxlength="100" placeholder="eu-prod-search" :model="name" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+    </div>
+    <div>
+      <label for="cluster-size" class="block mb-1 font-medium text-fg-muted text-xs">Size</label>
+      <select id="cluster-size" :model="size" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+        @foreach(sizes as spec)
+          <option value="{{ spec.id }}">{{ spec.id }} (${{ (spec.hourlyCents / 100).toFixed(2) }}/hr)</option>
+        @endforeach
+      </select>
+    </div>
+    <div>
+      <label for="cluster-region" class="block mb-1 font-medium text-fg-muted text-xs">Region</label>
+      <select id="cluster-region" :model="region" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+        @foreach(regions as reg)
+          <option value="{{ reg.id }}">{{ reg.label }}</option>
+        @endforeach
+      </select>
+    </div>
+    <div class="flex gap-2 items-end">
+      <div class="w-20">
+        <label for="cluster-replicas" class="block mb-1 font-medium text-fg-muted text-xs">Replicas</label>
+        <input id="cluster-replicas" type="number" min="0" max="{{ maxReplicas }}" :model="replicas" class="px-2.5 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      </div>
+      <button type="submit" :disabled="busy()" class="flex-1 px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Provision</button>
+    </div>
+  </form>
+
+  <div :if="clusters().length === 0">
+    <EmptyState title="No dedicated clusters yet" description="Provision a dedicated zig-search cluster in any supported region, or run immediately on the shared pool." />
+  </div>
+
+  <ul :if="clusters().length > 0" class="flex flex-col gap-4" data-clusters="list">
+    <li :for="cluster in clusters()" class="p-5 bg-panel border border-line rounded-panel" :data-cluster="cluster.id">
+      <div class="flex flex-wrap gap-3 items-start justify-between">
+        <div>
+          <div class="flex gap-2 items-center">
+            <h2 class="font-semibold text-base text-fg">{{ cluster.name }}</h2>
+            <Badge size="sm" variant="success">{{ cluster.status }}</Badge>
+          </div>
+          <p class="mt-1 font-mono text-fg-muted text-xs">{{ cluster.endpoint }}</p>
+          <p class="mt-1 text-fg-muted text-xs">{{ cluster.size }} · {{ cluster.region }} · {{ cluster.nodes }} node(s) · ${{ (cluster.hourlyCents / 100).toFixed(2) }}/hr</p>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center">
+          <a :href="`/status/${encodeURIComponent(cluster.slug)}`" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Status page</a>
+          <select :if="canManage()" :value="resizeSize()[cluster.id] || cluster.size" @change="setClusterResizeSize(cluster.id, $event)" class="px-2.5 py-1.5 text-fg text-xs bg-surface border border-border rounded-control">
+            @foreach(sizes as spec)
+              <option value="{{ spec.id }}">{{ spec.id }}</option>
+            @endforeach
+          </select>
+          <button :if="canManage()" type="button" :disabled="busy()" @click="resizeCluster(cluster)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Resize</button>
+          <button :if="canManage()" type="button" :disabled="busy()" @click="replaceCluster(cluster)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Replace</button>
+          <button :if="canManage()" type="button" :disabled="busy()" @click="destroyCluster(cluster)" class="px-3 py-1.5 text-danger text-xs hover:bg-danger-soft border border-danger-line rounded-control">Delete</button>
+        </div>
+      </div>
+      <div :if="cluster.plan && cluster.plan.steps && cluster.plan.steps.length > 0" class="mt-4 pt-3 border-line border-t">
+        <p class="font-medium text-fg-muted text-xs">Latest ts-cloud plan ({{ cluster.plan.action }})</p>
+        <ol class="flex flex-col gap-1 mt-1.5 pl-4 list-decimal text-fg-muted text-xs">
+          <li :for="step in cluster.plan.steps">{{ step }}</li>
+        </ol>
+      </div>
+    </li>
+  </ul>
+</div>
+@endsection
