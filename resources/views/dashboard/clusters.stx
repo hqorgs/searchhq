@@ -40,6 +40,7 @@ interface ClusterRow {
   plan?: {
     action: string
     providerInstanceType: string
+    pantryPackages?: string[]
     storage?: {
       volumeType: string
       storageGb: number
@@ -316,6 +317,7 @@ load()
         <span class="px-2 py-0.5 text-fg-muted bg-surface border border-line rounded-control">THP={{ cluster.plan.optimizations.thp }} · SwapMax={{ cluster.plan.optimizations.memorySwapMax }} · NOFILE={{ cluster.plan.optimizations.limitNoFile }}</span>
         <span class="px-2 py-0.5 text-fg-muted bg-surface border border-line rounded-control">{{ cluster.plan.optimizations.proxyEngine }} HTTP/3 · Zstd</span>
         <span class="px-2 py-0.5 text-fg-muted bg-surface border border-line rounded-control">Snapshots: {{ cluster.plan.optimizations.backup.schedule }} ({{ cluster.plan.optimizations.backup.ioPriority }} I/O)</span>
+        <span :if="cluster.plan.pantryPackages && cluster.plan.pantryPackages.length > 0" class="px-2 py-0.5 text-fg-muted bg-surface border border-line rounded-control">Pantry: {{ cluster.plan.pantryPackages.join(' · ') }}</span>
         <span class="px-2 py-0.5 text-fg-muted bg-surface border border-line rounded-control">Access: {{ cluster.plan.optimizations.sshStrategy }}</span>
       </div>
 

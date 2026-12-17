@@ -39,6 +39,7 @@ export interface ClusterLifecyclePlan {
   replicas: number
   version: string
   estimatedCloudMonthlyUsd: number
+  pantryPackages: string[]
   storage: {
     volumeType: string
     storageGb: number
@@ -327,7 +328,7 @@ export function buildClusterPlan(input: {
     if (input.replicas > 0)
       steps.push(`Provision ${input.replicas} multi-AZ read replica(s) across ${topology.slice(1).map(n => n.az).join(', ')} on private VPC ${privateCidr}`)
     steps.push('Apply Linux kernel tuning (vm.max_map_count=262144, vm.swappiness=1, BBR TCP, THP=madvise) and format/mount XFS NVMe volume')
-    steps.push(`Install ${providerSpec.arch} zig-search@${version} via Pantry with hardened systemd unit (MemorySwapMax=0, OOMScoreAdjust=-500, LimitNOFILE=262144)`)
+    steps.push(`Install ${providerSpec.arch} packages via Pantry (${[`github.com/zig-utils/zig-search@${version}`, ...(proxyEngine === 'caddy' ? ['caddyserver.com'] : []), 'aws.amazon.com/cli'].join(', ')}) with hardened systemd unit (MemorySwapMax=0, OOMScoreAdjust=-500, LimitNOFILE=262144)`)
     steps.push(`Configure tuned ${proxyEngine} TLS (HTTP/3, Zstd/Gzip, keep-alive pool), default-deny firewall, and idle-IO zero-copy snapshots to ${backupBucket}`)
     steps.push(`Upsert DNS A record for ${input.hostname}${input.replicas > 0 ? ` + read.${input.hostname}` : ''} (TTL 60s) and verify GET /health`)
   }
@@ -369,6 +370,11 @@ export function buildClusterPlan(input: {
     replicas: input.replicas,
     version,
     estimatedCloudMonthlyUsd: inst.monthlyUsd * topology.length,
+    pantryPackages: [
+      `github.com/zig-utils/zig-search@${version}`,
+      ...(proxyEngine === 'caddy' ? ['caddyserver.com'] : []),
+      'aws.amazon.com/cli',
+    ],
     storage: {
       volumeType: inst.volumeType,
       storageGb: sizeSpec.storageGb,

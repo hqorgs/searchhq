@@ -110,6 +110,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect(c.plan.optimizations.oomScoreAdjust).toBe(-500)
     expect(c.plan.optimizations.sshStrategy).toBe('aws-ssm')
     expect(c.plan.optimizations.backup.ioPriority).toBe('idle')
+    expect(c.plan.pantryPackages).toEqual(['github.com/zig-utils/zig-search@0.1.1', 'aws.amazon.com/cli'])
     expect(JSON.stringify(c.plan.iamPolicy.document)).toContain('ssm:SendCommand')
 
     // Rejects mismatched provider + region
