@@ -1,0 +1,66 @@
+{{-- Multi-cloud / Bring Your Own Cloud (BYOC) provisioning diagram: SearchHQ
+  control plane provisions tuned zig-search clusters into AWS, Hetzner, GCP,
+  DigitalOcean or the SearchHQ managed pool via ts-cloud. --}}
+<div class="p-6 sm:p-8 border border-line rounded-panel site-diagram">
+  <svg class="h-auto w-full" viewBox="0 0 880 230" fill="none" role="img" aria-label="SearchHQ multi-cloud provisioning into your AWS, Hetzner, Google Cloud, or DigitalOcean account">
+    <defs>
+      <linearGradient id="shq-cloud-hub" x1="0" y1="0" x2="220" y2="120" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#6366f1" />
+        <stop offset="100%" stop-color="#3730a3" />
+      </linearGradient>
+    </defs>
+
+    <!-- Left: Control Plane Hub -->
+    <rect x="16" y="48" width="236" height="134" rx="14" fill="url(#shq-cloud-hub)" />
+    <rect x="17.5" y="49.5" width="233" height="131" rx="12.5" stroke="#ffffff" stroke-opacity="0.22" stroke-width="1.5" />
+    <text x="36" y="78" fill="#c7d2fe" font-size="10.5" font-weight="600" font-family="var(--shq-font-mono)">SEARCHHQ CONTROL PLANE</text>
+    <text x="36" y="102" fill="#ffffff" font-size="16" font-weight="700" font-family="var(--shq-font-sans)">ts-cloud Provisioner</text>
+    <text x="36" y="125" fill="#e0e7ff" font-size="11.5" font-family="var(--shq-font-sans)">• NVMe &amp; mmap kernel tuning</text>
+    <text x="36" y="144" fill="#e0e7ff" font-size="11.5" font-family="var(--shq-font-sans)">• Automated TLS, DNS &amp; replicas</text>
+    <text x="36" y="163" fill="#e0e7ff" font-size="11.5" font-family="var(--shq-font-sans)">• S3 / GCS snapshots &amp; upgrades</text>
+
+    <!-- Connecting flow lines -->
+    <path d="M252 115 C 310 115, 310 42, 368 42" stroke="var(--shq-color-accent-solid)" stroke-width="2" stroke-dasharray="5 4" />
+    <path d="M252 115 C 310 115, 310 92, 368 92" stroke="var(--shq-color-accent-solid)" stroke-width="2" />
+    <path d="M252 115 C 310 115, 310 142, 368 142" stroke="var(--shq-color-accent-solid)" stroke-width="2" />
+    <path d="M252 115 C 310 115, 310 190, 368 190" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5 4" />
+
+    <!-- Middle: Cloud Targets -->
+    <!-- AWS -->
+    <rect x="368" y="18" width="236" height="44" rx="10" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
+    <circle cx="390" cy="40" r="8" fill="#f59e0b" fill-opacity="0.2" stroke="#f59e0b" stroke-width="1.5" />
+    <text x="408" y="37" fill="var(--shq-color-fg)" font-size="12.5" font-weight="600" font-family="var(--shq-font-sans)">AWS (Graviton c7g / r7g)</text>
+    <text x="408" y="52" fill="var(--shq-color-fg-muted)" font-size="10.5" font-family="var(--shq-font-mono)">Your VPC · AWS credits · 0% markup</text>
+
+    <!-- Hetzner -->
+    <rect x="368" y="70" width="236" height="44" rx="10" fill="var(--shq-color-surface)" stroke="var(--shq-color-accent-solid)" stroke-width="1.5" />
+    <circle cx="390" cy="92" r="8" fill="#ef4444" fill-opacity="0.2" stroke="#ef4444" stroke-width="1.5" />
+    <text x="408" y="89" fill="var(--shq-color-fg)" font-size="12.5" font-weight="600" font-family="var(--shq-font-sans)">Hetzner Cloud (NVMe)</text>
+    <text x="408" y="104" fill="var(--shq-color-fg-muted)" font-size="10.5" font-family="var(--shq-font-mono)">EU &amp; US · lowest $/GB NVMe</text>
+
+    <!-- GCP -->
+    <rect x="368" y="122" width="236" height="44" rx="10" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
+    <circle cx="390" cy="144" r="8" fill="#3b82f6" fill-opacity="0.2" stroke="#3b82f6" stroke-width="1.5" />
+    <text x="408" y="141" fill="var(--shq-color-fg)" font-size="12.5" font-weight="600" font-family="var(--shq-font-sans)">Google Cloud &amp; DigitalOcean</text>
+    <text x="408" y="156" fill="var(--shq-color-fg-muted)" font-size="10.5" font-family="var(--shq-font-mono)">Private networking · GCS / Spaces</text>
+
+    <!-- SearchHQ Pool -->
+    <rect x="368" y="170" width="236" height="44" rx="10" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.5" stroke-width="1.2" />
+    <circle cx="390" cy="192" r="8" fill="#38bdf8" fill-opacity="0.3" stroke="#38bdf8" stroke-width="1.5" />
+    <text x="408" y="189" fill="var(--shq-color-accent-soft-ink)" font-size="12.5" font-weight="600" font-family="var(--shq-font-sans)">SearchHQ Managed Pool</text>
+    <text x="408" y="204" fill="var(--shq-color-accent-soft-ink)" font-size="10.5" font-family="var(--shq-font-mono)">Instant signup · $0 free tier</text>
+
+    <!-- Right: Direct traffic note (queries never touch control plane) -->
+    <path d="M604 40 L 656 115" stroke="var(--shq-color-line-strong)" stroke-width="1.3" />
+    <path d="M604 92 L 656 115" stroke="var(--shq-color-line-strong)" stroke-width="1.3" />
+    <path d="M604 144 L 656 115" stroke="var(--shq-color-line-strong)" stroke-width="1.3" />
+    <path d="M604 192 L 656 115" stroke="var(--shq-color-line-strong)" stroke-width="1.3" />
+
+    <rect x="656" y="54" width="208" height="122" rx="14" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.4" />
+    <text x="674" y="80" fill="var(--shq-color-success)" font-size="10.5" font-weight="600" font-family="var(--shq-font-mono)">DIRECT DATA PLANE</text>
+    <text x="674" y="102" fill="var(--shq-color-fg)" font-size="14" font-weight="600" font-family="var(--shq-font-sans)">Your Apps &amp; Browsers</text>
+    <text x="674" y="124" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-sans)">Queries hit zig-search</text>
+    <text x="674" y="140" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-sans)">directly — zero proxy hop,</text>
+    <text x="674" y="156" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-sans)">data stays in your account.</text>
+  </svg>
+</div>

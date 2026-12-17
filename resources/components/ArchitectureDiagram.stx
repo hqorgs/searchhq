@@ -1,0 +1,65 @@
+{{-- Side-by-side architectural SVG diagram contrasting RAM-bound in-memory
+  search engines against zig-search's memory-mapped immutable segments and
+  atomic alias swaps. Pure semantic SVG (zero JS, light & dark mode safe). --}}
+<div class="grid gap-4 lg:grid-cols-2 mt-8">
+  <figure class="flex flex-col p-6 border border-line rounded-panel site-diagram">
+    <figcaption class="flex gap-2 items-center justify-between">
+      <span class="font-semibold text-fg text-sm">Traditional in-memory engine</span>
+      <span class="px-2 py-0.5 font-mono text-danger-soft-ink text-xs bg-danger-soft rounded-pill">2× RAM to reindex</span>
+    </figcaption>
+    <svg class="mt-4 h-auto w-full" viewBox="0 0 460 190" fill="none" role="img" aria-label="In-memory search engine RAM exhaustion during reindex">
+      <!-- Machine RAM frame -->
+      <rect x="8" y="14" width="444" height="122" rx="12" fill="var(--shq-color-surface)" stroke="var(--shq-color-line)" stroke-width="1.5" />
+      <text x="22" y="34" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-mono)">MACHINE RAM (BOUNDED HEAP)</text>
+      <!-- Live index occupying 62% of RAM -->
+      <rect x="22" y="48" width="246" height="44" rx="8" fill="var(--shq-color-surface-sunken)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
+      <text x="36" y="68" fill="var(--shq-color-fg)" font-size="12" font-weight="600" font-family="var(--shq-font-sans)">Live Index (pinned in heap)</text>
+      <text x="36" y="83" fill="var(--shq-color-fg-muted)" font-size="10.5" font-family="var(--shq-font-mono)">every posting &amp; trie held in RAM</text>
+      <!-- Incoming rebuild overflowing RAM wall -->
+      <rect x="276" y="48" width="164" height="44" rx="8" fill="var(--shq-color-danger-soft)" stroke="var(--shq-color-danger)" stroke-width="1.5" stroke-dasharray="5 3" />
+      <text x="290" y="68" fill="var(--shq-color-danger-soft-ink)" font-size="12" font-weight="600" font-family="var(--shq-font-sans)">New Release Import</text>
+      <text x="290" y="83" fill="var(--shq-color-danger)" font-size="10.5" font-family="var(--shq-font-mono)">OOM / double box size</text>
+      <!-- OOM threshold line -->
+      <line x1="408" y1="40" x2="408" y2="124" stroke="var(--shq-color-danger)" stroke-width="1.5" stroke-dasharray="3 3" />
+      <text x="348" y="118" fill="var(--shq-color-danger)" font-size="10" font-weight="600" font-family="var(--shq-font-mono)">RAM LIMIT</text>
+      <!-- Footnote -->
+      <text x="10" y="160" fill="var(--shq-color-fg-muted)" font-size="11.5" font-family="var(--shq-font-sans)">Index size dictates instance RAM. Zero-downtime swaps require</text>
+      <text x="10" y="177" fill="var(--shq-color-fg-muted)" font-size="11.5" font-family="var(--shq-font-sans)">paying for more than 2× your live index memory at all times.</text>
+    </svg>
+  </figure>
+
+  <figure class="flex flex-col p-6 border border-accent/40 rounded-panel site-diagram">
+    <figcaption class="flex gap-2 items-center justify-between">
+      <span class="font-semibold text-fg text-sm">SearchHQ · zig-search engine</span>
+      <span class="px-2 py-0.5 font-mono text-success-soft-ink text-xs bg-success-soft rounded-pill">On-disk mmap + atomic swap</span>
+    </figcaption>
+    <svg class="mt-4 h-auto w-full" viewBox="0 0 460 190" fill="none" role="img" aria-label="zig-search memory-mapped segments and atomic alias swap">
+      <!-- Page cache strip (compact) -->
+      <rect x="8" y="14" width="444" height="50" rx="10" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.45" stroke-width="1.5" />
+      <text x="22" y="33" fill="var(--shq-color-accent-soft-ink)" font-size="10.5" font-weight="600" font-family="var(--shq-font-mono)">OS PAGE CACHE (HOT BLOCKS ONLY)</text>
+      <rect x="22" y="41" width="96" height="14" rx="4" fill="var(--shq-color-accent-solid)" />
+      <rect x="124" y="41" width="64" height="14" rx="4" fill="#38bdf8" />
+      <rect x="194" y="41" width="44" height="14" rx="4" fill="var(--shq-color-accent-solid)" fill-opacity="0.45" />
+      <text x="250" y="52" fill="var(--shq-color-accent-soft-ink)" font-size="10" font-family="var(--shq-font-mono)">bounded RAM · zero GC pauses</text>
+      <!-- NVMe Disk segments + atomic alias swap -->
+      <rect x="8" y="74" width="444" height="62" rx="10" fill="var(--shq-color-surface)" stroke="var(--shq-color-line)" stroke-width="1.5" />
+      <text x="22" y="92" fill="var(--shq-color-fg-muted)" font-size="10.5" font-family="var(--shq-font-mono)">NVMe DISK · IMMUTABLE SEGMENTS + WAL</text>
+      <!-- Live collection v1 -->
+      <rect x="22" y="100" width="132" height="26" rx="6" fill="var(--shq-color-panel)" stroke="var(--shq-color-accent-solid)" stroke-width="1.4" />
+      <text x="34" y="117" fill="var(--shq-color-fg)" font-size="11" font-family="var(--shq-font-mono)">streets_v1 (.zseg)</text>
+      <!-- Swap arrow -->
+      <path d="M164 113H212" stroke="var(--shq-color-accent-solid)" stroke-width="2" stroke-linecap="round" />
+      <path d="M206 108L213 113L206 118" stroke="var(--shq-color-accent-solid)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+      <text x="166" y="106" fill="var(--shq-color-accent)" font-size="9.5" font-weight="600" font-family="var(--shq-font-mono)">1-step</text>
+      <!-- Staged collection v2 beside v1 -->
+      <rect x="222" y="100" width="132" height="26" rx="6" fill="var(--shq-color-success-soft)" stroke="var(--shq-color-success)" stroke-width="1.4" />
+      <text x="234" y="117" fill="var(--shq-color-success-soft-ink)" font-size="11" font-family="var(--shq-font-mono)">streets_v2 (ready)</text>
+      <!-- S3 snapshot pill -->
+      <rect x="364" y="100" width="76" height="26" rx="6" fill="var(--shq-color-panel)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
+      <text x="374" y="117" fill="var(--shq-color-fg-muted)" font-size="10.5" font-family="var(--shq-font-mono)">S3 snap</text>
+      <!-- Footnote -->
+      <text x="10" y="160" fill="var(--shq-color-fg-muted)" font-size="11.5" font-family="var(--shq-font-sans)">Build the next release beside live traffic with bounded memory,</text>
+      <text x="10" y="177" fill="var(--shq-color-fg-muted)" font-size="11.5" font-family="var(--shq-font-sans)">then flip the alias atomically with zero dropped searches.</text>
+    </svg>
+  </figure>
+</div>

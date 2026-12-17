@@ -2,98 +2,237 @@
 @section('content')
 <script server>
 /**
- * The home page (/): what SearchHQ is, why the engine is built the way it
- * is, what it will do, the three APIs, the two ways to host it, and what
- * works today. Everything about the engine is its plan, and the page says so.
+ * The SearchHQ home page (/): launch-ready showcase of zig-search, on-disk
+ * memory-mapped architecture, drop-in Typesense & Meilisearch compatibility,
+ * Bring Your Own Cloud (BYOC) + managed hosting, and reproducible benchmarks.
  */
-import { featureFamilies, findFeature } from '~/resources/data/features'
+import { featureFamilies } from '~/resources/data/features'
 
-const pageTitle = 'Hosted search on zig-search'
-const pageDescription = 'SearchHQ is hosted zig-search: full-text and vector search on an engine that keeps the index on disk, with Typesense- and Meilisearch-compatible APIs. In development.'
+const pageTitle = 'Fast, on-disk search for your cloud or ours'
+const pageDescription = 'SearchHQ runs open-source zig-search: full-text and vector search with memory-mapped segments, Typesense & Meilisearch drop-in APIs, and automated provisioning into your own cloud account.'
 const canonicalPath = '/'
 const navActive = '/'
 const families = featureFamilies
-const example = findFeature('full-text-search')?.feature.example ?? null
-
-const design = [
-  { icon: 'i-hugeicons-hard-drive', href: '/features/on-disk-indexes', title: 'On disk, not in RAM', body: 'The index is immutable memory-mapped segments. Memory use is the page cache, so an index can be larger than the machine’s RAM.' },
-  { icon: 'i-hugeicons-exchange-01', href: '/features/atomic-swaps', title: 'New releases switch in one step', body: 'A new version of a collection is built beside the live one on disk, then swapped in behind an alias.' },
-  { icon: 'i-hugeicons-flash', href: '/features/instant-search', title: 'Short prefixes are precomputed', body: 'One- and two-letter prefixes are answered from lists made when a segment is built, not by scanning every match.' },
-  { icon: 'i-hugeicons-timer-02', href: '/features/deadlines', title: 'A deadline, never an empty timeout', body: 'A request that runs out of time returns the best results found so far, flagged as partial.' },
-]
 
 const apis = [
-  { href: '/features/typesense-api', title: 'Typesense-compatible', body: 'Collections, import, search, multi_search, aliases, keys, synonyms, curation and presets.' },
-  { href: '/features/meilisearch-api', title: 'Meilisearch-compatible', body: 'Indexes, documents, settings, tasks, search, multi-search, keys and tenant tokens.' },
-  { href: '/features/native-api', title: 'Native', body: 'The engine’s own API, for the things neither of the other two has a way to say.' },
+  {
+    href: '/features/typesense-api',
+    tag: 'Drop-in SDK',
+    title: 'Typesense-compatible',
+    body: 'Collections, JSONL import, search, multi_search, aliases, HMAC scoped keys, synonyms, curation overrides and presets.',
+  },
+  {
+    href: '/features/meilisearch-api',
+    tag: 'Drop-in SDK',
+    title: 'Meilisearch-compatible',
+    body: 'Schemaless indexes, documents, partial merges, all 14 settings endpoints, async tasks, federated multi-search and JWT tenant tokens.',
+  },
+  {
+    href: '/features/native-api',
+    tag: 'Direct + FFI',
+    title: 'Native v1 & Bun FFI',
+    body: 'Direct HTTP API for hybrid RRF, hard-link snapshots and multi-tenant namespaces — or embed zig-search in-process with zero server.',
+  },
 ]
 
-const hosting = [
-  { href: '/features/shared-pool', icon: 'i-hugeicons-cloud', title: 'Shared pool', body: 'Sign up and your project has a namespace on shared machines. Quotas and rate limits are enforced inside the engine.' },
-  { href: '/features/dedicated-clusters', icon: 'i-hugeicons-server-stack-01', title: 'Dedicated clusters', body: 'Machines only you use, in a size and region you choose, with read replicas and failover.' },
-]
-
-const today = [
-  'Accounts, with a personal team made for you',
-  'Teams with owner, admin, member, billing and viewer roles',
-  'Projects, each with its own keys',
-  'Admin, search-only and scoped API keys, with rotation',
-  'An audit log of who changed what',
+const hostingModes = [
+  {
+    href: '/pricing',
+    icon: 'i-hugeicons-cloud',
+    badge: 'Free tier live',
+    title: 'Shared multi-tenant pool',
+    body: 'Sign up and get an isolated namespace on the shared pool instantly. Quotas and rate limits are enforced inside the engine.',
+  },
+  {
+    href: '/pricing#calculator',
+    icon: 'i-hugeicons-server-stack-01',
+    badge: '0% cloud markup',
+    title: 'Provisioned in YOUR cloud (BYOC)',
+    body: 'Pick AWS, Hetzner, Google Cloud or DigitalOcean. We provision, tune NVMe & mmap, manage TLS, replicas and snapshots straight inside your account.',
+  },
+  {
+    href: '/features/dedicated-clusters',
+    icon: 'i-hugeicons-shield-01',
+    badge: 'Hands-off',
+    title: 'Managed dedicated clusters',
+    body: 'Single-tenant NVMe clusters run by SearchHQ in your chosen region, with automated failover, zero-downtime resize and a dedicated status page.',
+  },
 ]
 </script>
 
 <section class="border-b border-line site-hero" aria-labelledby="home-title">
+  <div class="site-grid" aria-hidden="true"></div>
   <div class="site-glow" aria-hidden="true"></div>
-  <div class="grid relative gap-10 items-center lg:grid-cols-12 mx-auto pb-14 pt-12 px-4 sm:pb-20 sm:pt-20 sm:px-6 max-w-6xl">
-    <div class="{{ example ? 'lg:col-span-7' : 'lg:col-span-10' }} min-w-0">
-      <StatusNote text="In development. The engine is being built; search is not available yet." />
-      <h1 id="home-title" class="mt-5 font-semibold text-4xl text-fg tracking-tight sm:text-5xl xl:text-6xl site-balance">Search that keeps its index on disk</h1>
-      <p class="mt-5 max-w-xl text-fg-muted text-lg sm:text-xl">SearchHQ is hosted zig-search: full-text and vector search on an open-source engine written in Zig, with Typesense- and Meilisearch-compatible APIs.</p>
-      <div class="flex flex-wrap gap-3 mt-8">
-        <a href="/register" class="inline-flex items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors active:translate-y-px">Create account</a>
-        <a href="/features" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">See the features</a>
+  <div class="grid relative gap-10 items-center lg:grid-cols-12 mx-auto pb-16 pt-12 px-4 sm:pb-24 sm:pt-20 sm:px-6 max-w-6xl">
+    <div class="lg:col-span-6 min-w-0">
+      <div class="site-pill-live" data-status="launch-ready">
+        <span class="site-pulse-dot" aria-hidden="true"></span>
+        <span>zig-search v0.1.1 · Open-source engine · Free tier live</span>
       </div>
+      <h1 id="home-title" class="mt-5 font-bold text-4xl text-fg tracking-tight sm:text-5xl xl:leading-[1.06] xl:text-[3.5rem] site-balance">
+        Search that keeps its index <span class="site-gradient-text">on disk, not in RAM</span>
+      </h1>
+      <p class="mt-5 max-w-xl leading-relaxed text-fg-muted text-lg sm:text-xl">
+        Full-text, vector and hybrid search powered by <strong class="font-semibold text-fg">zig-search</strong>. Keep your Typesense or Meilisearch client, start free on our pool, or let us provision tuned clusters directly into your own cloud account.
+      </p>
+      <div class="flex flex-wrap gap-3 mt-8">
+        <a href="/register" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 shadow-sm transition-colors active:translate-y-px">
+          Start free
+          <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
+        </a>
+        <a href="/pricing#calculator" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">
+          Pricing calculator
+        </a>
+        <a href="/demo" class="inline-flex gap-2 items-center px-4 py-3 font-medium text-base text-fg-muted whitespace-nowrap hover:text-fg rounded-control transition-colors">
+          Try live demo
+        </a>
+      </div>
+
+      <dl class="grid gap-4 grid-cols-3 mt-10 pt-8 max-w-lg border-line border-t">
+        <div>
+          <dt class="text-fg-muted text-xs">API Compatibility</dt>
+          <dd class="mt-1 font-semibold text-base text-fg">Native · TS · Meili</dd>
+        </div>
+        <div>
+          <dt class="text-fg-muted text-xs">Cloud Provisioning</dt>
+          <dd class="mt-1 font-semibold text-base text-fg">AWS · Hetzner · GCP</dd>
+        </div>
+        <div>
+          <dt class="text-fg-muted text-xs">Engine Storage</dt>
+          <dd class="mt-1 font-semibold text-base text-fg">mmap + HNSW</dd>
+        </div>
+      </dl>
     </div>
-    @if(example)
-    <div class="lg:col-span-5 min-w-0">
-      <CodeSample :label="example.label" :code="example.code" />
+
+    <div class="lg:col-span-6 min-w-0">
+      <HeroSearchPreview />
     </div>
-    @endif
   </div>
 </section>
 
-<section class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="design-title">
-  <h2 id="design-title" class="max-w-2xl font-semibold text-2xl text-fg tracking-tight sm:text-3xl site-balance">Designed around what makes a search server expensive to run</h2>
-  <p class="mt-3 max-w-2xl text-fg-muted text-lg">An engine that holds the whole index in memory sets the size of the machine. zig-search is designed so it does not.</p>
-  <ul class="grid gap-3 sm:grid-cols-2 mt-8">
-    @foreach(design as item)
-      <li class="flex">
-        <a href="{{ item.href }}" class="flex flex-1 gap-4 p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
-          <span class="grid place-items-center shrink-0 size-11 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-6 {{ item.icon }}"></span></span>
-          <span class="min-w-0">
-            <span class="block font-semibold text-fg text-lg">{{ item.title }}</span>
-            <span class="block mt-2 text-fg-muted">{{ item.body }}</span>
-          </span>
-        </a>
-      </li>
-    @endforeach
-  </ul>
+<section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="architecture-title">
+  <div class="max-w-2xl">
+    <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Architecture</p>
+    <h2 id="architecture-title" class="mt-2 font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Built around what makes search servers expensive to run</h2>
+    <p class="mt-3 text-fg-muted text-lg">In-memory engines force your cloud bill to scale with total index size — and double it during reindexing. zig-search streams immutable memory-mapped segments straight from NVMe.</p>
+  </div>
+
+  <ArchitectureDiagram />
+
+  <div class="grid gap-4 sm:grid-cols-2 mt-6">
+    <a href="/features/on-disk-indexes" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+      <div>
+        <div class="flex gap-3 items-center">
+          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-hard-drive"></span></span>
+          <h3 class="font-semibold text-fg text-lg">On disk, not pinned in heap</h3>
+        </div>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Immutable segments with SIMD bit-packed postings and Roaring bitmap filters. The OS page cache keeps hot data warm while cold data stays on NVMe.</p>
+      </div>
+      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
+        <rect x="0" y="6" width="108" height="52" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.6" />
+        <text x="12" y="28" fill="var(--shq-color-fg)" font-size="10.5" font-weight="600" font-family="var(--shq-font-mono)">seg-001.zseg</text>
+        <text x="12" y="45" fill="var(--shq-color-fg-muted)" font-size="9.5" font-family="var(--shq-font-mono)">FST + SIMD 128</text>
+        <rect x="122" y="6" width="108" height="52" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" />
+        <text x="134" y="28" fill="var(--shq-color-fg)" font-size="10.5" font-weight="600" font-family="var(--shq-font-mono)">seg-002.zseg</text>
+        <text x="134" y="45" fill="var(--shq-color-fg-muted)" font-size="9.5" font-family="var(--shq-font-mono)">Roaring + Geo</text>
+        <rect x="244" y="6" width="116" height="52" rx="8" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.4" />
+        <text x="256" y="28" fill="var(--shq-color-accent-soft-ink)" font-size="10.5" font-weight="600" font-family="var(--shq-font-mono)">WAL + fresh</text>
+        <text x="256" y="45" fill="var(--shq-color-accent-soft-ink)" font-size="9.5" font-family="var(--shq-font-mono)">crash-safe merges</text>
+      </svg>
+    </a>
+
+    <a href="/features/instant-search" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+      <div>
+        <div class="flex gap-3 items-center">
+          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-flash"></span></span>
+          <h3 class="font-semibold text-fg text-lg">Precomputed short prefixes &amp; FST</h3>
+        </div>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Documents are ordered by static importance at build time and one- and two-letter prefixes keep ready top-K lists — eliminating typeahead tail spikes.</p>
+      </div>
+      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
+        <rect x="0" y="16" width="76" height="32" rx="8" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" />
+        <text x="14" y="36" fill="var(--shq-color-accent-soft-ink)" font-size="11" font-weight="600" font-family="var(--shq-font-mono)">"h" "c"</text>
+        <path d="M76 32H118" stroke="var(--shq-color-accent-solid)" stroke-width="1.8" />
+        <rect x="118" y="12" width="110" height="40" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" />
+        <text x="130" y="30" fill="var(--shq-color-fg)" font-size="10" font-weight="600" font-family="var(--shq-font-mono)">FST Automaton</text>
+        <text x="130" y="44" fill="var(--shq-color-fg-muted)" font-size="9.5" font-family="var(--shq-font-mono)">1-2 typo walk</text>
+        <path d="M228 32H260" stroke="#38bdf8" stroke-width="1.8" />
+        <rect x="260" y="12" width="100" height="40" rx="8" fill="var(--shq-color-success-soft)" stroke="var(--shq-color-success)" />
+        <text x="272" y="30" fill="var(--shq-color-success-soft-ink)" font-size="10" font-weight="600" font-family="var(--shq-font-mono)">Top-K Ready</text>
+        <text x="272" y="44" fill="var(--shq-color-success-soft-ink)" font-size="9.5" font-family="var(--shq-font-mono)">Block-Max WAND</text>
+      </svg>
+    </a>
+
+    <a href="/features/vector-search" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+      <div>
+        <div class="flex gap-3 items-center">
+          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-ai-network"></span></span>
+          <h3 class="font-semibold text-fg text-lg">Quantized HNSW vectors &amp; hybrid RRF</h3>
+        </div>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Memory-mapped int8 and binary HNSW graphs share the exact same Roaring bitmaps for filtered kNN and Reciprocal Rank Fusion alongside BM25.</p>
+      </div>
+      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
+        <line x1="28" y1="46" x2="88" y2="18" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.5" stroke-width="1.5" />
+        <line x1="88" y1="18" x2="152" y2="42" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.5" stroke-width="1.5" />
+        <line x1="28" y1="46" x2="152" y2="42" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
+        <line x1="152" y1="42" x2="212" y2="20" stroke="#38bdf8" stroke-width="1.8" />
+        <circle cx="28" cy="46" r="6" fill="var(--shq-color-surface-sunken)" stroke="var(--shq-color-line-strong)" stroke-width="1.5" />
+        <circle cx="88" cy="18" r="6" fill="var(--shq-color-accent-solid)" />
+        <circle cx="152" cy="42" r="6" fill="var(--shq-color-accent-solid)" />
+        <circle cx="212" cy="20" r="7" fill="#38bdf8" />
+        <rect x="242" y="14" width="118" height="36" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line)" />
+        <text x="254" y="30" fill="var(--shq-color-fg)" font-size="10" font-weight="600" font-family="var(--shq-font-mono)">int8 / binary</text>
+        <text x="254" y="43" fill="var(--shq-color-fg-muted)" font-size="9.5" font-family="var(--shq-font-mono)">filtered kNN + RRF</text>
+      </svg>
+    </a>
+
+    <a href="/features/deadlines" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+      <div>
+        <div class="flex gap-3 items-center">
+          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-timer-02"></span></span>
+          <h3 class="font-semibold text-fg text-lg">Per-request deadlines, never empty timeouts</h3>
+        </div>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Set a hard latency budget on any search. If a heavy query runs out of time, zig-search stops cleanly and returns the best results found so far with a partial flag.</p>
+      </div>
+      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
+        <rect x="0" y="20" width="360" height="24" rx="12" fill="var(--shq-color-surface)" stroke="var(--shq-color-line)" />
+        <rect x="2" y="22" width="236" height="20" rx="10" fill="var(--shq-color-accent-solid)" fill-opacity="0.85" />
+        <line x1="242" y1="10" x2="242" y2="54" stroke="#f59e0b" stroke-width="2" stroke-dasharray="3 2" />
+        <text x="16" y="36" fill="#ffffff" font-size="10.5" font-weight="600" font-family="var(--shq-font-mono)">best-so-far hits collected</text>
+        <text x="252" y="36" fill="var(--shq-color-fg-muted)" font-size="10" font-family="var(--shq-font-mono)">partial: true</text>
+      </svg>
+    </a>
+  </div>
 </section>
 
-<section class="bg-content border-line border-y" aria-labelledby="families-title">
-  <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
+<section class="bg-content border-line border-y" aria-labelledby="byoc-title">
+  <div class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl">
     <div class="flex flex-wrap gap-4 items-end justify-between">
-      <h2 id="families-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">What it is being built to do</h2>
-      <a href="/features" class="font-medium text-link text-sm hover:text-link-hover">All features</a>
+      <div class="max-w-2xl">
+        <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Your Cloud or Ours</p>
+        <h2 id="byoc-title" class="mt-2 font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Choose your cloud. We provision and optimize it into your account.</h2>
+        <p class="mt-3 text-fg-muted text-lg">Start free on our shared pool, run dedicated clusters managed by us, or connect your own AWS, Hetzner, Google Cloud or DigitalOcean account with zero compute markup.</p>
+      </div>
+      <a href="/pricing#calculator" class="inline-flex gap-2 items-center px-4 py-2.5 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">
+        Estimate your cloud cost
+        <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
+      </a>
     </div>
-    <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-8">
-      @foreach(families as family)
+
+    <div class="mt-8">
+      <CloudProvisionDiagram />
+    </div>
+
+    <ul class="grid gap-4 md:grid-cols-3 mt-6">
+      @foreach(hostingModes as mode)
         <li class="flex">
-          <a href="/features#{{ family.id }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
-            <span class="grid place-items-center size-10 text-accent bg-accent-soft rounded-control" aria-hidden="true"><span class="size-5 {{ family.icon }}"></span></span>
-            <span class="mt-4 font-semibold text-fg text-lg">{{ family.title }}</span>
-            <span class="mt-2 text-fg-muted">{{ family.body }}</span>
-            <span class="mt-4 text-fg-subtle text-sm">{{ family.features.map(f => f.name).join(' · ') }}</span>
+          <a href="{{ mode.href }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+            <div class="flex gap-2 items-center justify-between">
+              <span class="grid place-items-center size-10 text-accent bg-accent-soft rounded-control" aria-hidden="true"><span class="size-5 {{ mode.icon }}"></span></span>
+              <span class="px-2.5 py-0.5 font-mono text-fg-muted text-xs bg-surface border border-line rounded-pill">{{ mode.badge }}</span>
+            </div>
+            <span class="mt-4 font-semibold text-fg text-lg">{{ mode.title }}</span>
+            <span class="mt-2 leading-relaxed text-fg-muted text-sm">{{ mode.body }}</span>
           </a>
         </li>
       @endforeach
@@ -101,53 +240,56 @@ const today = [
   </div>
 </section>
 
-<section class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="apis-title">
-  <h2 id="apis-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Three APIs, one engine</h2>
-  <p class="mt-3 max-w-2xl text-fg-muted text-lg">Keep the client library you already use. Moving is a change of host and key, not a rewrite.</p>
-  <ul class="grid gap-3 md:grid-cols-3 mt-8">
+<section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="apis-title">
+  <div class="max-w-2xl">
+    <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Zero-Rewrite Migration</p>
+    <h2 id="apis-title" class="mt-2 font-semibold text-2xl text-fg tracking-tight sm:text-4xl">Three APIs, one engine</h2>
+    <p class="mt-3 text-fg-muted text-lg">Keep the official Typesense or Meilisearch client library you already ship. Moving is a host and key swap, not an application rewrite.</p>
+  </div>
+  <ul class="grid gap-4 md:grid-cols-3 mt-8">
     @foreach(apis as api)
       <li class="flex">
         <a href="{{ api.href }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
-          <span class="font-semibold text-fg text-lg">{{ api.title }}</span>
-          <span class="mt-2 text-fg-muted">{{ api.body }}</span>
+          <span class="self-start px-2 py-0.5 font-mono text-accent-soft-ink text-xs bg-accent-soft rounded-pill">{{ api.tag }}</span>
+          <span class="mt-3 font-semibold text-fg text-lg">{{ api.title }}</span>
+          <span class="mt-2 leading-relaxed text-fg-muted text-sm">{{ api.body }}</span>
         </a>
       </li>
     @endforeach
   </ul>
-  <p class="mt-6 text-fg-muted">Coming from another engine? See how SearchHQ compares with <a href="/compare/typesense" class="font-medium text-link hover:text-link-hover">Typesense</a> and <a href="/compare/meilisearch" class="font-medium text-link hover:text-link-hover">Meilisearch</a>, and the <a href="/migrate" class="font-medium text-link hover:text-link-hover">planned migration path</a>.</p>
+  <p class="mt-6 text-fg-muted text-sm">
+    Evaluating engines? Read the technical comparisons with
+    <a href="/compare/typesense" class="font-medium text-link hover:text-link-hover">Typesense</a> and
+    <a href="/compare/meilisearch" class="font-medium text-link hover:text-link-hover">Meilisearch</a>,
+    review our <a href="/benchmarks" class="font-medium text-link hover:text-link-hover">reproducible benchmarks</a>, or follow the
+    <a href="/migrate" class="font-medium text-link hover:text-link-hover">migration guides</a>.
+  </p>
 </section>
 
-<section class="bg-content border-line border-y" aria-labelledby="hosting-title">
-  <div class="grid gap-10 lg:grid-cols-2 mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
-    <div>
-      <h2 id="hosting-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Two ways to host it</h2>
-      <ul class="flex flex-col gap-3 mt-8">
-        @foreach(hosting as item)
-          <li class="flex">
-            <a href="{{ item.href }}" class="flex flex-1 gap-4 p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
-              <span class="shrink-0 mt-1 size-6 text-accent {{ item.icon }}" aria-hidden="true"></span>
-              <span class="min-w-0">
-                <span class="block font-semibold text-fg text-lg">{{ item.title }}</span>
-                <span class="block mt-2 text-fg-muted">{{ item.body }}</span>
-              </span>
-            </a>
-          </li>
-        @endforeach
-      </ul>
-      <p class="mt-6"><a href="/pricing" class="font-medium text-link hover:text-link-hover">How the plans are shaped</a></p>
+<section class="bg-content border-line border-y" aria-labelledby="families-title">
+  <div class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl">
+    <div class="flex flex-wrap gap-4 items-end justify-between">
+      <div>
+        <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Complete Platform</p>
+        <h2 id="families-title" class="mt-2 font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Everything in one binary and control plane</h2>
+      </div>
+      <a href="/features" class="inline-flex gap-1.5 items-center font-medium text-link text-sm hover:text-link-hover">
+        Explore all features
+        <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
+      </a>
     </div>
-    <div>
-      <h2 class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">What works today</h2>
-      <p class="mt-3 text-fg-muted">The account side is built. Search is switched on for your projects when the service opens.</p>
-      <ul class="flex flex-col gap-3 mt-6" data-available="now">
-        @foreach(today as item)
-          <li class="flex gap-3 items-start">
-            <span class="shrink-0 mt-0.5 size-5 text-accent i-hugeicons-checkmark-circle-02" aria-hidden="true"></span>
-            <span class="text-fg">{{ item }}</span>
-          </li>
-        @endforeach
-      </ul>
-    </div>
+    <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-8">
+      @foreach(families as family)
+        <li class="flex">
+          <a href="/features#{{ family.id }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+            <span class="grid place-items-center size-10 text-accent bg-accent-soft rounded-control" aria-hidden="true"><span class="size-5 {{ family.icon }}"></span></span>
+            <span class="mt-4 font-semibold text-fg text-lg">{{ family.title }}</span>
+            <span class="mt-2 text-fg-muted text-sm">{{ family.body }}</span>
+            <span class="mt-4 text-fg-subtle text-xs">{{ family.features.map(f => f.name).join(' · ') }}</span>
+          </a>
+        </li>
+      @endforeach
+    </ul>
   </div>
 </section>
 

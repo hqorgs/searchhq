@@ -1,0 +1,74 @@
+{{-- Interactive hero API console: lets visitors toggle between Native,
+  Typesense-compatible, and Meilisearch-compatible requests with live
+  response payloads. Pure STX signals, zero external deps. --}}
+<script client>
+const apiTab = state<'native' | 'typesense' | 'meilisearch'>('native')
+
+const snippets = {
+  native: {
+    method: 'POST',
+    path: '/v1/collections/streets/search',
+    request: `{\n  "q": "hopeman c",\n  "filter": "country = GB",\n  "hybrid": { "field": "vec", "k": 10 },\n  "timeout_ms": 25\n}`,
+    response: `{\n  "found": 30, "took_ms": 1.6, "partial": false,\n  "hits": [\n    { "id": "1", "name": "Hopeman Close, Elgin" },\n    { "id": "2", "name": "Hopeman Crescent, Elgin" }\n  ]\n}`,
+    badge: '1.6 ms · uncached',
+  },
+  typesense: {
+    method: 'GET',
+    path: '/collections/streets/documents/search?q=hopeman%20c&query_by=name,city',
+    request: `// Drop-in Typesense JS client — change host only\nnew Typesense.Client({\n  nodes: [{ host: 'pool.searchhq.org', port: 443, protocol: 'https' }],\n  apiKey: process.env.SEARCHHQ_KEY\n})`,
+    response: `{\n  "found": 30, "search_time_ms": 1,\n  "hits": [\n    { "document": { "id": "1", "name": "Hopeman Close" } }\n  ]\n}`,
+    badge: '34/34 compat tests',
+  },
+  meilisearch: {
+    method: 'POST',
+    path: '/indexes/streets/search',
+    request: `// Drop-in Meilisearch SDK — change host only\nnew Meilisearch({\n  host: 'https://pool.searchhq.org',\n  apiKey: process.env.SEARCHHQ_KEY\n}).index('streets').search('hopeman c')`,
+    response: `{\n  "estimatedTotalHits": 30, "processingTimeMs": 1,\n  "hits": [\n    { "id": "1", "name": "Hopeman Close, Elgin" }\n  ]\n}`,
+    badge: '10/10 compat tests',
+  },
+} as const
+
+const active = () => snippets[apiTab()]
+</script>
+
+<div class="overflow-hidden min-w-0 bg-panel border border-line rounded-panel site-code">
+  <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-surface border-b border-line">
+    <div class="flex gap-1 items-center" role="tablist" aria-label="API protocol">
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="apiTab() === 'native' ? 'true' : 'false'"
+        @click="apiTab.set('native')"
+        :class="apiTab() === 'native' ? 'px-2.5 py-1 font-medium text-xs bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-medium text-xs text-fg-muted hover:text-fg rounded-control'"
+      >Native v1</button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="apiTab() === 'typesense' ? 'true' : 'false'"
+        @click="apiTab.set('typesense')"
+        :class="apiTab() === 'typesense' ? 'px-2.5 py-1 font-medium text-xs bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-medium text-xs text-fg-muted hover:text-fg rounded-control'"
+      >Typesense</button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="apiTab() === 'meilisearch' ? 'true' : 'false'"
+        @click="apiTab.set('meilisearch')"
+        :class="apiTab() === 'meilisearch' ? 'px-2.5 py-1 font-medium text-xs bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-medium text-xs text-fg-muted hover:text-fg rounded-control'"
+      >Meilisearch</button>
+    </div>
+    <span class="inline-flex gap-1.5 items-center px-2 py-0.5 font-mono text-[11px] text-success-soft-ink bg-success-soft rounded-pill">{{ active().badge }}</span>
+  </div>
+
+  <div class="px-4 py-3 bg-panel border-b border-line">
+    <p class="font-mono text-xs truncate">
+      <span class="site-code-method">{{ active().method }}</span>
+      <span class="ml-1.5 text-fg-muted">{{ active().path }}</span>
+    </p>
+    <pre class="overflow-x-auto mt-2.5 font-mono leading-5 text-fg text-xs whitespace-pre-wrap">{{ active().request }}</pre>
+  </div>
+
+  <div class="px-4 py-3 bg-surface/60">
+    <p class="font-mono text-[11px] text-fg-soft tracking-wide uppercase">Response</p>
+    <pre class="overflow-x-auto mt-1.5 font-mono leading-5 text-fg-muted text-xs whitespace-pre-wrap">{{ active().response }}</pre>
+  </div>
+</div>

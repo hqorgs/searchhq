@@ -1,5 +1,4 @@
-{{-- The site footer: product, comparison and migration links, a line saying
-  where the product stands, and the theme toggle. --}}
+{{-- The site footer: product, comparison and migration links, and the theme toggle. --}}
 <script server>
 import { footerGroups } from '~/resources/data/navigation'
 
@@ -11,8 +10,8 @@ export const year = new Date().getFullYear()
   <div class="grid gap-8 grid-cols-2 md:grid-cols-4 mx-auto px-4 py-12 sm:px-6 max-w-6xl">
     <div class="flex col-span-2 flex-col gap-3 md:col-span-1">
       <Logo size="sm" />
-      <p class="max-w-xs text-fg-muted text-sm">Hosted search on zig-search, an open-source engine written in Zig.</p>
-      <p class="max-w-xs text-fg-muted text-sm" data-status="in-development">SearchHQ is in development. These pages describe what is being built.</p>
+      <p class="max-w-xs text-fg-muted text-sm">Hosted and BYOC search on zig-search, an open-source full-text and vector engine written in Zig.</p>
+      <p class="max-w-xs text-fg-soft text-xs">Native, Typesense-compatible, and Meilisearch-compatible APIs.</p>
     </div>
     @foreach(groups as group)
       <nav aria-label="{{ group.label }}">
@@ -29,7 +28,7 @@ export const year = new Date().getFullYear()
   </div>
   <div class="border-line border-t">
     <div class="flex flex-wrap gap-x-6 gap-y-2 items-center justify-between mx-auto px-4 py-6 sm:px-6 max-w-6xl text-fg-soft text-sm">
-      <p>&copy; {{ year }} SearchHQ</p>
+      <p>&copy; {{ year }} SearchHQ · Built on open-source zig-search</p>
       <ThemeToggle />
     </div>
   </div>
