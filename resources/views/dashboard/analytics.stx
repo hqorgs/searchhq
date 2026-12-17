@@ -1,0 +1,118 @@
+<script server>
+definePageMeta({ middleware: ['auth'] })
+
+const pageTitle = 'Analytics'
+const navActive = '/dashboard/analytics'
+</script>
+
+<script client>
+import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+
+interface ProjectRow { uuid: string, name: string }
+interface AnalyticsData {
+  summary: { totalSearches: number, zeroResultCount: number, zeroResultRate: number, p50LatencyMs: number, p95LatencyMs: number, avgLatencyMs: number }
+  modes: Record<string, number>
+  topQueries: Array<{ query: string, count: number, avgHits: number, avgLatencyMs: number }>
+  noResultQueries: Array<{ query: string, count: number }>
+  poolUsage: { name: string, collections: number, documents: number, max_collections: number, max_documents: number, searches_per_second: number }
+}
+
+const view = state('loading')
+const pageError = state('')
+const projects = state<ProjectRow[]>([])
+const selectedProject = state('')
+const analytics = state<AnalyticsData | null>(null)
+
+const routeInfo = useRoute()
+
+function send(request: Parameters<typeof sendSettingsRequest>[0]) {
+  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+}
+
+async function loadAnalytics(): Promise<void> {
+  if (!selectedProject()) {
+    analytics.set(null)
+    return
+  }
+  const res = await send({ method: 'GET', path: `/api/projects/${encodeURIComponent(selectedProject())}/analytics` })
+  if (res.status === 200 && res.data?.data)
+    analytics.set(res.data.data)
+}
+
+async function load(): Promise<void> {
+  const ctx = await send(settingsApi.teamContext())
+  if (ctx.status !== 200) {
+    pageError.set(responseMessage(ctx.data, 'Could not load team context.'))
+    view.set('error')
+    return
+  }
+  const res = await send({ method: 'GET', path: '/api/projects' })
+  const rows: ProjectRow[] = res.status === 200 && Array.isArray(res.data?.data) ? res.data.data : []
+  projects.set(rows)
+  selectedProject.set(ctx.data.data.team.default_project || rows[0]?.uuid || '')
+  await loadAnalytics()
+  view.set('ready')
+}
+
+load()
+</script>
+
+@extends('dashboard')
+@section('content')
+<PageHeader title="Analytics & usage" description="Top queries, zero-result queries, latency percentiles and live shared-pool quotas." />
+
+<p :if="view() === 'loading'" class="mt-6 text-fg-muted text-sm">Loading...</p>
+<div :if="view() === 'error'" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
+
+<div :if="view() === 'ready' && analytics()" class="flex flex-col gap-6 mt-6">
+  <div class="flex gap-2 items-center">
+    <label for="an-project" class="font-medium text-fg-muted text-xs">Project</label>
+    <select id="an-project" :value="selectedProject()" @change="selectedProject.set(($event.target as HTMLSelectElement).value); loadAnalytics()" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
+      <option :for="p in projects()" :value="p.uuid">{{ p.name }}</option>
+    </select>
+  </div>
+
+  <dl class="grid gap-3 sm:grid-cols-4">
+    <div class="p-4 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-xs">Searches logged</dt>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ analytics()!.summary.totalSearches }}</dd>
+    </div>
+    <div class="p-4 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-xs">p50 / p95 latency</dt>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ analytics()!.summary.p50LatencyMs }} / {{ analytics()!.summary.p95LatencyMs }} ms</dd>
+    </div>
+    <div class="p-4 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-xs">Zero-result rate</dt>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ analytics()!.summary.zeroResultRate }}%</dd>
+    </div>
+    <div class="p-4 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-xs">Pool documents</dt>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ analytics()!.poolUsage.documents }} / {{ analytics()!.poolUsage.max_documents }}</dd>
+    </div>
+  </dl>
+
+  <div class="grid gap-6 lg:grid-cols-2">
+    <section class="p-5 bg-panel border border-line rounded-panel">
+      <h2 class="font-semibold text-fg text-sm">Top queries</h2>
+      <p :if="analytics()!.topQueries.length === 0" class="mt-3 text-fg-muted text-sm">Run searches in the playground or via API to populate query analytics.</p>
+      <ul :if="analytics()!.topQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
+        <li :for="item in analytics()!.topQueries" class="flex justify-between p-2 bg-surface border border-line rounded-control">
+          <span class="font-mono text-fg">{{ item.query }}</span>
+          <span class="text-fg-muted">{{ item.count }}x · {{ item.avgHits }} avg hits · {{ item.avgLatencyMs }} ms</span>
+        </li>
+      </ul>
+    </section>
+
+    <section class="p-5 bg-panel border border-line rounded-panel">
+      <h2 class="font-semibold text-fg text-sm">Zero-result queries</h2>
+      <p :if="analytics()!.noResultQueries.length === 0" class="mt-3 text-fg-muted text-sm">No zero-result queries recorded.</p>
+      <ul :if="analytics()!.noResultQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
+        <li :for="item in analytics()!.noResultQueries" class="flex justify-between p-2 bg-surface border border-line rounded-control">
+          <span class="font-mono text-fg">{{ item.query }}</span>
+          <span class="text-danger">{{ item.count }} misses</span>
+        </li>
+      </ul>
+    </section>
+  </div>
+</div>
+@endsection

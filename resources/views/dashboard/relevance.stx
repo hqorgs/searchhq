@@ -1,0 +1,234 @@
+<script server>
+definePageMeta({ middleware: ['auth'] })
+
+const pageTitle = 'Relevance'
+const navActive = '/dashboard/relevance'
+</script>
+
+<script client>
+import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+
+interface ProjectRow { uuid: string, name: string }
+interface CollectionRow { name: string }
+interface SynonymRule { id: string, root?: string, synonyms: string[] }
+interface CurationRule { id: string, rule: { query: string, match: string }, includes?: Array<{ id: string, position: number }>, excludes?: Array<{ id: string }> }
+
+const view = state('loading')
+const pageError = state('')
+const notice = state('')
+const actionError = state('')
+const busy = state(false)
+
+const projects = state<ProjectRow[]>([])
+const selectedProject = state('')
+const collections = state<CollectionRow[]>([])
+const selectedCollection = state('')
+const synonyms = state<SynonymRule[]>([])
+const curations = state<CurationRule[]>([])
+
+const synId = state('')
+const synRoot = state('')
+const synTerms = state('')
+
+const curId = state('')
+const curQuery = state('')
+const curMatch = state<'exact' | 'contains'>('exact')
+const curPinId = state('')
+const curHideId = state('')
+
+const routeInfo = useRoute()
+
+function send(request: Parameters<typeof sendSettingsRequest>[0]) {
+  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+}
+
+async function loadRules(): Promise<void> {
+  if (!selectedProject() || !selectedCollection()) {
+    synonyms.set([])
+    curations.set([])
+    return
+  }
+  const base = `/api/projects/${encodeURIComponent(selectedProject())}/collections/${encodeURIComponent(selectedCollection())}`
+  const [sRes, cRes] = await Promise.all([
+    send({ method: 'GET', path: `${base}/synonyms` }),
+    send({ method: 'GET', path: `${base}/curations` }),
+  ])
+  synonyms.set(sRes.status === 200 && Array.isArray(sRes.data?.data) ? sRes.data.data : [])
+  curations.set(cRes.status === 200 && Array.isArray(cRes.data?.data) ? cRes.data.data : [])
+}
+
+async function loadCollections(): Promise<void> {
+  if (!selectedProject())
+    return
+  const res = await send({ method: 'GET', path: `/api/projects/${encodeURIComponent(selectedProject())}/collections` })
+  const list: CollectionRow[] = res.status === 200 && Array.isArray(res.data?.data) ? res.data.data : []
+  collections.set(list)
+  selectedCollection.set(list[0]?.name ?? '')
+  await loadRules()
+}
+
+async function load(): Promise<void> {
+  const ctx = await send(settingsApi.teamContext())
+  if (ctx.status !== 200) {
+    pageError.set(responseMessage(ctx.data, 'Could not load team context.'))
+    view.set('error')
+    return
+  }
+  const res = await send({ method: 'GET', path: '/api/projects' })
+  const rows: ProjectRow[] = res.status === 200 && Array.isArray(res.data?.data) ? res.data.data : []
+  projects.set(rows)
+  selectedProject.set(ctx.data.data.team.default_project || rows[0]?.uuid || '')
+  await loadCollections()
+  view.set('ready')
+}
+
+async function saveSynonym(event: Event): Promise<void> {
+  event.preventDefault()
+  if (busy() || !selectedCollection() || !synId().trim())
+    return
+  busy.set(true)
+  actionError.set('')
+  try {
+    const res = await send({
+      method: 'PUT',
+      path: `/api/projects/${encodeURIComponent(selectedProject())}/collections/${encodeURIComponent(selectedCollection())}/synonyms/${encodeURIComponent(synId().trim())}`,
+      body: { root: synRoot().trim() || undefined, synonyms: synTerms() },
+    })
+    if (res.status !== 200) {
+      actionError.set(responseMessage(res.data, 'Could not save synonym rule.'))
+      return
+    }
+    synId.set('')
+    synRoot.set('')
+    synTerms.set('')
+    notice.set('Saved synonym rule.')
+    await loadRules()
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function removeSynonym(id: string): Promise<void> {
+  if (busy())
+    return
+  busy.set(true)
+  try {
+    await send({ method: 'DELETE', path: `/api/projects/${encodeURIComponent(selectedProject())}/collections/${encodeURIComponent(selectedCollection())}/synonyms/${encodeURIComponent(id)}` })
+    await loadRules()
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function saveCuration(event: Event): Promise<void> {
+  event.preventDefault()
+  if (busy() || !selectedCollection() || !curId().trim() || !curQuery().trim())
+    return
+  busy.set(true)
+  actionError.set('')
+  try {
+    const includes = curPinId().trim() ? [{ id: curPinId().trim(), position: 1 }] : undefined
+    const excludes = curHideId().trim() ? [{ id: curHideId().trim() }] : undefined
+    const res = await send({
+      method: 'PUT',
+      path: `/api/projects/${encodeURIComponent(selectedProject())}/collections/${encodeURIComponent(selectedCollection())}/curations/${encodeURIComponent(curId().trim())}`,
+      body: { query: curQuery().trim(), match: curMatch(), includes, excludes },
+    })
+    if (res.status !== 200) {
+      actionError.set(responseMessage(res.data, 'Could not save curation rule.'))
+      return
+    }
+    curId.set('')
+    curQuery.set('')
+    curPinId.set('')
+    curHideId.set('')
+    notice.set('Saved curation rule.')
+    await loadRules()
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function removeCuration(id: string): Promise<void> {
+  if (busy())
+    return
+  busy.set(true)
+  try {
+    await send({ method: 'DELETE', path: `/api/projects/${encodeURIComponent(selectedProject())}/collections/${encodeURIComponent(selectedCollection())}/curations/${encodeURIComponent(id)}` })
+    await loadRules()
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+load()
+</script>
+
+@extends('dashboard')
+@section('content')
+<PageHeader title="Synonyms & curation" description="Define one-way or multi-way synonyms and pin or exclude documents for specific queries." />
+
+<p :if="view() === 'loading'" class="mt-6 text-fg-muted text-sm">Loading...</p>
+<div :if="view() === 'error'" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
+
+<div :if="view() === 'ready'" class="flex flex-col gap-6 mt-6">
+  <div class="flex flex-wrap gap-3 items-center">
+    <select :value="selectedProject()" @change="selectedProject.set(($event.target as HTMLSelectElement).value); loadCollections()" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
+      <option :for="p in projects()" :value="p.uuid">{{ p.name }}</option>
+    </select>
+    <select :value="selectedCollection()" @change="selectedCollection.set(($event.target as HTMLSelectElement).value); loadRules()" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
+      <option :for="c in collections()" :value="c.name">{{ c.name }}</option>
+    </select>
+  </div>
+
+  <div :if="actionError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ actionError() }}</div>
+  <div :if="notice()" role="status" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel">{{ notice() }}</div>
+
+  <div class="grid gap-6 lg:grid-cols-2">
+    <section class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel">
+      <h2 class="font-semibold text-base text-fg">Synonyms</h2>
+      <form @submit="saveSynonym" class="flex flex-col gap-3">
+        <input type="text" required placeholder="Rule id (e.g. sneaker-syn)" :model="synId" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+        <input type="text" placeholder="Optional root term (leave blank for multi-way)" :model="synRoot" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+        <input type="text" required placeholder="Terms (comma-separated: sneaker, trainer, shoe)" :model="synTerms" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+        <button type="submit" :disabled="busy() || !selectedCollection()" class="self-start px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control">Save synonym</button>
+      </form>
+      <ul class="flex flex-col gap-2">
+        <li :for="rule in synonyms()" class="flex items-center justify-between p-2.5 text-xs bg-surface border border-line rounded-control">
+          <span><strong class="font-mono">{{ rule.id }}</strong>: {{ rule.root ? `${rule.root} -> ` : '' }}{{ rule.synonyms.join(', ') }}</span>
+          <button type="button" @click="removeSynonym(rule.id)" class="text-danger">Delete</button>
+        </li>
+      </ul>
+    </section>
+
+    <section class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel">
+      <h2 class="font-semibold text-base text-fg">Curation overrides</h2>
+      <form @submit="saveCuration" class="flex flex-col gap-3">
+        <input type="text" required placeholder="Rule id (e.g. promo-zig)" :model="curId" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+        <div class="grid gap-2 grid-cols-3">
+          <input type="text" required placeholder="Query match" :model="curQuery" class="col-span-2 px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+          <select :model="curMatch" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+            <option value="exact">Exact</option>
+            <option value="contains">Contains</option>
+          </select>
+        </div>
+        <div class="grid gap-2 grid-cols-2">
+          <input type="text" placeholder="Pin doc id at #1" :model="curPinId" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+          <input type="text" placeholder="Exclude doc id" :model="curHideId" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+        </div>
+        <button type="submit" :disabled="busy() || !selectedCollection()" class="self-start px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control">Save curation</button>
+      </form>
+      <ul class="flex flex-col gap-2">
+        <li :for="rule in curations()" class="flex items-center justify-between p-2.5 text-xs bg-surface border border-line rounded-control">
+          <span><strong class="font-mono">{{ rule.id }}</strong>: "{{ rule.rule.query }}" ({{ rule.rule.match }})</span>
+          <button type="button" @click="removeCuration(rule.id)" class="text-danger">Delete</button>
+        </li>
+      </ul>
+    </section>
+  </div>
+</div>
+@endsection

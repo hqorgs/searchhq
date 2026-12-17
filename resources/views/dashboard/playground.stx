@@ -1,0 +1,196 @@
+<script server>
+definePageMeta({ middleware: ['auth'] })
+
+const pageTitle = 'Playground'
+const navActive = '/dashboard/playground'
+</script>
+
+<script client>
+import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+
+interface ProjectRow { uuid: string, name: string }
+interface CollectionRow { name: string, documents: number }
+
+const view = state('loading')
+const pageError = state('')
+const searchError = state('')
+const busy = state(false)
+
+const projects = state<ProjectRow[]>([])
+const selectedProject = state('')
+const collections = state<CollectionRow[]>([])
+const selectedCollection = state('')
+
+const query = state('')
+const filter = state('')
+const sort = state('')
+const facets = state('')
+const mode = state<'lexical' | 'vector' | 'hybrid'>('lexical')
+const vectorField = state('embedding')
+const vectorJson = state('[0.9, 0.1, 0.0, 0.0]')
+
+const result = state<{ found: number, took_ms: number, hits: Array<{ id: string, score: number, document: Record<string, unknown> }>, facets?: Record<string, Array<{ value: string, count: number }>> } | null>(null)
+
+const routeInfo = useRoute()
+
+function send(request: Parameters<typeof sendSettingsRequest>[0]) {
+  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+}
+
+async function loadCollections(): Promise<void> {
+  if (!selectedProject()) {
+    collections.set([])
+    selectedCollection.set('')
+    return
+  }
+  const res = await send({ method: 'GET', path: `/api/projects/${encodeURIComponent(selectedProject())}/collections` })
+  const list: CollectionRow[] = res.status === 200 && Array.isArray(res.data?.data) ? res.data.data : []
+  collections.set(list)
+  selectedCollection.set(list[0]?.name ?? '')
+}
+
+async function load(): Promise<void> {
+  const ctx = await send(settingsApi.teamContext())
+  if (ctx.status !== 200) {
+    pageError.set(responseMessage(ctx.data, 'Could not load team context.'))
+    view.set('error')
+    return
+  }
+  const res = await send({ method: 'GET', path: '/api/projects' })
+  const rows: ProjectRow[] = res.status === 200 && Array.isArray(res.data?.data) ? res.data.data : []
+  projects.set(rows)
+  selectedProject.set(ctx.data.data.team.default_project || rows[0]?.uuid || '')
+  await loadCollections()
+  view.set('ready')
+}
+
+async function runSearch(event: Event): Promise<void> {
+  event.preventDefault()
+  if (busy() || !selectedProject() || !selectedCollection())
+    return
+  busy.set(true)
+  searchError.set('')
+  try {
+    const body: Record<string, unknown> = {
+      q: query(),
+      limit: 20,
+    }
+    if (filter().trim())
+      body.filter = filter().trim()
+    if (sort().trim())
+      body.sort = sort().trim()
+    if (facets().trim())
+      body.facets = facets().split(',').map(s => s.trim()).filter(Boolean)
+    if (mode() === 'vector' || mode() === 'hybrid') {
+      const values = JSON.parse(vectorJson())
+      body[mode()] = { field: vectorField().trim() || 'embedding', values, k: 20 }
+    }
+    const res = await send({
+      method: 'POST',
+      path: `/api/projects/${encodeURIComponent(selectedProject())}/collections/${encodeURIComponent(selectedCollection())}/search`,
+      body,
+    })
+    if (res.status !== 200) {
+      searchError.set(responseMessage(res.data, 'Search failed.'))
+      return
+    }
+    result.set(res.data.data)
+  }
+  catch (err: any) {
+    searchError.set(String(err?.message || 'Invalid search parameters.'))
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function selectProject(event: Event): Promise<void> {
+  selectedProject.set((event.target as HTMLSelectElement).value)
+  await loadCollections()
+}
+
+load()
+</script>
+
+@extends('dashboard')
+@section('content')
+<PageHeader title="Search playground" description="Test lexical, vector and hybrid queries with live filters, facets and latency readouts." />
+
+<p :if="view() === 'loading'" class="mt-6 text-fg-muted text-sm">Loading...</p>
+<div :if="view() === 'error'" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
+
+<div :if="view() === 'ready'" class="flex flex-col gap-6 mt-6">
+  <form @submit="runSearch" class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel" data-playground="form">
+    <div class="grid gap-3 md:grid-cols-3">
+      <div>
+        <label for="pg-project" class="block mb-1 font-medium text-fg-muted text-xs">Project</label>
+        <select id="pg-project" :value="selectedProject()" @change="selectProject($event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+          <option :for="p in projects()" :value="p.uuid">{{ p.name }}</option>
+        </select>
+      </div>
+      <div>
+        <label for="pg-collection" class="block mb-1 font-medium text-fg-muted text-xs">Collection</label>
+        <select id="pg-collection" :model="selectedCollection" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+          <option :for="c in collections()" :value="c.name">{{ c.name }} ({{ c.documents }})</option>
+        </select>
+      </div>
+      <div>
+        <label for="pg-mode" class="block mb-1 font-medium text-fg-muted text-xs">Mode</label>
+        <select id="pg-mode" :model="mode" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+          <option value="lexical">Full-text (lexical)</option>
+          <option value="vector">Vector kNN (HNSW)</option>
+          <option value="hybrid">Hybrid (RRF fusion)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid gap-3 md:grid-cols-4">
+      <div class="md:col-span-2">
+        <label for="pg-query" class="block mb-1 font-medium text-fg-muted text-xs">Query</label>
+        <input id="pg-query" type="text" placeholder="Search query..." :model="query" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      </div>
+      <div>
+        <label for="pg-filter" class="block mb-1 font-medium text-fg-muted text-xs">Filter</label>
+        <input id="pg-filter" type="text" placeholder="category=engine" :model="filter" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      </div>
+      <div>
+        <label for="pg-facets" class="block mb-1 font-medium text-fg-muted text-xs">Facets (comma)</label>
+        <input id="pg-facets" type="text" placeholder="category" :model="facets" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      </div>
+    </div>
+
+    <div :if="mode() !== 'lexical'" class="grid gap-3 md:grid-cols-4">
+      <div>
+        <label for="pg-vec-field" class="block mb-1 font-medium text-fg-muted text-xs">Vector field</label>
+        <input id="pg-vec-field" type="text" :model="vectorField" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      </div>
+      <div class="md:col-span-3">
+        <label for="pg-vec-json" class="block mb-1 font-medium text-fg-muted text-xs">Query vector (JSON float array)</label>
+        <input id="pg-vec-json" type="text" :model="vectorJson" class="px-3 py-2 w-full font-mono text-fg text-xs bg-surface border border-border rounded-control">
+      </div>
+    </div>
+
+    <div class="flex gap-3 items-center">
+      <button type="submit" :disabled="busy() || !selectedCollection()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Run search</button>
+      <span :if="!selectedCollection()" class="text-fg-muted text-xs">Create a collection first on the Collections page.</span>
+    </div>
+    <p :if="searchError()" role="alert" class="text-danger text-sm">{{ searchError() }}</p>
+  </form>
+
+  <div :if="result()" class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel" data-playground="results">
+    <div class="flex gap-4 items-center justify-between text-fg-muted text-xs">
+      <span>{{ result()!.found }} hit(s)</span>
+      <span>{{ result()!.took_ms }} ms</span>
+    </div>
+    <ul class="flex flex-col gap-2">
+      <li :for="hit in result()!.hits" class="p-3 bg-surface border border-line rounded-control">
+        <div class="flex justify-between text-fg-muted text-xs">
+          <span class="font-mono text-fg">id: {{ hit.id }}</span>
+          <span>score: {{ hit.score }}</span>
+        </div>
+        <pre class="overflow-x-auto mt-1.5 font-mono text-fg text-xs">{{ JSON.stringify(hit.document) }}</pre>
+      </li>
+    </ul>
+  </div>
+</div>
+@endsection

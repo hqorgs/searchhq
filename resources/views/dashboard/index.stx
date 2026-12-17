@@ -105,9 +105,12 @@ load()
 <div :if="view() === 'forbidden'" class="mt-6 p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-overview="forbidden">{{ pageError() }}</div>
 
 <div :if="view() === 'ready'" class="flex flex-col">
-  <div class="flex gap-3 items-start mt-6 px-4 py-3 text-accent-soft-ink text-sm bg-accent-soft border border-line rounded-panel" role="note" data-status="in-development">
-    <span class="shrink-0 mt-0.5 size-4 i-hugeicons-wrench-01" aria-hidden="true"></span>
-    <p>Search is not available yet: the engine is still being built. Your team, projects and keys are real and will be the ones search is switched on for.</p>
+  <div class="flex flex-wrap gap-3 items-center justify-between mt-6 px-4 py-3 text-accent-soft-ink text-sm bg-accent-soft border border-line rounded-panel" role="note" data-status="ready">
+    <p>Shared-pool namespaces provision automatically on zig-search. Create collections, test hybrid search in the playground, or spin up a dedicated cluster.</p>
+    <div class="flex gap-2">
+      <a href="/dashboard/collections" class="px-3 py-1 font-medium text-fg text-xs bg-surface border border-border rounded-control">Collections</a>
+      <a href="/dashboard/playground" class="px-3 py-1 font-medium text-accent-ink text-xs bg-accent-solid rounded-control">Playground</a>
+    </div>
   </div>
 
   <dl class="grid gap-3 sm:grid-cols-3 mt-6" data-overview="summary">
