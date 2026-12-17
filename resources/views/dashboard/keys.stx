@@ -107,14 +107,6 @@ const ACTION_LABELS: Record<string, string> = {
   'usage:read': 'Read usage',
 }
 
-/*
- * The lists the dialogs loop over, read in the browser. A loop over a list
- * the server knows is unrolled there, and its body could then not read what
- * only the browser has: which actions are ticked, which overlap is chosen.
- */
-const actionChoices = (): string[] => keyRules.actions
-const overlapChoices = (): Array<{ seconds: number, label: string }> => overlapOptions
-
 const emptyForm = (): KeyForm => ({ name: '', type: 'search', actions: ['search'], collections: '', origins: '', ips: '', expires: '' })
 
 // loading | ready | forbidden | error
@@ -626,7 +618,7 @@ load()
       <fieldset :if="form().type === 'scoped'" data-keys="actions">
         <legend class="mb-1.5 font-medium text-fg-muted text-xs">Actions</legend>
         <div class="grid gap-2 sm:grid-cols-2">
-          <label :for="choice in actionChoices()" class="flex gap-2 items-start text-fg text-sm">
+          <label :for="choice in keyRules.actions" class="flex gap-2 items-start text-fg text-sm">
             <input type="checkbox" :value="choice" :checked="form().actions.includes(choice)" @change="toggleAction(choice, $event)" class="mt-1">
             <span><span class="block font-mono text-xs">{{ choice }}</span><span class="block text-fg-muted text-xs">{{ ACTION_LABELS[choice] || '' }}</span></span>
           </label>
@@ -691,7 +683,7 @@ load()
     </DialogDescription>
     <label for="rotation-overlap" class="block mb-1.5 mt-4 font-medium text-fg-muted text-xs">Keep the current key working for</label>
     <select id="rotation-overlap" data-keys="overlap" @change="rotationOverlap.set(Number($event.target.value))" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
-      <option :for="option in overlapChoices()" :value="option.seconds" :selected="rotationOverlap() === option.seconds">{{ option.label }}</option>
+      <option :for="option in overlapOptions" :value="option.seconds" :selected="rotationOverlap() === option.seconds">{{ option.label }}</option>
     </select>
     <div class="flex gap-3 justify-end mt-6">
       <button type="button" @click="rotating.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>

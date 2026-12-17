@@ -151,14 +151,6 @@ const can = (permission: string): boolean => context()?.permissions?.[permission
 const teamId = (): number => Number(context()?.team.id || 0)
 const teamName = (): string => context()?.team.name || 'the team'
 
-/**
- * The roles an invitation or a role change may grant. The selects loop over
- * this in the browser rather than over `assignableRoles` itself: a loop over a
- * list the server knows is unrolled there, and its body could then not read
- * the chosen role, which only the browser has.
- */
-const roleChoices = (): string[] => assignableRoles
-
 function roleName(role: string): string {
   return role ? role[0]!.toUpperCase() + role.slice(1) : ''
 }
@@ -407,7 +399,7 @@ load()
         <div>
           <label for="invite-role" class="block mb-1.5 font-medium text-fg-muted text-xs">Role</label>
           <select id="invite-role" :value="inviteRole()" @change="pickInviteRole($event)" class="px-3.5 py-2 min-w-40 text-fg text-sm bg-surface border border-border rounded-control" data-members="invite-role">
-            <option :for="role in roleChoices()" :value="role" :selected="role === inviteRole()">{{ roleName(role) }}</option>
+            <option :for="role in assignableRoles" :value="role" :selected="role === inviteRole()">{{ roleName(role) }}</option>
           </select>
         </div>
         <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Send invitation</button>
@@ -536,7 +528,7 @@ load()
       <div>
         <label for="member-role" class="block mb-1.5 font-medium text-fg-muted text-xs">Role</label>
         <select id="member-role" :value="newRole()" @change="pickRole($event)" class="px-3.5 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
-          <option :for="role in roleChoices()" :value="role" :selected="role === newRole()">{{ roleName(role) }}</option>
+          <option :for="role in assignableRoles" :value="role" :selected="role === newRole()">{{ roleName(role) }}</option>
         </select>
       </div>
       <div class="text-sm">

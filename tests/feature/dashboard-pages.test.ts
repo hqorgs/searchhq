@@ -53,9 +53,12 @@ describe('dashboard pages', () => {
     const page = await source('keys')
     for (const action of KEY_ACTIONS)
       expect(page, action).toContain(`'${action}':`)
-    // Loops whose bodies read browser state run in the browser.
-    expect(page).toContain(':for="choice in actionChoices()"')
-    expect(page).toContain(':for="option in overlapChoices()"')
+    // The server unrolls these loops, and each row's bindings still read
+    // browser state: which actions are ticked, which overlap is chosen.
+    for (const action of KEY_ACTIONS)
+      expect(html, action).toContain(`:checked="form().actions.includes('${action}')" @change="toggleAction('${action}', $event)"`)
+    for (const seconds of searchhq.keys.rotationOverlapChoices)
+      expect(html, `${seconds}`).toContain(`:selected="rotationOverlap() === ${seconds}"`)
     expect(html).toContain(`${searchhq.keys.maxPerProject}`)
   })
 

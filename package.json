@@ -60,7 +60,7 @@
     "build:desktop": "./buddy build:desktop"
   },
   "dependencies": {
-    "@stacksjs/stx": "0.2.1041",
+    "@stacksjs/stx": "0.2.1044",
     "stacks": "^0.75.852",
     "@stacksjs/env": "^0.75.852",
     "@stacksjs/path": "^0.75.852",
@@ -80,9 +80,9 @@
   },
   "devDependencies": {
     "@actions/expressions": "0.3.61",
-    "@stacksjs/components": "0.2.1041",
+    "@stacksjs/components": "0.2.1044",
     "better-dx": "^0.2.42",
-    "bun-plugin-stx": "0.2.1041"
+    "bun-plugin-stx": "0.2.1044"
   },
   "overrides": {
     "ts-images": "0.2.36",

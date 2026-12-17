@@ -49,7 +49,23 @@ function go(href: string) {
   navigate(href)
 }
 
+/*
+ * Tell the marketing header this browser has a session, so it offers the
+ * dashboard instead of "Sign in". Only a hint: the session cookie is
+ * HttpOnly, so the header confirms it with the server before believing it.
+ * Private browsing can refuse storage; then the header just keeps its links.
+ */
+const SIGNED_IN_HINT = 'searchhq:signed-in'
+try {
+  localStorage.setItem(SIGNED_IN_HINT, '1')
+}
+catch {}
+
 async function signOut(): Promise<void> {
+  try {
+    localStorage.removeItem(SIGNED_IN_HINT)
+  }
+  catch {}
   try {
     await fetch('/logout', {
       method: 'POST',

@@ -1,0 +1,23 @@
+<script server>
+/**
+ * Sign in, at `/login`, on the marketing layout.
+ *
+ * The form is the framework's sign-in container: it posts to `POST /login`,
+ * gives the same answer for an unknown email and a wrong password, asks for
+ * the second factor when the account has one, and returns to `?redirect=` or
+ * `?next=` on this site. With neither it lands on the dashboard, not the
+ * home page a signed-in person has no use for.
+ */
+import { config } from '@stacksjs/config'
+
+const pageTitle = 'Sign in'
+const pageDescription = 'Sign in to your SearchHQ dashboard.'
+const canonicalPath = '/login'
+const noindex = true
+const passkeys = config.auth?.passkeys?.enabled ? 'true' : ''
+</script>
+
+@extends('default')
+@section('content')
+<LoginDashboard default-redirect="/dashboard" passkeys="{{ passkeys }}" icon="i-hugeicons-search-01" eyebrow="SearchHQ" />
+@endsection

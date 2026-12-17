@@ -132,7 +132,9 @@ function actorName(entry: Entry): string {
     const known = actors().find(a => a.id === entry.actor.user_id)
     return known ? known.name : `User #${entry.actor.user_id}`
   }
-  return entry.actor.causer === 'system' ? 'System (Stripe or a scheduled job)' : 'Unknown'
+  // No person and no named causer: the application did it itself, as when
+  // sign-up creates a team's first project before anyone is signed in.
+  return 'System'
 }
 
 function actorEmail(entry: Entry): string {

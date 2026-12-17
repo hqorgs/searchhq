@@ -19,6 +19,28 @@ export const featureFamilies = families
 
 <script client>
 const menuOpen = state(false)
+
+/*
+ * Whether the visitor is signed in, so the header offers the dashboard rather
+ * than "Sign in". The session cookie is HttpOnly and these pages are the same
+ * for everyone, so the browser has to ask. It asks only when the dashboard
+ * left its hint (AppTopbar.stx): a first-time visitor costs no request.
+ */
+const SIGNED_IN_HINT = 'searchhq:signed-in'
+const signedIn = state(false)
+
+onMount(async () => {
+  try {
+    if (localStorage.getItem(SIGNED_IN_HINT) !== '1')
+      return
+    const response = await fetch('/me', { cache: 'no-store', credentials: 'same-origin', headers: { Accept: 'application/json' } })
+    if (response.ok)
+      signedIn.set(true)
+    else if (response.status === 401)
+      localStorage.removeItem(SIGNED_IN_HINT)
+  }
+  catch {}
+})
 </script>
 
 <header class="sticky top-0 z-40 bg-page border-b border-line site-header">
@@ -71,8 +93,9 @@ const menuOpen = state(false)
 
     <div class="flex gap-1 items-center shrink-0 sm:gap-2 ml-auto">
       <ThemeToggle variant="button" />
-      <a href="/login" class="hidden sm:inline-flex px-3 py-2 font-medium text-fg-muted text-sm whitespace-nowrap hover:text-fg hover:bg-surface-hover rounded-control">Sign in</a>
-      <a href="/register" class="hidden sm:inline-flex px-3 py-2 font-medium text-accent-ink text-sm whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors">Create account</a>
+      <a :show="!signedIn()" href="/login" class="hidden sm:inline-flex px-3 py-2 font-medium text-fg-muted text-sm whitespace-nowrap hover:text-fg hover:bg-surface-hover rounded-control">Sign in</a>
+      <a :show="!signedIn()" href="/register" class="hidden sm:inline-flex px-3 py-2 font-medium text-accent-ink text-sm whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors">Create account</a>
+      <a :show="signedIn()" style="display: none" href="/dashboard" data-site="dashboard" class="hidden sm:inline-flex px-3 py-2 font-medium text-accent-ink text-sm whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors">Dashboard</a>
       <button
         type="button"
         class="inline-flex xl:hidden items-center justify-center size-9 text-fg-muted hover:text-fg hover:bg-surface-hover rounded-control"
@@ -98,8 +121,9 @@ const menuOpen = state(false)
       <a href="{{ link.href }}" class="px-3 py-2 font-medium text-base text-fg hover:bg-surface-hover rounded-control" @if(link.current)aria-current="page"@endif>{{ link.label }}</a>
     @endforeach
     <hr class="my-3 border-line">
-    <a href="/login" class="px-3 py-2 font-medium text-base text-fg hover:bg-surface-hover rounded-control">Sign in</a>
-    <a href="/register" class="px-3 py-2 font-medium text-accent-ink text-base text-center bg-accent-solid hover:bg-accent-solid-hover rounded-control">Create account</a>
+    <a :show="!signedIn()" href="/login" class="px-3 py-2 font-medium text-base text-fg hover:bg-surface-hover rounded-control">Sign in</a>
+    <a :show="!signedIn()" href="/register" class="px-3 py-2 font-medium text-accent-ink text-base text-center bg-accent-solid hover:bg-accent-solid-hover rounded-control">Create account</a>
+    <a :show="signedIn()" style="display: none" href="/dashboard" class="px-3 py-2 font-medium text-accent-ink text-base text-center bg-accent-solid hover:bg-accent-solid-hover rounded-control">Dashboard</a>
   </nav>
 </Drawer>
 
