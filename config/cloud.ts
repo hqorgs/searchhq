@@ -81,6 +81,18 @@ export const tsCloud: TsCloudConfig = {
         engine: 'rpx',
         onDemandTls: true,
         onDemandTlsEmail: `hello@${APP_DOMAIN}`,
+        cdn: {
+          provider: 'cloudflare',
+          secret: env.CDN_ORIGIN_SECRET || undefined,
+          cloudflare: {
+            cache: {
+              documentEdgeTtl: 0,
+              assetBrowserTtl: 86_400,
+              bypassPaths: ['/api', '/dashboard', '/admin', '/login', '/register', '/logout', '/billing', '/status'],
+            },
+            skipOriginProbe: true,
+          },
+        },
       },
     },
 
@@ -132,6 +144,7 @@ export const tsCloud: TsCloudConfig = {
 
     api: {
       root: '.',
+      domain: `api.${APP_DOMAIN}`,
       start: 'bun node_modules/@stacksjs/actions/dist/serve/api.js',
       port: API_PORT,
       memoryHigh: '256M',
