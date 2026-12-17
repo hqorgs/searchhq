@@ -1,0 +1,23 @@
+<script client>
+const alerts = state<Array<{ id: string, severity: string, subject: string, message: string, to: string }>>([])
+
+async function load(): Promise<void> {
+  try {
+    const res = await fetch('/api/desktop/alerts')
+    const data = await res.json()
+    alerts.set(Array.isArray(data.alerts) ? data.alerts : [])
+  }
+  catch {}
+}
+
+onMount(load)
+</script>
+
+<View class="flex-1 flex-col gap-3 p-6" testID="screen-alerts">
+  <Text class="font-semibold text-[20px]" :text="'Operational Alerts'" />
+  <Text :if="alerts().length === 0" class="text-[13px]" style="color: secondaryLabel" :text="'No recent alerts.'" />
+  <View :for="a in alerts()" class="flex-col p-3 rounded-lg" style="backgroundColor: controlBackground">
+    <Text class="font-semibold text-[13px]" :text="`[${a.severity}] ${a.subject}`" />
+    <Text class="text-[12px]" style="color: secondaryLabel" :text="a.message" />
+  </View>
+</View>

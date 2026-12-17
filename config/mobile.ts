@@ -3,10 +3,8 @@ import { env } from '@stacksjs/env'
 
 export default {
   ios: {
-    appName: env.APP_NAME ?? 'Searchhq',
-    // A placeholder the App Store rejects on purpose: replace it with your own
-    // reverse-DNS id before the first build you mean to ship.
-    bundleId: 'com.example.searchhq',
+    appName: env.APP_NAME ?? 'SearchHQ',
+    bundleId: 'org.searchhq.mobile',
     version: '1.0.0',
     buildNumber: '1',
     deploymentTarget: '16.0',
@@ -23,9 +21,8 @@ export default {
     },
   },
   android: {
-    appName: env.APP_NAME ?? 'Searchhq',
-    // Replace with your own reverse-DNS package name before releasing to Google Play.
-    packageName: 'com.example.searchhq',
+    appName: env.APP_NAME ?? 'SearchHQ',
+    packageName: 'org.searchhq.mobile',
     version: '1.0.0',
     versionCode: 1,
     url: env.APP_URL,
@@ -35,6 +32,7 @@ export default {
       haptics: true,
       share: true,
       secureStorage: true,
+      clipboard: true,
       localDatabase: true,
     },
   },

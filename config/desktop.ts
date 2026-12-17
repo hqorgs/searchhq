@@ -1,22 +1,26 @@
 import type { DesktopConfig } from '@stacksjs/types'
 
 /**
- * The Mac app: the stx screens in resources/native, drawn by Craft's AppKit
- * host (no web view), with this project's API running inside the app.
- *
- * `agent: true` starts the routes on 127.0.0.1 when the app opens and points
- * the window at them: `routes/api.ts` (under /api) and the agent's own routes
- * in app/Desktop/Agent.ts. Only the app's own window can call them.
- *
- * `bun run dev:desktop` builds the screens and opens the app;
- * `bun run build:desktop` builds a signed `.app` in storage/framework/desktop/macos.
+ * The SearchHQ Mac app: Craft native AppKit screens in `resources/native/`
+ * with a macOS menu-bar cluster status item and embedded local agent API.
  */
 export default {
   macos: {
-    appName: "Searchhq",
-    bundleId: "com.example.searchhq",
+    appName: 'SearchHQ',
+    bundleId: 'org.searchhq.desktop',
     agent: true,
-    nativeScreens: ['Main'],
+    nativeScreens: ['Main', 'Status', 'Usage', 'Alerts'],
     window: { width: 1100, height: 720, minWidth: 720, minHeight: 480 },
+    menuBar: {
+      enabled: true,
+      title: 'SearchHQ',
+      statusEndpoint: '/api/desktop/status',
+      refreshIntervalSeconds: 30,
+      items: [
+        { label: 'Cluster Status', screen: 'Status' },
+        { label: 'Usage & Quotas', screen: 'Usage' },
+        { label: 'Alerts', screen: 'Alerts' },
+      ],
+    },
   },
 } satisfies DesktopConfig

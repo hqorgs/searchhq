@@ -1,21 +1,73 @@
 <script client>
-// A native screen: AppKit views, not HTML. `fetch` with a relative URL goes
-// to the app's agent, which answers from app/Desktop/Agent.ts and routes/.
-const status = state('Starting...')
+// Craft native shell for macOS (AppKit + menu-bar status item) and iOS/Android.
+const tab = state<'status' | 'usage' | 'alerts'>('status')
+const summary = state('Checking SearchHQ clusters...')
+const menuLabel = state('SearchHQ')
+const clusters = state<Array<{ name: string, region: string, status: string, hostname: string }>>([])
+const usage = state({ monthlySearches: 0, activeClusters: 0, dedicatedHourlyCents: 0 })
+const alerts = state<Array<{ id: string, severity: string, subject: string, message: string, createdAt: string }>>([])
 
-onMount(async () => {
+async function refresh(): Promise<void> {
   try {
-    const response = await fetch('/api/desktop/status')
-    const body = await response.json()
-    status.set(`${body.app} is running its own API on this Mac.`)
+    const [stRes, usRes, alRes] = await Promise.all([
+      fetch('/api/desktop/status'),
+      fetch('/api/desktop/usage'),
+      fetch('/api/desktop/alerts'),
+    ])
+    const st = await stRes.json()
+    const us = await usRes.json()
+    const al = await alRes.json()
+    menuLabel.set(String(st.menuBarLabel || 'SearchHQ'))
+    summary.set(st.ok ? `All systems operational · ${st.poolNamespaces} pool namespace(s)` : 'Attention required on dedicated clusters')
+    clusters.set(Array.isArray(st.clusters) ? st.clusters : [])
+    usage.set({
+      monthlySearches: Number(us.monthlySearches ?? 0),
+      activeClusters: Number(us.activeClusters ?? 0),
+      dedicatedHourlyCents: Number(us.dedicatedHourlyCents ?? 0),
+    })
+    alerts.set(Array.isArray(al.alerts) ? al.alerts : [])
   }
   catch {
-    status.set('The agent did not answer. Is the app running from buddy dev:desktop?')
+    summary.set('Unable to reach local SearchHQ agent.')
   }
-})
+}
+
+onMount(refresh)
 </script>
 
-<View class="flex-1 flex-col gap-3 items-center justify-center p-8" testID="main">
-  <Text class="font-semibold text-[22px]" :text="'Searchhq'" />
-  <Text class="text-[13px]" style="color: secondaryLabel" :text="status()" testID="main-status" />
+<View class="flex-1 flex-col gap-4 p-6" testID="main">
+  <View class="flex-row items-center justify-between">
+    <Text class="font-semibold text-[22px]" :text="'SearchHQ'" />
+    <Text class="text-[12px]" style="color: secondaryLabel" :text="menuLabel()" testID="menubar-label" />
+  </View>
+  <Text class="text-[13px]" style="color: secondaryLabel" :text="summary()" testID="main-status" />
+
+  <View class="flex-row gap-2">
+    <Button title="Status" @press="tab.set('status')" />
+    <Button title="Usage" @press="tab.set('usage')" />
+    <Button title="Alerts" @press="tab.set('alerts')" />
+    <Button title="Refresh" @press="refresh()" />
+  </View>
+
+  <View :if="tab() === 'status'" class="flex-col gap-2" testID="panel-status">
+    <Text :if="clusters().length === 0" class="text-[13px]" style="color: secondaryLabel" :text="'No dedicated clusters provisioned. Shared pool active.'" />
+    <View :for="c in clusters()" class="flex-col p-3 rounded-lg" style="backgroundColor: controlBackground">
+      <Text class="font-semibold text-[14px]" :text="`${c.name} (${c.status})`" />
+      <Text class="text-[12px]" style="color: secondaryLabel" :text="`${c.region} · ${c.hostname}`" />
+    </View>
+  </View>
+
+  <View :if="tab() === 'usage'" class="flex-col gap-2" testID="panel-usage">
+    <Text class="text-[14px]" :text="`Monthly searches: ${usage().monthlySearches.toLocaleString()}`" />
+    <Text class="text-[14px]" :text="`Active dedicated clusters: ${usage().activeClusters}`" />
+    <Text class="text-[14px]" :text="`Dedicated compute rate: $${(usage().dedicatedHourlyCents / 100).toFixed(2)}/hr`" />
+  </View>
+
+  <View :if="tab() === 'alerts'" class="flex-col gap-2" testID="panel-alerts">
+    <Text :if="alerts().length === 0" class="text-[13px]" style="color: secondaryLabel" :text="'No active alerts.'" />
+    <View :for="a in alerts()" class="flex-col p-3 rounded-lg" style="backgroundColor: controlBackground">
+      <Text class="font-semibold text-[13px]" :text="`[${a.severity}] ${a.subject}`" />
+      <Text class="text-[12px]" style="color: secondaryLabel" :text="a.message" />
+    </View>
+  </View>
 </View>

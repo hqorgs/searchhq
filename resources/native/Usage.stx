@@ -1,0 +1,25 @@
+<script client>
+const searches = state(0)
+const activeClusters = state(0)
+const hourlyCents = state(0)
+
+async function load(): Promise<void> {
+  try {
+    const res = await fetch('/api/desktop/usage')
+    const data = await res.json()
+    searches.set(Number(data.monthlySearches ?? 0))
+    activeClusters.set(Number(data.activeClusters ?? 0))
+    hourlyCents.set(Number(data.dedicatedHourlyCents ?? 0))
+  }
+  catch {}
+}
+
+onMount(load)
+</script>
+
+<View class="flex-1 flex-col gap-3 p-6" testID="screen-usage">
+  <Text class="font-semibold text-[20px]" :text="'Usage & Spend'" />
+  <Text class="text-[14px]" :text="`Monthly searches: ${searches().toLocaleString()}`" />
+  <Text class="text-[14px]" :text="`Dedicated clusters: ${activeClusters()}`" />
+  <Text class="text-[14px]" :text="`Hourly compute: $${(hourlyCents() / 100).toFixed(2)}/hr`" />
+</View>

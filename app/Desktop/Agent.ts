@@ -1,10 +1,52 @@
 import { response, route } from '@stacksjs/router'
+import Cluster from '../Models/Cluster'
+import PoolNamespace from '../Models/PoolNamespace'
+import TeamBilling from '../Models/TeamBilling'
+import { clusterStatusPayload } from '../Support/clusters'
+import { listRecentOpsAlerts } from '../Support/opsAlerts'
 
 /**
- * Routes only the desktop app serves. They run inside the app, on 127.0.0.1,
- * next to everything in routes/ - which is mounted as `app/Routes.ts` says
- * (`routes/api.ts` under /api). These are not prefixed: write the full path.
- *
- * Whatever this file imports is compiled into the built app.
+ * Local agent routes for the SearchHQ macOS desktop app (including its menu-bar
+ * status item) and Craft native mobile screens (Status, Usage, Alerts).
  */
-route.get('/api/desktop/status', () => response.json({ app: "Searchhq", ok: true }))
+route.get('/api/desktop/status', async () => {
+  const clusters = (await Cluster.all().catch(() => [])) as any[]
+  const active = clusters.filter(c => !c.deletedAt && c.status !== 'deleted')
+  const degraded = active.filter(c => c.status !== 'healthy')
+  const namespaces = (await PoolNamespace.all().catch(() => [])) as any[]
+  const alerts = listRecentOpsAlerts()
+
+  const overall = degraded.length > 0 ? 'degraded' : 'healthy'
+  return response.json({
+    app: 'SearchHQ',
+    ok: overall === 'healthy',
+    overall,
+    menuBarLabel: degraded.length > 0 ? `SearchHQ (${degraded.length} alert)` : `SearchHQ (${active.length} clusters)`,
+    poolNamespaces: namespaces.length,
+    clusters: active.map(clusterStatusPayload),
+    activeAlertCount: alerts.filter(a => a.severity !== 'info').length,
+    checkedAt: new Date().toISOString(),
+  })
+})
+
+route.get('/api/desktop/usage', async () => {
+  const billings = (await TeamBilling.all().catch(() => [])) as any[]
+  const totalSearches = billings.reduce((sum, b) => sum + Number(b.monthlySearches ?? 0), 0)
+  const totalOverageCents = billings.reduce((sum, b) => sum + Number(b.overageCents ?? 0), 0)
+  const clusters = ((await Cluster.all().catch(() => [])) as any[]).filter(c => !c.deletedAt && c.status !== 'deleted')
+  const hourlyCents = clusters.reduce((sum, c) => sum + Number(c.hourlyCents ?? 0) * (1 + Number(c.replicas ?? 0)), 0)
+
+  return response.json({
+    monthlySearches: totalSearches,
+    overageCents: totalOverageCents,
+    activeClusters: clusters.length,
+    dedicatedHourlyCents: hourlyCents,
+    updatedAt: new Date().toISOString(),
+  })
+})
+
+route.get('/api/desktop/alerts', () => {
+  return response.json({
+    alerts: listRecentOpsAlerts(),
+  })
+})
