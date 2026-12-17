@@ -6,20 +6,101 @@ import Cluster from '../Models/Cluster'
 import { requireTeamId } from './projects'
 
 export type ClusterAction = 'create' | 'resize' | 'replace' | 'destroy'
+export type ClusterProviderId = 'aws' | 'hetzner' | 'gcp' | 'digitalocean'
+export type ClusterProxyEngine = 'rpx' | 'caddy'
+
+export interface ClusterNodeTopology {
+  name: string
+  role: 'writer' | 'reader'
+  az: string
+  privateIpHint: string
+  instanceType: string
+  arch: 'arm64' | 'x86_64'
+}
+
+export interface ClusterIamPolicy {
+  provider: ClusterProviderId
+  summary: string
+  leastPrivilegeNotes: string[]
+  document: Record<string, unknown>
+}
 
 export interface ClusterLifecyclePlan {
   action: ClusterAction
+  provider: ClusterProviderId
+  providerName: string
+  arch: 'arm64' | 'x86_64'
   clusterId: string
   hostname: string
+  readHostname?: string
   region: string
   size: string
   providerInstanceType: string
   replicas: number
   version: string
-  tls: { enabled: boolean, provider: 'caddy-acme', domain: string }
-  dns: { action: 'upsert' | 'delete', recordType: 'A', name: string, ttl: number }
+  estimatedCloudMonthlyUsd: number
+  storage: {
+    volumeType: string
+    storageGb: number
+    iops?: number
+    throughputMbps?: number
+    filesystem: 'xfs'
+    mountPoint: string
+    mountOptions: string
+    readAheadKb: number
+    ioScheduler: 'none'
+    nvmeDevice: string
+  }
+  topology: ClusterNodeTopology[]
+  optimizations: {
+    sysctl: Record<string, string>
+    thp: 'madvise'
+    memoryHigh: string
+    memoryMax: string
+    memorySwapMax: '0'
+    oomScoreAdjust: number
+    limitNoFile: number
+    nice: number
+    proxyEngine: ClusterProxyEngine
+    compression: string[]
+    http3: boolean
+    privateCidr: string
+    sshStrategy: 'aws-ssm' | 'bastion-cidr'
+    backup: {
+      bucket: string
+      store: string
+      schedule: string
+      retentionDays: number
+      ioPriority: 'idle'
+    }
+  }
+  iamPolicy: ClusterIamPolicy
+  tls: { enabled: boolean, provider: 'rpx-acme' | 'caddy-acme', domain: string, http3: boolean }
+  dns: {
+    action: 'upsert' | 'delete'
+    recordType: 'A'
+    name: string
+    ttl: number
+    records: Array<{ type: 'A', name: string, ttl: number, proxied: boolean }>
+  }
   steps: string[]
   generatedAt: string
+}
+
+export const CLUSTER_SYSCTL_PROFILE: Record<string, string> = {
+  'vm.max_map_count': '262144',
+  'vm.swappiness': '1',
+  'vm.vfs_cache_pressure': '50',
+  'vm.dirty_background_ratio': '5',
+  'vm.dirty_ratio': '15',
+  'net.core.somaxconn': '16384',
+  'net.ipv4.tcp_max_syn_backlog': '16384',
+  'net.core.netdev_max_backlog': '16384',
+  'net.core.default_qdisc': 'fq',
+  'net.ipv4.tcp_congestion_control': 'bbr',
+  'net.ipv4.tcp_fastopen': '3',
+  'net.ipv4.tcp_tw_reuse': '1',
+  'net.ipv4.tcp_slow_start_after_idle': '0',
 }
 
 export function findClusterSize(sizeId: string) {
@@ -36,11 +117,38 @@ export function findClusterRegion(regionId: string) {
   return found
 }
 
+export function findClusterProvider(providerId?: string, regionId?: string) {
+  if (providerId) {
+    const found = config.searchhq.clusters.providers.find(p => p.id === providerId)
+    if (!found)
+      throw new HttpError(422, `Unknown cloud provider "${providerId}". Choose one of: ${config.searchhq.clusters.providers.map(p => p.id).join(', ')}.`)
+    return found
+  }
+  if (regionId) {
+    const reg = config.searchhq.clusters.regions.find(r => r.id === regionId)
+    if (reg) {
+      const byRegion = config.searchhq.clusters.providers.find(p => p.id === reg.provider)
+      if (byRegion)
+        return byRegion
+    }
+  }
+  return config.searchhq.clusters.providers[0]!
+}
+
 export function validateReplicas(raw: unknown): number {
   const n = Number(raw ?? 0)
   if (!Number.isInteger(n) || n < 0 || n > config.searchhq.clusters.maxReplicas)
     throw new HttpError(422, `replicas must be an integer between 0 and ${config.searchhq.clusters.maxReplicas}.`)
   return n
+}
+
+export function validateProxyEngine(raw: unknown): ClusterProxyEngine {
+  if (raw === undefined || raw === null || raw === '')
+    return 'rpx'
+  const v = String(raw)
+  if (v !== 'rpx' && v !== 'caddy')
+    throw new HttpError(422, 'proxy_engine must be "rpx" or "caddy".')
+  return v
 }
 
 export function clusterSlug(name: string): string {
@@ -61,63 +169,255 @@ export function clusterHostname(teamId: number, slug: string): string {
   return `${slug}-t${teamId}.${config.searchhq.clusters.domain}`
 }
 
+export function generateClusterIamPolicy(
+  provider: ClusterProviderId,
+  spec: { slug: string, region: string, backupBucket: string },
+): ClusterIamPolicy {
+  if (provider === 'aws') {
+    return {
+      provider: 'aws',
+      summary: 'Least-privilege AWS IAM policy scoped to cluster region, tagged EC2/gp3 volumes, SSM (no open SSH), and S3 snapshot bucket.',
+      leastPrivilegeNotes: [
+        `Compute & EBS actions restricted to ${spec.region}`,
+        `S3 access limited strictly to s3://${spec.backupBucket}/*`,
+        'Provisioning runs over AWS SSM — TCP/22 stays closed',
+      ],
+      document: {
+        Version: '2012-10-17',
+        Statement: [
+          {
+            Sid: 'ZigSearchClusterComputeAndVolumes',
+            Effect: 'Allow',
+            Action: [
+              'ec2:RunInstances',
+              'ec2:TerminateInstances',
+              'ec2:CreateVolume',
+              'ec2:AttachVolume',
+              'ec2:ModifyVolume',
+              'ec2:CreateTags',
+              'ec2:DescribeInstances',
+              'ec2:DescribeVolumes',
+            ],
+            Resource: '*',
+            Condition: { StringEquals: { 'aws:RequestedRegion': spec.region } },
+          },
+          {
+            Sid: 'ZigSearchSnapshotsS3',
+            Effect: 'Allow',
+            Action: ['s3:PutObject', 's3:GetObject', 's3:DeleteObject', 's3:ListBucket'],
+            Resource: [`arn:aws:s3:::${spec.backupBucket}`, `arn:aws:s3:::${spec.backupBucket}/*`],
+          },
+          {
+            Sid: 'ZigSearchSSM',
+            Effect: 'Allow',
+            Action: ['ssm:SendCommand', 'ssm:GetCommandInvocation'],
+            Resource: '*',
+          },
+        ],
+      },
+    }
+  }
+
+  if (provider === 'gcp') {
+    return {
+      provider: 'gcp',
+      summary: 'Custom GCP IAM role scoped to Compute Engine instances, Hyperdisk/PD-SSD volumes, VPC firewall rules, and GCS snapshot bucket.',
+      leastPrivilegeNotes: [
+        'No project Owner or Editor permissions required',
+        `Object access restricted to gs://${spec.backupBucket}`,
+      ],
+      document: {
+        roleId: `searchhq_${spec.slug.replace(/-/g, '_')}`,
+        includedPermissions: [
+          'compute.instances.create',
+          'compute.instances.delete',
+          'compute.instances.attachDisk',
+          'compute.disks.create',
+          'compute.disks.resize',
+          'compute.firewalls.create',
+          'storage.objects.create',
+          'storage.objects.get',
+          'storage.objects.list',
+          'storage.objects.delete',
+        ],
+        bucket: `gs://${spec.backupBucket}`,
+      },
+    }
+  }
+
+  const provSpec = findClusterProvider(provider)
+  return {
+    provider,
+    summary: `Scoped ${provSpec.name} API token for cluster servers, NVMe volumes, private network, firewall, and snapshots.`,
+    leastPrivilegeNotes: [
+      'Create a dedicated project-scoped token for SearchHQ only',
+      'Private network (10.42.0.0/16) isolates segment replication and /metrics',
+    ],
+    document: {
+      scopes: ['servers:write', 'volumes:write', 'networks:write', 'firewalls:write', 'object_storage:write'],
+      clusterLabel: `searchhq-cluster=${spec.slug}`,
+      snapshotBucket: spec.backupBucket,
+    },
+  }
+}
+
 /**
- * Build a deterministic ts-cloud managed-service lifecycle plan matching
- * `@stacksjs/ts-cloud`'s `planZigSearchCluster()` contract: compute provisioning,
- * segment-shipping replicas, Caddy ACME TLS, and DNS cutover.
+ * Build a deterministic, fully optimized multi-cloud ts-cloud lifecycle plan
+ * matching `@stacksjs/ts-cloud`'s `planZigSearchCluster()` contract:
+ * multi-AZ compute, Linux mmap/THP/BBR kernel tuning, XFS NVMe optimization,
+ * hardened systemd (`MemorySwapMax=0`, `OOMScoreAdjust=-500`, `LimitNOFILE=262144`),
+ * tuned `rpx`/`caddy` HTTP/3 + Zstd proxy, default-deny firewall, idle-IO snapshots,
+ * least-privilege BYOC IAM policy, and DNS cutover.
  */
 export function buildClusterPlan(input: {
   action: ClusterAction
   slug: string
   hostname: string
+  provider?: string
   region: string
   size: string
   replicas: number
   version?: string
   previousSize?: string
+  proxyEngine?: ClusterProxyEngine
+  privateCidr?: string
+  backupSchedule?: string
 }): ClusterLifecyclePlan {
   const sizeSpec = findClusterSize(input.size)
-  findClusterRegion(input.region)
-  const version = input.version || config.searchhq.clusters.defaultVersion
-  const steps: string[] = []
+  const regionSpec = findClusterRegion(input.region)
+  const providerSpec = findClusterProvider(input.provider, regionSpec.id)
+  if (input.provider && regionSpec.provider !== providerSpec.id)
+    throw new HttpError(422, `Region "${regionSpec.id}" belongs to ${regionSpec.provider}, not ${providerSpec.id}.`)
 
+  const providerRegion = providerSpec.regions.find(r => r.id === regionSpec.id)
+  const azPool = providerRegion?.azs ?? [`${regionSpec.id}-a`, `${regionSpec.id}-b`, `${regionSpec.id}-c`]
+  const inst = providerSpec.instances[sizeSpec.id as keyof typeof providerSpec.instances]
+  const version = input.version || config.searchhq.clusters.defaultVersion
+  const proxyEngine = input.proxyEngine ?? 'rpx'
+  const privateCidr = input.privateCidr ?? '10.42.0.0/16'
+  const backupBucket = `searchhq-snapshots-${input.slug}`
+  const backupSchedule = input.backupSchedule ?? 'hourly'
+
+  const topology: ClusterNodeTopology[] = [
+    {
+      name: `${input.slug}-primary`,
+      role: 'writer',
+      az: azPool[0]!,
+      privateIpHint: '10.42.0.10',
+      instanceType: inst.type,
+      arch: providerSpec.arch,
+    },
+    ...Array.from({ length: input.replicas }, (_, idx) => ({
+      name: `${input.slug}-replica-${idx + 1}`,
+      role: 'reader' as const,
+      az: azPool[(idx + 1) % azPool.length]!,
+      privateIpHint: `10.42.0.${11 + idx}`,
+      instanceType: inst.type,
+      arch: providerSpec.arch,
+    })),
+  ]
+
+  const storageDesc = inst.iops
+    ? `${sizeSpec.storageGb} GB ${inst.volumeType} (${inst.iops} IOPS${inst.throughputMbps ? `, ${inst.throughputMbps} MB/s` : ''}, XFS noatime, 64 KB read-ahead)`
+    : `${sizeSpec.storageGb} GB ${inst.volumeType} (XFS noatime, none scheduler, 64 KB read-ahead)`
+
+  const steps: string[] = []
   if (input.action === 'create') {
-    steps.push(`Provision primary node (${sizeSpec.providerType}) in ${input.region} with NVMe volume (${sizeSpec.storageGb} GB)`)
+    steps.push(`Provision primary ${inst.type} (${providerSpec.arch}) in ${topology[0]!.az} (${providerSpec.name}) with ${storageDesc}`)
     if (input.replicas > 0)
-      steps.push(`Provision ${input.replicas} read replica node(s) in ${input.region} replicating immutable segments from primary`)
-    steps.push(`Install zig-search@${version} via Pantry and write systemd unit zig-search.service`)
-    steps.push(`Configure Caddy TLS reverse proxy for https://${input.hostname} -> 127.0.0.1:8108`)
-    steps.push(`Upsert DNS A record for ${input.hostname} (TTL 60s) and verify GET /health`)
+      steps.push(`Provision ${input.replicas} multi-AZ read replica(s) across ${topology.slice(1).map(n => n.az).join(', ')} on private VPC ${privateCidr}`)
+    steps.push('Apply Linux kernel tuning (vm.max_map_count=262144, vm.swappiness=1, BBR TCP, THP=madvise) and format/mount XFS NVMe volume')
+    steps.push(`Install ${providerSpec.arch} zig-search@${version} via Pantry with hardened systemd unit (MemorySwapMax=0, OOMScoreAdjust=-500, LimitNOFILE=262144)`)
+    steps.push(`Configure tuned ${proxyEngine} TLS (HTTP/3, Zstd/Gzip, keep-alive pool), default-deny firewall, and idle-IO zero-copy snapshots to ${backupBucket}`)
+    steps.push(`Upsert DNS A record for ${input.hostname}${input.replicas > 0 ? ` + read.${input.hostname}` : ''} (TTL 60s) and verify GET /health`)
   }
   else if (input.action === 'resize') {
-    steps.push(`Snapshot active collections on ${input.hostname} to S3 backup bucket`)
-    steps.push(`Provision replacement node(s) at size ${sizeSpec.id} (${sizeSpec.providerType}) in ${input.region}`)
-    steps.push(`Ship immutable segments and replay WAL tail to resized node(s)`)
-    steps.push(`Switch DNS A record ${input.hostname} to resized primary and drain previous instance`)
+    steps.push(`Trigger zero-copy hard-link snapshot on ${input.hostname} and sync to ${backupBucket}`)
+    steps.push(`Provision blue/green ${inst.type} (${providerSpec.arch}) nodes in ${regionSpec.id} with ${storageDesc}`)
+    steps.push(`Ship immutable .zseg segments and WAL tail over private VPC ${privateCidr}`)
+    steps.push(`Cut over DNS ${input.hostname} to resized primary and drain previous nodes`)
   }
   else if (input.action === 'replace') {
-    steps.push(`Snapshot active collections on ${input.hostname} before replacement`)
-    steps.push(`Provision fresh replacement primary (${sizeSpec.providerType}) running zig-search@${version}`)
-    steps.push(`Restore snapshot + verify /health and collection parity`)
+    steps.push(`Trigger zero-copy snapshot of ${input.hostname} before replacement`)
+    steps.push(`Provision fresh replacement ${inst.type} (${providerSpec.arch}) running zig-search@${version} with kernel & NVMe tuning`)
+    steps.push('Ship immutable segments + verify /health, latency probes, and collection parity')
     steps.push(`Cut over DNS ${input.hostname} with zero downtime and terminate old node`)
   }
   else {
-    steps.push(`Take final snapshot of ${input.hostname} before teardown`)
-    steps.push(`Delete DNS A record for ${input.hostname}`)
-    steps.push(`Terminate primary and ${input.replicas} replica node(s) and release attached volumes`)
+    steps.push(`Take final zero-copy snapshot of ${input.hostname} to ${backupBucket}`)
+    steps.push(`Delete DNS A records for ${input.hostname}${input.replicas > 0 ? ` and read.${input.hostname}` : ''}`)
+    steps.push(`Terminate ${topology.length} node(s) (${topology.map(n => n.name).join(', ')}) and release attached volumes`)
   }
+
+  const readHostname = input.replicas > 0 ? `read.${input.hostname}` : undefined
+  const dnsRecords: Array<{ type: 'A', name: string, ttl: number, proxied: boolean }> = [
+    { type: 'A', name: input.hostname, ttl: 60, proxied: false },
+    ...(readHostname ? [{ type: 'A' as const, name: readHostname, ttl: 60, proxied: false }] : []),
+  ]
 
   return {
     action: input.action,
+    provider: providerSpec.id,
+    providerName: providerSpec.name,
+    arch: providerSpec.arch,
     clusterId: input.slug,
     hostname: input.hostname,
-    region: input.region,
+    readHostname,
+    region: regionSpec.id,
     size: sizeSpec.id,
-    providerInstanceType: sizeSpec.providerType,
+    providerInstanceType: inst.type,
     replicas: input.replicas,
     version,
-    tls: { enabled: true, provider: 'caddy-acme', domain: input.hostname },
-    dns: { action: input.action === 'destroy' ? 'delete' : 'upsert', recordType: 'A', name: input.hostname, ttl: 60 },
+    estimatedCloudMonthlyUsd: inst.monthlyUsd * topology.length,
+    storage: {
+      volumeType: inst.volumeType,
+      storageGb: sizeSpec.storageGb,
+      iops: inst.iops,
+      throughputMbps: inst.throughputMbps,
+      filesystem: 'xfs',
+      mountPoint: '/mnt/zig-search-data',
+      mountOptions: 'defaults,noatime,nodiratime,nofail,x-systemd.device-timeout=15s',
+      readAheadKb: 64,
+      ioScheduler: 'none',
+      nvmeDevice: inst.nvmeDevice,
+    },
+    topology,
+    optimizations: {
+      sysctl: { ...CLUSTER_SYSCTL_PROFILE },
+      thp: 'madvise',
+      memoryHigh: sizeSpec.memoryHigh,
+      memoryMax: sizeSpec.memoryMax,
+      memorySwapMax: '0',
+      oomScoreAdjust: -500,
+      limitNoFile: 262144,
+      nice: -5,
+      proxyEngine,
+      compression: ['zstd', 'gzip'],
+      http3: true,
+      privateCidr,
+      sshStrategy: providerSpec.sshStrategy,
+      backup: {
+        bucket: backupBucket,
+        store: providerSpec.snapshotStore,
+        schedule: backupSchedule,
+        retentionDays: 14,
+        ioPriority: 'idle',
+      },
+    },
+    iamPolicy: generateClusterIamPolicy(providerSpec.id, { slug: input.slug, region: regionSpec.id, backupBucket }),
+    tls: {
+      enabled: true,
+      provider: proxyEngine === 'rpx' ? 'rpx-acme' : 'caddy-acme',
+      domain: input.hostname,
+      http3: true,
+    },
+    dns: {
+      action: input.action === 'destroy' ? 'delete' : 'upsert',
+      recordType: 'A',
+      name: input.hostname,
+      ttl: 60,
+      records: dnsRecords,
+    },
     steps,
     generatedAt: new Date().toISOString(),
   }
@@ -143,10 +443,14 @@ export function presentCluster(cluster: any) {
   }
   const hourlyPerNode = Number(cluster.hourlyCents ?? 0)
   const nodes = 1 + Number(cluster.replicas ?? 0)
+  const providerSpec = findClusterProvider(plan?.provider, String(cluster.region))
   return {
     id: String(cluster.uuid),
     name: String(cluster.name),
     slug: String(cluster.slug),
+    provider: plan?.provider ?? providerSpec.id,
+    providerName: plan?.providerName ?? providerSpec.name,
+    arch: plan?.arch ?? providerSpec.arch,
     region: String(cluster.region),
     size: String(cluster.size),
     replicas: Number(cluster.replicas ?? 0),
@@ -155,8 +459,10 @@ export function presentCluster(cluster: any) {
     memoryMb: Number(cluster.memoryMb ?? 4096),
     storageGb: Number(cluster.storageGb ?? 80),
     hourlyCents: hourlyPerNode * nodes,
+    estimatedCloudMonthlyUsd: plan?.estimatedCloudMonthlyUsd ?? null,
     hostname: String(cluster.hostname),
     endpoint: `https://${cluster.hostname}`,
+    readEndpoint: plan?.readHostname ? `https://${plan.readHostname}` : null,
     version: String(cluster.version ?? 'latest'),
     status: String(cluster.status ?? 'healthy'),
     projectId: cluster.projectId ? Number(cluster.projectId) : null,
@@ -171,10 +477,20 @@ export function clusterStatusPayload(cluster: any) {
   const status = String(cluster.status ?? 'healthy')
   const operational = status === 'healthy'
   const nodes = 1 + Number(cluster.replicas ?? 0)
+  let plan: ClusterLifecyclePlan | null = null
+  if (cluster.planJson) {
+    try {
+      plan = JSON.parse(String(cluster.planJson))
+    }
+    catch {
+      plan = null
+    }
+  }
   return {
     id: String(cluster.uuid),
     name: String(cluster.name),
     slug: String(cluster.slug),
+    provider: plan?.provider ?? findClusterProvider(undefined, String(cluster.region)).id,
     hostname: String(cluster.hostname),
     region: String(cluster.region),
     size: String(cluster.size),
@@ -182,16 +498,25 @@ export function clusterStatusPayload(cluster: any) {
     status,
     operational,
     nodes: {
-      primary: { role: 'writer', status: status === 'deleted' ? 'terminated' : operational ? 'healthy' : status },
+      primary: {
+        role: 'writer',
+        az: plan?.topology?.[0]?.az ?? `${cluster.region}-a`,
+        status: status === 'deleted' ? 'terminated' : operational ? 'healthy' : status,
+      },
       replicas: Array.from({ length: Number(cluster.replicas ?? 0) }, (_, idx) => ({
         id: `replica-${idx + 1}`,
         role: 'reader',
+        az: plan?.topology?.[idx + 1]?.az ?? `${cluster.region}-${String.fromCharCode(98 + idx)}`,
         status: status === 'deleted' ? 'terminated' : operational ? 'healthy' : status,
         replicationLagMs: operational ? 12 : null,
       })),
       total: nodes,
     },
-    tls: { enabled: true, issuer: 'Caddy ACME', valid: status !== 'deleted' },
+    tls: {
+      enabled: true,
+      issuer: plan?.tls.provider === 'rpx-acme' ? 'rpx ACME (HTTP/3)' : 'Caddy ACME (HTTP/3)',
+      valid: status !== 'deleted',
+    },
     checkedAt: cluster.lastHealthCheckAt ?? new Date().toISOString(),
   }
 }

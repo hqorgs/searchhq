@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import Cluster from '../../Models/Cluster'
-import { buildClusterPlan, clusterHostname, findClusterRegion, findClusterSize, presentCluster, uniqueClusterSlug, validateReplicas } from '../../Support/clusters'
+import { buildClusterPlan, clusterHostname, findClusterProvider, findClusterRegion, findClusterSize, presentCluster, uniqueClusterSlug, validateProxyEngine, validateReplicas } from '../../Support/clusters'
 import { requireTeamId } from '../../Support/projects'
 
 export default new Action({
@@ -24,8 +24,11 @@ export default new Action({
 
     const sizeSpec = findClusterSize(String(request.get('size')))
     const regionSpec = findClusterRegion(String(request.get('region')))
+    const providerParam = request.get('provider') ? String(request.get('provider')) : undefined
+    const providerSpec = findClusterProvider(providerParam, regionSpec.id)
+    const proxyEngine = validateProxyEngine(request.get('proxy_engine'))
     const replicas = validateReplicas(request.get('replicas') ?? 0)
-    const version = String(request.get('version') || 'latest').trim()
+    const version = String(request.get('version') || '0.1.1').trim()
     const slug = await uniqueClusterSlug(teamId, name)
     const hostname = clusterHostname(teamId, slug)
 
@@ -33,10 +36,12 @@ export default new Action({
       action: 'create',
       slug,
       hostname,
+      provider: providerSpec.id,
       region: regionSpec.id,
       size: sizeSpec.id,
       replicas,
       version,
+      proxyEngine,
     })
 
     const now = new Date().toISOString()

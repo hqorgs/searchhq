@@ -81,6 +81,47 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect((await actingAs(alice).post(`/api/clusters/${cluster.id}/resize`, { size: 's-2vcpu-4gb' })).status).toBe(409)
   })
 
+  it('provisions an AWS Graviton ARM64 multi-AZ BYOC cluster with kernel/NVMe tuning, idle-IO snapshots, and least-privilege IAM', async () => {
+    const res = await actingAs(alice).post('/api/clusters', {
+      name: 'MapsHQ US Prod',
+      provider: 'aws',
+      region: 'us-east-1',
+      size: 'm-4vcpu-8gb',
+      replicas: 2,
+      proxy_engine: 'rpx',
+    })
+    expect(res.status).toBe(201)
+    const { data: c } = await res.json<any>()
+    expect(c.provider).toBe('aws')
+    expect(c.arch).toBe('arm64')
+    expect(c.estimatedCloudMonthlyUsd).toBe(72 * 3)
+    expect(c.readEndpoint).toContain('read.mapshq-us-prod')
+    expect(c.plan.providerInstanceType).toBe('m7g.large')
+    expect(c.plan.storage.volumeType).toBe('gp3')
+    expect(c.plan.storage.iops).toBe(4000)
+    expect(c.plan.storage.filesystem).toBe('xfs')
+    expect(c.plan.storage.readAheadKb).toBe(64)
+    expect(c.plan.storage.ioScheduler).toBe('none')
+    expect(c.plan.topology.map((n: any) => n.az)).toEqual(['us-east-1a', 'us-east-1b', 'us-east-1c'])
+    expect(c.plan.optimizations.sysctl['vm.max_map_count']).toBe('262144')
+    expect(c.plan.optimizations.sysctl['net.ipv4.tcp_congestion_control']).toBe('bbr')
+    expect(c.plan.optimizations.thp).toBe('madvise')
+    expect(c.plan.optimizations.memorySwapMax).toBe('0')
+    expect(c.plan.optimizations.oomScoreAdjust).toBe(-500)
+    expect(c.plan.optimizations.sshStrategy).toBe('aws-ssm')
+    expect(c.plan.optimizations.backup.ioPriority).toBe('idle')
+    expect(JSON.stringify(c.plan.iamPolicy.document)).toContain('ssm:SendCommand')
+
+    // Rejects mismatched provider + region
+    const mismatch = await actingAs(alice).post('/api/clusters', {
+      name: 'Bad Region',
+      provider: 'aws',
+      region: 'fsn1',
+      size: 's-2vcpu-4gb',
+    })
+    expect(mismatch.status).toBe(422)
+  })
+
   it('marks paid subscription tiers as coming soon on API while billing engine syncs quotas, spend cap and ops alert', async () => {
     const proj = await (await actingAs(alice).post('/api/projects', { name: 'Billing Demo' })).json<any>()
     const nsBefore = await PoolNamespace.where('project_id', Number(proj.data.id)).first()
