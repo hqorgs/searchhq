@@ -83,7 +83,7 @@ export const tsCloud: TsCloudConfig = {
         onDemandTlsEmail: `hello@${APP_DOMAIN}`,
         cdn: {
           provider: 'cloudflare',
-          secret: env.CDN_ORIGIN_SECRET || undefined,
+          secret: process.env.CDN_ORIGIN_SECRET || undefined,
           cloudflare: {
             cache: {
               documentEdgeTtl: 0,
