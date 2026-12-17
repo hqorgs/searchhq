@@ -27,9 +27,10 @@ const permissionLabels: Record<Permission, string> = {
   'keys.view': 'See API keys, by their hint (never the full key)',
   'keys.manage': 'Create, change, rotate and revoke API keys',
   'projects.manage': 'Create, rename, archive and restore projects',
+  'clusters.manage': 'Provision, resize, replace and delete dedicated clusters',
   'members.manage': 'Invite people, change roles and remove members',
   'audit.view': 'See the audit log',
-  'billing.manage': 'Change the plan and billing details, once billing exists',
+  'billing.manage': 'Change the plan, spend caps and billing details',
 }
 
 const roles: string[] = [...auth.teams.roles]

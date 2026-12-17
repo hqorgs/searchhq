@@ -5,6 +5,7 @@ import { projectOwner } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
 import { findTeamProject } from '../../Support/projects'
 import { clearDefaultProject } from '../../Support/team-settings'
+import { suspendProjectNamespace } from '../../Support/zigSearchPool'
 
 /**
  * Archive a project: the row stays; the project stops accepting changes and
@@ -21,6 +22,7 @@ export default new Action({
     if (!project.archivedAt)
       await project.update({ archivedAt: new Date().toISOString() })
     await clearDefaultProject(Number(project.team_id), Number(project.id))
+    await suspendProjectNamespace(project)
     for (const key of await listApiKeys(projectOwner(project.id as number))) {
       if (!key.revokedAt) {
         await revokeApiKey(key.id)

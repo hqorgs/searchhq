@@ -1,0 +1,37 @@
+import { defineModel } from '@stacksjs/orm'
+import { schema } from '@stacksjs/validation/runtime'
+
+/**
+ * Shared-pool namespace provisioned on a zig-search node for a project.
+ * Enforces tier quotas (`maxCollections`, `maxDocuments`, `searchesPerSecond`)
+ * inside the engine itself and stores the project's internal engine admin key.
+ */
+export default defineModel({
+  name: 'PoolNamespace',
+  table: 'pool_namespaces',
+  primaryKey: 'id',
+  autoIncrement: true,
+  belongsTo: ['Project', 'Team'],
+
+  traits: {
+    useUuid: true,
+    useTimestamps: true,
+  },
+
+  indexes: [
+    { name: 'pool_namespaces_project_unique', columns: ['project_id'], unique: true },
+    { name: 'pool_namespaces_name_unique', columns: ['namespace'], unique: true },
+  ],
+
+  attributes: {
+    namespace: { required: true, fillable: true, validation: { rule: schema.string().min(1).max(128) } },
+    planTier: { required: true, fillable: true, default: 'free', validation: { rule: schema.string().min(1).max(32) } },
+    maxCollections: { required: true, fillable: true, default: 5, validation: { rule: schema.number().min(0) } },
+    maxDocuments: { required: true, fillable: true, default: 50_000, validation: { rule: schema.number().min(0) } },
+    searchesPerSecond: { required: true, fillable: true, default: 10, validation: { rule: schema.number().min(0) } },
+    engineKeyId: { required: false, fillable: true, validation: { rule: schema.string().max(64) } },
+    engineAdminKey: { required: false, fillable: true, validation: { rule: schema.string().max(256) } },
+    status: { required: true, fillable: true, default: 'provisioned', validation: { rule: schema.string().max(32) } },
+    lastSyncedAt: { required: false, fillable: true, validation: { rule: schema.timestamp() } },
+  },
+} as const)

@@ -3,6 +3,7 @@ import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import Project from '../../Models/Project'
 import { requireTeamId, uniqueSlug } from '../../Support/projects'
+import { provisionProjectNamespace } from '../../Support/zigSearchPool'
 
 export default new Action({
   name: 'CreateProjectAction',
@@ -22,6 +23,7 @@ export default new Action({
     if (!name)
       return response.error('A project name of 1 to 100 characters is required.', 422)
     const project = await Project.create({ name, slug: await uniqueSlug(teamId, name), team_id: teamId })
-    return response.json({ data: project }, 201)
+    const pool = await provisionProjectNamespace(project)
+    return response.json({ data: project, pool: { namespace: pool.namespace, tier: pool.planTier, status: pool.status } }, 201)
   },
 })

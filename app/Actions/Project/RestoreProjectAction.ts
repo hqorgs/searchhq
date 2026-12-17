@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { findTeamProject } from '../../Support/projects'
+import { provisionProjectNamespace } from '../../Support/zigSearchPool'
 
 /**
  * Restore an archived project: it accepts changes and new keys again.
@@ -16,6 +17,7 @@ export default new Action({
     const project = await findTeamProject(request, String(request.getParam('project')))
     if (project.archivedAt)
       await project.update({ archivedAt: null })
+    await provisionProjectNamespace(project)
     return response.json({ data: project })
   },
 })
