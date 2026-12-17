@@ -39,6 +39,51 @@ route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
   route.patch('/{project}/keys/{key}', 'Actions/ApiKey/UpdateApiKeyAction').middleware(teamCan('keys.manage'))
   route.post('/{project}/keys/{key}/rotate', 'Actions/ApiKey/RotateApiKeyAction').middleware(['verified', teamCan('keys.manage')])
   route.post('/{project}/keys/{key}/revoke', 'Actions/ApiKey/RevokeApiKeyAction').middleware(teamCan('keys.manage'))
+
+  // Shared-pool namespace status, quota sync, collections, documents, search
+  // playground, synonyms, curations and analytics.
+  route.get('/{project}/pool', 'Actions/Pool/GetProjectPoolAction').middleware(teamCan('keys.view'))
+  route.post('/{project}/pool/sync', 'Actions/Pool/SyncProjectPoolAction').middleware(teamCan('projects.manage'))
+  route.get('/{project}/collections', 'Actions/Search/ListCollectionsAction').middleware(teamCan('keys.view'))
+  route.post('/{project}/collections', 'Actions/Search/CreateCollectionAction').middleware(teamCan('projects.manage'))
+  route.delete('/{project}/collections/{collection}', 'Actions/Search/DeleteCollectionAction').middleware(teamCan('projects.manage'))
+  route.get('/{project}/collections/{collection}/documents', 'Actions/Search/ListDocumentsAction').middleware(teamCan('keys.view'))
+  route.post('/{project}/collections/{collection}/documents', 'Actions/Search/UpsertDocumentsAction').middleware(teamCan('projects.manage'))
+  route.delete('/{project}/collections/{collection}/documents/{doc}', 'Actions/Search/DeleteDocumentAction').middleware(teamCan('projects.manage'))
+  route.post('/{project}/collections/{collection}/search', 'Actions/Search/PlaygroundSearchAction').middleware(teamCan('keys.view'))
+  route.get('/{project}/collections/{collection}/synonyms', 'Actions/Search/SynonymsAction').middleware(teamCan('keys.view'))
+  route.put('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/SynonymsAction').middleware(teamCan('projects.manage'))
+  route.delete('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/SynonymsAction').middleware(teamCan('projects.manage'))
+  route.get('/{project}/collections/{collection}/curations', 'Actions/Search/CurationsAction').middleware(teamCan('keys.view'))
+  route.put('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/CurationsAction').middleware(teamCan('projects.manage'))
+  route.delete('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/CurationsAction').middleware(teamCan('projects.manage'))
+  route.get('/{project}/analytics', 'Actions/Search/AnalyticsAction').middleware(teamCan('keys.view'))
+})
+
+// Dedicated zig-search clusters (ts-cloud lifecycle: create, resize, replace,
+// destroy, and per-cluster health status).
+route.group({ prefix: '/clusters', middleware: ['auth', 'team'] }, () => {
+  route.get('/', 'Actions/Cluster/ListClustersAction').middleware(teamCan('keys.view'))
+  route.post('/', 'Actions/Cluster/CreateClusterAction').middleware(teamCan('clusters.manage'))
+  route.get('/{cluster}', 'Actions/Cluster/GetClusterAction').middleware(teamCan('keys.view'))
+  route.post('/{cluster}/resize', 'Actions/Cluster/ResizeClusterAction').middleware(teamCan('clusters.manage'))
+  route.post('/{cluster}/replace', 'Actions/Cluster/ReplaceClusterAction').middleware(teamCan('clusters.manage'))
+  route.delete('/{cluster}', 'Actions/Cluster/DestroyClusterAction').middleware(teamCan('clusters.manage'))
+  route.get('/{cluster}/status', 'Actions/Cluster/ClusterStatusAction').middleware(teamCan('keys.view'))
+})
+
+// Public per-cluster status endpoint (feeds `/status/{cluster}`).
+route.get('/status/{cluster}', 'Actions/Cluster/ClusterStatusAction')
+
+// Public instant-search demo endpoint (feeds `/demo`).
+route.get('/demo/search', 'Actions/Demo/DemoSearchAction')
+
+// Billing: shared-pool tiers, dedicated hourly metering, spend caps and invoices.
+route.group({ prefix: '/billing', middleware: ['auth', 'team'] }, () => {
+  route.get('/', 'Actions/Billing/BillingSummaryAction')
+  route.post('/plan', 'Actions/Billing/UpdatePlanAction').middleware(teamCan('billing.manage'))
+  route.patch('/spend-cap', 'Actions/Billing/UpdateSpendCapAction').middleware(teamCan('billing.manage'))
+  route.get('/invoices', 'Actions/Billing/ListInvoicesAction')
 })
 
 // The signed-in member's current team, role, permissions and other teams:

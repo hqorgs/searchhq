@@ -1,0 +1,36 @@
+import { Action } from '@stacksjs/actions/runtime'
+import { config } from '@stacksjs/config'
+import { response } from '@stacksjs/router'
+import { calculateInvoicePreview, ensureTeamBilling, getTierSpec } from '../../Billing/billing'
+import { requireTeamId } from '../../Support/projects'
+
+export default new Action({
+  name: 'BillingSummaryAction',
+  description: 'Return current team plan, metered usage, spend cap, and upcoming invoice preview',
+  method: 'GET',
+
+  async handle(request) {
+    const teamId = await requireTeamId(request)
+    const billing = await ensureTeamBilling(teamId)
+    const tier = getTierSpec(String(billing.planTier ?? 'free'))
+    const upcomingInvoice = await calculateInvoicePreview(billing, teamId)
+
+    return response.json({
+      data: {
+        plan: tier,
+        usage: {
+          monthlySearches: Number(billing.monthlySearches ?? 0),
+          includedSearches: tier.includedSearches,
+          dedicatedHours: Number(billing.dedicatedHours ?? 0),
+          overageCents: Number(billing.overageCents ?? 0),
+        },
+        spendCapCents: billing.spendCapCents ?? null,
+        billingEmail: billing.billingEmail ?? null,
+        stripeConnected: Boolean(billing.stripeCustomerId),
+        paidTiersEnabled: Boolean(config.searchhq.pool.paidTiersEnabled),
+        upcomingInvoice,
+        availablePlans: Object.values(config.searchhq.pool.tiers),
+      },
+    })
+  },
+})

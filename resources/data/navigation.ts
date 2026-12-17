@@ -19,8 +19,11 @@ export interface NavGroup {
 
 export const marketingLinks: NavLink[] = [
   { label: 'Pricing', href: '/pricing' },
-  { label: 'vs Typesense', href: '/compare/typesense' },
-  { label: 'vs Meilisearch', href: '/compare/meilisearch' },
+  { label: 'Benchmarks', href: '/benchmarks' },
+  { label: 'Demo', href: '/demo' },
+  { label: 'Docs', href: '/docs', wide: true },
+  { label: 'vs Typesense', href: '/compare/typesense', wide: true },
+  { label: 'vs Meilisearch', href: '/compare/meilisearch', wide: true },
   { label: 'Migrate', href: '/migrate', wide: true },
 ]
 
@@ -30,8 +33,9 @@ export const footerGroups: NavGroup[] = [
     links: [
       { label: 'Features', href: '/features' },
       { label: 'Pricing', href: '/pricing' },
-      { label: 'Typesense-compatible API', href: '/features/typesense-api' },
-      { label: 'Meilisearch-compatible API', href: '/features/meilisearch-api' },
+      { label: 'Benchmarks', href: '/benchmarks' },
+      { label: 'Instant-search demo', href: '/demo' },
+      { label: 'Documentation', href: '/docs' },
     ],
   },
   {
@@ -57,7 +61,18 @@ export const dashboardGroups: NavGroup[] = [
     links: [
       { label: 'Overview', href: '/dashboard', icon: 'i-hugeicons-dashboard-square-01' },
       { label: 'Projects', href: '/dashboard/projects', icon: 'i-hugeicons-folder-01' },
+      { label: 'Collections', href: '/dashboard/collections', icon: 'i-hugeicons-database-01' },
+      { label: 'Playground', href: '/dashboard/playground', icon: 'i-hugeicons-search-01' },
+      { label: 'Relevance', href: '/dashboard/relevance', icon: 'i-hugeicons-sliders-horizontal' },
+      { label: 'Analytics', href: '/dashboard/analytics', icon: 'i-hugeicons-chart-line-data-01' },
       { label: 'API keys', href: '/dashboard/keys', icon: 'i-hugeicons-key-01' },
+    ],
+  },
+  {
+    label: 'Infrastructure',
+    links: [
+      { label: 'Clusters', href: '/dashboard/clusters', icon: 'i-hugeicons-server-stack-01' },
+      { label: 'Billing', href: '/dashboard/billing', icon: 'i-hugeicons-credit-card' },
     ],
   },
   {

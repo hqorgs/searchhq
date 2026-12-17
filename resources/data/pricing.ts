@@ -29,6 +29,8 @@ export interface Plan {
   includes: string[]
   limits: { label: string, value: string }[]
   featured?: boolean
+  /** True for paid subscription tiers not yet open for purchase. */
+  comingSoon?: boolean
 }
 
 export const plans: Plan[] = [
@@ -70,6 +72,7 @@ export const plans: Plan[] = [
       { label: 'Overage rates', value: UNSET },
     ],
     featured: true,
+    comingSoon: true,
   },
   {
     id: 'dedicated',
@@ -89,6 +92,7 @@ export const plans: Plan[] = [
       { label: 'Sizes and hourly rates', value: UNSET },
       { label: 'Regions', value: UNSET },
     ],
+    comingSoon: true,
   },
 ]
 

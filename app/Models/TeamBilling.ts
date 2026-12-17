@@ -1,0 +1,37 @@
+import { defineModel } from '@stacksjs/orm'
+import { schema } from '@stacksjs/validation/runtime'
+
+/**
+ * Team billing profile: pool tier, metered search & dedicated cluster usage,
+ * overage calculation, spend cap and Stripe identifiers.
+ */
+export default defineModel({
+  name: 'TeamBilling',
+  table: 'team_billings',
+  primaryKey: 'id',
+  autoIncrement: true,
+  belongsTo: ['Team'],
+
+  traits: {
+    useUuid: true,
+    useTimestamps: true,
+  },
+
+  indexes: [
+    { name: 'team_billings_team_unique', columns: ['team_id'], unique: true },
+  ],
+
+  attributes: {
+    planTier: { required: true, fillable: true, default: 'free', validation: { rule: schema.string().min(1).max(32) } },
+    spendCapCents: { required: false, fillable: true, validation: { rule: schema.number().min(0) } },
+    monthlySearches: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
+    dedicatedHours: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
+    overageCents: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
+    stripeCustomerId: { required: false, fillable: true, validation: { rule: schema.string().max(128) } },
+    stripeSubscriptionId: { required: false, fillable: true, validation: { rule: schema.string().max(128) } },
+    billingEmail: { required: false, fillable: true, validation: { rule: schema.string().max(255) } },
+    capAlertSentAt: { required: false, fillable: true, validation: { rule: schema.timestamp() } },
+    periodStart: { required: true, fillable: true, validation: { rule: schema.string().max(64) } },
+    periodEnd: { required: true, fillable: true, validation: { rule: schema.string().max(64) } },
+  },
+} as const)
