@@ -155,7 +155,7 @@ const estimate = derived(() => {
       overageUsd: 0,
       totalUsd: total,
       hourlyUsd: Number((total / 730).toFixed(3)),
-      providerName: provider.name,
+      providerName: provider.shortName,
       regions: provider.regions,
     }
   }
@@ -309,7 +309,7 @@ function onSearchSlide(event: Event): void {
         <div :if="mode() !== 'pool'">
           <p class="font-medium text-fg text-sm">Read replicas (segment shipping)</p>
           <div class="grid gap-1.5 grid-cols-4 mt-2">
-            <button type="button" @click="replicas.set(0)" :class="replicas() === 0 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">0 (1 node)</button>
+            <button type="button" @click="replicas.set(0)" :class="replicas() === 0 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">Off</button>
             <button type="button" @click="replicas.set(1)" :class="replicas() === 1 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">+1 HA</button>
             <button type="button" @click="replicas.set(2)" :class="replicas() === 2 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">+2</button>
             <button type="button" @click="replicas.set(3)" :class="replicas() === 3 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">+3</button>
