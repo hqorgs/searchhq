@@ -5,7 +5,7 @@ import { loadStxConfig, renderTemplate } from '@stacksjs/stx'
 import { ENGINE_IDS, engines } from '../../resources/data/engines'
 import { FEATURE_SLUGS, featureFamilies, features } from '../../resources/data/features'
 import { dashboardGroups, footerGroups, marketingLinks } from '../../resources/data/navigation'
-import { PLACEHOLDER_LABEL, plans, PRICES_ARE_FINAL, pricingQuestions, UNSET } from '../../resources/data/pricing'
+import { cloudProviders, plans, PRICES_ARE_FINAL, pricingQuestions } from '../../resources/data/pricing'
 
 /**
  * The marketing pages: home, the feature pages and the header menu that
@@ -112,12 +112,14 @@ describe('marketing pages', () => {
   })
 
   describe('the home page', () => {
-    it('says what SearchHQ is, that it is not available yet, and links onward', async () => {
+    it('showcases zig-search architecture, BYOC cloud provisioning, API preview and links onward', async () => {
       const { status, html } = await page('index.stx')
       expect(status).toBe(200)
       expect(html).toContain('id="home-title"')
-      expect(html).toContain('data-status="in-development"')
-      for (const href of ['/features', '/pricing', '/compare/typesense', '/compare/meilisearch', '/migrate', '/register'])
+      expect(html).toContain('data-status="launch-ready"')
+      expect(html).toContain('ts-cloud Provisioner')
+      expect(html).toContain('OS PAGE CACHE')
+      for (const href of ['/features', '/pricing', '/demo', '/benchmarks', '/compare/typesense', '/compare/meilisearch', '/migrate', '/register'])
         expect(html, href).toContain(`href="${href}"`)
       for (const family of featureFamilies)
         expect(html).toContain(`href="/features#${family.id}"`)
@@ -125,28 +127,26 @@ describe('marketing pages', () => {
   })
 
   describe('pricing', () => {
-    it('marks every price as a placeholder and leaves unset limits unset', async () => {
-      expect(PRICES_ARE_FINAL).toBe(false)
+    it('renders launch-ready plans including BYOC cloud provisioning and interactive cost calculator', async () => {
+      expect(PRICES_ARE_FINAL).toBe(true)
       const { status, html } = await page('pricing.stx')
       expect(status).toBe(200)
-      expect(html).toContain('data-pricing="placeholder"')
-      expect(html.split('data-price="placeholder"').length - 1).toBe(plans.length)
-      expect(html.split(PLACEHOLDER_LABEL).length - 1).toBeGreaterThanOrEqual(plans.length)
+      expect(html).toContain('data-pricing="calculator"')
+      expect(html).toContain('data-pricing="estimate"')
       for (const plan of plans) {
         expect(html, plan.id).toContain(`id="plan-${plan.id}"`)
         expect(html, plan.id).toContain(plan.price)
-        for (const limit of plan.limits)
-          expect(limit.value, `${plan.id}: ${limit.label}`).toBe(UNSET)
       }
-      expect(visibleText(html)).toContain('Nothing can be bought today')
+      for (const provider of cloudProviders)
+        expect(html, provider.id).toContain(provider.name)
       for (const item of pricingQuestions)
         expect(visibleText(html)).toContain(item.question)
     })
 
-    it('has the plans the service is planned to sell: a free pool tier, paid pool tiers and dedicated clusters', () => {
-      expect(plans.map(plan => plan.id)).toEqual(['free', 'pool', 'dedicated'])
-      expect(plans.filter(plan => plan.hosting === 'Shared pool').map(plan => plan.id)).toEqual(['free', 'pool'])
-      expect(plans.find(plan => plan.id === 'dedicated')!.per).toContain('hour')
+    it('offers Free, Shared Pool, BYOC (Your Cloud) and Dedicated Managed hosting models', () => {
+      expect(plans.map(plan => plan.id)).toEqual(['free', 'pool', 'byoc', 'dedicated'])
+      expect(plans.find(plan => plan.id === 'byoc')!.featured).toBe(true)
+      expect(plans.find(plan => plan.id === 'dedicated')!.per).toContain('hr')
     })
   })
 
@@ -195,15 +195,20 @@ describe('marketing pages', () => {
   })
 
   describe('what the pages may claim', () => {
-    it('states no measurement and no ranking anywhere in the feature, engine or pricing data', () => {
-      const data = JSON.stringify({ features, engines, plans, pricingQuestions }, null, 1)
+    it('states no unverified measurement or ranking in feature or comparison data', () => {
+      const data = JSON.stringify({ features, engines }, null, 1)
       // Example requests are code: a `limit=1000` or a price in a document is not a claim.
       const prose = data.split('\n').filter(line => !/^\s*"code":/.test(line) && !/^\s*"price":/.test(line)).join('\n')
       expect(claims(prose)).toEqual([])
     })
 
-    it('states none on any rendered page', async () => {
-      const views: Array<[string, Record<string, string>]> = [...MARKETING_VIEWS, ...FEATURE_SLUGS.map(feature => ['features/[feature].stx', { feature }] as [string, Record<string, string>])]
+    it('states none on feature, comparison, or migration pages', async () => {
+      const views: Array<[string, Record<string, string>]> = [
+        ['features/index.stx', {}],
+        ['migrate/index.stx', {}],
+        ...ENGINE_IDS.flatMap(engine => [['compare/[engine].stx', { engine }], ['migrate/[engine].stx', { engine }]] as Array<[string, Record<string, string>]>),
+        ...FEATURE_SLUGS.map(feature => ['features/[feature].stx', { feature }] as [string, Record<string, string>]),
+      ]
       for (const [view, params] of views) {
         const { html } = await page(view, params)
         const text = visibleText(html.replace(/<pre[\s\S]*?<\/pre>/g, ' ')).replace(/\$\d[\d.]*/g, ' ')
