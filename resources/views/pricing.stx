@@ -1,47 +1,43 @@
-@extends('default')
-@section('content')
 <script server>
 /**
- * Launch Pricing (/pricing): Free shared pool, Paid shared pool tiers,
- * Bring Your Own Cloud (BYOC — provisioned optimized into your AWS, Hetzner,
- * GCP or DigitalOcean account with 0% compute markup), Dedicated Managed
- * clusters, and an interactive real-time cost calculator.
+ * Launch pricing & interactive cloud bill estimator.
+ *
+ * Simple flat subscription (like Laravel Forge / Vapor): Free ($0 shared pool),
+ * Hobby ($19/mo), Pro ($29/mo), or Business ($99/mo) + your own cloud account
+ * bill (AWS, Hetzner, Google Cloud, or DigitalOcean at 0% compute markup).
  */
 import {
-  BYOC_PRIMARY_FEE_USD,
-  BYOC_REPLICA_FEE_USD,
   cloudProviders,
   nodeTiers,
   plans,
-  poolTiers,
+  PRICES_ARE_FINAL,
   pricingQuestions,
-} from '~/resources/data/pricing'
+} from '../data/pricing'
 
-const pageTitle = 'Pricing & Cloud Calculator'
-const pageDescription = 'Transparent SearchHQ pricing: start free on the shared pool, run dedicated NVMe clusters, or choose your own cloud (AWS, Hetzner, GCP, DigitalOcean) with 0% compute markup and live cost calculator.'
-const canonicalPath = '/pricing'
-const navActive = '/pricing'
-const questions = pricingQuestions
+const pageTitle = 'Pricing — Flat subscription, your own cloud'
+const pageDescription = 'Simple flat pricing like Laravel Forge: $0 Free tier, $19/mo Hobby, $29/mo Pro, or $99/mo Business. Connect your own AWS, Hetzner, GCP or DigitalOcean account and pay your cloud bill directly with 0% markup.'
 
-defineClientPayload({
+const calcBootstrap = JSON.stringify({
+  plans: plans.map(p => ({ id: p.id, name: p.name, monthlyUsd: p.monthlyUsd, maxClusters: p.maxClusters })),
   cloudProviders,
   nodeTiers,
-  poolTiers,
-  byocPrimaryFee: BYOC_PRIMARY_FEE_USD,
-  byocReplicaFee: BYOC_REPLICA_FEE_USD,
 })
 </script>
 
 <script client>
-const mode = state<'byoc' | 'dedicated' | 'pool'>('byoc')
-const providerId = state<'hetzner' | 'aws' | 'gcp' | 'digitalocean'>('hetzner')
-const docStep = state(4) // index into DOC_STEPS (default: 2M docs)
-const searchStep = state(3) // index into SEARCH_STEPS (default: 2M searches/mo)
-const vectorDims = state<0 | 128 | 768 | 1536>(0)
-const replicas = state(0)
+const bootstrap = JSON.parse(decodeURIComponent('{{ encodeURIComponent(calcBootstrap) }}'))
+const { plans: calcPlans, cloudProviders, nodeTiers } = bootstrap
 
-const DOC_STEPS = [50_000, 100_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 15_500_000, 30_000_000, 50_000_000]
-const SEARCH_STEPS = [100_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 25_000_000, 50_000_000, 100_000_000]
+const planId = state<'free' | 'hobby' | 'pro' | 'business'>('pro')
+const providerId = state<'hetzner' | 'aws' | 'gcp' | 'digitalocean'>('aws')
+const docStep = state(4)
+const searchStep = state(3)
+const vectorDims = state<0 | 128 | 768 | 1536>(0)
+const clusters = state(1)
+const replicas = state(1)
+
+const docSteps = [50_000, 100_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 15_500_000, 25_000_000, 50_000_000]
+const searchSteps = [100_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 25_000_000, 50_000_000, 100_000_000]
 
 function formatCompact(n: number): string {
   if (n >= 1_000_000) {
@@ -53,48 +49,53 @@ function formatCompact(n: number): string {
   return String(n)
 }
 
-function applyPreset(preset: 'startup' | 'saas' | 'mapshq' | 'enterprise'): void {
-  if (preset === 'startup') {
-    mode.set('pool')
+function applyPreset(name: 'free' | 'hobby' | 'mapshq' | 'scale'): void {
+  if (name === 'free') {
+    planId.set('free')
     docStep.set(1)
     searchStep.set(0)
     vectorDims.set(0)
+    clusters.set(1)
     replicas.set(0)
   }
-  else if (preset === 'saas') {
-    mode.set('byoc')
+  else if (name === 'hobby') {
+    planId.set('hobby')
     providerId.set('hetzner')
     docStep.set(4)
     searchStep.set(3)
     vectorDims.set(768)
-    replicas.set(1)
+    clusters.set(1)
+    replicas.set(0)
   }
-  else if (preset === 'mapshq') {
-    mode.set('byoc')
+  else if (name === 'mapshq') {
+    planId.set('pro')
     providerId.set('aws')
     docStep.set(6)
     searchStep.set(5)
     vectorDims.set(0)
+    clusters.set(1)
     replicas.set(1)
   }
   else {
-    mode.set('byoc')
+    planId.set('business')
     providerId.set('aws')
     docStep.set(8)
-    searchStep.set(8)
-    vectorDims.set(768)
-    replicas.set(2)
+    searchStep.set(7)
+    vectorDims.set(1536)
+    clusters.set(3)
+    replicas.set(1)
   }
 }
 
-const currentDocs = () => DOC_STEPS[docStep()] ?? 1_000_000
-const currentSearches = () => SEARCH_STEPS[searchStep()] ?? 1_000_000
+const currentDocs = () => docSteps[docStep()] ?? 2_000_000
+const currentSearches = () => searchSteps[searchStep()] ?? 2_000_000
 
 const estimate = derived(() => {
   const docs = currentDocs()
   const searches = currentSearches()
   const vec = vectorDims()
-  const reps = mode() === 'pool' ? 0 : replicas()
+  const clusterCount = clusters()
+  const reps = replicas()
 
   const lexicalBytesPerDoc = 120
   const vectorBytesPerDoc = vec > 0 ? Math.round(vec * 1.45) + 96 : 0
@@ -111,70 +112,55 @@ const estimate = derived(() => {
     && (t.vcpus * 400 >= reqPerSec),
   ) ?? nodeTiers[nodeTiers.length - 1]
 
+  if (planId() === 'free' && docs <= 100_000 && searches <= 100_000 && clusterCount === 1 && reps === 0) {
+    return {
+      isFreePool: true,
+      planName: 'Free',
+      planAutoUpgraded: false,
+      diskGb,
+      ramGb,
+      inMemoryRamGb,
+      sizeLabel: 'SHARED POOL · FREE',
+      instanceType: '100,000 docs · 100,000 searches/mo · 10 req/s',
+      totalNodes: 1,
+      searchhqUsd: 0,
+      cloudUsd: 0,
+      totalUsd: 0,
+      hourlyUsd: 0,
+      providerShort: 'Shared Pool',
+      ctaHref: '/register',
+    }
+  }
+
+  let effectivePlanId = planId() === 'free' ? 'hobby' : planId()
+  if (effectivePlanId === 'hobby' && (clusterCount > 2 || reps > 1))
+    effectivePlanId = 'pro'
+
+  const planAutoUpgraded = effectivePlanId !== planId()
+  const activePlan = calcPlans.find((p: any) => p.id === effectivePlanId) ?? calcPlans[2]
   const provider = cloudProviders.find((p: any) => p.id === providerId()) ?? cloudProviders[0]
   const inst = provider.instances[size.id]
-  const nodes = 1 + reps
+  const totalNodes = clusterCount * (1 + reps)
+  const cloudUsd = inst.monthlyUsd * totalNodes
+  const searchhqUsd = activePlan.monthlyUsd
+  const totalUsd = searchhqUsd + cloudUsd
 
-  if (mode() === 'pool') {
-    const tier = poolTiers.find((t: any) => t.maxDocs >= docs && (t.id !== 'free' || searches <= t.includedSearches)) ?? poolTiers[poolTiers.length - 1]
-    const excess = Math.max(0, searches - tier.includedSearches)
-    const overage = tier.overagePer100kUsd > 0 && excess > 0
-      ? Number((Math.ceil(excess / 100_000) * tier.overagePer100kUsd).toFixed(2))
-      : 0
-    const total = Number((tier.monthlyUsd + overage).toFixed(2))
-    return {
-      diskGb,
-      ramGb,
-      inMemoryRamGb,
-      sizeLabel: `Shared Pool · ${tier.name}`,
-      instanceType: `${tier.maxDocs.toLocaleString()} docs · ${tier.rps} req/s burst`,
-      nodes: 1,
-      cloudUsd: 0,
-      feeUsd: tier.monthlyUsd,
-      overageUsd: overage,
-      totalUsd: total,
-      hourlyUsd: Number((total / 730).toFixed(3)),
-      providerName: 'SearchHQ Shared Pool',
-      regions: ['Global edge-routed pool'],
-    }
-  }
-
-  if (mode() === 'byoc') {
-    const cloudUsd = inst.monthlyUsd * nodes
-    const feeUsd = byocPrimaryFee + (reps * byocReplicaFee)
-    const total = cloudUsd + feeUsd
-    return {
-      diskGb,
-      ramGb,
-      inMemoryRamGb,
-      sizeLabel: `${provider.shortName} · ${size.id.toUpperCase()}`,
-      instanceType: inst.type,
-      nodes,
-      cloudUsd,
-      feeUsd,
-      overageUsd: 0,
-      totalUsd: total,
-      hourlyUsd: Number((total / 730).toFixed(3)),
-      providerName: provider.shortName,
-      regions: provider.regions,
-    }
-  }
-
-  const total = size.managedMonthlyUsd * nodes
   return {
+    isFreePool: false,
+    planName: activePlan.name,
+    planAutoUpgraded,
     diskGb,
     ramGb,
     inMemoryRamGb,
-    sizeLabel: `Dedicated Managed · ${size.id.toUpperCase()}`,
-    instanceType: `${size.vcpus} vCPU · ${size.ramGb} GB RAM · ${size.diskGb} GB NVMe`,
-    nodes,
-    cloudUsd: 0,
-    feeUsd: total,
-    overageUsd: 0,
-    totalUsd: total,
-    hourlyUsd: Number((total / 730).toFixed(3)),
-    providerName: 'SearchHQ Managed NVMe',
-    regions: ['EU Central (DE)', 'EU North (FI)', 'US East (VA)', 'US West (OR)'],
+    sizeLabel: `${provider.shortName.toUpperCase()} · ${size.id.toUpperCase()}`,
+    instanceType: `${totalNodes} × ${inst.type}`,
+    totalNodes,
+    searchhqUsd,
+    cloudUsd,
+    totalUsd,
+    hourlyUsd: Number((totalUsd / 730).toFixed(3)),
+    providerShort: provider.shortName,
+    ctaHref: `/register?plan=${activePlan.id}`,
   }
 })
 
@@ -193,68 +179,135 @@ function onSearchSlide(event: Event): void {
   <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
     <div class="site-pill-live">
       <span class="site-pulse-dot" aria-hidden="true"></span>
-      <span>Free shared pool live · BYOC provisioning with 0% compute markup</span>
+      <span>Flat monthly platform plans · Connect your own cloud with 0% markup</span>
     </div>
     <h1 id="pricing-title" class="mt-5 max-w-3xl font-bold text-4xl text-fg tracking-tight sm:text-5xl site-balance">
-      Run on our pool, or <span class="site-gradient-text">optimized inside your own cloud</span>
+      Flat monthly pricing, <span class="site-gradient-text">provisioned into your own cloud</span>
     </h1>
     <p class="mt-5 max-w-2xl text-fg-muted text-lg sm:text-xl">
-      Start free with instant API keys. When you scale, choose AWS, Hetzner, Google Cloud or DigitalOcean — we provision and tune zig-search straight into your account at 0% compute markup, or host it for you on one bill.
+      Like Laravel Forge or Vapor for search. Start free on our shared pool, or pay $19–$29/month for SearchHQ and connect your own AWS, Hetzner, Google Cloud or DigitalOcean account — we provision and optimize zig-search straight into your account while you pay your cloud bill directly.
     </p>
   </div>
 </section>
 
-<section id="calculator" class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="calculator-title">
+<section class="bg-content border-b border-line" aria-labelledby="plans-title">
+  <div class="mx-auto px-4 py-14 sm:px-6 sm:py-16 max-w-6xl">
+    <div class="flex flex-wrap gap-3 items-baseline justify-between">
+      <div>
+        <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Simple Plans</p>
+        <h2 id="plans-title" class="mt-1.5 font-semibold text-2xl text-fg tracking-tight sm:text-3xl">One flat fee to SearchHQ. Zero markup on your cloud.</h2>
+      </div>
+      <p class="text-fg-muted text-sm">Every plan includes Native, Typesense &amp; Meilisearch APIs.</p>
+    </div>
+
+    <div class="grid gap-5 md:grid-cols-2 lg:grid-cols-4 mt-8" data-pricing="{{ PRICES_ARE_FINAL ? 'final' : 'placeholder' }}">
+      @foreach(plans as plan)
+        <article id="plan-{{ plan.id }}" class="flex flex-col justify-between p-6 bg-panel border rounded-panel {{ plan.featured ? 'border-2 border-accent shadow-lg' : 'border-line' }}" data-plan="{{ plan.id }}">
+          <div>
+            <div class="flex gap-2 items-center justify-between">
+              <h3 class="font-semibold text-fg text-lg">{{ plan.name }}</h3>
+              @if(plan.badge)
+                <span class="px-2.5 py-0.5 font-medium text-xs rounded-pill {{ plan.featured ? 'bg-accent-solid text-accent-ink' : 'bg-surface border border-line text-fg-muted' }}">{{ plan.badge }}</span>
+              @endif
+            </div>
+            <p class="mt-2 min-h-[2.75rem] text-fg-muted text-sm">{{ plan.summary }}</p>
+
+            <p class="flex flex-wrap gap-x-1.5 items-baseline mt-5">
+              <span class="font-bold text-3xl text-fg tracking-tight">{{ plan.price }}</span>
+              <span class="text-fg-muted text-xs">{{ plan.per }}</span>
+            </p>
+
+            <a
+              href="{{ plan.ctaHref }}"
+              class="flex gap-1.5 items-center justify-center mt-5 px-4 py-2.5 w-full font-medium text-sm rounded-control transition-colors {{ plan.featured ? 'bg-accent-solid text-accent-ink hover:bg-accent-solid-hover' : 'bg-surface border border-line-strong text-fg hover:bg-surface-hover' }}"
+            >
+              {{ plan.ctaLabel }}
+              <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
+            </a>
+
+            <dl class="flex flex-col gap-2 mt-5 pt-5 text-xs border-line border-t">
+              @foreach(plan.limits as limit)
+                <div class="flex gap-3 justify-between">
+                  <dt class="text-fg-muted">{{ limit.label }}</dt>
+                  <dd class="font-medium font-mono text-fg text-right">{{ limit.value }}</dd>
+                </div>
+              @endforeach
+            </dl>
+
+            <ul class="flex flex-col gap-2.5 mt-5 pt-5 text-fg-muted text-xs border-line border-t">
+              @foreach(plan.includes as line)
+                <li class="flex gap-2 items-start">
+                  <span class="shrink-0 mt-0.5 size-3.5 text-accent i-hugeicons-tick-02" aria-hidden="true"></span>
+                  <span>{{ line }}</span>
+                </li>
+              @endforeach
+            </ul>
+          </div>
+        </article>
+      @endforeach
+    </div>
+  </div>
+</section>
+
+<section id="calculator" class="mx-auto px-4 py-14 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="calculator-title">
   <div class="flex flex-wrap gap-4 items-end justify-between">
     <div>
-      <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Interactive Cost Estimator</p>
-      <h2 id="calculator-title" class="mt-1.5 font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Plan your cluster and cloud bill</h2>
+      <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Interactive Cloud Cost Estimator</p>
+      <h2 id="calculator-title" class="mt-1.5 font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Estimate your SearchHQ plan + cloud bill</h2>
     </div>
     <div class="flex flex-wrap gap-2 text-xs">
       <span class="self-center text-fg-muted">Presets:</span>
-      <button type="button" @click="applyPreset('startup')" class="px-2.5 py-1.5 bg-panel hover:bg-surface-hover border border-line rounded-control">Free (100k docs)</button>
-      <button type="button" @click="applyPreset('saas')" class="px-2.5 py-1.5 bg-panel hover:bg-surface-hover border border-line rounded-control">SaaS + Vectors (2M)</button>
-      <button type="button" @click="applyPreset('mapshq')" class="px-2.5 py-1.5 bg-panel hover:bg-surface-hover border border-line rounded-control">MapsHQ (15.5M)</button>
-      <button type="button" @click="applyPreset('enterprise')" class="px-2.5 py-1.5 bg-panel hover:bg-surface-hover border border-line rounded-control">Enterprise (50M)</button>
+      <button type="button" @click="applyPreset('free')" class="px-2.5 py-1.5 bg-panel hover:bg-surface-hover border border-line rounded-control">Free (100k)</button>
+      <button type="button" @click="applyPreset('hobby')" class="px-2.5 py-1.5 bg-panel hover:bg-surface-hover border border-line rounded-control">Hobby · Hetzner (2M)</button>
+      <button type="button" @click="applyPreset('mapshq')" class="px-2.5 py-1.5 bg-panel hover:bg-surface-hover border border-line rounded-control">Pro · MapsHQ (15.5M)</button>
+      <button type="button" @click="applyPreset('scale')" class="px-2.5 py-1.5 bg-panel hover:bg-surface-hover border border-line rounded-control">Business · 3 clusters</button>
     </div>
   </div>
 
   <div class="grid gap-6 lg:grid-cols-12 mt-6" data-pricing="calculator">
     <div class="flex flex-col gap-6 lg:col-span-7 p-6 sm:p-8 bg-panel border border-line rounded-panel shadow-sm">
-      <!-- Deployment mode -->
+      <!-- 1. SearchHQ Plan -->
       <div>
-        <p class="font-medium text-fg text-sm">1. Choose how you want to host</p>
-        <div class="grid gap-2 sm:grid-cols-3 mt-2.5" role="radiogroup" aria-label="Hosting mode">
+        <p class="font-medium text-fg text-sm">1. Pick your SearchHQ subscription</p>
+        <div class="grid gap-2 grid-cols-2 sm:grid-cols-4 mt-2.5" role="radiogroup" aria-label="SearchHQ subscription plan">
           <button
             type="button"
-            @click="mode.set('byoc')"
-            :class="mode() === 'byoc' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
+            @click="planId.set('free')"
+            :class="planId() === 'free' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
           >
-            <span class="block font-semibold text-sm">Your Cloud (BYOC)</span>
-            <span class="block mt-0.5 text-xs opacity-80">$39/cluster · 0% markup</span>
+            <span class="block font-semibold text-sm">Free</span>
+            <span class="block mt-0.5 font-mono text-xs opacity-80">$0/mo</span>
           </button>
           <button
             type="button"
-            @click="mode.set('dedicated')"
-            :class="mode() === 'dedicated' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
+            @click="planId.set('hobby')"
+            :class="planId() === 'hobby' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
           >
-            <span class="block font-semibold text-sm">Dedicated Managed</span>
-            <span class="block mt-0.5 text-xs opacity-80">Single bill · from $49/mo</span>
+            <span class="block font-semibold text-sm">Hobby</span>
+            <span class="block mt-0.5 font-mono text-xs opacity-80">$19/mo</span>
           </button>
           <button
             type="button"
-            @click="mode.set('pool')"
-            :class="mode() === 'pool' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
+            @click="planId.set('pro')"
+            :class="planId() === 'pro' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
           >
-            <span class="block font-semibold text-sm">Shared Pool</span>
-            <span class="block mt-0.5 text-xs opacity-80">$0 free → usage tiers</span>
+            <span class="block font-semibold text-sm">Pro</span>
+            <span class="block mt-0.5 font-mono text-xs opacity-80">$29/mo</span>
+          </button>
+          <button
+            type="button"
+            @click="planId.set('business')"
+            :class="planId() === 'business' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
+          >
+            <span class="block font-semibold text-sm">Business</span>
+            <span class="block mt-0.5 font-mono text-xs opacity-80">$99/mo</span>
           </button>
         </div>
       </div>
 
-      <!-- Cloud provider (BYOC) -->
-      <div :if="mode() === 'byoc'">
-        <p class="font-medium text-fg text-sm">2. Pick your cloud account (we provision &amp; tune via ts-cloud)</p>
+      <!-- 2. Cloud provider -->
+      <div :if="!estimate().isFreePool">
+        <p class="font-medium text-fg text-sm">2. Choose your cloud account (billed directly to you, 0% markup)</p>
         <div class="grid gap-2 sm:grid-cols-2 mt-2.5">
           @foreach(cloudProviders as cp)
             <button
@@ -269,11 +322,11 @@ function onSearchSlide(event: Event): void {
         </div>
       </div>
 
-      <!-- Sliders -->
+      <!-- 3. Sliders -->
       <div class="grid gap-5 sm:grid-cols-2">
         <div>
           <div class="flex items-center justify-between text-sm">
-            <label for="calc-docs" class="font-medium text-fg">Documents indexed</label>
+            <label for="calc-docs" class="font-medium text-fg">Documents per cluster</label>
             <span class="font-mono font-semibold text-accent">{{ formatCompact(currentDocs()) }}</span>
           </div>
           <input id="calc-docs" type="range" min="0" max="8" step="1" :value="docStep()" @input="onDocSlide($event)" class="mt-2.5 site-range">
@@ -294,23 +347,33 @@ function onSearchSlide(event: Event): void {
         </div>
       </div>
 
-      <!-- Vectors & Replicas -->
-      <div class="grid gap-5 sm:grid-cols-2">
+      <!-- 4. Vectors, Clusters & Replicas -->
+      <div class="grid gap-4 sm:grid-cols-3">
         <div>
-          <p class="font-medium text-fg text-sm">Vector embeddings (int8 HNSW)</p>
-          <div class="grid gap-1.5 grid-cols-4 mt-2">
+          <p class="font-medium text-fg text-sm">Vectors (int8 HNSW)</p>
+          <div class="grid gap-1 grid-cols-4 mt-2">
             <button type="button" @click="vectorDims.set(0)" :class="vectorDims() === 0 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">Off</button>
-            <button type="button" @click="vectorDims.set(128)" :class="vectorDims() === 128 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">128d</button>
-            <button type="button" @click="vectorDims.set(768)" :class="vectorDims() === 768 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">768d</button>
-            <button type="button" @click="vectorDims.set(1536)" :class="vectorDims() === 1536 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">1536d</button>
+            <button type="button" @click="vectorDims.set(128)" :class="vectorDims() === 128 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">128</button>
+            <button type="button" @click="vectorDims.set(768)" :class="vectorDims() === 768 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">768</button>
+            <button type="button" @click="vectorDims.set(1536)" :class="vectorDims() === 1536 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">1536</button>
           </div>
         </div>
 
-        <div :if="mode() !== 'pool'">
-          <p class="font-medium text-fg text-sm">Read replicas (segment shipping)</p>
-          <div class="grid gap-1.5 grid-cols-4 mt-2">
+        <div>
+          <p class="font-medium text-fg text-sm">Clusters</p>
+          <div class="grid gap-1 grid-cols-4 mt-2">
+            <button type="button" @click="clusters.set(1)" :class="clusters() === 1 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">1</button>
+            <button type="button" @click="clusters.set(2)" :class="clusters() === 2 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">2</button>
+            <button type="button" @click="clusters.set(3)" :class="clusters() === 3 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">3</button>
+            <button type="button" @click="clusters.set(5)" :class="clusters() === 5 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">5</button>
+          </div>
+        </div>
+
+        <div>
+          <p class="font-medium text-fg text-sm">Read replicas</p>
+          <div class="grid gap-1 grid-cols-4 mt-2">
             <button type="button" @click="replicas.set(0)" :class="replicas() === 0 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">Off</button>
-            <button type="button" @click="replicas.set(1)" :class="replicas() === 1 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">+1 HA</button>
+            <button type="button" @click="replicas.set(1)" :class="replicas() === 1 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">+1</button>
             <button type="button" @click="replicas.set(2)" :class="replicas() === 2 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">+2</button>
             <button type="button" @click="replicas.set(3)" :class="replicas() === 3 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">+3</button>
           </div>
@@ -323,29 +386,36 @@ function onSearchSlide(event: Event): void {
       <div>
         <div class="flex gap-2 items-center justify-between">
           <span class="font-mono text-accent text-xs uppercase">{{ estimate().sizeLabel }}</span>
-          <span class="px-2 py-0.5 font-mono text-success-soft-ink text-xs bg-success-soft rounded-pill">{{ estimate().nodes }} node{{ estimate().nodes === 1 ? '' : 's' }}</span>
+          <span class="px-2 py-0.5 font-mono text-success-soft-ink text-xs bg-success-soft rounded-pill">{{ estimate().totalNodes }} node{{ estimate().totalNodes === 1 ? '' : 's' }}</span>
         </div>
 
-        <p class="flex flex-wrap gap-x-2 items-baseline mt-4">
+        <p class="mt-4 text-fg-muted text-xs tracking-wide uppercase">Estimated combined monthly cost</p>
+        <p class="flex flex-wrap gap-x-2 items-baseline mt-1">
           <span class="font-bold text-4xl text-fg tracking-tight" data-calc="total">${{ estimate().totalUsd.toLocaleString() }}</span>
           <span class="text-fg-muted text-sm">/ month · ~${{ estimate().hourlyUsd }}/hr</span>
         </p>
         <p class="mt-1.5 font-mono text-fg-muted text-xs">{{ estimate().instanceType }}</p>
 
-        <dl class="flex flex-col gap-2.5 mt-6 pt-5 text-sm border-line border-t">
-          <div :if="mode() === 'byoc'" class="flex justify-between">
-            <dt class="text-fg-muted">Direct {{ estimate().providerName }} compute (0% markup)</dt>
-            <dd class="font-medium font-mono text-fg">${{ estimate().cloudUsd }}/mo</dd>
+        <dl class="flex flex-col gap-3 mt-6 pt-5 text-sm border-line border-t">
+          <div class="flex gap-3 items-baseline justify-between">
+            <div>
+              <dt class="font-medium text-fg">SearchHQ {{ estimate().planName }} plan</dt>
+              <dd class="text-fg-soft text-xs">{{ estimate().isFreePool ? 'Paid to SearchHQ · shared pool' : 'Flat monthly fee paid to SearchHQ' }}</dd>
+            </div>
+            <span class="shrink-0 font-mono font-semibold text-fg">${{ estimate().searchhqUsd }}/mo</span>
           </div>
-          <div class="flex justify-between">
-            <dt class="text-fg-muted">{{ mode() === 'byoc' ? 'SearchHQ control plane & tuning' : (mode() === 'pool' ? 'Shared pool plan base' : 'Managed NVMe cluster') }}</dt>
-            <dd class="font-medium font-mono text-fg">${{ estimate().feeUsd }}/mo</dd>
-          </div>
-          <div :if="estimate().overageUsd > 0" class="flex justify-between">
-            <dt class="text-fg-muted">Metered search overage</dt>
-            <dd class="font-medium font-mono text-fg">${{ estimate().overageUsd }}/mo</dd>
+          <div :if="!estimate().isFreePool" class="flex gap-3 items-baseline justify-between">
+            <div>
+              <dt class="font-medium text-fg">Est. {{ estimate().providerShort }} bill</dt>
+              <dd class="text-fg-soft text-xs">Paid directly to {{ estimate().providerShort }} · 0% markup</dd>
+            </div>
+            <span class="shrink-0 font-mono font-semibold text-fg">${{ estimate().cloudUsd }}/mo</span>
           </div>
         </dl>
+
+        <p :if="estimate().planAutoUpgraded" class="mt-3 px-3 py-2 text-accent-soft-ink text-xs bg-accent-soft rounded-control">
+          Automatically matched to <strong>{{ estimate().planName }} (${{ estimate().searchhqUsd }}/mo)</strong> for this cluster &amp; replica count.
+        </p>
 
         <div class="grid gap-2 grid-cols-3 mt-6 p-3.5 text-center bg-surface border border-line rounded-control">
           <div>
@@ -364,73 +434,28 @@ function onSearchSlide(event: Event): void {
       </div>
 
       <div class="mt-6 pt-5 border-line border-t">
-        <a href="/register" class="flex gap-2 items-center justify-center px-5 py-3 w-full font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control transition-colors">
-          {{ mode() === 'byoc' ? `Provision in ${estimate().providerName}` : (estimate().totalUsd === 0 ? 'Start free now' : 'Get started') }}
+        <a :href="estimate().ctaHref" class="flex gap-2 items-center justify-center px-5 py-3 w-full font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control transition-colors">
+          {{ estimate().isFreePool ? 'Start free on shared pool' : `Connect ${estimate().providerShort} with ${estimate().planName}` }}
           <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
         </a>
         <p class="mt-2.5 text-center text-fg-soft text-xs">
-          {{ mode() === 'byoc' ? 'Data stays in your VPC · AWS/GCP credits apply · Cancel anytime' : 'Free tier available immediately · Paid upgrades opening soon' }}
+          {{ estimate().isFreePool ? 'No credit card or cloud account needed · Live today' : 'Data stays in your VPC · AWS/GCP credits apply · Cancel anytime' }}
         </p>
       </div>
     </div>
   </div>
 </section>
 
-<section class="bg-content border-line border-y" aria-labelledby="plans-title">
+<section class="bg-content border-line border-t" aria-labelledby="questions-title">
   <div class="mx-auto px-4 py-14 sm:px-6 sm:py-16 max-w-6xl">
-    <h2 id="plans-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Compare hosting models</h2>
-    <p class="mt-2 text-fg-muted">Every plan runs the same open-source zig-search engine with Native, Typesense, and Meilisearch APIs.</p>
-    <ul class="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mt-8">
-      @foreach(plans as plan)
-        <li class="flex">
-          <article class="flex flex-1 flex-col p-6 bg-panel border {{ plan.featured ? 'border-accent shadow-md' : 'border-line' }} rounded-panel" aria-labelledby="plan-{{ plan.id }}">
-            <div class="flex gap-2 items-center justify-between">
-              <p class="font-medium text-fg-muted text-xs">{{ plan.hosting }}</p>
-              @if(plan.badge)
-                <span class="inline-flex px-2 py-0.5 font-medium text-xs rounded-pill {{ plan.featured ? 'bg-accent-solid text-accent-ink' : 'bg-accent-soft text-accent-soft-ink' }}">{{ plan.badge }}</span>
-              @endif
-            </div>
-            <h3 id="plan-{{ plan.id }}" class="mt-2 font-semibold text-fg text-xl tracking-tight">{{ plan.name }}</h3>
-            <p class="mt-2 text-fg-muted text-sm">{{ plan.summary }}</p>
-            <p class="flex flex-wrap gap-x-1.5 items-baseline mt-5">
-              <span class="font-bold text-3xl text-fg tracking-tight">{{ plan.price }}</span>
-              <span class="text-fg-muted text-xs">{{ plan.per }}</span>
-            </p>
-            <ul class="flex flex-col gap-2 mt-5 text-sm">
-              @foreach(plan.includes as item)
-                <li class="flex gap-2.5 items-start">
-                  <span class="shrink-0 mt-0.5 size-4 text-accent i-hugeicons-checkmark-circle-02" aria-hidden="true"></span>
-                  <span class="text-fg">{{ item }}</span>
-                </li>
-              @endforeach
-            </ul>
-            <dl class="flex flex-col gap-2 mt-auto pt-5 text-xs border-line border-t">
-              @foreach(plan.limits as limit)
-                <div class="flex gap-3 justify-between">
-                  <dt class="text-fg-muted">{{ limit.label }}</dt>
-                  <dd class="font-medium text-fg text-right">{{ limit.value }}</dd>
-                </div>
-              @endforeach
-            </dl>
-            <a href="{{ plan.ctaHref }}" class="mt-5 inline-flex justify-center px-4 py-2 font-medium text-sm rounded-control {{ plan.featured ? 'bg-accent-solid text-accent-ink hover:bg-accent-solid-hover' : 'bg-surface text-fg border border-line-strong hover:bg-surface-hover' }}">{{ plan.ctaLabel }}</a>
-          </article>
-        </li>
+    <h2 id="questions-title" class="font-semibold text-2xl text-fg tracking-tight">Pricing questions</h2>
+    <dl class="grid gap-x-10 gap-y-8 md:grid-cols-2 mt-8">
+      @foreach(pricingQuestions as item)
+        <div>
+          <dt class="font-medium text-base text-fg">{{ item.question }}</dt>
+          <dd class="mt-2 leading-relaxed text-fg-muted text-sm">{{ item.answer }}</dd>
+        </div>
       @endforeach
-    </ul>
+    </dl>
   </div>
 </section>
-
-<section class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-3xl" aria-labelledby="pricing-questions">
-  <h2 id="pricing-questions" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Questions</h2>
-  <dl class="flex flex-col gap-3 mt-8">
-    @foreach(questions as item)
-      <div class="p-6 bg-panel border border-line rounded-panel">
-        <dt class="font-semibold text-fg">{{ item.question }}</dt>
-        <dd class="mt-2 leading-relaxed text-fg-muted text-sm">{{ item.answer }}</dd>
-      </div>
-    @endforeach
-  </dl>
-</section>
-
-<CallToAction />
-@endsection

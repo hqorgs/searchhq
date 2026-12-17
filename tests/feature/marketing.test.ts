@@ -143,10 +143,12 @@ describe('marketing pages', () => {
         expect(visibleText(html)).toContain(item.question)
     })
 
-    it('offers Free, Shared Pool, BYOC (Your Cloud) and Dedicated Managed hosting models', () => {
-      expect(plans.map(plan => plan.id)).toEqual(['free', 'pool', 'byoc', 'dedicated'])
-      expect(plans.find(plan => plan.id === 'byoc')!.featured).toBe(true)
-      expect(plans.find(plan => plan.id === 'dedicated')!.per).toContain('hr')
+    it('offers Free ($0), Hobby ($19), Pro ($29) and Business ($99) flat plans with your own cloud account', () => {
+      expect(plans.map(plan => plan.id)).toEqual(['free', 'hobby', 'pro', 'business'])
+      expect(plans.find(plan => plan.id === 'hobby')!.monthlyUsd).toBe(19)
+      expect(plans.find(plan => plan.id === 'pro')!.monthlyUsd).toBe(29)
+      expect(plans.find(plan => plan.id === 'pro')!.featured).toBe(true)
+      expect(plans.find(plan => plan.id === 'business')!.monthlyUsd).toBe(99)
     })
   })
 
