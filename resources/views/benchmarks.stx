@@ -1,0 +1,89 @@
+<script server>
+import { benchmarkRun } from '~/resources/data/benchmarks'
+
+const pageTitle = 'Benchmarks'
+const pageDescription = 'Reproducible latency, memory, disk and ANN recall benchmarks for zig-search, with exact commands to run them yourself.'
+
+const rssMb = (benchmarkRun.zigSearch.rssBytes / (1024 * 1024)).toFixed(1)
+const diskMb = (benchmarkRun.zigSearch.diskBytes / (1024 * 1024)).toFixed(2)
+const vecMb = (benchmarkRun.vectorAnn.indexBytes / (1024 * 1024)).toFixed(2)
+</script>
+
+@extends('default')
+@section('content')
+<div class="mx-auto px-6 py-16 max-w-5xl">
+  <p class="font-mono text-fg-muted text-xs uppercase">Reproducible measurements</p>
+  <h1 class="mt-2 font-semibold text-4xl text-fg">Live benchmarks</h1>
+  <p class="mt-3 max-w-2xl text-base text-fg-muted">
+    Every figure below comes from a recorded run of the open-source harness in <code class="font-mono text-fg">zig-search/bench/</code> with result caching disabled (<code class="font-mono text-fg">--cache-mb 0</code>). Head-to-head Typesense and Meilisearch runs on the 15.5M-street corpus are captured on dedicated cloud hardware before launch.
+  </p>
+
+  <div class="mt-8 p-5 bg-panel border border-line rounded-panel">
+    <p class="font-medium text-fg text-sm">Reproduce this run</p>
+    <pre class="overflow-x-auto mt-2 p-3 font-mono text-fg text-xs bg-surface border border-line rounded-control">{{ benchmarkRun.command }}</pre>
+    <p class="mt-2 text-fg-muted text-xs">
+      Recorded {{ benchmarkRun.generatedAt }} · {{ benchmarkRun.machine.cpuModel }} ({{ benchmarkRun.machine.cpuCount }} cores, {{ benchmarkRun.machine.platform }}/{{ benchmarkRun.machine.arch }}) · {{ benchmarkRun.dataset.documents.toLocaleString() }} documents · {{ benchmarkRun.dataset.buildMode }}
+    </p>
+  </div>
+
+  <dl class="grid gap-4 sm:grid-cols-4 mt-8">
+    <div class="p-5 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-xs">Resident RAM (RSS)</dt>
+      <dd class="mt-1 font-semibold text-2xl text-fg">{{ rssMb }} MB</dd>
+    </div>
+    <div class="p-5 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-xs">On-disk index</dt>
+      <dd class="mt-1 font-semibold text-2xl text-fg">{{ diskMb }} MB</dd>
+    </div>
+    <div class="p-5 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-xs">Bulk import</dt>
+      <dd class="mt-1 font-semibold text-2xl text-fg">{{ benchmarkRun.zigSearch.importDocsPerSec.toLocaleString() }} docs/s</dd>
+    </div>
+    <div class="p-5 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-xs">Vector recall@10</dt>
+      <dd class="mt-1 font-semibold text-2xl text-fg">{{ (benchmarkRun.vectorAnn.recallAt10 * 100).toFixed(2) }}%</dd>
+    </div>
+  </dl>
+
+  <section class="mt-10 p-6 bg-panel border border-line rounded-panel">
+    <h2 class="font-semibold text-fg text-lg">Full-text &amp; prefix query latencies (uncached HTTP)</h2>
+    <div class="overflow-x-auto mt-4">
+      <table class="w-full text-sm">
+        <thead class="text-fg-muted text-left text-xs border-b border-line">
+          <tr>
+            <th class="pr-4 py-2.5 font-medium">Query</th>
+            <th class="px-3 py-2.5 font-medium text-right">Hits</th>
+            <th class="px-3 py-2.5 font-medium text-right">p50</th>
+            <th class="px-3 py-2.5 font-medium text-right">p95</th>
+            <th class="px-3 py-2.5 font-medium text-right">p99</th>
+            <th class="pl-3 py-2.5 font-medium text-right">Seq q/s</th>
+          </tr>
+        </thead>
+        <tbody class="divide-line divide-y">
+          @foreach(benchmarkRun.zigSearch.queries as row)
+            <tr>
+              <td class="pr-4 py-2.5 text-fg">{{ row.label }}</td>
+              <td class="px-3 py-2.5 font-mono text-fg-muted text-right">{{ row.found }}</td>
+              <td class="px-3 py-2.5 font-mono text-fg text-right">{{ row.p50Ms }} ms</td>
+              <td class="px-3 py-2.5 font-mono text-fg text-right">{{ row.p95Ms }} ms</td>
+              <td class="px-3 py-2.5 font-mono text-fg text-right">{{ row.p99Ms }} ms</td>
+              <td class="pl-3 py-2.5 font-mono text-fg text-right">{{ row.qps.toLocaleString() }}</td>
+            </tr>
+          @endforeach
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="mt-8 p-6 bg-panel border border-line rounded-panel">
+    <h2 class="font-semibold text-fg text-lg">Vector ANN benchmark (int8 HNSW)</h2>
+    <p class="mt-1 text-fg-muted text-sm">{{ benchmarkRun.vectorAnn.dataset }} · command: <code class="font-mono text-fg">{{ benchmarkRun.vectorAnn.command }}</code></p>
+    <dl class="grid gap-4 sm:grid-cols-4 mt-4 text-sm">
+      <div><dt class="text-fg-muted text-xs">Memory-mapped size</dt><dd class="mt-1 font-mono text-fg">{{ vecMb }} MB ({{ benchmarkRun.vectorAnn.bytesPerVector }} B/vec)</dd></div>
+      <div><dt class="text-fg-muted text-xs">Recall@10</dt><dd class="mt-1 font-mono text-fg">{{ benchmarkRun.vectorAnn.recallAt10 }}</dd></div>
+      <div><dt class="text-fg-muted text-xs">p50 / p99 latency</dt><dd class="mt-1 font-mono text-fg">{{ benchmarkRun.vectorAnn.p50Us }} µs / {{ benchmarkRun.vectorAnn.p99Us }} µs</dd></div>
+      <div><dt class="text-fg-muted text-xs">Throughput</dt><dd class="mt-1 font-mono text-fg">{{ benchmarkRun.vectorAnn.qps.toLocaleString() }} q/s</dd></div>
+    </dl>
+  </section>
+</div>
+@endsection

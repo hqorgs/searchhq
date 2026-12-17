@@ -1,0 +1,25 @@
+<script server>
+import { docPages } from '~/resources/data/docs'
+
+const pageTitle = 'Documentation'
+const pageDescription = 'Guides and API references for SearchHQ and zig-search: quickstart, native API, Typesense and Meilisearch compatibility, vector search and embedded Bun FFI.'
+</script>
+
+@extends('default')
+@section('content')
+<div class="mx-auto px-6 py-16 max-w-5xl">
+  <p class="font-mono text-fg-muted text-xs uppercase">Documentation</p>
+  <h1 class="mt-2 font-semibold text-4xl text-fg">SearchHQ docs</h1>
+  <p class="mt-3 max-w-2xl text-base text-fg-muted">Everything you need to index, search, migrate from Typesense or Meilisearch, or embed zig-search directly inside Bun and Stacks.</p>
+
+  <div class="grid gap-4 md:grid-cols-2 mt-10">
+    @foreach(docPages as doc)
+      <a href="/docs/{{ doc.slug }}" class="block p-6 bg-panel hover:bg-surface border border-line rounded-panel transition-colors">
+        <p class="font-mono text-fg-muted text-xs">{{ doc.category }}</p>
+        <h2 class="mt-1 font-semibold text-fg text-lg">{{ doc.title }}</h2>
+        <p class="mt-2 text-fg-muted text-sm">{{ doc.summary }}</p>
+      </a>
+    @endforeach
+  </div>
+</div>
+@endsection

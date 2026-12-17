@@ -1,0 +1,113 @@
+<script server>
+const pageTitle = 'Instant-search demo'
+const pageDescription = 'Try live prefix, typo-tolerant and faceted instant search powered by SearchHQ right in your browser.'
+</script>
+
+<script client>
+interface DemoHit {
+  id: string
+  score: number
+  document: { id: string, title: string, subtitle: string, category: string, tags: string[] }
+}
+
+const query = state('')
+const category = state('')
+const loading = state(false)
+const tookMs = state(0)
+const found = state(0)
+const hits = state<DemoHit[]>([])
+const facets = state<Array<{ value: string, count: number }>>([])
+
+async function runSearch(q: string, cat: string): Promise<void> {
+  loading.set(true)
+  try {
+    const params = new URLSearchParams()
+    if (q.trim())
+      params.set('q', q.trim())
+    if (cat)
+      params.set('category', cat)
+    const res = await fetch(`/api/demo/search?${params.toString()}`, { headers: { Accept: 'application/json' } })
+    const body = await res.json().catch(() => ({}))
+    const data = body?.data
+    if (data) {
+      found.set(Number(data.found ?? 0))
+      tookMs.set(Number(data.took_ms ?? 0))
+      hits.set(Array.isArray(data.hits) ? data.hits : [])
+      facets.set(Array.isArray(data.facets?.category) ? data.facets.category : [])
+    }
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+function onQueryInput(event: Event): void {
+  const next = (event.target as HTMLInputElement).value
+  query.set(next)
+  runSearch(next, category())
+}
+
+function selectCategory(next: string): void {
+  category.set(category() === next ? '' : next)
+  runSearch(query(), category())
+}
+
+function tryPreset(text: string): void {
+  query.set(text)
+  category.set('')
+  runSearch(text, '')
+}
+
+runSearch('', '')
+</script>
+
+@extends('default')
+@section('content')
+<div class="mx-auto px-6 py-16 max-w-4xl">
+  <p class="font-mono text-fg-muted text-xs uppercase">Interactive playground</p>
+  <h1 class="mt-2 font-semibold text-4xl text-fg">Instant-search demo</h1>
+  <p class="mt-3 text-base text-fg-muted">Type to test prefix matching, one-letter last words, typo tolerance and live category faceting.</p>
+
+  <div class="mt-8 p-5 bg-panel border border-line rounded-panel">
+    <label for="demo-q" class="sr-only">Search query</label>
+    <input
+      id="demo-q"
+      type="search"
+      :value="query()"
+      @input="onQueryInput($event)"
+      placeholder="Try: hopeman c, rue, typesnse, vector, embedded..."
+      class="px-4 py-3 w-full text-base text-fg bg-surface border border-border rounded-control"
+    >
+    <div class="flex flex-wrap gap-2 items-center mt-3 text-xs">
+      <span class="text-fg-muted">Try:</span>
+      <button type="button" @click="tryPreset('hopeman c')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">hopeman c</button>
+      <button type="button" @click="tryPreset('rue')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">rue</button>
+      <button type="button" @click="tryPreset('typesnse')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">typesnse (typo)</button>
+      <button type="button" @click="tryPreset('vector')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">vector</button>
+    </div>
+    <div class="flex flex-wrap gap-2 items-center justify-between mt-4 pt-4 text-xs border-line border-t">
+      <div class="flex flex-wrap gap-2">
+        <button
+          :for="f in facets()"
+          type="button"
+          @click="selectCategory(f.value)"
+          :class="category() === f.value ? 'px-2.5 py-1 bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 bg-surface text-fg border border-line rounded-control'"
+        >
+          {{ f.value }} ({{ f.count }})
+        </button>
+      </div>
+      <span class="font-mono text-fg-muted">{{ found() }} hits · {{ tookMs() }} ms</span>
+    </div>
+  </div>
+
+  <ul class="flex flex-col gap-3 mt-6" data-demo="hits">
+    <li :for="hit in hits()" class="p-4 bg-panel border border-line rounded-panel">
+      <div class="flex gap-2 items-center justify-between">
+        <h2 class="font-semibold text-base text-fg">{{ hit.document.title }}</h2>
+        <span class="font-mono text-fg-muted text-xs">{{ hit.document.category }}</span>
+      </div>
+      <p class="mt-1 text-fg-muted text-sm">{{ hit.document.subtitle }}</p>
+    </li>
+  </ul>
+</div>
+@endsection
