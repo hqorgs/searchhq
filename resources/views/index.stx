@@ -39,23 +39,23 @@ const hostingModes = [
   {
     href: '/pricing',
     icon: 'i-hugeicons-cloud',
-    badge: 'Free tier live',
-    title: 'Shared multi-tenant pool',
-    body: 'Sign up and get an isolated namespace on the shared pool instantly. Quotas and rate limits are enforced inside the engine.',
+    badge: '$0 forever',
+    title: 'Free shared pool',
+    body: 'Sign up and get an isolated namespace on our shared pool instantly (100k docs, 100k searches/mo) with no cloud account required.',
   },
   {
     href: '/pricing#calculator',
     icon: 'i-hugeicons-server-stack-01',
-    badge: '0% cloud markup',
-    title: 'Provisioned in YOUR cloud (BYOC)',
-    body: 'Pick AWS, Hetzner, Google Cloud or DigitalOcean. We provision, tune NVMe & mmap, manage TLS, replicas and snapshots straight inside your account.',
+    badge: '$19 – $29 / mo',
+    title: 'Your cloud, zero markup',
+    body: 'Connect your own AWS, Hetzner, Google Cloud or DigitalOcean account. SearchHQ provisions, tunes NVMe & mmap, manages TLS, replicas and snapshots — you pay your cloud bill directly.',
   },
   {
-    href: '/features/dedicated-clusters',
+    href: '/pricing',
     icon: 'i-hugeicons-shield-01',
-    badge: 'Hands-off',
-    title: 'Managed dedicated clusters',
-    body: 'Single-tenant NVMe clusters run by SearchHQ in your chosen region, with automated failover, zero-downtime resize and a dedicated status page.',
+    badge: '$99 / mo · Business',
+    title: 'Unlimited seats & VPC peering',
+    body: 'For engineering orgs needing unlimited clusters and team seats, private VPC peering, custom IAM boundaries, automated restore drills and priority support.',
   },
 ]
 </script>
@@ -211,7 +211,7 @@ const hostingModes = [
       <div class="max-w-2xl">
         <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Your Cloud or Ours</p>
         <h2 id="byoc-title" class="mt-2 font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Choose your cloud. We provision and optimize it into your account.</h2>
-        <p class="mt-3 text-fg-muted text-lg">Start free on our shared pool, run dedicated clusters managed by us, or connect your own AWS, Hetzner, Google Cloud or DigitalOcean account with zero compute markup.</p>
+        <p class="mt-3 text-fg-muted text-lg">Start free on our shared pool, or pay a flat $19–$29/month subscription (like Laravel Forge) and connect your own AWS, Hetzner, Google Cloud or DigitalOcean account with 0% compute markup.</p>
       </div>
       <a href="/pricing#calculator" class="inline-flex gap-2 items-center px-4 py-2.5 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">
         Estimate your cloud cost
