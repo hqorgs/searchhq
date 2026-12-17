@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'bun:test'
+import { existsSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { loadStxConfig, renderTemplate } from '@stacksjs/stx'
+import { featureTest } from '@stacksjs/testing'
+import { runBackupRestoreDrill } from '../../app/Support/backupDrill'
+import { clearOpsAlerts, listRecentOpsAlerts, sendOpsAlert } from '../../app/Support/opsAlerts'
+import desktopConfig from '../../config/desktop'
+import mobileConfig from '../../config/mobile'
+import { benchmarkRun } from '../../resources/data/benchmarks'
+import { docPages } from '../../resources/data/docs'
+
+async function renderView(view: string, params: Record<string, string> = {}) {
+  const context: Record<string, unknown> = { params }
+  const html = await renderTemplate(resolve('resources/views', view), { options: await loadStxConfig(), context })
+  return { status: Number(context.__stxResponseStatus ?? 200), html }
+}
+
+describe('S6 benchmarks, instant-search demo & docs', () => {
+  it('renders /benchmarks with reproducible command and verified numbers', async () => {
+    const { status, html } = await renderView('benchmarks.stx')
+    expect(status).toBe(200)
+    expect(html).toContain(benchmarkRun.command)
+    expect(html).toContain('One-letter last word')
+    expect(html).toContain('Vector ANN benchmark')
+  })
+
+  it('renders /demo and answers live prefix, typo and faceted queries via /api/demo/search', async () => {
+    const { status, html } = await renderView('demo.stx')
+    expect(status).toBe(200)
+    expect(html).toContain('Instant-search demo')
+
+    const prefix = await (await featureTest().get('/api/demo/search?q=hopeman%20c')).json<any>()
+    expect(prefix.data.found).toBeGreaterThanOrEqual(1)
+    expect(prefix.data.hits[0].document.title).toContain('Hopeman')
+
+    const typo = await (await featureTest().get('/api/demo/search?q=typesnse')).json<any>()
+    expect(typo.data.found).toBeGreaterThanOrEqual(1)
+    expect(typo.data.hits[0].document.title).toContain('Typesense')
+
+    const faceted = await (await featureTest().get('/api/demo/search?category=engine')).json<any>()
+    expect(faceted.data.hits.every((h: any) => h.document.category === 'engine')).toBe(true)
+  })
+
+  it('renders /docs index and every documentation page, and 404s unknown slugs', async () => {
+    const idx = await renderView('docs/index.stx')
+    expect(idx.status).toBe(200)
+    for (const doc of docPages) {
+      expect(idx.html).toContain(`/docs/${doc.slug}`)
+      const page = await renderView('docs/[slug].stx', { slug: doc.slug })
+      expect(page.status, doc.slug).toBe(200)
+      expect(page.html, doc.slug).toContain(`>${doc.title}</h1>`)
+    }
+    expect((await renderView('docs/[slug].stx', { slug: 'does-not-exist' })).status).toBe(404)
+  })
+})
+
+describe('S7 Craft native desktop & mobile screens', () => {
+  it('declares macOS menu-bar status config and native screens for Status, Usage and Alerts', () => {
+    expect(desktopConfig.macos.nativeScreens).toEqual(['Main', 'Status', 'Usage', 'Alerts'])
+    expect((desktopConfig.macos as any).menuBar.enabled).toBe(true)
+    expect(mobileConfig.ios.bundleId).toBe('org.searchhq.mobile')
+    expect(mobileConfig.android.packageName).toBe('org.searchhq.mobile')
+
+    for (const screen of desktopConfig.macos.nativeScreens)
+      expect(existsSync(resolve('resources/native', `${screen}.stx`)), screen).toBe(true)
+  })
+})
+
+const ZIG_SEARCH_BIN = '/Users/chris/Code/Libraries/zig-search/zig-out/bin/zig-search'
+
+describe('S8 launch hardening: backup/restore drill & ops alerting', () => {
+  it('dispatches structured alerts to ops@searchhq.org', async () => {
+    clearOpsAlerts()
+    const alert = await sendOpsAlert({
+      severity: 'warning',
+      category: 'cluster',
+      subject: 'Replica lag elevated',
+      message: 'eu-prod replica-1 lag reached 250ms',
+    })
+    expect(alert.to).toBe('ops@searchhq.org')
+    expect(listRecentOpsAlerts()[0]?.subject).toBe('Replica lag elevated')
+  })
+
+  it('runs a real snapshot, SHA-256 checksum verify, and fresh-node restore drill against zig-search', async () => {
+    if (!existsSync(ZIG_SEARCH_BIN))
+      return
+    const drill = await runBackupRestoreDrill({ binaryPath: ZIG_SEARCH_BIN })
+    expect(drill.ok).toBe(true)
+    expect(drill.restoredDocuments).toBe(drill.indexedDocuments)
+    expect(drill.verifiedChecksums).toBe(drill.snapshotFiles)
+    expect(drill.snapshotFiles).toBeGreaterThanOrEqual(2)
+    expect(drill.searchVerified).toBe(true)
+  }, 30_000)
+})

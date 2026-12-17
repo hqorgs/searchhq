@@ -91,6 +91,20 @@ export const tsCloud: TsCloudConfig = {
       password: env.DB_PASSWORD,
       port: 5432,
     },
+
+    dns: {
+      provider: 'cloudflare',
+      domain: APP_DOMAIN,
+      registrar: {
+        provider: 'porkbun',
+      },
+      zone: {
+        ssl: 'strict',
+        alwaysUseHttps: true,
+        minTlsVersion: '1.2',
+        tieredCache: 'smart',
+      },
+    },
   },
 
   sites: {
