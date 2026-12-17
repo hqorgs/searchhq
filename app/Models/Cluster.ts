@@ -38,7 +38,7 @@ export default defineModel({
     version: { required: true, fillable: true, default: 'latest', validation: { rule: schema.string().max(64) } },
     status: { required: true, fillable: true, default: 'provisioning', validation: { rule: schema.string().max(32) } },
     planJson: { required: false, fillable: true, validation: { rule: schema.string() } },
-    lastHealthCheckAt: { required: false, fillable: true, validation: { rule: schema.timestamp() } },
-    deletedAt: { required: false, fillable: true, validation: { rule: schema.timestamp() } },
+    lastHealthCheckAt: { required: false, fillable: true, validation: { rule: schema.string().max(64) } },
+    deletedAt: { required: false, fillable: true, validation: { rule: schema.string().max(64) } },
   },
 } as const)

@@ -7,6 +7,7 @@ import { runBackupRestoreDrill } from '../../app/Support/backupDrill'
 import { clearOpsAlerts, listRecentOpsAlerts, sendOpsAlert } from '../../app/Support/opsAlerts'
 import desktopConfig from '../../config/desktop'
 import mobileConfig from '../../config/mobile'
+import searchhqConfig from '../../config/searchhq'
 import { benchmarkRun } from '../../resources/data/benchmarks'
 import { docPages } from '../../resources/data/docs'
 
@@ -58,7 +59,7 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
 describe('S7 Craft native desktop & mobile screens', () => {
   it('declares macOS menu-bar status config and native screens for Status, Usage and Alerts', () => {
     expect(desktopConfig.macos.nativeScreens).toEqual(['Main', 'Status', 'Usage', 'Alerts'])
-    expect((desktopConfig.macos as any).menuBar.enabled).toBe(true)
+    expect(searchhqConfig.desktop.menuBar.enabled).toBe(true)
     expect(mobileConfig.ios.bundleId).toBe('org.searchhq.mobile')
     expect(mobileConfig.android.packageName).toBe('org.searchhq.mobile')
 

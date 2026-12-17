@@ -5,15 +5,24 @@ import TeamBilling from '../Models/TeamBilling'
 import { clusterStatusPayload } from '../Support/clusters'
 import { listRecentOpsAlerts } from '../Support/opsAlerts'
 
+async function safeAll<T>(fn: () => Promise<T[]>): Promise<T[]> {
+  try {
+    return await fn()
+  }
+  catch {
+    return []
+  }
+}
+
 /**
  * Local agent routes for the SearchHQ macOS desktop app (including its menu-bar
  * status item) and Craft native mobile screens (Status, Usage, Alerts).
  */
 route.get('/api/desktop/status', async () => {
-  const clusters = (await Cluster.all().catch(() => [])) as any[]
+  const clusters = await safeAll(() => Promise.resolve(Cluster.all())) as any[]
   const active = clusters.filter(c => !c.deletedAt && c.status !== 'deleted')
   const degraded = active.filter(c => c.status !== 'healthy')
-  const namespaces = (await PoolNamespace.all().catch(() => [])) as any[]
+  const namespaces = await safeAll(() => Promise.resolve(PoolNamespace.all())) as any[]
   const alerts = listRecentOpsAlerts()
 
   const overall = degraded.length > 0 ? 'degraded' : 'healthy'
@@ -30,10 +39,10 @@ route.get('/api/desktop/status', async () => {
 })
 
 route.get('/api/desktop/usage', async () => {
-  const billings = (await TeamBilling.all().catch(() => [])) as any[]
+  const billings = await safeAll(() => Promise.resolve(TeamBilling.all())) as any[]
   const totalSearches = billings.reduce((sum, b) => sum + Number(b.monthlySearches ?? 0), 0)
   const totalOverageCents = billings.reduce((sum, b) => sum + Number(b.overageCents ?? 0), 0)
-  const clusters = ((await Cluster.all().catch(() => [])) as any[]).filter(c => !c.deletedAt && c.status !== 'deleted')
+  const clusters = (await safeAll(() => Promise.resolve(Cluster.all())) as any[]).filter(c => !c.deletedAt && c.status !== 'deleted')
   const hourlyCents = clusters.reduce((sum, c) => sum + Number(c.hourlyCents ?? 0) * (1 + Number(c.replicas ?? 0)), 0)
 
   return response.json({

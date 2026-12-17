@@ -1,5 +1,3 @@
-import { env } from '@stacksjs/env'
-
 /**
  * SearchHQ's own settings: the rules for API keys, shared-pool tiers,
  * dedicated cluster sizes/regions, and what each team role may do.
@@ -24,8 +22,8 @@ const searchhq = {
    * unless pointed at a live zig-search server via `configurePoolRuntime`.
    */
   pool: {
-    url: env.ZIG_SEARCH_POOL_URL || '',
-    adminKey: env.ZIG_SEARCH_POOL_ADMIN_KEY || '',
+    url: process.env.ZIG_SEARCH_POOL_URL || '',
+    adminKey: process.env.ZIG_SEARCH_POOL_ADMIN_KEY || '',
     /** Paid shared-pool subscription tiers stay gated until launch pricing & Stripe products are live. */
     paidTiersEnabled: false,
     tiers: {
@@ -103,7 +101,21 @@ const searchhq = {
   },
 
   ops: {
-    alertEmail: env.SEARCHHQ_OPS_EMAIL || 'ops@searchhq.org',
+    alertEmail: process.env.SEARCHHQ_OPS_EMAIL || 'ops@searchhq.org',
+  },
+
+  desktop: {
+    menuBar: {
+      enabled: true,
+      title: 'SearchHQ',
+      statusEndpoint: '/api/desktop/status',
+      refreshIntervalSeconds: 30,
+      items: [
+        { label: 'Cluster Status', screen: 'Status' },
+        { label: 'Usage & Quotas', screen: 'Usage' },
+        { label: 'Alerts', screen: 'Alerts' },
+      ],
+    },
   },
 
   /**

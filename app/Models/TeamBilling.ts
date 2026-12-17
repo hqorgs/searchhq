@@ -30,7 +30,7 @@ export default defineModel({
     stripeCustomerId: { required: false, fillable: true, validation: { rule: schema.string().max(128) } },
     stripeSubscriptionId: { required: false, fillable: true, validation: { rule: schema.string().max(128) } },
     billingEmail: { required: false, fillable: true, validation: { rule: schema.string().max(255) } },
-    capAlertSentAt: { required: false, fillable: true, validation: { rule: schema.timestamp() } },
+    capAlertSentAt: { required: false, fillable: true, validation: { rule: schema.string().max(64) } },
     periodStart: { required: true, fillable: true, validation: { rule: schema.string().max(64) } },
     periodEnd: { required: true, fillable: true, validation: { rule: schema.string().max(64) } },
   },
