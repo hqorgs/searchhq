@@ -1,10 +1,11 @@
-{{-- A request or a snippet in a titled panel.
+{{-- A request or a snippet in a titled panel with one-click copy.
 
   Props: `label`, the caption above it, and `code`, the text. When the first
   line is an HTTP method and a path, the method is marked. --}}
 <script server>
 const source = String($props.code || '')
 export const label = $props.label || 'Request'
+export const encodedSource = encodeURIComponent(source)
 
 function escape(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -19,9 +20,33 @@ export const markup = (() => {
 })()
 </script>
 
+<script client>
+const copied = state(false)
+
+async function copyCode(encoded: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(decodeURIComponent(encoded))
+    copied.set(true)
+    setTimeout(() => copied.set(false), 1800)
+  }
+  catch {}
+}
+</script>
+
 <figure class="overflow-hidden min-w-0 bg-panel border border-line rounded-panel shadow-sm site-code">
-  <figcaption class="flex gap-2 items-center px-5 py-3 font-medium text-fg-muted text-xs tracking-wide uppercase border-b border-line">
-    <span class="size-2 bg-accent-solid rounded-pill" aria-hidden="true"></span>{{ label }}
+  <figcaption class="flex gap-2 items-center justify-between px-5 py-3 font-medium text-fg-muted text-xs tracking-wide uppercase border-b border-line">
+    <span class="flex gap-2 items-center min-w-0">
+      <span class="shrink-0 size-2 bg-accent-solid rounded-pill" aria-hidden="true"></span>
+      <span class="truncate">{{ label }}</span>
+    </span>
+    <button
+      type="button"
+      @click="copyCode('{{ encodedSource }}')"
+      class="inline-flex gap-1.5 items-center shrink-0 px-2 py-0.5 font-mono normal-case text-[11px] text-fg-muted tracking-normal hover:text-fg bg-surface hover:bg-surface-hover border border-line rounded-control transition-colors"
+    >
+      <span class="size-3.5 {{ copied() ? 'text-success i-hugeicons-tick-02' : 'i-hugeicons-copy-01' }}" aria-hidden="true"></span>
+      <span>{{ copied() ? 'Copied' : 'Copy' }}</span>
+    </button>
   </figcaption>
   <pre tabindex="0" class="overflow-x-auto px-5 py-5 break-words font-mono leading-6 text-fg text-sm whitespace-pre-wrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset"><code>{!! markup !!}</code></pre>
 </figure>

@@ -73,7 +73,7 @@ onMount(async () => {
                 @endforeach
               </div>
               <div class="flex gap-4 items-center justify-between px-6 py-4 bg-surface border-line border-t">
-                <p class="text-fg-muted text-sm">Everything SearchHQ is being built to do, one page each.</p>
+                <p class="text-fg-muted text-sm">Full-text, multi-language stemming, vectors, Raft consensus and BYOC cloud — one page each.</p>
                 <a href="/features" class="inline-flex gap-2 items-center shrink-0 font-medium text-link text-sm whitespace-nowrap hover:text-link-hover group">All features<span class="size-4 transition-transform group-hover:translate-x-1 i-hugeicons-arrow-right-02" aria-hidden="true"></span></a>
               </div>
             </div>

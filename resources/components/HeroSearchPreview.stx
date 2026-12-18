@@ -1,8 +1,9 @@
 {{-- Interactive hero API console: lets visitors toggle between Native,
-  Typesense-compatible, and Meilisearch-compatible requests with live
-  response payloads. Pure STX signals, zero external deps. --}}
+  Typesense-compatible, Meilisearch-compatible, and Raft cluster requests
+  with live response payloads and one-click copy. Pure STX signals. --}}
 <script client>
-const apiTab = state<'native' | 'typesense' | 'meilisearch'>('native')
+const apiTab = state<'native' | 'typesense' | 'meilisearch' | 'raft'>('native')
+const copied = state(false)
 
 const snippets = {
   native: {
@@ -17,23 +18,39 @@ const snippets = {
     path: '/collections/streets/documents/search?q=hopeman%20c&query_by=name,city',
     request: `// Drop-in Typesense JS client — change host only\nnew Typesense.Client({\n  nodes: [{ host: 'pool.searchhq.org', port: 443, protocol: 'https' }],\n  apiKey: process.env.SEARCHHQ_KEY\n})`,
     response: `{\n  "found": 30, "search_time_ms": 1,\n  "hits": [\n    { "document": { "id": "1", "name": "Hopeman Close" } }\n  ]\n}`,
-    badge: '34/34 compat tests',
+    badge: 'Stemming + Scoped keys',
   },
   meilisearch: {
     method: 'POST',
-    path: '/indexes/streets/search',
-    request: `// Drop-in Meilisearch SDK — change host only\nnew Meilisearch({\n  host: 'https://pool.searchhq.org',\n  apiKey: process.env.SEARCHHQ_KEY\n}).index('streets').search('hopeman c')`,
-    response: `{\n  "estimatedTotalHits": 30, "processingTimeMs": 1,\n  "hits": [\n    { "id": "1", "name": "Hopeman Close, Elgin" }\n  ]\n}`,
-    badge: '10/10 compat tests',
+    path: '/indexes/articles/search',
+    request: `// Drop-in Meilisearch SDK — localizedAttributes stemming\nnew Meilisearch({\n  host: 'https://pool.searchhq.org',\n  apiKey: process.env.SEARCHHQ_KEY\n}).index('articles').search('running shoes', { attributesToHighlight: ['title'] })`,
+    response: `{\n  "estimatedTotalHits": 18, "processingTimeMs": 1,\n  "hits": [\n    { "id": "1", "_formatted": { "title": "Trail <em>Run</em> <em>Shoe</em>" } }\n  ]\n}`,
+    badge: '15 settings + JWT tokens',
+  },
+  raft: {
+    method: 'GET',
+    path: '/v1/raft/status',
+    request: `# Multi-AZ 3-node Raft quorum provisioned via ts-cloud\nzig-search serve /mnt/zig-search-data \\\n  --raft-node-id 1 \\\n  --raft-peers 1=http://10.42.0.10:8108,2=http://10.42.0.11:8108,3=http://10.42.0.12:8108`,
+    response: `{\n  "node_id": 1, "role": "leader", "term": 4,\n  "commit_index": 1280, "quorum": 2,\n  "write_forwarding": true\n}`,
+    badge: 'CRC32 Raft · 3-AZ quorum',
   },
 } as const
 
 const active = () => snippets[apiTab()]
+
+async function copyActive(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(active().request)
+    copied.set(true)
+    setTimeout(() => copied.set(false), 1800)
+  }
+  catch {}
+}
 </script>
 
 <div class="overflow-hidden min-w-0 bg-panel border border-line rounded-panel site-code">
   <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-surface border-b border-line">
-    <div class="flex gap-1 items-center" role="tablist" aria-label="API protocol">
+    <div class="flex flex-wrap gap-1 items-center" role="tablist" aria-label="API protocol">
       <button
         type="button"
         role="tab"
@@ -55,8 +72,20 @@ const active = () => snippets[apiTab()]
         @click="apiTab.set('meilisearch')"
         :class="apiTab() === 'meilisearch' ? 'px-2.5 py-1 font-medium text-xs bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-medium text-xs text-fg-muted hover:text-fg rounded-control'"
       >Meilisearch</button>
+      <button
+        type="button"
+        role="tab"
+        :aria-selected="apiTab() === 'raft' ? 'true' : 'false'"
+        @click="apiTab.set('raft')"
+        :class="apiTab() === 'raft' ? 'px-2.5 py-1 font-medium text-xs bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-medium text-xs text-fg-muted hover:text-fg rounded-control'"
+      >Raft HA</button>
     </div>
-    <span class="inline-flex gap-1.5 items-center px-2 py-0.5 font-mono text-[11px] text-success-soft-ink bg-success-soft rounded-pill">{{ active().badge }}</span>
+    <div class="flex gap-2 items-center">
+      <span class="inline-flex gap-1.5 items-center px-2 py-0.5 font-mono text-[11px] text-success-soft-ink bg-success-soft rounded-pill">{{ active().badge }}</span>
+      <button type="button" @click="copyActive()" class="px-2 py-0.5 font-mono text-[11px] text-fg-muted hover:text-fg bg-panel border border-line rounded-control">
+        {{ copied() ? 'Copied' : 'Copy' }}
+      </button>
+    </div>
   </div>
 
   <div class="px-4 py-3 bg-panel border-b border-line">
