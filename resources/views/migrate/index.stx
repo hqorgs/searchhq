@@ -15,6 +15,7 @@ const navActive = '/migrate'
 </script>
 
 <section class="border-b border-line site-hero" aria-labelledby="migrate-title">
+  <div class="site-grid" aria-hidden="true"></div>
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
     <StatusNote text="Available now · Drop-in Typesense and Meilisearch compatibility layers ship inside zig-search." />
