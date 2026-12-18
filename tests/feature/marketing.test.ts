@@ -27,7 +27,7 @@ function viewFor(path: string): string | null {
   const clean = path.split('#')[0]!.split('?')[0]!.replace(/^\/|\/$/g, '')
   const candidates = clean === ''
     ? ['index.stx']
-    : [`${clean}.stx`, `${clean}/index.stx`, `${clean.split('/').slice(0, -1).join('/')}/[feature].stx`, `${clean.split('/').slice(0, -1).join('/')}/[engine].stx`]
+    : [`${clean}.stx`, `${clean}/index.stx`, `${clean.split('/').slice(0, -1).join('/')}/[feature].stx`, `${clean.split('/').slice(0, -1).join('/')}/[engine].stx`, `${clean.split('/').slice(0, -1).join('/')}/[slug].stx`]
   return candidates.find(file => existsSync(resolve('resources/views', file))) ?? null
 }
 

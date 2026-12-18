@@ -41,16 +41,20 @@ export const footerGroups: NavGroup[] = [
   {
     label: 'Compare',
     links: [
-      { label: 'SearchHQ and Typesense', href: '/compare/typesense' },
-      { label: 'SearchHQ and Meilisearch', href: '/compare/meilisearch' },
+      { label: 'SearchHQ vs Typesense', href: '/compare/typesense' },
+      { label: 'SearchHQ vs Meilisearch', href: '/compare/meilisearch' },
+      { label: 'Stemming & text analysis', href: '/docs/stemming-and-analysis' },
+      { label: 'Multi-writer Raft HA', href: '/docs/raft-and-clustering' },
     ],
   },
   {
-    label: 'Migrate',
+    label: 'Migrate & Deploy',
     links: [
       { label: 'Migration guides', href: '/migrate' },
       { label: 'From Typesense', href: '/migrate/typesense' },
       { label: 'From Meilisearch', href: '/migrate/meilisearch' },
+      { label: 'BYOC cloud provisioning', href: '/docs/byoc-cloud-provisioning' },
+      { label: 'Pantry & CLI', href: '/docs/pantry-and-cli' },
     ],
   },
 ]
