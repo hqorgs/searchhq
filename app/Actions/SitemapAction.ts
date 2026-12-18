@@ -30,6 +30,7 @@ export default new Action({
       { path: '/demo', priority: '0.8', changefreq: 'weekly' },
       { path: '/docs', priority: '0.9', changefreq: 'weekly' },
       { path: '/migrate', priority: '0.8', changefreq: 'weekly' },
+      { path: '/status', priority: '0.6', changefreq: 'daily' },
       ...ENGINE_IDS.flatMap(id => [
         { path: `/compare/${id}`, priority: '0.9', changefreq: 'weekly' },
         { path: `/migrate/${id}`, priority: '0.8', changefreq: 'weekly' },

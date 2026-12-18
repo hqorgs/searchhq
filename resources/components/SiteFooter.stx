@@ -53,7 +53,7 @@ async function copyInstall(): Promise<void> {
     <div class="flex flex-wrap gap-x-6 gap-y-3 items-center justify-between mx-auto px-4 py-6 sm:px-6 max-w-6xl text-fg-soft text-sm">
       <div class="flex flex-wrap gap-x-4 gap-y-2 items-center">
         <p>&copy; {{ year }} SearchHQ · MIT open-source engine</p>
-        <a href="/status/pool-us-east" class="inline-flex gap-1.5 items-center px-2.5 py-0.5 font-mono text-[11px] text-success-soft-ink bg-success-soft rounded-pill hover:opacity-90 transition-opacity">
+        <a href="/status" class="inline-flex gap-1.5 items-center px-2.5 py-0.5 font-mono text-[11px] text-success-soft-ink bg-success-soft rounded-pill hover:opacity-90 transition-opacity">
           <span class="size-1.5 bg-success rounded-full" aria-hidden="true"></span>
           <span>All systems operational</span>
         </a>

@@ -73,4 +73,13 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
     expect(tags).toContain('searchhq-search')
     expect(tags).toContain('searchhq-search-box')
   })
+
+  it('serves the public /status page with operational platform services and hosted revision info', async () => {
+    const statusView = resolve(ROOT, 'resources/views/status/index.stx')
+    expect(existsSync(statusView)).toBe(true)
+    const content = readFileSync(statusView, 'utf8')
+    expect(content).toContain('All systems operational')
+    expect(content).toContain('Run live probe')
+    expect(content).toContain('/elements/manifest.json')
+  })
 })
