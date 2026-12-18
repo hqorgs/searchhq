@@ -1,0 +1,177 @@
+{{-- Site-wide instant Command Palette (Cmd+K / Ctrl+K): lets visitors search
+  every SearchHQ feature, doc guide, engine comparison, migration guide and
+  page from the keyboard with zero network round-trip. Pure STX signals. --}}
+<script server>
+import { docPages } from '~/resources/data/docs'
+import { engines } from '~/resources/data/engines'
+import { features } from '~/resources/data/features'
+
+interface PaletteItem {
+  title: string
+  category: string
+  href: string
+  keywords: string
+}
+
+const paletteItems: PaletteItem[] = [
+  { title: 'Home', category: 'Pages', href: '/', keywords: 'landing overview zig-search' },
+  { title: 'Pricing & Cloud Calculator', category: 'Pages', href: '/pricing', keywords: 'cost calculator aws hetzner gcp byoc forge free' },
+  { title: 'Instant-Search Demo', category: 'Pages', href: '/demo', keywords: 'playground interactive stemming typo prefix' },
+  { title: 'Reproducible Benchmarks', category: 'Pages', href: '/benchmarks', keywords: 'latency throughput memory ann hnsw' },
+  { title: 'All Features', category: 'Pages', href: '/features', keywords: 'capabilities architecture diagrams' },
+  { title: 'Documentation Hub', category: 'Docs', href: '/docs', keywords: 'guides api reference quickstart' },
+  ...engines.flatMap(e => [
+    { title: `SearchHQ vs ${e.name}`, category: 'Compare', href: `/compare/${e.id}`, keywords: `compare ${e.id} compatibility parity` },
+    { title: `Migrate from ${e.name}`, category: 'Migrate', href: `/migrate/${e.id}`, keywords: `migration switch ${e.id} script` },
+  ]),
+  ...docPages.map(d => ({
+    title: d.title,
+    category: 'Docs',
+    href: `/docs/${d.slug}`,
+    keywords: `${d.category.toLowerCase()} ${d.slug}`,
+  })),
+  ...features.map(f => ({
+    title: f.name,
+    category: 'Features',
+    href: `/features/${f.slug}`,
+    keywords: `${f.family} ${f.slug}`,
+  })),
+]
+
+export const encodedPalette = encodeURIComponent(JSON.stringify(paletteItems))
+</script>
+
+<script client>
+interface ClientPaletteItem {
+  title: string
+  category: string
+  href: string
+  keywords: string
+}
+
+const allItems: ClientPaletteItem[] = JSON.parse(decodeURIComponent('{{ encodedPalette }}'))
+const open = state(false)
+const term = state('')
+const activeIdx = state(0)
+
+const filtered = derived(() => {
+  const q = term().trim().toLowerCase()
+  if (!q)
+    return allItems.slice(0, 10)
+  const parts = q.split(/\s+/).filter(Boolean)
+  return allItems
+    .filter((item) => {
+      const hay = `${item.title} ${item.category} ${item.keywords}`.toLowerCase()
+      return parts.every(p => hay.includes(p))
+    })
+    .slice(0, 12)
+})
+
+function openPalette(): void {
+  term.set('')
+  activeIdx.set(0)
+  open.set(true)
+}
+
+function closePalette(): void {
+  open.set(false)
+}
+
+function go(href: string): void {
+  open.set(false)
+  navigate(href)
+}
+
+function onSearchInput(event: Event): void {
+  term.set((event.target as HTMLInputElement).value)
+  activeIdx.set(0)
+}
+
+function onInputKeydown(event: KeyboardEvent): void {
+  const list = filtered()
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    closePalette()
+    return
+  }
+  if (event.key === 'ArrowDown' && list.length > 0) {
+    event.preventDefault()
+    activeIdx.set((activeIdx() + 1) % list.length)
+    return
+  }
+  if (event.key === 'ArrowUp' && list.length > 0) {
+    event.preventDefault()
+    activeIdx.set((activeIdx() - 1 + list.length) % list.length)
+    return
+  }
+  if (event.key === 'Enter' && list[activeIdx()]) {
+    event.preventDefault()
+    go(list[activeIdx()]!.href)
+  }
+}
+
+useEventListener('keydown', (event: Event) => {
+  const ke = event as KeyboardEvent
+  if ((ke.metaKey || ke.ctrlKey) && ke.key.toLowerCase() === 'k') {
+    ke.preventDefault()
+    if (open())
+      closePalette()
+    else
+      openPalette()
+  }
+  else if (ke.key === 'Escape' && open()) {
+    closePalette()
+  }
+})
+</script>
+
+<button
+  type="button"
+  @click="openPalette()"
+  class="inline-flex gap-2 items-center px-2.5 py-1.5 text-fg-muted text-xs hover:text-fg bg-surface hover:bg-surface-hover border border-line rounded-control transition-colors"
+  aria-label="Search site"
+>
+  <span class="size-3.5 i-hugeicons-search-01" aria-hidden="true"></span>
+  <span class="hidden md:inline">Search</span>
+  <kbd class="hidden sm:inline px-1.5 py-0.5 font-mono text-[10px] text-fg-soft bg-panel border border-line rounded-control">⌘K</kbd>
+</button>
+
+<div :if="open()" class="flex fixed inset-0 z-50 items-start justify-center pt-20 px-4 sm:pt-28 bg-black/50 backdrop-blur-xs" role="dialog" aria-modal="true" aria-label="Search SearchHQ" @click.self="closePalette()">
+  <div class="overflow-hidden max-w-xl w-full bg-panel border border-line-strong rounded-panel shadow-xl">
+    <div class="flex gap-2 items-center px-4 py-3 border-b border-line">
+      <span class="shrink-0 size-4 text-accent i-hugeicons-search-01" aria-hidden="true"></span>
+      <input
+        type="search"
+        autofocus
+        :value="term()"
+        @input="onSearchInput($event)"
+        @keydown="onInputKeydown($event)"
+        placeholder="Jump to features, docs, stemming, Raft, pricing, migrations..."
+        class="flex-1 text-fg text-sm bg-transparent focus:outline-none"
+      >
+      <button type="button" @click="closePalette()" class="px-1.5 py-0.5 font-mono text-[10.5px] text-fg-muted hover:text-fg bg-surface border border-line rounded-control">ESC</button>
+    </div>
+
+    <div class="overflow-y-auto p-2 max-h-80">
+      <p :if="filtered().length === 0" class="px-3 py-6 text-center text-fg-muted text-sm">No matching pages found.</p>
+      <ul :if="filtered().length > 0" class="flex flex-col gap-0.5" role="listbox">
+        <li :for="item, idx in filtered()" role="option" :aria-selected="idx === activeIdx() ? 'true' : 'false'">
+          <button
+            type="button"
+            @click="go(item.href)"
+            @mouseenter="activeIdx.set(idx)"
+            :class="idx === activeIdx() ? 'flex gap-3 items-center justify-between px-3 py-2.5 w-full text-left bg-accent-soft text-accent-soft-ink rounded-control' : 'flex gap-3 items-center justify-between px-3 py-2.5 w-full text-left text-fg hover:bg-surface rounded-control'"
+          >
+            <span class="font-medium text-sm truncate">{{ item.title }}</span>
+            <span class="shrink-0 px-2 py-0.5 font-mono text-[10.5px] text-fg-muted bg-panel/80 border border-line rounded-pill">{{ item.category }}</span>
+          </button>
+        </li>
+      </ul>
+    </div>
+
+    <div class="flex items-center justify-between px-4 py-2 font-mono text-[11px] text-fg-soft bg-surface border-line border-t">
+      <span>↑↓ navigate · ↵ open · esc close</span>
+      <span>SearchHQ</span>
+    </div>
+  </div>
+</div>
