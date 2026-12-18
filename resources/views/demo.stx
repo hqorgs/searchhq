@@ -23,6 +23,49 @@ const tookMs = state(0)
 const found = state(0)
 const hits = state<DemoHit[]>([])
 const facets = state<Array<{ value: string, count: number }>>([])
+const rawResponse = state('')
+const wireTab = state<'native' | 'typesense' | 'meilisearch' | 'json'>('native')
+const showWire = state(false)
+const copiedWire = state(false)
+
+const wireSnippet = derived(() => {
+  const q = query().trim() || 'hopeman c'
+  const cat = category()
+  const stem = stemEnabled() ? 'en' : 'none'
+  const typos = maxTypos()
+  const tab = wireTab()
+  if (tab === 'json')
+    return rawResponse() || '{\n  "found": 0,\n  "took_ms": 0,\n  "hits": []\n}'
+  if (tab === 'typesense') {
+    const params = new URLSearchParams({ q, query_by: 'title,subtitle', num_typos: String(typos) })
+    if (cat)
+      params.set('filter_by', `category:=${cat}`)
+    if (stem !== 'none')
+      params.set('stem', 'true')
+    return `curl -fsS -H "X-TYPESENSE-API-KEY: $SEARCHHQ_KEY" \\\n  "https://pool.searchhq.org/collections/demo/documents/search?${params.toString()}"`
+  }
+  if (tab === 'meilisearch') {
+    const payload: Record<string, unknown> = { q, limit: 10, attributesToHighlight: ['title', 'subtitle'] }
+    if (cat)
+      payload.filter = `category = "${cat}"`
+    return `curl -fsS -X POST -H "Authorization: Bearer $SEARCHHQ_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(payload)}' \\\n  "https://pool.searchhq.org/indexes/demo/search"`
+  }
+  const nativeBody: Record<string, unknown> = { q, typos, limit: 10 }
+  if (stem !== 'none')
+    nativeBody.stem = stem
+  if (cat)
+    nativeBody.filter = `category = ${cat}`
+  return `curl -fsS -X POST -H "x-searchhq-api-key: $SEARCHHQ_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(nativeBody)}' \\\n  "https://pool.searchhq.org/v1/collections/demo/search"`
+})
+
+async function copyWireSnippet(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(wireSnippet())
+    copiedWire.set(true)
+    setTimeout(() => copiedWire.set(false), 1800)
+  }
+  catch {}
+}
 
 async function runSearch(q: string, cat: string, stem: boolean, typos: number): Promise<void> {
   loading.set(true)
@@ -42,6 +85,18 @@ async function runSearch(q: string, cat: string, stem: boolean, typos: number): 
       tookMs.set(Number(data.took_ms ?? 0))
       hits.set(Array.isArray(data.hits) ? data.hits : [])
       facets.set(Array.isArray(data.facets?.category) ? data.facets.category : [])
+      rawResponse.set(JSON.stringify({
+        found: data.found,
+        took_ms: data.took_ms,
+        stem: stem ? 'en' : 'none',
+        typos,
+        hits: (Array.isArray(data.hits) ? data.hits : []).slice(0, 3).map((h: DemoHit) => ({
+          id: h.id,
+          score: h.score,
+          match_kinds: h.match_kinds,
+          title: h.document.title,
+        })),
+      }, null, 2))
     }
   }
   finally {
@@ -88,7 +143,12 @@ function badgeLabel(kind: string): string {
   return 'Exact match'
 }
 
-runSearch('', '', true, 1)
+const routeInfo = useRoute()
+const initialParams = new URLSearchParams(routeInfo.query || '')
+const initialQ = initialParams.get('q') || ''
+if (initialQ)
+  query.set(initialQ)
+runSearch(initialQ, '', true, 1)
 </script>
 
 @extends('default')
@@ -160,7 +220,27 @@ runSearch('', '', true, 1)
       <div class="flex flex-wrap gap-2 items-center font-mono text-fg-muted">
         <span class="px-2 py-0.5 bg-surface border border-line rounded-control">FST → {{ stemEnabled() ? 'Porter2 → ' : '' }}WAND → Facets</span>
         <span class="font-semibold text-fg">{{ found() }} hits · {{ tookMs() }} ms</span>
+        <button
+          type="button"
+          @click="showWire.set(!showWire())"
+          :class="showWire() ? 'px-2.5 py-0.5 font-mono text-accent-ink bg-accent-solid rounded-control' : 'px-2.5 py-0.5 font-mono text-fg bg-surface hover:bg-surface-hover border border-line rounded-control'"
+        >{{ showWire() ? 'Hide wire API' : 'Inspect wire API' }}</button>
       </div>
+    </div>
+
+    <div :if="showWire()" class="overflow-hidden mt-4 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-md">
+      <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 bg-[#18181b] border-b border-white/10">
+        <div class="flex flex-wrap gap-1 items-center" role="tablist" aria-label="Wire protocol">
+          <button type="button" role="tab" @click="wireTab.set('native')" :class="wireTab() === 'native' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Native v1</button>
+          <button type="button" role="tab" @click="wireTab.set('typesense')" :class="wireTab() === 'typesense' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Typesense</button>
+          <button type="button" role="tab" @click="wireTab.set('meilisearch')" :class="wireTab() === 'meilisearch' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Meilisearch</button>
+          <button type="button" role="tab" @click="wireTab.set('json')" :class="wireTab() === 'json' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Live JSON</button>
+        </div>
+        <button type="button" @click="copyWireSnippet()" class="px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
+          {{ copiedWire() ? 'Copied' : (wireTab() === 'json' ? 'Copy JSON' : 'Copy cURL') }}
+        </button>
+      </div>
+      <pre class="overflow-x-auto px-4 py-3.5 break-words font-mono leading-5 text-xs text-zinc-100 whitespace-pre-wrap">{{ wireSnippet() }}</pre>
     </div>
   </div>
 
