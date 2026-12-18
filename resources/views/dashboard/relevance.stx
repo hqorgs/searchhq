@@ -9,7 +9,7 @@ const navActive = '/dashboard/relevance'
 import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
 
 interface ProjectRow { uuid: string, name: string }
-interface CollectionRow { name: string }
+interface CollectionRow { name: string, stem?: string }
 interface SynonymRule { id: string, root?: string, synonyms: string[] }
 interface CurationRule { id: string, rule: { query: string, match: string }, includes?: Array<{ id: string, position: number }>, excludes?: Array<{ id: string }> }
 
@@ -35,6 +35,22 @@ const curQuery = state('')
 const curMatch = state<'exact' | 'contains'>('exact')
 const curPinId = state('')
 const curHideId = state('')
+
+const activeCollectionObj = derived(() => collections().find(c => c.name === selectedCollection()) ?? null)
+
+function fillSynonymExample(): void {
+  synId.set('footwear-syn')
+  synRoot.set('')
+  synTerms.set('sneaker, trainer, running shoe')
+}
+
+function fillCurationExample(): void {
+  curId.set('featured-launch')
+  curQuery.set('zig search')
+  curMatch.set('contains')
+  curPinId.set('1')
+  curHideId.set('')
+}
 
 const routeInfo = useRoute()
 
@@ -183,6 +199,7 @@ load()
     <select :value="selectedCollection()" @change="selectedCollection.set(($event.target as HTMLSelectElement).value); loadRules()" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
       <option :for="c in collections()" :value="c.name">{{ c.name }}</option>
     </select>
+    <span :if="activeCollectionObj()?.stem && activeCollectionObj()?.stem !== 'none'" class="px-2 py-1 font-mono text-accent-soft-ink text-xs bg-accent-soft rounded-control">Active stemmer: {{ activeCollectionObj()?.stem }}</span>
   </div>
 
   <div :if="actionError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ actionError() }}</div>
@@ -190,14 +207,18 @@ load()
 
   <div class="grid gap-6 lg:grid-cols-2">
     <section class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel">
-      <h2 class="font-semibold text-base text-fg">Synonyms</h2>
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-base text-fg">Synonyms ({{ synonyms().length }})</h2>
+        <button type="button" @click="fillSynonymExample()" class="text-link text-xs hover:text-link-hover">Fill example</button>
+      </div>
       <form @submit="saveSynonym" class="flex flex-col gap-3">
         <input type="text" required placeholder="Rule id (e.g. sneaker-syn)" :model="synId" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
         <input type="text" placeholder="Optional root term (leave blank for multi-way)" :model="synRoot" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
         <input type="text" required placeholder="Terms (comma-separated: sneaker, trainer, shoe)" :model="synTerms" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
         <button type="submit" :disabled="busy() || !selectedCollection()" class="self-start px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control">Save synonym</button>
       </form>
-      <ul class="flex flex-col gap-2">
+      <p :if="synonyms().length === 0" class="text-fg-muted text-xs">No synonym rules configured on this collection yet.</p>
+      <ul :if="synonyms().length > 0" class="flex flex-col gap-2">
         <li :for="rule in synonyms()" class="flex items-center justify-between p-2.5 text-xs bg-surface border border-line rounded-control">
           <span><strong class="font-mono">{{ rule.id }}</strong>: {{ rule.root ? `${rule.root} -> ` : '' }}{{ rule.synonyms.join(', ') }}</span>
           <button type="button" @click="removeSynonym(rule.id)" class="text-danger">Delete</button>
@@ -206,7 +227,10 @@ load()
     </section>
 
     <section class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel">
-      <h2 class="font-semibold text-base text-fg">Curation overrides</h2>
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-base text-fg">Curation overrides ({{ curations().length }})</h2>
+        <button type="button" @click="fillCurationExample()" class="text-link text-xs hover:text-link-hover">Fill example</button>
+      </div>
       <form @submit="saveCuration" class="flex flex-col gap-3">
         <input type="text" required placeholder="Rule id (e.g. promo-zig)" :model="curId" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
         <div class="grid gap-2 grid-cols-3">
@@ -222,7 +246,8 @@ load()
         </div>
         <button type="submit" :disabled="busy() || !selectedCollection()" class="self-start px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control">Save curation</button>
       </form>
-      <ul class="flex flex-col gap-2">
+      <p :if="curations().length === 0" class="text-fg-muted text-xs">No curation overrides configured on this collection yet.</p>
+      <ul :if="curations().length > 0" class="flex flex-col gap-2">
         <li :for="rule in curations()" class="flex items-center justify-between p-2.5 text-xs bg-surface border border-line rounded-control">
           <span><strong class="font-mono">{{ rule.id }}</strong>: "{{ rule.rule.query }}" ({{ rule.rule.match }})</span>
           <button type="button" @click="removeCuration(rule.id)" class="text-danger">Delete</button>

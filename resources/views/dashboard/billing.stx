@@ -34,6 +34,13 @@ const permissions = state<Record<string, boolean>>({})
 const billing = state<BillingSummary | null>(null)
 const capDollars = state('')
 
+const searchUsagePct = derived(() => {
+  const u = billing()?.usage
+  if (!u || !u.includedSearches)
+    return 0
+  return Math.min(100, Math.round((u.monthlySearches / u.includedSearches) * 100))
+})
+
 const routeInfo = useRoute()
 const canManage = (): boolean => permissions()['billing.manage'] === true
 
@@ -130,7 +137,10 @@ load()
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Monthly searches</dt>
       <dd class="mt-1 font-semibold text-fg text-xl">{{ billing()!.usage.monthlySearches.toLocaleString() }}</dd>
-      <dd class="mt-1 text-fg-muted text-xs">of {{ billing()!.usage.includedSearches.toLocaleString() }} included</dd>
+      <dd class="mt-1 text-fg-muted text-xs">of {{ billing()!.usage.includedSearches.toLocaleString() }} included ({{ searchUsagePct() }}%)</dd>
+      <div class="overflow-hidden mt-2 h-1.5 w-full bg-surface rounded-pill">
+        <div class="h-full bg-accent-solid rounded-pill" :style="`width: ${searchUsagePct()}%`"></div>
+      </div>
     </div>
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Upcoming invoice</dt>
@@ -139,8 +149,9 @@ load()
     </div>
   </dl>
 
-  <div :if="!billing()!.paidTiersEnabled" role="note" data-billing="coming-soon" class="px-4 py-3 text-sm text-warning-soft-ink bg-warning-soft border border-warning rounded-panel">
-    Paid subscription tiers are coming soon. Your team runs on the Free shared-pool tier today and nothing is charged.
+  <div :if="!billing()!.paidTiersEnabled" role="note" data-billing="coming-soon" class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 text-sm text-warning-soft-ink bg-warning-soft border border-warning rounded-panel">
+    <span>Paid subscription tiers are coming soon. Your team runs on the Free shared-pool tier today and nothing is charged.</span>
+    <a href="/pricing#calculator" class="shrink-0 font-medium underline underline-offset-4">Estimate BYOC cloud bill &rarr;</a>
   </div>
 
   <section class="p-5 bg-panel border border-line rounded-panel">
