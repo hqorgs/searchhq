@@ -8,33 +8,33 @@
     <div>
       <figcaption class="flex flex-wrap gap-2 items-center justify-between">
         <span class="font-semibold text-fg text-sm">Traditional in-memory engine</span>
-        <span class="px-2.5 py-0.5 font-mono text-danger-soft-ink text-[11px] bg-danger-soft border border-danger-line rounded-pill">2× RAM to reindex</span>
+        <span class="px-2.5 py-0.5 font-mono text-[11px] text-danger-soft-ink bg-danger-soft border border-danger-line rounded-pill">2× RAM to reindex</span>
       </figcaption>
 
       <div class="mt-5 p-4 bg-surface border border-line rounded-control">
-        <div class="flex items-center justify-between font-mono text-[10.5px] text-fg-muted uppercase tracking-wide">
+        <div class="flex items-center justify-between font-mono text-[10.5px] text-fg-muted tracking-wide uppercase">
           <span>MACHINE RAM (BOUNDED HEAP)</span>
           <span class="font-semibold text-danger">RAM LIMIT</span>
         </div>
 
         <div class="flex flex-col gap-3 mt-3.5">
           <div>
-            <div class="flex items-center justify-between text-xs mb-1">
+            <div class="flex items-center justify-between mb-1 text-xs">
               <span class="font-medium text-fg">Live index (pinned in heap)</span>
               <span class="font-mono text-[11px] text-fg-muted">64% RAM</span>
             </div>
-            <div class="overflow-hidden h-6 w-full bg-panel border border-line rounded-md p-0.5">
-              <div class="flex items-center px-2 h-full w-[64%] font-mono text-[10px] text-fg-strong bg-surface-sunken rounded-[4px] truncate">postings + tries in RAM</div>
+            <div class="overflow-hidden p-0.5 h-6 w-full bg-panel border border-line rounded-md">
+              <div class="flex items-center px-2 h-full w-[64%] font-mono text-[10px] text-fg-strong truncate bg-surface-sunken rounded-[4px]">postings + tries in RAM</div>
             </div>
           </div>
 
           <div>
-            <div class="flex items-center justify-between text-xs mb-1">
+            <div class="flex items-center justify-between mb-1 text-xs">
               <span class="font-medium text-danger">New release import</span>
               <span class="font-mono text-[11px] text-danger">OOM / 2× box</span>
             </div>
-            <div class="relative overflow-hidden h-6 w-full bg-panel border border-danger-line rounded-md p-0.5">
-              <div class="flex items-center justify-between px-2 h-full w-full font-mono text-[10px] text-danger-soft-ink bg-danger-soft border border-dashed border-danger/50 rounded-[4px]">
+            <div class="overflow-hidden relative p-0.5 h-6 w-full bg-panel border border-danger-line rounded-md">
+              <div class="flex items-center justify-between px-2 h-full w-full font-mono text-[10px] text-danger-soft-ink bg-danger-soft border border-danger/50 border-dashed rounded-[4px]">
                 <span class="truncate">2nd full copy exceeds heap</span>
                 <span class="shrink-0 ml-2 font-semibold">OVERFLOW</span>
               </div>
@@ -44,7 +44,7 @@
       </div>
     </div>
 
-    <p class="mt-4 text-fg-muted text-xs leading-relaxed">
+    <p class="mt-4 leading-relaxed text-fg-muted text-xs">
       Index size dictates instance RAM. Zero-downtime rebuilds require paying for more than 2× your live index memory at all times.
     </p>
   </figure>
@@ -54,13 +54,13 @@
     <div>
       <figcaption class="flex flex-wrap gap-2 items-center justify-between">
         <span class="font-semibold text-fg text-sm">SearchHQ · zig-search engine</span>
-        <span class="px-2.5 py-0.5 font-mono text-success-soft-ink text-[11px] bg-success-soft border border-success/25 rounded-pill">On-disk mmap + atomic swap</span>
+        <span class="px-2.5 py-0.5 font-mono text-[11px] text-success-soft-ink bg-success-soft border border-success/25 rounded-pill">On-disk mmap + atomic swap</span>
       </figcaption>
 
       <div class="flex flex-col gap-3 mt-5">
         <!-- Compact OS Page Cache -->
         <div class="p-3.5 bg-accent-soft/70 border border-accent/25 rounded-control">
-          <div class="flex flex-wrap gap-2 items-center justify-between font-mono text-[10.5px] uppercase tracking-wide">
+          <div class="flex flex-wrap gap-2 items-center justify-between font-mono text-[10.5px] tracking-wide uppercase">
             <span class="font-semibold text-accent-soft-ink">OS PAGE CACHE (HOT BLOCKS ONLY)</span>
             <span class="normal-case text-accent-soft-ink/80">bounded RAM · zero GC</span>
           </div>
@@ -74,10 +74,10 @@
 
         <!-- NVMe Immutable Segments -->
         <div class="p-3.5 bg-surface border border-line rounded-control">
-          <p class="font-mono text-[10.5px] text-fg-muted uppercase tracking-wide">NVMe DISK · IMMUTABLE SEGMENTS + WAL</p>
+          <p class="font-mono text-[10.5px] text-fg-muted tracking-wide uppercase">NVMe DISK · IMMUTABLE SEGMENTS + WAL</p>
           <div class="flex flex-wrap gap-2 items-center mt-2.5 font-mono text-[11px]">
             <span class="px-2.5 py-1.5 text-fg bg-panel border border-line-strong rounded-md">streets_v1.zseg</span>
-            <span class="inline-flex gap-1 items-center text-[10px] font-semibold text-accent">
+            <span class="inline-flex gap-1 items-center font-semibold text-[10px] text-accent">
               <span>1-step</span>
               <span aria-hidden="true">&rarr;</span>
             </span>
@@ -88,7 +88,7 @@
       </div>
     </div>
 
-    <p class="mt-4 text-fg-muted text-xs leading-relaxed">
+    <p class="mt-4 leading-relaxed text-fg-muted text-xs">
       Build the next release beside live traffic on NVMe with bounded memory, then flip the alias atomically with zero dropped searches.
     </p>
   </figure>

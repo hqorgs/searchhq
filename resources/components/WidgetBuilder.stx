@@ -1,0 +1,166 @@
+{{-- Interactive Web Component Builder: lets developers configure
+  <searchhq-search> (modal) or <searchhq-search-box> (inline), test the live
+  Shadow DOM element directly against /api/demo/search, and copy the CDN
+  script tag or npm/Pantry package import. Pure STX signals. --}}
+<script client>
+const mode = state<'modal' | 'inline'>('modal')
+const protocol = state<'native' | 'typesense' | 'meilisearch'>('native')
+const theme = state<'auto' | 'light' | 'dark'>('auto')
+const stem = state<'en' | 'fr' | 'de' | 'none'>('en')
+const shortcut = state<'k' | '/' | ''>('k')
+const installTab = state<'cdn' | 'npm'>('cdn')
+const copiedEmbed = state(false)
+
+const cdnSnippet = derived(() => {
+  const tag = mode() === 'modal' ? 'searchhq-search' : 'searchhq-search-box'
+  const lines = [
+    '<script type="module" src="https://searchhq.org/searchhq-elements.js"></scr' + 'ipt>',
+    '',
+    `<${tag}`,
+    '  endpoint="https://pool.searchhq.org"',
+    '  collection="docs"',
+    `  protocol="${protocol()}"`,
+    '  api-key="shq_pub_your_scoped_key"',
+    `  theme="${theme()}"`,
+    `  stem="${stem()}"`,
+  ]
+  if (mode() === 'modal' && shortcut())
+    lines.push(`  shortcut="${shortcut()}"`)
+  lines.push(`></${tag}>`)
+  return lines.join('\n')
+})
+
+const npmSnippet = derived(() => {
+  const tag = mode() === 'modal' ? 'searchhq-search' : 'searchhq-search-box'
+  return [
+    '# Install from npm or Pantry (framework-agnostic ESM custom elements)',
+    'bun add @searchhq/elements',
+    '',
+    '// Register <searchhq-search> and <searchhq-search-box> once at startup',
+    "import '@searchhq/elements'",
+    '',
+    `// Render <${tag}> in React, Vue, Svelte, Astro, Stacks or plain HTML`,
+    `// Listen for "searchhq:select" and "searchhq:results" custom events`,
+  ].join('\n')
+})
+
+const activeSnippet = () => (installTab() === 'cdn' ? cdnSnippet() : npmSnippet())
+
+async function copySnippet(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(activeSnippet())
+    copiedEmbed.set(true)
+    setTimeout(() => copiedEmbed.set(false), 1800)
+  }
+  catch {}
+}
+</script>
+
+<div class="p-6 sm:p-8 bg-panel border border-line rounded-panel shadow-sm">
+  <div class="flex flex-wrap gap-4 items-end justify-between pb-5 border-b border-line">
+    <div>
+      <p class="font-mono font-semibold text-[11px] text-accent tracking-[0.12em] uppercase">@searchhq/elements</p>
+      <h2 class="mt-1 font-semibold text-2xl text-fg tracking-tight">Configure and test the Web Component live</h2>
+      <p class="mt-1 text-fg-muted text-sm">Built from STX with Shadow DOM encapsulation and a native top-layer dialog that escapes sticky blurred headers.</p>
+    </div>
+    <a href="/docs/web-component" class="font-medium text-link text-sm hover:text-link-hover">Read Web Component docs &rarr;</a>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-12 mt-6">
+    <!-- Left controls + live preview -->
+    <div class="lg:col-span-6 space-y-5 min-w-0">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div>
+          <p class="mb-1.5 font-mono text-[11px] text-fg-muted tracking-wide uppercase">Element</p>
+          <div class="inline-flex gap-1 p-1 w-full text-xs bg-surface border border-line rounded-control">
+            <button type="button" @click="mode.set('modal')" :class="mode() === 'modal' ? 'flex-1 py-1.5 font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 text-fg-muted hover:text-fg rounded-md'">Modal</button>
+            <button type="button" @click="mode.set('inline')" :class="mode() === 'inline' ? 'flex-1 py-1.5 font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 text-fg-muted hover:text-fg rounded-md'">Inline box</button>
+          </div>
+        </div>
+
+        <div>
+          <p class="mb-1.5 font-mono text-[11px] text-fg-muted tracking-wide uppercase">Theme</p>
+          <div class="inline-flex gap-1 p-1 w-full text-xs bg-surface border border-line rounded-control">
+            <button type="button" @click="theme.set('auto')" :class="theme() === 'auto' ? 'flex-1 py-1.5 font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 text-fg-muted hover:text-fg rounded-md'">Auto</button>
+            <button type="button" @click="theme.set('light')" :class="theme() === 'light' ? 'flex-1 py-1.5 font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 text-fg-muted hover:text-fg rounded-md'">Light</button>
+            <button type="button" @click="theme.set('dark')" :class="theme() === 'dark' ? 'flex-1 py-1.5 font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 text-fg-muted hover:text-fg rounded-md'">Dark</button>
+          </div>
+        </div>
+
+        <div>
+          <p class="mb-1.5 font-mono text-[11px] text-fg-muted tracking-wide uppercase">Wire protocol</p>
+          <div class="inline-flex gap-1 p-1 w-full text-xs bg-surface border border-line rounded-control">
+            <button type="button" @click="protocol.set('native')" :class="protocol() === 'native' ? 'flex-1 py-1.5 font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 text-fg-muted hover:text-fg rounded-md'">Native</button>
+            <button type="button" @click="protocol.set('typesense')" :class="protocol() === 'typesense' ? 'flex-1 py-1.5 font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 text-fg-muted hover:text-fg rounded-md'">Typesense</button>
+            <button type="button" @click="protocol.set('meilisearch')" :class="protocol() === 'meilisearch' ? 'flex-1 py-1.5 font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 text-fg-muted hover:text-fg rounded-md'">Meili</button>
+          </div>
+        </div>
+
+        <div>
+          <p class="mb-1.5 font-mono text-[11px] text-fg-muted tracking-wide uppercase">Stemming</p>
+          <div class="inline-flex gap-1 p-1 w-full text-xs bg-surface border border-line rounded-control">
+            <button type="button" @click="stem.set('en')" :class="stem() === 'en' ? 'flex-1 py-1.5 font-mono font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 font-mono text-fg-muted hover:text-fg rounded-md'">EN</button>
+            <button type="button" @click="stem.set('fr')" :class="stem() === 'fr' ? 'flex-1 py-1.5 font-mono font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 font-mono text-fg-muted hover:text-fg rounded-md'">FR</button>
+            <button type="button" @click="stem.set('de')" :class="stem() === 'de' ? 'flex-1 py-1.5 font-mono font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 font-mono text-fg-muted hover:text-fg rounded-md'">DE</button>
+            <button type="button" @click="stem.set('none')" :class="stem() === 'none' ? 'flex-1 py-1.5 font-mono font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 font-mono text-fg-muted hover:text-fg rounded-md'">Off</button>
+          </div>
+        </div>
+      </div>
+
+      <div :if="mode() === 'modal'" class="flex flex-wrap gap-2 items-center text-xs">
+        <span class="font-mono text-[11px] text-fg-muted tracking-wide uppercase">Shortcut:</span>
+        <button type="button" @click="shortcut.set('k')" :class="shortcut() === 'k' ? 'px-2.5 py-1 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-mono bg-surface border border-line text-fg-muted rounded-control'">⌘K</button>
+        <button type="button" @click="shortcut.set('/')" :class="shortcut() === '/' ? 'px-2.5 py-1 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-mono bg-surface border border-line text-fg-muted rounded-control'">/</button>
+        <button type="button" @click="shortcut.set('')" :class="shortcut() === '' ? 'px-2.5 py-1 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-mono bg-surface border border-line text-fg-muted rounded-control'">None</button>
+      </div>
+
+      <!-- Live Interactive Web Component Sandbox -->
+      <div class="p-4 bg-surface border border-line rounded-panel">
+        <p class="mb-3 font-mono text-[11px] text-fg-muted tracking-wide uppercase">Live Shadow DOM preview (queries /api/demo/search)</p>
+        <div :if="mode() === 'modal'" class="flex flex-wrap gap-3 items-center justify-between p-4 bg-panel border border-line rounded-control">
+          <span class="text-fg-muted text-sm">Click to open the top-layer dialog:</span>
+          <searchhq-search
+            endpoint="/api/demo/search"
+            protocol="demo"
+            button-label="Open modal"
+            aria-label="Preview SearchHQ search modal"
+            shortcut=""
+            :theme="theme()"
+            :stem="stem()"
+            suggestions="hopeman c,connections,raft quorum,typesnse"
+          ></searchhq-search>
+        </div>
+        <div :if="mode() === 'inline'">
+          <searchhq-search-box
+            endpoint="/api/demo/search"
+            protocol="demo"
+            placeholder="Try: hopeman c, connections, raft quorum..."
+            :theme="theme()"
+            :stem="stem()"
+            suggestions="hopeman c,connections,raft quorum,typesnse"
+          ></searchhq-search-box>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Obsidian code output -->
+    <div class="flex flex-col lg:col-span-6 min-w-0">
+      <div class="flex overflow-hidden flex-1 flex-col text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-md">
+        <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-[#18181b] border-b border-white/10">
+          <div class="flex gap-1 items-center" role="tablist" aria-label="Install method">
+            <button type="button" role="tab" :aria-selected="installTab() === 'cdn' ? 'true' : 'false'" @click="installTab.set('cdn')" :class="installTab() === 'cdn' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">CDN Script</button>
+            <button type="button" role="tab" :aria-selected="installTab() === 'npm' ? 'true' : 'false'" @click="installTab.set('npm')" :class="installTab() === 'npm' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">npm / Pantry</button>
+          </div>
+          <button type="button" @click="copySnippet()" class="px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
+            {{ copiedEmbed() ? 'Copied' : 'Copy snippet' }}
+          </button>
+        </div>
+        <pre class="overflow-x-auto flex-1 px-5 py-4 font-mono leading-6 text-xs text-zinc-100 whitespace-pre">{{ activeSnippet() }}</pre>
+        <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 font-mono text-[10.5px] text-zinc-400 bg-[#0a0a0c] border-t border-white/10">
+          <span>Custom Elements v1 · Shadow DOM · Top-Layer Dialog</span>
+          <a href="/elements/manifest.json" class="text-[#fb923c] hover:underline">SRI manifest.json</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

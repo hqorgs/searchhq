@@ -2,9 +2,9 @@
   control plane provisions tuned zig-search clusters into AWS, Hetzner, GCP,
   DigitalOcean or the SearchHQ managed pool via ts-cloud. Responsive HTML/CSS
   cards with smooth Bezier connectors so text never clips at any viewport. --}}
-<div class="relative overflow-hidden p-5 sm:p-7 bg-panel border border-line rounded-panel site-diagram">
+<div class="overflow-hidden relative p-5 sm:p-7 bg-panel border border-line rounded-panel site-diagram">
   <div class="flex flex-wrap gap-2 items-center justify-between mb-5 pb-3.5 border-b border-line">
-    <span class="font-mono text-[11px] font-semibold tracking-[0.12em] text-fg-muted uppercase">BYOC Provisioning Topology</span>
+    <span class="font-mono font-semibold text-[11px] text-fg-muted tracking-[0.12em] uppercase">BYOC Provisioning Topology</span>
     <span class="hidden sm:inline-flex gap-2 items-center font-mono text-[11px] text-fg-muted">
       <span>Control plane provisions</span>
       <span class="text-accent" aria-hidden="true">&rarr;</span>
@@ -12,30 +12,30 @@
     </span>
   </div>
 
-  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_56px_minmax(0,1.25fr)_56px_minmax(0,1fr)] items-center gap-4 lg:gap-0">
+  <div class="grid gap-4 grid-cols-1 items-center lg:gap-0 lg:grid-cols-[minmax(0,1fr)_56px_minmax(0,1.25fr)_56px_minmax(0,1fr)]">
     <!-- Left: Control Plane Hub (Obsidian Hardware Anchor) -->
-    <div class="relative overflow-hidden p-5 text-white bg-[#141416] border border-white/10 rounded-[14px] shadow-md">
-      <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#fb923c]/70 to-transparent" aria-hidden="true"></div>
+    <div class="overflow-hidden relative p-5 text-white bg-[#141416] border border-white/10 rounded-[14px] shadow-md">
+      <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent via-[#fb923c]/70" aria-hidden="true"></div>
       <div class="flex gap-2 items-center">
         <span class="size-2 bg-[#fb923c] rounded-full shadow-[0_0_8px_rgba(251,146,60,0.8)]" aria-hidden="true"></span>
-        <span class="font-mono text-[10px] font-semibold tracking-[0.12em] text-[#fb923c] uppercase">SearchHQ Control Plane</span>
+        <span class="font-mono font-semibold text-[#fb923c] text-[10px] tracking-[0.12em] uppercase">SearchHQ Control Plane</span>
       </div>
       <h3 class="mt-2 font-semibold text-base text-white tracking-tight">ts-cloud Provisioner</h3>
       <ul class="mt-3.5 space-y-2 text-xs text-zinc-300">
         <li class="flex gap-2 items-start">
-          <span class="mt-1 size-1.5 shrink-0 bg-[#fb923c] rounded-full" aria-hidden="true"></span>
+          <span class="shrink-0 mt-1 size-1.5 bg-[#fb923c] rounded-full" aria-hidden="true"></span>
           <span>NVMe XFS &amp; mmap sysctl tuning</span>
         </li>
         <li class="flex gap-2 items-start">
-          <span class="mt-1 size-1.5 shrink-0 bg-[#fb923c] rounded-full" aria-hidden="true"></span>
+          <span class="shrink-0 mt-1 size-1.5 bg-[#fb923c] rounded-full" aria-hidden="true"></span>
           <span>Multi-AZ Raft quorum via Pantry</span>
         </li>
         <li class="flex gap-2 items-start">
-          <span class="mt-1 size-1.5 shrink-0 bg-[#fb923c] rounded-full" aria-hidden="true"></span>
+          <span class="shrink-0 mt-1 size-1.5 bg-[#fb923c] rounded-full" aria-hidden="true"></span>
           <span>HTTP/3 TLS, IAM &amp; S3 snapshots</span>
         </li>
       </ul>
-      <div class="flex items-center justify-between gap-2 mt-4 pt-3 border-t border-white/10 font-mono text-[10.5px]">
+      <div class="flex gap-2 items-center justify-between mt-4 pt-3 font-mono text-[10.5px] border-t border-white/10">
         <span class="text-zinc-400">SSH-free · IaC state</span>
         <span class="font-semibold text-[#fb923c]">0% markup</span>
       </div>
@@ -58,9 +58,9 @@
     <div class="space-y-2.5 min-w-0">
       <div class="flex gap-3 items-center justify-between px-3.5 py-2.5 bg-surface border border-line rounded-[11px]">
         <div class="flex gap-3 items-center min-w-0">
-          <span class="grid place-items-center shrink-0 size-8 font-mono font-bold text-[10.5px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded-[8px]">AWS</span>
+          <span class="grid place-items-center shrink-0 size-8 font-bold font-mono text-[10.5px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/25 rounded-[8px]">AWS</span>
           <div class="min-w-0">
-            <p class="font-semibold text-fg text-xs sm:text-[13px] truncate">AWS Graviton c7g / r7g</p>
+            <p class="font-semibold text-fg text-xs truncate sm:text-[13px]">AWS Graviton c7g / r7g</p>
             <p class="font-mono text-[10.5px] text-fg-muted truncate">Your VPC · AWS credits</p>
           </div>
         </div>
@@ -69,9 +69,9 @@
 
       <div class="flex gap-3 items-center justify-between px-3.5 py-2.5 bg-accent-soft/40 border border-accent/45 rounded-[11px]">
         <div class="flex gap-3 items-center min-w-0">
-          <span class="grid place-items-center shrink-0 size-8 font-mono font-bold text-[10.5px] text-accent-soft-ink bg-accent-soft border border-accent/30 rounded-[8px]">HZ</span>
+          <span class="grid place-items-center shrink-0 size-8 font-bold font-mono text-[10.5px] text-accent-soft-ink bg-accent-soft border border-accent/30 rounded-[8px]">HZ</span>
           <div class="min-w-0">
-            <p class="font-semibold text-fg text-xs sm:text-[13px] truncate">Hetzner Cloud NVMe</p>
+            <p class="font-semibold text-fg text-xs truncate sm:text-[13px]">Hetzner Cloud NVMe</p>
             <p class="font-mono text-[10.5px] text-fg-muted truncate">EU &amp; US · lowest $/GB NVMe</p>
           </div>
         </div>
@@ -80,9 +80,9 @@
 
       <div class="flex gap-3 items-center justify-between px-3.5 py-2.5 bg-surface border border-line rounded-[11px]">
         <div class="flex gap-3 items-center min-w-0">
-          <span class="grid place-items-center shrink-0 size-8 font-mono font-bold text-[10.5px] text-sky-600 dark:text-sky-400 bg-sky-500/10 border border-sky-500/25 rounded-[8px]">GCP</span>
+          <span class="grid place-items-center shrink-0 size-8 font-bold font-mono text-[10.5px] text-sky-600 dark:text-sky-400 bg-sky-500/10 border border-sky-500/25 rounded-[8px]">GCP</span>
           <div class="min-w-0">
-            <p class="font-semibold text-fg text-xs sm:text-[13px] truncate">Google Cloud &amp; DigitalOcean</p>
+            <p class="font-semibold text-fg text-xs truncate sm:text-[13px]">Google Cloud &amp; DigitalOcean</p>
             <p class="font-mono text-[10.5px] text-fg-muted truncate">Private VPC · GCS / Spaces</p>
           </div>
         </div>
@@ -91,9 +91,9 @@
 
       <div class="flex gap-3 items-center justify-between px-3.5 py-2.5 bg-success-soft/50 border border-success/35 rounded-[11px]">
         <div class="flex gap-3 items-center min-w-0">
-          <span class="grid place-items-center shrink-0 size-8 font-mono font-bold text-[10.5px] text-success-soft-ink bg-success-soft border border-success/30 rounded-[8px]">HQ</span>
+          <span class="grid place-items-center shrink-0 size-8 font-bold font-mono text-[10.5px] text-success-soft-ink bg-success-soft border border-success/30 rounded-[8px]">HQ</span>
           <div class="min-w-0">
-            <p class="font-semibold text-fg text-xs sm:text-[13px] truncate">SearchHQ Managed Pool</p>
+            <p class="font-semibold text-fg text-xs truncate sm:text-[13px]">SearchHQ Managed Pool</p>
             <p class="font-mono text-[10.5px] text-fg-muted truncate">Instant signup · shared NVMe</p>
           </div>
         </div>
@@ -118,13 +118,13 @@
     <div class="p-5 bg-surface border border-line-strong rounded-[14px]">
       <div class="flex gap-2 items-center">
         <span class="size-2 bg-success rounded-full" aria-hidden="true"></span>
-        <span class="font-mono text-[10px] font-semibold tracking-[0.12em] text-success uppercase">Direct Data Plane</span>
+        <span class="font-mono font-semibold text-[10px] text-success tracking-[0.12em] uppercase">Direct Data Plane</span>
       </div>
       <h3 class="mt-2 font-semibold text-base text-fg tracking-tight">Your Apps &amp; Browsers</h3>
-      <p class="mt-2.5 leading-relaxed text-xs text-fg-muted">
+      <p class="mt-2.5 leading-relaxed text-fg-muted text-xs">
         Queries hit zig-search directly over TLS with zero proxy hop. Your index never leaves your cloud account.
       </p>
-      <div class="flex flex-wrap gap-1.5 mt-4 pt-3 border-t border-line font-mono text-[10px] text-fg-muted">
+      <div class="flex flex-wrap gap-1.5 mt-4 pt-3 font-mono text-[10px] text-fg-muted border-line border-t">
         <span class="px-2 py-0.5 bg-panel border border-line rounded-md">HTTP/3 TLS</span>
         <span class="px-2 py-0.5 bg-panel border border-line rounded-md">Scoped keys</span>
         <span class="px-2 py-0.5 text-success-soft-ink bg-success-soft rounded-md">0 proxy hop</span>

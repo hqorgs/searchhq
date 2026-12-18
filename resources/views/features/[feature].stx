@@ -69,6 +69,12 @@ const nextFeature = currentIndex >= 0 && currentIndex < features.length - 1 ? fe
     <FeatureDiagram :slug="feature.slug" />
   </section>
 
+  @if(feature.slug === 'web-component')
+  <section class="mx-auto pt-10 px-4 sm:px-6 max-w-6xl" aria-label="Interactive Web Component Builder">
+    <WidgetBuilder />
+  </section>
+  @endif
+
   <section class="grid gap-10 lg:grid-cols-2 mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
     <div aria-labelledby="feature-points">
       <h2 id="feature-points" class="font-semibold text-2xl text-fg tracking-tight">What you get</h2>

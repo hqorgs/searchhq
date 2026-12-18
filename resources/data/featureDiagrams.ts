@@ -1049,6 +1049,39 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
       <text x="570" y="168" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>Per-project telemetry &amp; plan usage</text>
     `,
   },
+
+  'web-component': {
+    eyebrow: 'Framework-agnostic Custom Elements v1',
+    title: 'Shadow DOM search modal and inline widget built with Stacks',
+    caption: 'Load one hosted ES module or install @searchhq/elements. The custom element isolates styling in Shadow DOM, opens its command palette in the browser top layer, and talks straight to zig-search.',
+    ariaLabel: 'Diagram showing host apps loading @searchhq/elements custom elements with Shadow DOM and top-layer dialog connecting directly to Native, Typesense, or Meilisearch APIs',
+    viewBox: '0 0 820 210',
+    svgInner: `
+      <rect x="16" y="26" width="214" height="158" rx="12" ${CARD}/>
+      <text x="32" y="52" fill="var(--shq-color-fg-muted)" font-size="10.5" font-weight="700" ${MONO}>ANY HOST SITE</text>
+      <rect x="32" y="68" width="182" height="26" rx="6" ${PANEL}/><text x="44" y="85" fill="var(--shq-color-fg)" font-size="11" ${MONO}>HTML · Stacks · Astro</text>
+      <rect x="32" y="102" width="182" height="26" rx="6" ${PANEL}/><text x="44" y="119" fill="var(--shq-color-fg)" font-size="11" ${MONO}>React · Vue · Svelte</text>
+      <text x="32" y="158" fill="var(--shq-color-fg-soft)" font-size="10.5" ${SANS}>Zero framework dependency</text>
+
+      <path d="M230 105 L268 105" ${LINE}/>
+
+      <rect x="268" y="20" width="276" height="170" rx="12" ${SOLID_BOX}/>
+      <text x="286" y="46" fill="#fb923c" font-size="10.5" font-weight="700" ${MONO}>@SEARCHHQ/ELEMENTS</text>
+      <text x="286" y="72" fill="#ffffff" font-size="14" font-weight="700" ${MONO}>&lt;searchhq-search&gt;</text>
+      <text x="286" y="96" fill="#d4d4d8" font-size="11" ${MONO}>&lt;searchhq-search-box&gt;</text>
+      <rect x="286" y="114" width="240" height="26" rx="6" fill="#27272a" stroke="#3f3f46" stroke-width="1"/>
+      <text x="298" y="131" fill="#e4e4e7" font-size="10.5" ${MONO}>Shadow DOM + Top-Layer dialog</text>
+      <text x="286" y="166" fill="#a1a1aa" font-size="10.5" ${SANS}>Emits searchhq:select &amp; searchhq:results</text>
+
+      <path d="M544 105 L582 105" ${LINE}/>
+
+      <rect x="582" y="26" width="222" height="158" rx="12" ${ACCENT_BOX}/>
+      <text x="598" y="52" fill="var(--shq-color-accent-soft-ink)" font-size="10.5" font-weight="700" ${MONO}>DIRECT ENGINE API</text>
+      <rect x="598" y="68" width="190" height="26" rx="6" ${PANEL}/><text x="610" y="85" fill="var(--shq-color-fg)" font-size="11" ${MONO}>Native v1 · Scoped key</text>
+      <rect x="598" y="102" width="190" height="26" rx="6" ${PANEL}/><text x="610" y="119" fill="var(--shq-color-fg)" font-size="11" ${MONO}>Typesense · Meilisearch</text>
+      <text x="598" y="158" fill="var(--shq-color-success)" font-size="10.5" font-weight="600" ${MONO}>Direct TLS · No proxy hop</text>
+    `,
+  },
 }
 
 export function getFeatureDiagram(slug: string): FeatureDiagramSpec | null {

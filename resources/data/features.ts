@@ -448,6 +448,27 @@ export const features: Feature[] = [
       'The Bun binding calls it through FFI, so a Stacks application can search without a separate service.',
     ],
   },
+  {
+    slug: 'web-component',
+    family: 'api',
+    icon: 'i-hugeicons-browser',
+    name: 'Embeddable web components',
+    tagline: 'Drop a Shadow DOM search modal or inline bar into any site with standard HTML.',
+    body: 'Publish search UI straight into plain HTML, Stacks, React, Vue, Svelte or Astro without pulling in a framework runtime. Both custom elements speak the Native, Typesense and Meilisearch APIs directly from the browser.',
+    points: [
+      'Top-layer dialog command palette that escapes sticky blurred headers without backdrop clipping.',
+      'Inline instant-search bar with suggestion chips, stemming toggle and keyboard navigation.',
+      'Automatic light and dark theme syncing plus CSS custom properties and composed DOM events.',
+    ],
+    how: [
+      'Authored as STX web components and compiled with Stacks into both the @searchhq/elements package and an immutable hosted CDN bundle with integrity hashes.',
+      'Shadow DOM isolates styles from the host page while custom events bubble out to any application framework.',
+    ],
+    example: {
+      label: 'HTML · @searchhq/elements',
+      code: '<script type="module" src="https://searchhq.org/searchhq-elements.js"></script>\n<searchhq-search endpoint="https://pool.searchhq.org" collection="docs" api-key="shq_pub_..."></searchhq-search>',
+    },
+  },
 
   // Platform
   {

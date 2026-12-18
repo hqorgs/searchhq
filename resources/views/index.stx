@@ -183,12 +183,12 @@ const homeFaqs = [
     <a href="/features/on-disk-indexes" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-hard-drive"></span></span>
-          <h3 class="font-semibold text-fg text-base">Memory-mapped NVMe segments</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-hard-drive"></span></span>
+          <h3 class="font-semibold text-base text-fg">Memory-mapped NVMe segments</h3>
         </div>
         <p class="mt-3 leading-relaxed text-fg-muted text-sm">Immutable .zseg files store SIMD bit-packed postings and Roaring bitmap filters on disk. The OS page cache keeps hot data warm while cold blocks stay on NVMe.</p>
       </div>
-      <div class="grid gap-2 grid-cols-3 mt-5 p-2.5 bg-surface border border-line rounded-control font-mono">
+      <div class="grid gap-2 grid-cols-3 mt-5 p-2.5 font-mono bg-surface border border-line rounded-control">
         <div class="p-2 bg-panel border border-line rounded-md">
           <p class="font-semibold text-[10px] text-fg truncate">seg-01.zseg</p>
           <p class="mt-0.5 text-[9px] text-fg-muted truncate">FST + SIMD</p>
@@ -208,12 +208,12 @@ const homeFaqs = [
     <a href="/features/instant-search" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-flash"></span></span>
-          <h3 class="font-semibold text-fg text-base">Precomputed short prefixes &amp; FST</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-flash"></span></span>
+          <h3 class="font-semibold text-base text-fg">Precomputed short prefixes &amp; FST</h3>
         </div>
         <p class="mt-3 leading-relaxed text-fg-muted text-sm">Documents are ordered by static importance at build time and one- and two-letter prefixes keep ready top-K lists, removing typeahead tail spikes.</p>
       </div>
-      <div class="flex flex-col gap-2 mt-5 p-2.5 bg-surface border border-line rounded-control font-mono">
+      <div class="flex flex-col gap-2 mt-5 p-2.5 font-mono bg-surface border border-line rounded-control">
         <div class="flex gap-1.5 items-center text-[10px]">
           <span class="px-2 py-1 font-semibold text-accent-soft-ink bg-accent-soft border border-accent/25 rounded-md">"hopeman c"</span>
           <span class="text-fg-soft" aria-hidden="true">&rarr;</span>
@@ -232,8 +232,8 @@ const homeFaqs = [
     <a href="/features/vector-search" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-ai-network"></span></span>
-          <h3 class="font-semibold text-fg text-base">Quantized HNSW vectors &amp; hybrid</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-ai-network"></span></span>
+          <h3 class="font-semibold text-base text-fg">Quantized HNSW vectors &amp; hybrid</h3>
         </div>
         <p class="mt-3 leading-relaxed text-fg-muted text-sm">Memory-mapped int8 and binary HNSW graphs share the exact same Roaring bitmaps for filtered kNN and Reciprocal Rank Fusion alongside BM25.</p>
       </div>
@@ -248,9 +248,9 @@ const homeFaqs = [
           <circle cx="64" cy="32" r="4.5" fill="var(--shq-color-accent)" />
           <circle cx="84" cy="12" r="5" fill="var(--shq-color-success)" />
         </svg>
-        <div class="flex flex-col gap-1 min-w-0 flex-1 font-mono">
-          <span class="px-2 py-1 text-[10px] font-semibold text-fg bg-panel border border-line rounded-md truncate">int8 / 1-bit HNSW</span>
-          <span class="px-2 py-1 text-[9.5px] text-fg-muted bg-panel border border-line rounded-md truncate">BM25 + kNN &rarr; RRF</span>
+        <div class="flex flex-1 flex-col gap-1 min-w-0 font-mono">
+          <span class="px-2 py-1 font-semibold text-[10px] text-fg truncate bg-panel border border-line rounded-md">int8 / 1-bit HNSW</span>
+          <span class="px-2 py-1 text-[9.5px] text-fg-muted truncate bg-panel border border-line rounded-md">BM25 + kNN &rarr; RRF</span>
         </div>
       </div>
     </a>
@@ -259,17 +259,17 @@ const homeFaqs = [
     <a href="/features/deadlines" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-timer-02"></span></span>
-          <h3 class="font-semibold text-fg text-base">Per-request deadlines</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-timer-02"></span></span>
+          <h3 class="font-semibold text-base text-fg">Per-request deadlines</h3>
         </div>
         <p class="mt-3 leading-relaxed text-fg-muted text-sm">Set a hard latency budget on any search. If a heavy query runs out of time, zig-search stops cleanly and returns the best results found so far with a partial flag.</p>
       </div>
-      <div class="flex flex-col gap-2 mt-5 p-2.5 bg-surface border border-line rounded-control font-mono">
+      <div class="flex flex-col gap-2 mt-5 p-2.5 font-mono bg-surface border border-line rounded-control">
         <div class="flex items-center justify-between text-[10px]">
           <span class="text-fg-muted">timeout_ms: 25</span>
           <span class="px-1.5 py-0.5 font-semibold text-warning-soft-ink bg-warning-soft rounded-md">partial: true</span>
         </div>
-        <div class="overflow-hidden h-4 w-full bg-panel border border-line rounded-pill p-0.5">
+        <div class="overflow-hidden p-0.5 h-4 w-full bg-panel border border-line rounded-pill">
           <div class="h-full w-[72%] bg-accent-solid rounded-pill"></div>
         </div>
       </div>
@@ -279,15 +279,15 @@ const homeFaqs = [
     <a href="/features/languages" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-translate"></span></span>
-          <h3 class="font-semibold text-fg text-base">Zero-alloc multi-language stemming</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-translate"></span></span>
+          <h3 class="font-semibold text-base text-fg">Zero-alloc multi-language stemming</h3>
         </div>
         <p class="mt-3 leading-relaxed text-fg-muted text-sm">In-place Porter2 English plus French, German, Spanish, Portuguese, Italian and Dutch stemmers run alongside Unicode folding and CJK bigrams with zero heap allocation per token.</p>
       </div>
-      <div class="flex flex-col gap-2 mt-5 p-2.5 bg-surface border border-line rounded-control font-mono">
+      <div class="flex flex-col gap-2 mt-5 p-2.5 font-mono bg-surface border border-line rounded-control">
         <div class="flex gap-1.5 items-center text-[10px]">
           <span class="px-2 py-1 text-fg bg-panel border border-line rounded-md">"running"</span>
-          <span class="text-accent font-semibold" aria-hidden="true">&rarr;</span>
+          <span class="font-semibold text-accent" aria-hidden="true">&rarr;</span>
           <span class="px-2 py-1 font-semibold text-success-soft-ink bg-success-soft border border-success/30 rounded-md">"run"</span>
           <span class="ml-auto text-[9.5px] text-fg-muted">0 allocs</span>
         </div>
@@ -299,12 +299,12 @@ const homeFaqs = [
     <a href="/features/replicas-and-failover" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-copy-01"></span></span>
-          <h3 class="font-semibold text-fg text-base">Multi-writer Raft consensus quorum</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-copy-01"></span></span>
+          <h3 class="font-semibold text-base text-fg">Multi-writer Raft consensus quorum</h3>
         </div>
         <p class="mt-3 leading-relaxed text-fg-muted text-sm">Three- or five-node multi-AZ Raft clusters with automatic leader election, follower write forwarding, CRC32 durable logs and private VPC /v1/raft/* isolation.</p>
       </div>
-      <div class="flex flex-col gap-2 mt-5 p-2.5 bg-surface border border-line rounded-control font-mono">
+      <div class="flex flex-col gap-2 mt-5 p-2.5 font-mono bg-surface border border-line rounded-control">
         <div class="grid gap-1.5 grid-cols-3 text-[9.5px]">
           <span class="inline-flex gap-1 items-center justify-center py-1 font-semibold text-accent-ink bg-accent-solid rounded-md"><span class="size-1.5 bg-success-solid rounded-full"></span>AZ-A</span>
           <span class="inline-flex gap-1 items-center justify-center py-1 text-fg bg-panel border border-line rounded-md"><span class="size-1.5 bg-success-solid rounded-full"></span>AZ-B</span>
@@ -341,7 +341,7 @@ const homeFaqs = [
         <li class="flex">
           <a href="{{ mode.href }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
             <div class="flex gap-2 items-center justify-between">
-              <span class="grid place-items-center size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 {{ mode.icon }}"></span></span>
+              <span class="grid place-items-center size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 {{ mode.icon }}"></span></span>
               <span class="px-2.5 py-0.5 font-mono text-fg-muted text-xs bg-surface border border-line rounded-pill">{{ mode.badge }}</span>
             </div>
             <span class="mt-4 font-semibold text-fg text-lg">{{ mode.title }}</span>
@@ -414,7 +414,7 @@ const homeFaqs = [
     @foreach(families as family)
       <li class="flex">
         <a href="/features#{{ family.id }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
-          <span class="grid place-items-center size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 {{ family.icon }}"></span></span>
+          <span class="grid place-items-center size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 {{ family.icon }}"></span></span>
           <span class="mt-4 font-semibold text-fg text-lg">{{ family.title }}</span>
           <span class="mt-2 text-fg-muted text-sm">{{ family.body }}</span>
           <span class="mt-4 text-fg-subtle text-xs">{{ family.features.map(f => f.name).join(' · ') }}</span>

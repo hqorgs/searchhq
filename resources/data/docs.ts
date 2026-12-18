@@ -250,6 +250,42 @@ const hits = await search.search('posts', 'zero server')`,
       },
     ],
   },
+  {
+    slug: 'web-component',
+    title: 'Embeddable Web Components (searchhq-elements)',
+    category: 'SDKs',
+    summary: 'Drop <searchhq-search> (Cmd+K modal) or <searchhq-search-box> (inline widget) into any HTML, Stacks, React, Vue, Svelte or Astro app.',
+    sections: [
+      {
+        heading: 'Two-line CDN embed with immutable SRI manifest',
+        body: 'SearchHQ builds and hosts @searchhq/elements using Stacks native web-component compilation. Load the stable ES module from https://searchhq.org/searchhq-elements.js (or inspect /elements/manifest.json for SHA-384 integrity and CSP style hashes) and drop <searchhq-search> anywhere in your header. Because it uses the native HTML Top-Layer <dialog>.showModal(), its full-viewport backdrop never clips inside sticky blurred navbars.',
+        codeLabel: 'HTML · Any site or docs framework',
+        code: `<script type="module" src="https://searchhq.org/searchhq-elements.js"></script>
+
+<searchhq-search
+  endpoint="https://pool.searchhq.org"
+  collection="docs"
+  protocol="native"
+  api-key="shq_pub_your_scoped_search_key"
+  shortcut="k"
+  theme="auto"
+  stem="en"
+></searchhq-search>`,
+      },
+      {
+        heading: 'Install via npm or Pantry and handle selection events',
+        body: 'Prefer bundling with Vite, Bun or Stacks? Install @searchhq/elements and import it once. Both <searchhq-search> and <searchhq-search-box> emit composed searchhq:select, searchhq:results and searchhq:error custom events, support Native, Typesense and Meilisearch protocols, and auto-sync with host dark mode.',
+        codeLabel: 'TypeScript · Custom Events + Theming',
+        code: `import '@searchhq/elements'
+
+const palette = document.querySelector('searchhq-search')
+palette?.addEventListener('searchhq:select', (event) => {
+  const { item, query } = (event as CustomEvent).detail
+  console.log('Selected:', item.title, 'for query:', query)
+})`,
+      },
+    ],
+  },
 ]
 
 export function findDocPage(slug: string): DocPage | undefined {

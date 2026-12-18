@@ -48,8 +48,8 @@ async function copyActive(): Promise<void> {
 }
 </script>
 
-<div class="relative overflow-hidden min-w-0 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-lg site-code">
-  <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#fb923c]/50 to-transparent" aria-hidden="true"></div>
+<div class="overflow-hidden relative min-w-0 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-lg site-code">
+  <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent via-[#fb923c]/50" aria-hidden="true"></div>
   <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-[#18181b] border-b border-white/10">
     <div class="flex flex-wrap gap-1 items-center" role="tablist" aria-label="API protocol">
       <button
@@ -91,10 +91,10 @@ async function copyActive(): Promise<void> {
 
   <div class="px-4 py-3.5 bg-[#111113] border-b border-white/10">
     <p class="flex gap-2 items-center font-mono text-xs truncate">
-      <span class="px-1.5 py-0.5 font-semibold text-[11px] text-[#fb923c] bg-[#ea580c]/15 rounded">{{ active().method }}</span>
+      <span class="px-1.5 py-0.5 font-semibold text-[#fb923c] text-[11px] bg-[#ea580c]/15 rounded">{{ active().method }}</span>
       <span class="text-zinc-400 truncate">{{ active().path }}</span>
     </p>
-    <pre class="overflow-x-auto mt-3 font-mono leading-5 text-zinc-100 text-xs whitespace-pre-wrap">{{ active().request }}</pre>
+    <pre class="overflow-x-auto mt-3 font-mono leading-5 text-xs text-zinc-100 whitespace-pre-wrap">{{ active().request }}</pre>
   </div>
 
   <div class="px-4 py-3.5 bg-[#0a0a0c]">
@@ -102,6 +102,6 @@ async function copyActive(): Promise<void> {
       <span class="text-zinc-500 tracking-wider uppercase">Response</span>
       <span class="text-emerald-400">200 OK</span>
     </div>
-    <pre class="overflow-x-auto mt-2 font-mono leading-5 text-zinc-300 text-xs whitespace-pre-wrap">{{ active().response }}</pre>
+    <pre class="overflow-x-auto mt-2 font-mono leading-5 text-xs text-zinc-300 whitespace-pre-wrap">{{ active().response }}</pre>
   </div>
 </div>

@@ -50,5 +50,5 @@ async function copyQuick(): Promise<void> {
       </button>
     </div>
   </div>
-  <pre class="overflow-x-auto px-5 py-4 font-mono leading-6 text-zinc-100 text-xs whitespace-pre sm:text-sm">{{ activeQuick().code }}</pre>
+  <pre class="overflow-x-auto px-5 py-4 font-mono leading-6 text-xs text-zinc-100 whitespace-pre sm:text-sm">{{ activeQuick().code }}</pre>
 </div>
