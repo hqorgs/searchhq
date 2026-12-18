@@ -79,6 +79,7 @@ interface PaletteInternalState {
   _prevHtmlOverflow?: string
   _prevBodyOverflow?: string
   _prevBodyPaddingRight?: string
+  _onScrollBlock?: (event: Event) => void
 }
 
 function getLocalItems(): SearchItem[] {
@@ -197,6 +198,25 @@ function lockBodyScroll(): void {
       : 0
     body.style.paddingRight = `${computed + scrollbarWidth}px`
   }
+  this._onScrollBlock = (event: Event) => {
+    const bodyEl = this.shadowRoot?.querySelector('.shq-body') as HTMLElement | null
+    const path = typeof event.composedPath === 'function' ? event.composedPath() : []
+    if (bodyEl && path.includes(bodyEl) && bodyEl.scrollHeight > bodyEl.clientHeight) {
+      if (event.type === 'wheel') {
+        const dy = (event as WheelEvent).deltaY
+        const atTop = bodyEl.scrollTop <= 0 && dy < 0
+        const atBottom = bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 1 && dy > 0
+        if (!atTop && !atBottom)
+          return
+      }
+      else {
+        return
+      }
+    }
+    event.preventDefault()
+  }
+  globalThis.addEventListener?.('wheel', this._onScrollBlock, { passive: false })
+  globalThis.addEventListener?.('touchmove', this._onScrollBlock, { passive: false })
   this.setAttribute('data-open', 'true')
   this._scrollLocked = true
 }
@@ -204,6 +224,11 @@ function lockBodyScroll(): void {
 function unlockBodyScroll(): void {
   if (!this._scrollLocked)
     return
+  if (this._onScrollBlock) {
+    globalThis.removeEventListener?.('wheel', this._onScrollBlock)
+    globalThis.removeEventListener?.('touchmove', this._onScrollBlock)
+    this._onScrollBlock = undefined
+  }
   const doc = globalThis.document
   const docEl = doc?.documentElement
   const body = doc?.body
