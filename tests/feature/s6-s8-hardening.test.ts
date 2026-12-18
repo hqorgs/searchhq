@@ -62,6 +62,26 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
     }
     expect((await renderView('docs/[slug].stx', { slug: 'does-not-exist' })).status).toBe(404)
   })
+
+  it('serves a complete XML sitemap, OG card metadata, JSON-LD, robots.txt and llms.txt', async () => {
+    const sitemapRes = await featureTest().get('/sitemap.xml')
+    expect(sitemapRes.status).toBe(200)
+    const xml = await sitemapRes.text()
+    expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">')
+    expect(xml).toContain('/compare/meilisearch</loc>')
+    expect(xml).toContain('/docs/raft-and-clustering</loc>')
+    expect(xml).toContain('/features/languages</loc>')
+
+    const home = await renderView('index.stx')
+    expect(home.html).toContain('property="og:image"')
+    expect(home.html).toContain('/og-card.svg')
+    expect(home.html).toContain('application/ld+json')
+    expect(home.html).toContain('aria-label="Search site"')
+
+    expect(existsSync(resolve('public/robots.txt'))).toBe(true)
+    expect(existsSync(resolve('public/llms.txt'))).toBe(true)
+    expect(existsSync(resolve('public/og-card.svg'))).toBe(true)
+  })
 })
 
 describe('S7 Craft native desktop & mobile screens', () => {

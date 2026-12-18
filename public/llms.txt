@@ -1,0 +1,33 @@
+# SearchHQ (https://searchhq.org)
+
+> Fast, on-disk full-text and vector search powered by open-source `zig-search`. Drop-in Typesense and Meilisearch compatible APIs, zero-allocation multi-language stemming, multi-writer Raft consensus, and flat-fee Bring Your Own Cloud (BYOC) provisioning into AWS, Hetzner, GCP, or DigitalOcean via `ts-cloud` and Pantry.
+
+## Core Architecture (`zig-utils/zig-search`)
+- **On-disk memory-mapped segments (`.zseg`) + WAL**: Indexes stream through the OS page cache rather than pinned heap RAM, allowing indexes larger than RAM and zero-downtime atomic alias swaps without doubling memory.
+- **Prefix & typo matching**: Per-field FST term dictionaries walked with Levenshtein automata (1–2 typos), SIMD bit-packed 128-doc postings with Block-Max WAND, and precomputed top-K lists for 1- and 2-letter prefixes.
+- **Multi-language stemming**: Zero-allocation in-place Porter2 English (`en`) plus French (`fr`), German (`de`), Spanish (`es`), Portuguese (`pt`), Italian (`it`), and Dutch (`nl`), alongside Unicode case/accent folding and CJK bigrams. Configurable via Native API (`text.stem`), Typesense (`stem` + `locale`), Meilisearch (`localizedAttributes`), and CLI (`--stem`).
+- **Multi-writer Raft consensus & HA**: 3- or 5-node multi-AZ Raft quorum with automatic leader election, transparent follower write forwarding, CRC32-verified atomic `raft.bin` log persistence, and private VPC `/v1/raft/*` isolation — or single-writer immutable segment-shipping read replicas.
+- **Vectors & hybrid search**: Memory-mapped int8 and 1-bit binary HNSW graphs sharing Roaring bitmaps for filtered kNN and Reciprocal Rank Fusion (RRF).
+- **Embedded mode**: Native Zig module, C ABI (`include/zig_search.h`), and Bun FFI binding (`@stacksjs/search-engine`).
+
+## API Compatibility
+- Native HTTP v1 (`/v1/collections/*`, `/v1/aliases/*`, `/v1/namespaces/*`, `/v1/raft/*`, `/v1/snapshots`)
+- Typesense-compatible API (`/collections/*`, `/multi_search`, `/aliases/*`, `/keys`, `/presets/*`, synonyms, overrides)
+- Meilisearch-compatible API (`/indexes/*`, `/multi-search`, all 15 `/settings/*` endpoints including `localized-attributes`, `_formatted` highlights, async `/tasks/*`, HS256 JWT tenant tokens)
+
+## Pricing & Hosting
+- **Free ($0/mo)**: Managed shared multi-tenant pool (100k docs, 100k searches/mo, 10 req/s).
+- **Hobby ($19/mo) · Pro ($29/mo) · Business ($99/mo)**: Flat Forge/Vapor-style subscription; SearchHQ provisions kernel-tuned clusters directly into your own AWS (Graviton ARM64), Hetzner, GCP, or DigitalOcean account with 0% compute markup.
+
+## Key Links
+- Home: https://searchhq.org/
+- Features (28 pages): https://searchhq.org/features
+- Pricing & Cloud Calculator: https://searchhq.org/pricing
+- Live Instant-Search Demo: https://searchhq.org/demo
+- Reproducible Benchmarks: https://searchhq.org/benchmarks
+- Documentation: https://searchhq.org/docs
+- Compare vs Typesense: https://searchhq.org/compare/typesense
+- Compare vs Meilisearch: https://searchhq.org/compare/meilisearch
+- Migrate from Typesense: https://searchhq.org/migrate/typesense
+- Migrate from Meilisearch: https://searchhq.org/migrate/meilisearch
+- Sitemap: https://searchhq.org/sitemap.xml
