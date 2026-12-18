@@ -2,17 +2,24 @@
 @section('content')
 <script server>
 /**
- * The SearchHQ home page (/): launch-ready showcase of zig-search, on-disk
- * memory-mapped architecture, drop-in Typesense & Meilisearch compatibility,
- * Bring Your Own Cloud (BYOC) + managed hosting, and reproducible benchmarks.
+ * SearchHQ home page (/): built with stacks-unslop, stacks-marketing-copywriting,
+ * and stacks-marketing-cro principles. Specific, falsifiable claims backed by
+ * recorded benchmarks, clear CTA hierarchy with risk reversal, inline live
+ * search proof, 3-step onboarding, and objection-handling FAQ.
  */
+import { benchmarkRun } from '~/resources/data/benchmarks'
 import { featureFamilies } from '~/resources/data/features'
 
-const pageTitle = 'Fast, on-disk search for your cloud or ours'
-const pageDescription = 'SearchHQ runs open-source zig-search: full-text and vector search with memory-mapped segments, Typesense & Meilisearch drop-in APIs, and automated provisioning into your own cloud account.'
+const pageTitle = 'Fast on-disk search in your own cloud or ours'
+const pageDescription = 'Full-text, stemming, vector and hybrid search on open-source zig-search. Keep your Typesense or Meilisearch client, start on the free shared pool, or provision multi-AZ Raft clusters straight into your own AWS, Hetzner, GCP or DigitalOcean account.'
 const canonicalPath = '/'
 const navActive = '/'
 const families = featureFamilies
+
+const exactP50 = benchmarkRun.zigSearch.queries.find(q => q.id === 'exact')?.p50Ms ?? 0.39
+const oneLetterP50 = benchmarkRun.zigSearch.queries.find(q => q.id === 'one_letter_last')?.p50Ms ?? 1.6
+const rssMb = (benchmarkRun.zigSearch.rssBytes / (1024 * 1024)).toFixed(1)
+const recallPct = (benchmarkRun.vectorAnn.recallAt10 * 100).toFixed(2)
 
 const apis = [
   {
@@ -31,31 +38,72 @@ const apis = [
     href: '/features/native-api',
     tag: 'Direct + FFI',
     title: 'Native v1 & Bun FFI',
-    body: 'Direct HTTP API for hybrid RRF, Raft quorum status, hard-link snapshots and multi-tenant namespaces — or embed zig-search in-process with zero server.',
+    body: 'Direct HTTP API for hybrid RRF, Raft quorum status, hard-link snapshots and multi-tenant namespaces. Also embeds in-process inside Bun with no server daemon.',
   },
 ]
 
 const hostingModes = [
   {
-    href: '/pricing',
+    href: '/register',
     icon: 'i-hugeicons-cloud',
     badge: '$0 forever',
     title: 'Free shared pool',
-    body: 'Sign up and get an isolated namespace on our shared pool instantly (100k docs, 100k searches/mo) with no cloud account required.',
+    body: 'Sign up and get an isolated namespace on our shared pool immediately (100k docs, 100k searches/mo). No cloud account or credit card required.',
   },
   {
     href: '/pricing#calculator',
     icon: 'i-hugeicons-server-stack-01',
-    badge: '$19 – $29 / mo',
+    badge: '$19 or $29 / mo',
     title: 'Your cloud, zero markup',
-    body: 'Connect your own AWS, Hetzner, Google Cloud or DigitalOcean account. SearchHQ provisions, tunes NVMe & mmap, manages TLS, replicas and snapshots — you pay your cloud bill directly.',
+    body: 'Connect your AWS, Hetzner, Google Cloud or DigitalOcean account. SearchHQ provisions and tunes NVMe, mmap, TLS, Raft and snapshots while you pay your cloud bill directly.',
   },
   {
     href: '/pricing',
     icon: 'i-hugeicons-shield-01',
     badge: '$99 / mo · Business',
-    title: 'Unlimited seats & VPC peering',
-    body: 'For engineering orgs needing unlimited clusters and team seats, private VPC peering, custom IAM boundaries, automated restore drills and priority support.',
+    title: 'Unlimited clusters & VPC peering',
+    body: 'Built for engineering teams that need unlimited clusters and seats, private VPC peering, custom IAM boundaries, scheduled restore drills and priority support.',
+  },
+]
+
+const steps = [
+  {
+    num: '1',
+    title: 'Pick the free pool or connect your cloud',
+    body: 'Start immediately on the managed Free namespace, or attach a least-privilege AWS, Hetzner, GCP or DigitalOcean credential so ts-cloud provisions tuned NVMe nodes in your account.',
+  },
+  {
+    num: '2',
+    title: 'Swap two lines in your existing search client',
+    body: 'Point your current Typesense SDK, Meilisearch SDK or Native HTTP client at your SearchHQ host and key. Export and stream JSONL or JSON batches straight in.',
+  },
+  {
+    num: '3',
+    title: 'Scale with Raft quorum and atomic alias swaps',
+    body: 'Publish fresh dataset releases beside live traffic on disk, flip the alias in one step, and rely on multi-AZ Raft failover plus idle-IO S3 snapshots.',
+  },
+]
+
+const homeFaqs = [
+  {
+    q: 'Do my search queries pass through SearchHQ servers?',
+    a: 'No. On BYOC clusters, your app and browsers talk directly to zig-search nodes inside your own cloud account over HTTP/3 TLS. SearchHQ handles provisioning, tuning, backups and upgrades without sitting in your query path.',
+  },
+  {
+    q: 'Can I really keep my Typesense or Meilisearch client library?',
+    a: 'Yes. zig-search implements both wire protocols directly in the engine binary, including Typesense collections/aliases/scoped keys/stemming and Meilisearch indexes/all 15 settings/localizedAttributes/JWT tenant tokens.',
+  },
+  {
+    q: 'Why does on-disk search cost so much less than in-memory search?',
+    a: 'In-memory engines require enough heap RAM for your entire index, plus twice that RAM during a full rebuild. zig-search writes immutable .zseg files to NVMe and reads hot blocks through the OS page cache, so indexes can outgrow RAM cleanly.',
+  },
+  {
+    q: 'What happens if I cancel my SearchHQ subscription?',
+    a: 'Your zig-search servers, NVMe volumes, DNS records and S3 snapshots live in your own cloud account and stay running. zig-search is MIT open-source, so you never lose access to your data or clusters.',
+  },
+  {
+    q: 'Does SearchHQ support stemming and multi-writer high availability?',
+    a: 'Yes. zig-search ships zero-allocation stemming for English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch, plus 3-node and 5-node multi-AZ Raft consensus with automatic leader election and follower write forwarding.',
   },
 ]
 </script>
@@ -67,43 +115,43 @@ const hostingModes = [
     <div class="lg:col-span-6 min-w-0">
       <div class="site-pill-live" data-status="launch-ready">
         <span class="site-pulse-dot" aria-hidden="true"></span>
-        <span>zig-search · Stemming + Multi-writer Raft + Free tier live</span>
+        <span>Hosted and BYOC search on open-source zig-search</span>
       </div>
       <h1 id="home-title" class="mt-5 font-bold text-4xl text-fg tracking-tight sm:text-5xl xl:leading-[1.06] xl:text-[3.5rem] site-balance">
         Search that keeps its index <span class="site-gradient-text">on disk, not in RAM</span>
       </h1>
       <p class="mt-5 max-w-xl leading-relaxed text-fg-muted text-lg sm:text-xl">
-        Full-text, vector and hybrid search powered by <strong class="font-semibold text-fg">zig-search</strong>. Keep your Typesense or Meilisearch client, start free on our pool, or let us provision tuned clusters directly into your own cloud account.
+        Run full-text, stemmed, vector and hybrid search from NVMe using your existing Typesense or Meilisearch client. Start free on our pool, or let us provision tuned multi-AZ Raft clusters directly into your own cloud account.
       </p>
       <div class="flex flex-wrap gap-3 mt-8">
         <a href="/register" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 shadow-sm transition-colors active:translate-y-px">
-          Start free
+          Start on the free pool
           <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
         </a>
         <a href="/pricing#calculator" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">
-          Pricing calculator
-        </a>
-        <a href="/demo" class="inline-flex gap-2 items-center px-4 py-3 font-medium text-base text-fg-muted whitespace-nowrap hover:text-fg rounded-control transition-colors">
-          Try live demo
+          Estimate my cloud bill
         </a>
       </div>
+      <p class="mt-3 text-fg-soft text-xs">
+        No credit card required · 100k docs and 100k searches/mo free · MIT open-source engine · <a href="/demo" class="text-link underline underline-offset-2 hover:text-link-hover">Try the full demo</a>
+      </p>
 
-      <dl class="grid gap-4 grid-cols-2 sm:grid-cols-4 mt-10 pt-8 border-line border-t">
+      <dl class="grid gap-4 grid-cols-2 sm:grid-cols-4 mt-8 pt-6 border-line border-t">
         <div>
-          <dt class="text-fg-muted text-xs">API Compatibility</dt>
-          <dd class="mt-1 font-semibold text-fg text-sm">Native · TS · Meili</dd>
+          <dt class="text-fg-muted text-xs">Exact query p50</dt>
+          <dd class="mt-1 font-mono font-semibold text-fg text-sm">{{ exactP50 }} ms</dd>
         </div>
         <div>
-          <dt class="text-fg-muted text-xs">Consensus &amp; HA</dt>
-          <dd class="mt-1 font-semibold text-fg text-sm">Multi-AZ Raft</dd>
+          <dt class="text-fg-muted text-xs">1-letter prefix p50</dt>
+          <dd class="mt-1 font-mono font-semibold text-fg text-sm">{{ oneLetterP50 }} ms</dd>
         </div>
         <div>
-          <dt class="text-fg-muted text-xs">Engine Storage</dt>
-          <dd class="mt-1 font-semibold text-fg text-sm">mmap + HNSW</dd>
+          <dt class="text-fg-muted text-xs">int8 HNSW recall@10</dt>
+          <dd class="mt-1 font-mono font-semibold text-sm text-success">{{ recallPct }}%</dd>
         </div>
         <div>
-          <dt class="text-fg-muted text-xs">BYOC Clouds</dt>
-          <dd class="mt-1 font-semibold text-fg text-sm">AWS · Hetzner · GCP</dd>
+          <dt class="text-fg-muted text-xs">Measured RSS</dt>
+          <dd class="mt-1 font-mono font-semibold text-fg text-sm">{{ rssMb }} MB</dd>
         </div>
       </dl>
     </div>
@@ -117,10 +165,15 @@ const hostingModes = [
 <HomeLiveSearch />
 
 <section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="architecture-title">
-  <div class="max-w-2xl">
-    <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Architecture</p>
-    <h2 id="architecture-title" class="mt-2 font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Built around what makes search servers expensive to run</h2>
-    <p class="mt-3 text-fg-muted text-lg">In-memory engines force your cloud bill to scale with total index size — and double it during reindexing. zig-search streams immutable memory-mapped segments straight from NVMe.</p>
+  <div class="flex flex-wrap gap-4 items-end justify-between">
+    <div class="max-w-2xl">
+      <h2 id="architecture-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Stop paying double RAM just to reindex</h2>
+      <p class="mt-3 text-fg-muted text-lg">In-memory search engines force your cloud bill to grow with total index size and double during every full rebuild. zig-search streams immutable memory-mapped segments from NVMe through the OS page cache.</p>
+    </div>
+    <a href="/benchmarks" class="inline-flex gap-1.5 items-center font-medium text-link text-sm hover:text-link-hover">
+      Inspect reproducible benchmarks
+      <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
+    </a>
   </div>
 
   <ArchitectureDiagram />
@@ -130,9 +183,9 @@ const hostingModes = [
       <div>
         <div class="flex gap-3 items-center">
           <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-hard-drive"></span></span>
-          <h3 class="font-semibold text-fg text-lg">On disk, not pinned in heap</h3>
+          <h3 class="font-semibold text-fg text-lg">Memory-mapped NVMe segments</h3>
         </div>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Immutable segments with SIMD bit-packed postings and Roaring bitmap filters. The OS page cache keeps hot data warm while cold data stays on NVMe.</p>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Immutable .zseg files store SIMD bit-packed postings and Roaring bitmap filters on disk. The OS page cache keeps hot data in memory while cold blocks stay on NVMe.</p>
       </div>
       <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
         <rect x="0" y="6" width="108" height="52" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.6" />
@@ -153,7 +206,7 @@ const hostingModes = [
           <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-flash"></span></span>
           <h3 class="font-semibold text-fg text-lg">Precomputed short prefixes &amp; FST</h3>
         </div>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Documents are ordered by static importance at build time and one- and two-letter prefixes keep ready top-K lists — eliminating typeahead tail spikes.</p>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Documents are ordered by static importance at build time and one- and two-letter prefixes keep ready top-K lists, removing typeahead tail spikes.</p>
       </div>
       <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
         <rect x="0" y="16" width="76" height="32" rx="8" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" />
@@ -215,7 +268,7 @@ const hostingModes = [
           <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-translate"></span></span>
           <h3 class="font-semibold text-fg text-lg">Zero-alloc multi-language stemming</h3>
         </div>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">In-place Porter2 English plus French, German, Spanish, Portuguese, Italian and Dutch stemmers alongside Unicode folding and CJK bigrams — zero heap allocation per token.</p>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">In-place Porter2 English plus French, German, Spanish, Portuguese, Italian and Dutch stemmers run alongside Unicode folding and CJK bigrams with zero heap allocation per token.</p>
       </div>
       <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
         <rect x="0" y="14" width="112" height="36" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" />
@@ -260,12 +313,11 @@ const hostingModes = [
   <div class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl">
     <div class="flex flex-wrap gap-4 items-end justify-between">
       <div class="max-w-2xl">
-        <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Your Cloud or Ours</p>
-        <h2 id="byoc-title" class="mt-2 font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Choose your cloud. We provision and optimize it into your account.</h2>
-        <p class="mt-3 text-fg-muted text-lg">Start free on our shared pool, or pay a flat $19–$29/month subscription (like Laravel Forge) and connect your own AWS, Hetzner, Google Cloud or DigitalOcean account with 0% compute markup.</p>
+        <h2 id="byoc-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Choose your cloud. We provision and tune it in your account.</h2>
+        <p class="mt-3 text-fg-muted text-lg">Start free on our shared pool, or pay a flat $19 or $29/month subscription (like Laravel Forge) and connect your own AWS, Hetzner, Google Cloud or DigitalOcean account with 0% compute markup.</p>
       </div>
       <a href="/pricing#calculator" class="inline-flex gap-2 items-center px-4 py-2.5 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">
-        Estimate your cloud cost
+        Estimate my cloud bill
         <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
       </a>
     </div>
@@ -291,58 +343,95 @@ const hostingModes = [
   </div>
 </section>
 
-<section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="apis-title">
+<!-- How it works in 3 steps -->
+<section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="how-title">
   <div class="max-w-2xl">
-    <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Zero-Rewrite Migration</p>
-    <h2 id="apis-title" class="mt-2 font-semibold text-2xl text-fg tracking-tight sm:text-4xl">Three APIs, one engine</h2>
-    <p class="mt-3 text-fg-muted text-lg">Keep the official Typesense or Meilisearch client library you already ship. Moving is a host and key swap, not an application rewrite.</p>
+    <h2 id="how-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl">From signup to production search in three steps</h2>
+    <p class="mt-3 text-fg-muted text-lg">No custom query DSL to learn and no multi-week migration project.</p>
   </div>
-  <ul class="grid gap-4 md:grid-cols-3 mt-8">
-    @foreach(apis as api)
-      <li class="flex">
-        <a href="{{ api.href }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
-          <span class="self-start px-2 py-0.5 font-mono text-accent-soft-ink text-xs bg-accent-soft rounded-pill">{{ api.tag }}</span>
-          <span class="mt-3 font-semibold text-fg text-lg">{{ api.title }}</span>
-          <span class="mt-2 leading-relaxed text-fg-muted text-sm">{{ api.body }}</span>
-        </a>
+  <ol class="grid gap-4 md:grid-cols-3 mt-8">
+    @foreach(steps as step)
+      <li class="p-6 bg-panel border border-line rounded-panel">
+        <span class="grid place-items-center size-9 font-mono font-semibold text-accent-ink text-sm bg-accent-solid rounded-pill" aria-hidden="true">{{ step.num }}</span>
+        <h3 class="mt-4 font-semibold text-fg text-lg">{{ step.title }}</h3>
+        <p class="mt-2 leading-relaxed text-fg-muted text-sm">{{ step.body }}</p>
       </li>
     @endforeach
-  </ul>
-  <HomeQuickstart />
-
-  <p class="mt-6 text-fg-muted text-sm">
-    Evaluating engines? Read the technical comparisons with
-    <a href="/compare/typesense" class="font-medium text-link hover:text-link-hover">Typesense</a> and
-    <a href="/compare/meilisearch" class="font-medium text-link hover:text-link-hover">Meilisearch</a>,
-    review our <a href="/benchmarks" class="font-medium text-link hover:text-link-hover">reproducible benchmarks</a>, or follow the
-    <a href="/migrate" class="font-medium text-link hover:text-link-hover">migration guides</a>.
-  </p>
+  </ol>
 </section>
 
-<section class="bg-content border-line border-y" aria-labelledby="families-title">
+<section class="bg-content border-line border-y" aria-labelledby="apis-title">
   <div class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl">
-    <div class="flex flex-wrap gap-4 items-end justify-between">
-      <div>
-        <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Complete Platform</p>
-        <h2 id="families-title" class="mt-2 font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Everything in one binary and control plane</h2>
-      </div>
-      <a href="/features" class="inline-flex gap-1.5 items-center font-medium text-link text-sm hover:text-link-hover">
-        Explore all features
-        <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
-      </a>
+    <div class="max-w-2xl">
+      <h2 id="apis-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl">Three APIs, one engine</h2>
+      <p class="mt-3 text-fg-muted text-lg">Keep the official Typesense or Meilisearch client library you already ship. Point the client at your SearchHQ host and API key, and your existing queries keep working.</p>
     </div>
-    <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-8">
-      @foreach(families as family)
+    <ul class="grid gap-4 md:grid-cols-3 mt-8">
+      @foreach(apis as api)
         <li class="flex">
-          <a href="/features#{{ family.id }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
-            <span class="grid place-items-center size-10 text-accent bg-accent-soft rounded-control" aria-hidden="true"><span class="size-5 {{ family.icon }}"></span></span>
-            <span class="mt-4 font-semibold text-fg text-lg">{{ family.title }}</span>
-            <span class="mt-2 text-fg-muted text-sm">{{ family.body }}</span>
-            <span class="mt-4 text-fg-subtle text-xs">{{ family.features.map(f => f.name).join(' · ') }}</span>
+          <a href="{{ api.href }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+            <span class="self-start px-2 py-0.5 font-mono text-accent-soft-ink text-xs bg-accent-soft rounded-pill">{{ api.tag }}</span>
+            <span class="mt-3 font-semibold text-fg text-lg">{{ api.title }}</span>
+            <span class="mt-2 leading-relaxed text-fg-muted text-sm">{{ api.body }}</span>
           </a>
         </li>
       @endforeach
     </ul>
+
+    <HomeQuickstart />
+
+    <p class="mt-6 text-fg-muted text-sm">
+      Evaluating engines? Read the technical comparisons with
+      <a href="/compare/typesense" class="font-medium text-link hover:text-link-hover">Typesense</a> and
+      <a href="/compare/meilisearch" class="font-medium text-link hover:text-link-hover">Meilisearch</a>,
+      review our <a href="/benchmarks" class="font-medium text-link hover:text-link-hover">reproducible benchmarks</a>, or follow the
+      <a href="/migrate" class="font-medium text-link hover:text-link-hover">migration guides</a>.
+    </p>
+  </div>
+</section>
+
+<section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="families-title">
+  <div class="flex flex-wrap gap-4 items-end justify-between">
+    <div>
+      <h2 id="families-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Everything in one binary and control plane</h2>
+    </div>
+    <a href="/features" class="inline-flex gap-1.5 items-center font-medium text-link text-sm hover:text-link-hover">
+      Explore all features
+      <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
+    </a>
+  </div>
+  <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-8">
+    @foreach(families as family)
+      <li class="flex">
+        <a href="/features#{{ family.id }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+          <span class="grid place-items-center size-10 text-accent bg-accent-soft rounded-control" aria-hidden="true"><span class="size-5 {{ family.icon }}"></span></span>
+          <span class="mt-4 font-semibold text-fg text-lg">{{ family.title }}</span>
+          <span class="mt-2 text-fg-muted text-sm">{{ family.body }}</span>
+          <span class="mt-4 text-fg-subtle text-xs">{{ family.features.map(f => f.name).join(' · ') }}</span>
+        </a>
+      </li>
+    @endforeach
+  </ul>
+</section>
+
+<!-- Objection-handling FAQ -->
+<section class="bg-content border-line border-y" aria-labelledby="faq-title">
+  <div class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl">
+    <div class="flex flex-wrap gap-4 items-end justify-between">
+      <div class="max-w-2xl">
+        <h2 id="faq-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Common questions</h2>
+        <p class="mt-2 text-fg-muted">Direct answers on data residency, SDK compatibility, pricing and lock-in.</p>
+      </div>
+      <a href="/pricing" class="font-medium text-link text-sm hover:text-link-hover">Full pricing FAQ</a>
+    </div>
+    <dl class="grid gap-4 md:grid-cols-2 mt-8">
+      @foreach(homeFaqs as item)
+        <div class="p-6 bg-panel border border-line rounded-panel">
+          <dt class="font-semibold text-base text-fg">{{ item.q }}</dt>
+          <dd class="mt-2 leading-relaxed text-fg-muted text-sm">{{ item.a }}</dd>
+        </div>
+      @endforeach
+    </dl>
   </div>
 </section>
 

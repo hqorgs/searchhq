@@ -1,9 +1,9 @@
-{{-- The closing block of a marketing page: start free or calculate BYOC pricing.
+{{-- The closing block of a marketing page: clear action CTA + risk reversal.
 
   Props: `title` and `body`, each with a default. --}}
 <script server>
-export const title = $props.title || 'Deploy fast, on-disk search in minutes'
-export const body = $props.body || 'Start free on our shared pool, or pay a flat $19–$29/mo subscription and let SearchHQ provision tuned zig-search clusters straight into your own AWS, Hetzner, GCP or DigitalOcean account.'
+export const title = $props.title || 'Deploy fast on-disk search in minutes'
+export const body = $props.body || 'Start on the free shared pool with no credit card required, or pay a flat $19 or $29/mo subscription and let SearchHQ provision tuned zig-search clusters inside your own AWS, Hetzner, GCP or DigitalOcean account.'
 </script>
 
 <section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="cta-title">
@@ -11,10 +11,14 @@ export const body = $props.body || 'Start free on our shared pool, or pay a flat
     <div class="min-w-0">
       <h2 id="cta-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl site-balance">{{ title }}</h2>
       <p class="mt-3 max-w-xl text-fg-muted text-lg">{{ body }}</p>
+      <p class="mt-3 text-fg-soft text-xs">Free shared pool forever · Zero compute markup on BYOC · MIT open-source engine</p>
     </div>
     <div class="flex flex-wrap gap-3 shrink-0">
-      <a href="/register" class="inline-flex items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors active:translate-y-px">Start free</a>
-      <a href="/pricing#calculator" class="inline-flex items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">Pricing calculator</a>
+      <a href="/register" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors active:translate-y-px">
+        Start on the free pool
+        <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
+      </a>
+      <a href="/pricing#calculator" class="inline-flex items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">Estimate my cloud bill</a>
     </div>
   </div>
 </section>
