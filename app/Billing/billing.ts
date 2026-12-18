@@ -4,6 +4,7 @@ import { HttpError } from '@stacksjs/error-handling'
 import Cluster from '../Models/Cluster'
 import Project from '../Models/Project'
 import TeamBilling from '../Models/TeamBilling'
+import { auditBilling } from '../Support/audit'
 import { sendOpsAlert } from '../Support/opsAlerts'
 import { provisionProjectNamespace } from '../Support/zigSearchPool'
 
@@ -43,11 +44,25 @@ export function getTierSpec(tier: string) {
   return tiers[key]
 }
 
-export async function ensureTeamBilling(teamId: number) {
+export async function ensureTeamBilling(teamId: number, now = new Date()) {
   const existing = await TeamBilling.where('team_id', teamId).first()
-  if (existing)
+  if (existing) {
+    const existingEndMs = existing.periodEnd ? new Date(String(existing.periodEnd)).getTime() : Number.NaN
+    if (Number.isFinite(existingEndMs) && now.getTime() > existingEndMs) {
+      const { periodStart, periodEnd } = currentPeriodBounds(now)
+      await existing.update({
+        monthlySearches: 0,
+        dedicatedHours: 0,
+        overageCents: 0,
+        capAlertSentAt: null,
+        periodStart,
+        periodEnd,
+      })
+      return (await TeamBilling.find(existing.id))!
+    }
     return existing
-  const { periodStart, periodEnd } = currentPeriodBounds()
+  }
+  const { periodStart, periodEnd } = currentPeriodBounds(now)
   return await TeamBilling.create({
     team_id: teamId,
     planTier: 'free',
@@ -99,11 +114,16 @@ export async function calculateInvoicePreview(billing: any, teamId: number): Pro
 
   const activeClusters = (await Cluster.where('team_id', teamId).get()).filter((c: any) => !c.deletedAt && c.status !== 'deleted')
   const recordedHours = Number(billing.dedicatedHours ?? 0)
+  const periodStartMs = billing.periodStart ? new Date(String(billing.periodStart)).getTime() : Date.now()
+  const periodEndMs = billing.periodEnd ? new Date(String(billing.periodEnd)).getTime() : Date.now()
+  const effectiveNowMs = Number.isFinite(periodEndMs) ? Math.min(Date.now(), periodEndMs) : Date.now()
   for (const cluster of activeClusters) {
     const nodes = 1 + Number(cluster.replicas ?? 0)
     const rate = Number(cluster.hourlyCents ?? 0) * nodes
-    const createdAt = cluster.created_at ? new Date(String(cluster.created_at)).getTime() : Date.now()
-    const elapsedHours = Math.max(1, Math.ceil((Date.now() - createdAt) / 3_600_000))
+    const rawCreatedMs = cluster.created_at ? new Date(String(cluster.created_at)).getTime() : effectiveNowMs
+    const createdMs = Number.isFinite(rawCreatedMs) ? rawCreatedMs : effectiveNowMs
+    const billableStartMs = Number.isFinite(periodStartMs) ? Math.max(createdMs, periodStartMs) : createdMs
+    const elapsedHours = Math.max(1, Math.ceil(Math.max(0, effectiveNowMs - billableStartMs) / 3_600_000))
     const hours = Math.max(elapsedHours, recordedHours)
     lineItems.push({
       code: `cluster.${cluster.slug}`,
@@ -141,21 +161,24 @@ export async function calculateInvoicePreview(billing: any, teamId: number): Pro
 }
 
 export async function recordSearchUsage(teamId: number, count = 1): Promise<{ allowed: boolean, reason?: string }> {
+  if (!Number.isSafeInteger(count) || count < 1)
+    throw new HttpError(422, 'Search usage increment must be a positive whole number.')
+
   const billing = await ensureTeamBilling(teamId)
   const tier = getTierSpec(String(billing.planTier ?? 'free'))
   const nextSearches = Number(billing.monthlySearches ?? 0) + count
 
-  // Free tier enforces a hard stop at includedSearches.
+  // Free tier enforces a hard stop at includedSearches without charging.
   if (!tier.allowOverage && nextSearches > tier.includedSearches) {
     return { allowed: false, reason: `Free tier monthly search limit (${tier.includedSearches.toLocaleString()}) reached.` }
   }
 
   const overageCents = computeOverageCents(tier.id as PoolTierId, nextSearches)
-  await billing.update({ monthlySearches: nextSearches, overageCents })
-
   const spendCapCents = billing.spendCapCents === null || billing.spendCapCents === undefined ? null : Number(billing.spendCapCents)
-  const currentTotal = tier.monthlyCents + overageCents
-  if (spendCapCents !== null && currentTotal > spendCapCents) {
+  const projectedTotal = tier.monthlyCents + overageCents
+
+  // Enforce spend cap BEFORE persisting usage so rejected calls never inflate billed searches.
+  if (spendCapCents !== null && projectedTotal > spendCapCents) {
     if (!billing.capAlertSentAt) {
       await billing.update({ capAlertSentAt: new Date().toISOString() })
       await sendOpsAlert({
@@ -163,13 +186,14 @@ export async function recordSearchUsage(teamId: number, count = 1): Promise<{ al
         category: 'billing',
         teamId,
         subject: `Spend cap reached for team ${teamId}`,
-        message: `Current usage ($${(currentTotal / 100).toFixed(2)}) reached configured spend cap ($${(spendCapCents / 100).toFixed(2)}).`,
-        details: { teamId, currentTotal, spendCapCents, planTier: tier.id },
+        message: `Projected usage ($${(projectedTotal / 100).toFixed(2)}) exceeds configured spend cap ($${(spendCapCents / 100).toFixed(2)}).`,
+        details: { teamId, currentTotal: projectedTotal, spendCapCents, planTier: tier.id },
       })
     }
     return { allowed: false, reason: 'Monthly spend cap reached. Raise your spend cap in Billing to continue.' }
   }
 
+  await billing.update({ monthlySearches: nextSearches, overageCents })
   return { allowed: true }
 }
 
@@ -179,6 +203,7 @@ export async function changeTeamPlan(teamId: number, tierId: string) {
     throw new HttpError(422, `Unknown plan tier "${tierId}". Choose one of: ${Object.keys(tiers).join(', ')}.`)
 
   const billing = await ensureTeamBilling(teamId)
+  const prevTier = String(billing.planTier ?? 'free')
   const nextTier = tierId as PoolTierId
   const overageCents = computeOverageCents(nextTier, Number(billing.monthlySearches ?? 0))
   await billing.update({ planTier: nextTier, overageCents })
@@ -188,6 +213,11 @@ export async function changeTeamPlan(teamId: number, tierId: string) {
   for (const project of projects)
     await provisionProjectNamespace(project, nextTier)
 
+  await auditBilling('plan_changed', teamId, billing, {
+    properties: { tier: nextTier, syncedProjects: projects.length },
+    changes: prevTier === nextTier ? undefined : { planTier: { from: prevTier, to: nextTier } },
+  }).catch(() => {})
+
   return (await TeamBilling.find(billing.id))!
 }
 
@@ -195,6 +225,13 @@ export async function updateTeamSpendCap(teamId: number, spendCapCents: number |
   if (spendCapCents !== null && (!Number.isInteger(spendCapCents) || spendCapCents < 0))
     throw new HttpError(422, 'spend_cap_cents must be null or a non-negative integer.')
   const billing = await ensureTeamBilling(teamId)
+  const prevCap = billing.spendCapCents === null || billing.spendCapCents === undefined ? null : Number(billing.spendCapCents)
   await billing.update({ spendCapCents, capAlertSentAt: null })
+
+  await auditBilling('spend_cap_updated', teamId, billing, {
+    properties: { spendCapCents },
+    changes: prevCap === spendCapCents ? undefined : { spendCapCents: { from: prevCap, to: spendCapCents } },
+  }).catch(() => {})
+
   return (await TeamBilling.find(billing.id))!
 }
