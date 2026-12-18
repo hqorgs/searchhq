@@ -178,133 +178,143 @@ const homeFaqs = [
 
   <ArchitectureDiagram />
 
-  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mt-6">
-    <a href="/features/on-disk-indexes" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+  <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 mt-6">
+    <!-- Card 1: NVMe Segments -->
+    <a href="/features/on-disk-indexes" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-hard-drive"></span></span>
-          <h3 class="font-semibold text-fg text-lg">Memory-mapped NVMe segments</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-hard-drive"></span></span>
+          <h3 class="font-semibold text-fg text-base">Memory-mapped NVMe segments</h3>
         </div>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Immutable .zseg files store SIMD bit-packed postings and Roaring bitmap filters on disk. The OS page cache keeps hot data in memory while cold blocks stay on NVMe.</p>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Immutable .zseg files store SIMD bit-packed postings and Roaring bitmap filters on disk. The OS page cache keeps hot data warm while cold blocks stay on NVMe.</p>
       </div>
-      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
-        <rect x="0" y="6" width="108" height="52" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.6" />
-        <text x="12" y="28" fill="var(--shq-color-fg)" font-size="10.5" font-weight="600" font-family="var(--shq-font-mono)">seg-001.zseg</text>
-        <text x="12" y="45" fill="var(--shq-color-fg-muted)" font-size="9.5" font-family="var(--shq-font-mono)">FST + SIMD 128</text>
-        <rect x="122" y="6" width="108" height="52" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" />
-        <text x="134" y="28" fill="var(--shq-color-fg)" font-size="10.5" font-weight="600" font-family="var(--shq-font-mono)">seg-002.zseg</text>
-        <text x="134" y="45" fill="var(--shq-color-fg-muted)" font-size="9.5" font-family="var(--shq-font-mono)">Roaring + Geo</text>
-        <rect x="244" y="6" width="116" height="52" rx="8" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.4" />
-        <text x="256" y="28" fill="var(--shq-color-accent-soft-ink)" font-size="10.5" font-weight="600" font-family="var(--shq-font-mono)">WAL + fresh</text>
-        <text x="256" y="45" fill="var(--shq-color-accent-soft-ink)" font-size="9.5" font-family="var(--shq-font-mono)">crash-safe merges</text>
-      </svg>
+      <div class="grid gap-2 grid-cols-3 mt-5 p-2.5 bg-surface border border-line rounded-control font-mono">
+        <div class="p-2 bg-panel border border-line rounded-md">
+          <p class="font-semibold text-[10px] text-fg truncate">seg-01.zseg</p>
+          <p class="mt-0.5 text-[9px] text-fg-muted truncate">FST + SIMD</p>
+        </div>
+        <div class="p-2 bg-panel border border-line rounded-md">
+          <p class="font-semibold text-[10px] text-fg truncate">seg-02.zseg</p>
+          <p class="mt-0.5 text-[9px] text-fg-muted truncate">Roaring + Geo</p>
+        </div>
+        <div class="p-2 bg-accent-soft border border-accent/25 rounded-md">
+          <p class="font-semibold text-[10px] text-accent-soft-ink truncate">wal.log</p>
+          <p class="mt-0.5 text-[9px] text-accent-soft-ink/80 truncate">crash-safe</p>
+        </div>
+      </div>
     </a>
 
-    <a href="/features/instant-search" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+    <!-- Card 2: Short Prefixes & FST -->
+    <a href="/features/instant-search" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-flash"></span></span>
-          <h3 class="font-semibold text-fg text-lg">Precomputed short prefixes &amp; FST</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-flash"></span></span>
+          <h3 class="font-semibold text-fg text-base">Precomputed short prefixes &amp; FST</h3>
         </div>
         <p class="mt-3 leading-relaxed text-fg-muted text-sm">Documents are ordered by static importance at build time and one- and two-letter prefixes keep ready top-K lists, removing typeahead tail spikes.</p>
       </div>
-      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
-        <rect x="0" y="16" width="76" height="32" rx="8" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" />
-        <text x="14" y="36" fill="var(--shq-color-accent-soft-ink)" font-size="11" font-weight="600" font-family="var(--shq-font-mono)">"h" "c"</text>
-        <path d="M76 32H118" stroke="var(--shq-color-accent-solid)" stroke-width="1.8" />
-        <rect x="118" y="12" width="110" height="40" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" />
-        <text x="130" y="30" fill="var(--shq-color-fg)" font-size="10" font-weight="600" font-family="var(--shq-font-mono)">FST Automaton</text>
-        <text x="130" y="44" fill="var(--shq-color-fg-muted)" font-size="9.5" font-family="var(--shq-font-mono)">1-2 typo walk</text>
-        <path d="M228 32H260" stroke="#38bdf8" stroke-width="1.8" />
-        <rect x="260" y="12" width="100" height="40" rx="8" fill="var(--shq-color-success-soft)" stroke="var(--shq-color-success)" />
-        <text x="272" y="30" fill="var(--shq-color-success-soft-ink)" font-size="10" font-weight="600" font-family="var(--shq-font-mono)">Top-K Ready</text>
-        <text x="272" y="44" fill="var(--shq-color-success-soft-ink)" font-size="9.5" font-family="var(--shq-font-mono)">Block-Max WAND</text>
-      </svg>
+      <div class="flex flex-col gap-2 mt-5 p-2.5 bg-surface border border-line rounded-control font-mono">
+        <div class="flex gap-1.5 items-center text-[10px]">
+          <span class="px-2 py-1 font-semibold text-accent-soft-ink bg-accent-soft border border-accent/25 rounded-md">"hopeman c"</span>
+          <span class="text-fg-soft" aria-hidden="true">&rarr;</span>
+          <span class="px-2 py-1 text-fg bg-panel border border-line rounded-md">FST</span>
+          <span class="text-fg-soft" aria-hidden="true">&rarr;</span>
+          <span class="ml-auto px-2 py-1 font-semibold text-success-soft-ink bg-success-soft rounded-md">Top-K</span>
+        </div>
+        <div class="flex items-center justify-between px-2 py-1 text-[10px] bg-panel border border-line rounded-md">
+          <span class="text-fg truncate">Hopeman Close, Elgin</span>
+          <span class="shrink-0 ml-2 text-fg-muted">WAND</span>
+        </div>
+      </div>
     </a>
 
-    <a href="/features/vector-search" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+    <!-- Card 3: Quantized HNSW Vectors -->
+    <a href="/features/vector-search" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-ai-network"></span></span>
-          <h3 class="font-semibold text-fg text-lg">Quantized HNSW vectors &amp; hybrid RRF</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-ai-network"></span></span>
+          <h3 class="font-semibold text-fg text-base">Quantized HNSW vectors &amp; hybrid</h3>
         </div>
         <p class="mt-3 leading-relaxed text-fg-muted text-sm">Memory-mapped int8 and binary HNSW graphs share the exact same Roaring bitmaps for filtered kNN and Reciprocal Rank Fusion alongside BM25.</p>
       </div>
-      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
-        <line x1="28" y1="46" x2="88" y2="18" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.5" stroke-width="1.5" />
-        <line x1="88" y1="18" x2="152" y2="42" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.5" stroke-width="1.5" />
-        <line x1="28" y1="46" x2="152" y2="42" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
-        <line x1="152" y1="42" x2="212" y2="20" stroke="#38bdf8" stroke-width="1.8" />
-        <circle cx="28" cy="46" r="6" fill="var(--shq-color-surface-sunken)" stroke="var(--shq-color-line-strong)" stroke-width="1.5" />
-        <circle cx="88" cy="18" r="6" fill="var(--shq-color-accent-solid)" />
-        <circle cx="152" cy="42" r="6" fill="var(--shq-color-accent-solid)" />
-        <circle cx="212" cy="20" r="7" fill="#38bdf8" />
-        <rect x="242" y="14" width="118" height="36" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line)" />
-        <text x="254" y="30" fill="var(--shq-color-fg)" font-size="10" font-weight="600" font-family="var(--shq-font-mono)">int8 / binary</text>
-        <text x="254" y="43" fill="var(--shq-color-fg-muted)" font-size="9.5" font-family="var(--shq-font-mono)">filtered kNN + RRF</text>
-      </svg>
+      <div class="flex gap-3 items-center justify-between mt-5 p-2.5 bg-surface border border-line rounded-control">
+        <svg class="shrink-0 h-11 w-24" viewBox="0 0 96 44" fill="none" aria-hidden="true">
+          <line x1="12" y1="34" x2="40" y2="10" stroke="var(--shq-color-line-strong)" stroke-width="1.4" />
+          <line x1="40" y1="10" x2="64" y2="32" stroke="var(--shq-color-accent)" stroke-width="1.5" />
+          <line x1="12" y1="34" x2="64" y2="32" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
+          <line x1="64" y1="32" x2="84" y2="12" stroke="var(--shq-color-accent)" stroke-width="1.8" />
+          <circle cx="12" cy="34" r="4" fill="var(--shq-color-panel)" stroke="var(--shq-color-line-strong)" stroke-width="1.5" />
+          <circle cx="40" cy="10" r="4.5" fill="var(--shq-color-fg)" />
+          <circle cx="64" cy="32" r="4.5" fill="var(--shq-color-accent)" />
+          <circle cx="84" cy="12" r="5" fill="var(--shq-color-success)" />
+        </svg>
+        <div class="flex flex-col gap-1 min-w-0 flex-1 font-mono">
+          <span class="px-2 py-1 text-[10px] font-semibold text-fg bg-panel border border-line rounded-md truncate">int8 / 1-bit HNSW</span>
+          <span class="px-2 py-1 text-[9.5px] text-fg-muted bg-panel border border-line rounded-md truncate">BM25 + kNN &rarr; RRF</span>
+        </div>
+      </div>
     </a>
 
-    <a href="/features/deadlines" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+    <!-- Card 4: Per-request Deadlines -->
+    <a href="/features/deadlines" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-timer-02"></span></span>
-          <h3 class="font-semibold text-fg text-lg">Per-request deadlines, never empty timeouts</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-timer-02"></span></span>
+          <h3 class="font-semibold text-fg text-base">Per-request deadlines</h3>
         </div>
         <p class="mt-3 leading-relaxed text-fg-muted text-sm">Set a hard latency budget on any search. If a heavy query runs out of time, zig-search stops cleanly and returns the best results found so far with a partial flag.</p>
       </div>
-      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
-        <rect x="0" y="20" width="360" height="24" rx="12" fill="var(--shq-color-surface)" stroke="var(--shq-color-line)" />
-        <rect x="2" y="22" width="236" height="20" rx="10" fill="var(--shq-color-accent-solid)" fill-opacity="0.85" />
-        <line x1="242" y1="10" x2="242" y2="54" stroke="#f59e0b" stroke-width="2" stroke-dasharray="3 2" />
-        <text x="16" y="36" fill="#ffffff" font-size="10.5" font-weight="600" font-family="var(--shq-font-mono)">best-so-far hits collected</text>
-        <text x="252" y="36" fill="var(--shq-color-fg-muted)" font-size="10" font-family="var(--shq-font-mono)">partial: true</text>
-      </svg>
+      <div class="flex flex-col gap-2 mt-5 p-2.5 bg-surface border border-line rounded-control font-mono">
+        <div class="flex items-center justify-between text-[10px]">
+          <span class="text-fg-muted">timeout_ms: 25</span>
+          <span class="px-1.5 py-0.5 font-semibold text-warning-soft-ink bg-warning-soft rounded-md">partial: true</span>
+        </div>
+        <div class="overflow-hidden h-4 w-full bg-panel border border-line rounded-pill p-0.5">
+          <div class="h-full w-[72%] bg-accent-solid rounded-pill"></div>
+        </div>
+      </div>
     </a>
 
-    <a href="/features/languages" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+    <!-- Card 5: Multi-language Stemming -->
+    <a href="/features/languages" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-translate"></span></span>
-          <h3 class="font-semibold text-fg text-lg">Zero-alloc multi-language stemming</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-translate"></span></span>
+          <h3 class="font-semibold text-fg text-base">Zero-alloc multi-language stemming</h3>
         </div>
         <p class="mt-3 leading-relaxed text-fg-muted text-sm">In-place Porter2 English plus French, German, Spanish, Portuguese, Italian and Dutch stemmers run alongside Unicode folding and CJK bigrams with zero heap allocation per token.</p>
       </div>
-      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
-        <rect x="0" y="14" width="112" height="36" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" />
-        <text x="12" y="36" fill="var(--shq-color-fg)" font-size="11" font-family="var(--shq-font-mono)">"running"</text>
-        <path d="M112 32H144" stroke="var(--shq-color-accent-solid)" stroke-width="1.8" />
-        <rect x="144" y="12" width="106" height="40" rx="8" fill="var(--shq-color-accent-solid)" />
-        <text x="156" y="30" fill="#ffffff" font-size="10" font-weight="700" font-family="var(--shq-font-mono)">Porter2 / FR</text>
-        <text x="156" y="44" fill="#c7d2fe" font-size="9.5" font-family="var(--shq-font-mono)">DE·ES·PT·IT·NL</text>
-        <path d="M250 32H280" stroke="var(--shq-color-success)" stroke-width="1.8" />
-        <rect x="280" y="14" width="80" height="36" rx="8" fill="var(--shq-color-success-soft)" stroke="var(--shq-color-success)" />
-        <text x="296" y="36" fill="var(--shq-color-success-soft-ink)" font-size="11.5" font-weight="700" font-family="var(--shq-font-mono)">"run"</text>
-      </svg>
+      <div class="flex flex-col gap-2 mt-5 p-2.5 bg-surface border border-line rounded-control font-mono">
+        <div class="flex gap-1.5 items-center text-[10px]">
+          <span class="px-2 py-1 text-fg bg-panel border border-line rounded-md">"running"</span>
+          <span class="text-accent font-semibold" aria-hidden="true">&rarr;</span>
+          <span class="px-2 py-1 font-semibold text-success-soft-ink bg-success-soft border border-success/30 rounded-md">"run"</span>
+          <span class="ml-auto text-[9.5px] text-fg-muted">0 allocs</span>
+        </div>
+        <p class="text-[9.5px] text-fg-muted tracking-wider">EN · FR · DE · ES · PT · IT · NL · CJK</p>
+      </div>
     </a>
 
-    <a href="/features/replicas-and-failover" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+    <!-- Card 6: Multi-writer Raft Consensus -->
+    <a href="/features/replicas-and-failover" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-copy-01"></span></span>
-          <h3 class="font-semibold text-fg text-lg">Multi-writer Raft consensus quorum</h3>
+          <span class="grid place-items-center shrink-0 size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-copy-01"></span></span>
+          <h3 class="font-semibold text-fg text-base">Multi-writer Raft consensus quorum</h3>
         </div>
         <p class="mt-3 leading-relaxed text-fg-muted text-sm">Three- or five-node multi-AZ Raft clusters with automatic leader election, follower write forwarding, CRC32 durable logs and private VPC /v1/raft/* isolation.</p>
       </div>
-      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
-        <rect x="0" y="10" width="110" height="44" rx="8" fill="var(--shq-color-accent-solid)" />
-        <text x="12" y="29" fill="#ffffff" font-size="10" font-weight="700" font-family="var(--shq-font-mono)">LEADER AZ-A</text>
-        <text x="12" y="44" fill="#e0e7ff" font-size="9.5" font-family="var(--shq-font-mono)">quorum commit</text>
-        <path d="M110 24L142 18" stroke="var(--shq-color-accent-solid)" stroke-width="1.6" />
-        <path d="M110 40L142 46" stroke="var(--shq-color-accent-solid)" stroke-width="1.6" />
-        <rect x="142" y="6" width="104" height="22" rx="6" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" />
-        <text x="152" y="21" fill="var(--shq-color-accent-soft-ink)" font-size="9.5" font-weight="600" font-family="var(--shq-font-mono)">VOTER AZ-B</text>
-        <rect x="142" y="36" width="104" height="22" rx="6" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" />
-        <text x="152" y="51" fill="var(--shq-color-fg-muted)" font-size="9.5" font-family="var(--shq-font-mono)">VOTER AZ-C</text>
-        <rect x="256" y="12" width="104" height="40" rx="8" fill="var(--shq-color-success-soft)" stroke="var(--shq-color-success)" />
-        <text x="268" y="29" fill="var(--shq-color-success-soft-ink)" font-size="9.5" font-weight="700" font-family="var(--shq-font-mono)">CRC32 log</text>
-        <text x="268" y="44" fill="var(--shq-color-success-soft-ink)" font-size="9" font-family="var(--shq-font-mono)">auto-failover</text>
-      </svg>
+      <div class="flex flex-col gap-2 mt-5 p-2.5 bg-surface border border-line rounded-control font-mono">
+        <div class="grid gap-1.5 grid-cols-3 text-[9.5px]">
+          <span class="inline-flex gap-1 items-center justify-center py-1 font-semibold text-accent-ink bg-accent-solid rounded-md"><span class="size-1.5 bg-success-solid rounded-full"></span>AZ-A</span>
+          <span class="inline-flex gap-1 items-center justify-center py-1 text-fg bg-panel border border-line rounded-md"><span class="size-1.5 bg-success-solid rounded-full"></span>AZ-B</span>
+          <span class="inline-flex gap-1 items-center justify-center py-1 text-fg bg-panel border border-line rounded-md"><span class="size-1.5 bg-success-solid rounded-full"></span>AZ-C</span>
+        </div>
+        <div class="flex items-center justify-between text-[9.5px] text-fg-muted">
+          <span>CRC32 raft.bin</span>
+          <span class="font-semibold text-success">quorum 2/3</span>
+        </div>
+      </div>
     </a>
   </div>
 </section>
