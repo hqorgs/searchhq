@@ -30,6 +30,11 @@ export interface MigrationStep {
   example?: { label: string, code: string }
 }
 
+export interface EndpointParityGroup {
+  group: string
+  endpoints: Array<{ method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, note: string }>
+}
+
 export interface Engine {
   id: EngineId
   name: string
@@ -44,6 +49,7 @@ export interface Engine {
       afterLabel: string
       afterCode: string
     }
+    endpointParity: EndpointParityGroup[]
     rows: ComparisonRow[]
     /** Honest areas where the other engine is ahead. */
     ahead: string[]
@@ -86,6 +92,42 @@ export const engines: Engine[] = [
   apiKey: process.env.SEARCHHQ_API_KEY,
 })`,
       },
+      endpointParity: [
+        {
+          group: 'Collections & Aliases',
+          endpoints: [
+            { method: 'POST', path: '/collections', note: 'Create schema with text, facets, vectors, stem and locale' },
+            { method: 'GET', path: '/collections/{name}', note: 'Inspect schema, field definitions and document counts' },
+            { method: 'PUT', path: '/aliases/{name}', note: 'Atomic zero-downtime alias switch between collections' },
+            { method: 'DELETE', path: '/collections/{name}', note: 'Drop collection and reclaim segment storage' },
+          ],
+        },
+        {
+          group: 'Documents & Streaming Import',
+          endpoints: [
+            { method: 'POST', path: '/collections/{name}/documents/import', note: 'Streaming JSONL create, upsert and update actions' },
+            { method: 'GET', path: '/collections/{name}/documents/export', note: 'Stream all stored documents as JSONL' },
+            { method: 'PATCH', path: '/collections/{name}/documents/{id}', note: 'Partial field update persisted to WAL' },
+            { method: 'DELETE', path: '/collections/{name}/documents', note: 'Delete by filter query or document ID' },
+          ],
+        },
+        {
+          group: 'Search, Synonyms & Curation',
+          endpoints: [
+            { method: 'GET', path: '/collections/{name}/documents/search', note: 'Prefix, typo, filter_by, facet_by, sort_by and geo search' },
+            { method: 'POST', path: '/multi_search', note: 'Federated multi-collection search in one round trip' },
+            { method: 'PUT', path: '/collections/{name}/synonyms/{id}', note: 'One-way and multi-way synonym expansion rules' },
+            { method: 'PUT', path: '/collections/{name}/overrides/{id}', note: 'Pin, boost or hide documents per query rule' },
+          ],
+        },
+        {
+          group: 'Keys & Presets',
+          endpoints: [
+            { method: 'POST', path: '/keys', note: 'Admin, search-only and HMAC scoped search keys' },
+            { method: 'PUT', path: '/presets/{name}', note: 'Reusable saved search parameter presets' },
+          ],
+        },
+      ],
       rows: [
         {
           topic: 'Where the index lives',
@@ -219,6 +261,42 @@ const client = new Meilisearch({
   apiKey: process.env.SEARCHHQ_API_KEY,
 })`,
       },
+      endpointParity: [
+        {
+          group: 'Indexes & Documents',
+          endpoints: [
+            { method: 'POST', path: '/indexes', note: 'Create index with explicit or auto-detected primaryKey' },
+            { method: 'POST', path: '/indexes/{uid}/documents', note: 'Schemaless document ingestion with automatic field discovery' },
+            { method: 'PUT', path: '/indexes/{uid}/documents', note: 'Partial document merges preserving existing fields' },
+            { method: 'POST', path: '/swap-indexes', note: 'Atomic zero-downtime swap of live index pairs' },
+          ],
+        },
+        {
+          group: 'Search & Highlighting',
+          endpoints: [
+            { method: 'POST', path: '/indexes/{uid}/search', note: 'Full-text, typo, filter, facets, sort and _formatted highlights' },
+            { method: 'POST', path: '/multi-search', note: 'Federated multi-index queries in a single HTTP request' },
+            { method: 'POST', path: '/indexes/{uid}/facet-search', note: 'Instant prefix search inside facet values' },
+          ],
+        },
+        {
+          group: 'Settings & Stemming',
+          endpoints: [
+            { method: 'PATCH', path: '/indexes/{uid}/settings', note: 'Atomic update across all fifteen settings resources' },
+            { method: 'PUT', path: '/indexes/{uid}/settings/localized-attributes', note: 'Configure multi-language stemming (EN/FR/DE/ES/PT/IT/NL)' },
+            { method: 'PUT', path: '/indexes/{uid}/settings/ranking-rules', note: 'Custom ranking rule order mapped onto zig-search pipeline' },
+            { method: 'PUT', path: '/indexes/{uid}/settings/synonyms', note: 'Query-time synonym expansion rules' },
+          ],
+        },
+        {
+          group: 'Tasks, Keys & Tenant Tokens',
+          endpoints: [
+            { method: 'GET', path: '/tasks/{uid}', note: 'Standard Meilisearch async task status envelopes' },
+            { method: 'POST', path: '/keys', note: 'Action-scoped and index-restricted API keys' },
+            { method: 'POST', path: '/indexes/{uid}/search', note: 'Signed HS256 JWT tenant tokens with enforced searchRules' },
+          ],
+        },
+      ],
       rows: [
         {
           topic: 'Where the index lives',

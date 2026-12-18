@@ -117,6 +117,35 @@ const allEngines = engines
       </div>
     </div>
 
+    <!-- Endpoint Parity Matrix -->
+    <div class="mb-14" aria-labelledby="parity-title">
+      <div class="flex flex-wrap gap-3 items-end justify-between mb-6">
+        <div>
+          <p class="font-medium font-mono text-accent text-xs uppercase">Verified HTTP Surface</p>
+          <h2 id="parity-title" class="mt-1 font-semibold text-2xl text-fg tracking-tight">{{ name }} endpoint parity built into zig-search</h2>
+        </div>
+        <a href="/docs/{{ engine.id }}-compatibility" class="font-medium text-link text-sm hover:text-link-hover">Read API reference</a>
+      </div>
+      <div class="grid gap-4 md:grid-cols-2">
+        @foreach(comparison.endpointParity as group)
+          <div class="p-5 bg-panel border border-line rounded-panel">
+            <h3 class="font-mono font-semibold text-accent text-xs tracking-wide uppercase">{{ group.group }}</h3>
+            <ul class="flex flex-col gap-3 mt-4">
+              @foreach(group.endpoints as ep)
+                <li class="flex flex-col gap-1 pb-3 last:pb-0 border-b border-line last:border-b-0">
+                  <div class="flex flex-wrap gap-2 items-center font-mono text-xs">
+                    <span class="px-1.5 py-0.5 font-semibold text-[10.5px] text-accent-soft-ink bg-accent-soft rounded-control">{{ ep.method }}</span>
+                    <span class="break-all text-fg">{{ ep.path }}</span>
+                  </div>
+                  <p class="text-fg-muted text-xs">{{ ep.note }}</p>
+                </li>
+              @endforeach
+            </ul>
+          </div>
+        @endforeach
+      </div>
+    </div>
+
     <h2 id="design-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">How each engine is built</h2>
     <p class="mt-3 max-w-2xl text-fg-muted">{{ name }} as documented beside zig-search and SearchHQ across storage, indexing, stemming, consensus, vectors and hosting.</p>
     <div class="hidden md:grid gap-6 md:grid-cols-12 mt-8 px-6 font-medium text-fg-muted text-sm" aria-hidden="true">
