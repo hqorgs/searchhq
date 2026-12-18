@@ -139,6 +139,13 @@ export function detectHostDarkMode(theme?: string): 'light' | 'dark' {
       return 'dark'
     if (doc.documentElement.classList.contains('light') || doc.documentElement.getAttribute('data-theme') === 'light')
       return 'light'
+    if (typeof globalThis.getComputedStyle === 'function') {
+      const scheme = globalThis.getComputedStyle(doc.documentElement).colorScheme?.trim().toLowerCase()
+      if (scheme === 'light')
+        return 'light'
+      if (scheme === 'dark')
+        return 'dark'
+    }
   }
   if (typeof globalThis.matchMedia === 'function' && globalThis.matchMedia('(prefers-color-scheme: dark)').matches)
     return 'dark'

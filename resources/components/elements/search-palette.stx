@@ -312,7 +312,8 @@ function clearQuery(): void {
 }
 
 function pickSuggestion(event: Event): void {
-  const btn = event.currentTarget as HTMLElement | null
+  const target = event.target as Element | null
+  const btn = target?.closest?.('[data-suggestion]')
   const term = btn?.getAttribute('data-suggestion') || ''
   if (!term)
     return
@@ -343,14 +344,16 @@ function selectIndex(idx: number): void {
 }
 
 function onSelectItem(event: Event): void {
-  const btn = event.currentTarget as HTMLElement | null
+  const target = event.target as Element | null
+  const btn = target?.closest?.('[data-idx]')
   const idx = Number(btn?.getAttribute('data-idx') ?? -1)
   if (idx >= 0)
     this.selectIndex(idx)
 }
 
 function onHoverItem(event: Event): void {
-  const btn = event.currentTarget as HTMLElement | null
+  const target = event.target as Element | null
+  const btn = target?.closest?.('[data-idx]')
   const idx = Number(btn?.getAttribute('data-idx') ?? -1)
   if (idx >= 0 && idx !== this.activeIdx)
     this.activeIdx = idx
@@ -624,6 +627,7 @@ function onKeydown(event: KeyboardEvent): void {
   outline: none;
 }
 .shq-input::placeholder { color: var(--shq-soft); }
+.shq-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .shq-metric {
   flex-shrink: 0;
   padding: 2px 7px;
