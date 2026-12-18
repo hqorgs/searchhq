@@ -23,6 +23,25 @@ const projects = state<ProjectRow[]>([])
 const selectedProject = state('')
 const analytics = state<AnalyticsData | null>(null)
 
+const docQuotaPct = derived(() => {
+  const u = analytics()?.poolUsage
+  if (!u || !u.max_documents)
+    return 0
+  return Math.min(100, Math.round((u.documents / u.max_documents) * 100))
+})
+
+const colQuotaPct = derived(() => {
+  const u = analytics()?.poolUsage
+  if (!u || !u.max_collections)
+    return 0
+  return Math.min(100, Math.round((u.collections / u.max_collections) * 100))
+})
+
+const modeEntries = derived(() => {
+  const m = analytics()?.modes ?? {}
+  return Object.entries(m).map(([name, count]) => ({ name, count }))
+})
+
 const routeInfo = useRoute()
 
 function send(request: Parameters<typeof sendSettingsRequest>[0]) {
@@ -87,9 +106,53 @@ load()
     </div>
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Pool documents</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ analytics()!.poolUsage.documents }} / {{ analytics()!.poolUsage.max_documents }}</dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ analytics()!.poolUsage.documents.toLocaleString() }} <span class="font-normal text-fg-muted text-xs">/ {{ analytics()!.poolUsage.max_documents.toLocaleString() }}</span></dd>
+      <div class="overflow-hidden mt-2 h-1.5 w-full bg-surface rounded-pill">
+        <div class="h-full bg-accent-solid rounded-pill" :style="`width: ${docQuotaPct()}%`"></div>
+      </div>
     </div>
   </dl>
+
+  <!-- Quota & Search Mode Breakdown -->
+  <div class="grid gap-4 md:grid-cols-2">
+    <section class="p-5 bg-panel border border-line rounded-panel">
+      <div class="flex items-center justify-between text-xs">
+        <span class="font-semibold text-fg">Namespace quotas</span>
+        <span class="font-mono text-fg-muted">{{ analytics()!.poolUsage.searches_per_second }} req/s cap</span>
+      </div>
+      <div class="flex flex-col gap-3 mt-4 text-xs">
+        <div>
+          <div class="flex justify-between mb-1">
+            <span class="text-fg-muted">Collections</span>
+            <span class="font-mono text-fg">{{ analytics()!.poolUsage.collections }} / {{ analytics()!.poolUsage.max_collections }} ({{ colQuotaPct() }}%)</span>
+          </div>
+          <div class="overflow-hidden h-2 w-full bg-surface rounded-pill">
+            <div class="h-full bg-accent-solid rounded-pill" :style="`width: ${colQuotaPct()}%`"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between mb-1">
+            <span class="text-fg-muted">Documents</span>
+            <span class="font-mono text-fg">{{ analytics()!.poolUsage.documents.toLocaleString() }} / {{ analytics()!.poolUsage.max_documents.toLocaleString() }} ({{ docQuotaPct() }}%)</span>
+          </div>
+          <div class="overflow-hidden h-2 w-full bg-surface rounded-pill">
+            <div class="h-full bg-success rounded-pill" :style="`width: ${docQuotaPct()}%`"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="p-5 bg-panel border border-line rounded-panel">
+      <h2 class="font-semibold text-fg text-xs">Query mode mix</h2>
+      <div :if="modeEntries().length === 0" class="mt-3 text-fg-muted text-xs">No searches recorded yet.</div>
+      <div :if="modeEntries().length > 0" class="flex flex-wrap gap-2 mt-4">
+        <span :for="entry in modeEntries()" class="inline-flex gap-2 items-center px-3 py-1.5 font-mono text-xs bg-surface border border-line rounded-control">
+          <span class="text-fg-muted">{{ entry.name }}</span>
+          <span class="font-semibold text-accent">{{ entry.count }}</span>
+        </span>
+      </div>
+    </section>
+  </div>
 
   <div class="grid gap-6 lg:grid-cols-2">
     <section class="p-5 bg-panel border border-line rounded-panel">
@@ -104,7 +167,10 @@ load()
     </section>
 
     <section class="p-5 bg-panel border border-line rounded-panel">
-      <h2 class="font-semibold text-fg text-sm">Zero-result queries</h2>
+      <div class="flex items-center justify-between">
+        <h2 class="font-semibold text-fg text-sm">Zero-result queries</h2>
+        <a href="/dashboard/relevance" class="text-link text-xs hover:text-link-hover">Add synonyms &rarr;</a>
+      </div>
       <p :if="analytics()!.noResultQueries.length === 0" class="mt-3 text-fg-muted text-sm">No zero-result queries recorded.</p>
       <ul :if="analytics()!.noResultQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
         <li :for="item in analytics()!.noResultQueries" class="flex justify-between p-2 bg-surface border border-line rounded-control">

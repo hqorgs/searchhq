@@ -40,6 +40,7 @@ const view = state('loading')
 const pageError = state('')
 const context = state<TeamContext>({ team: { id: 0, name: '', default_project: null }, role: '', permissions: {} })
 const projects = state<ProjectRow[]>([])
+const clusterSummary = state<{ total: number, raft: number }>({ total: 0, raft: 0 })
 
 const routeInfo = useRoute()
 
@@ -83,11 +84,21 @@ async function load(): Promise<void> {
   }
   context.set(team.data.data)
   if (can('keys.view')) {
-    const list = await send({ method: 'GET', path: '/api/projects' })
+    const [list, clist] = await Promise.all([
+      send({ method: 'GET', path: '/api/projects' }),
+      send({ method: 'GET', path: '/api/clusters' }),
+    ])
     if (list.status === 200 && Array.isArray(list.data?.data)) {
       const rows: ProjectRow[] = list.data.data.map((row: any) => ({ uuid: String(row.uuid), name: String(row.name), slug: String(row.slug || ''), keys: null }))
       const counts = await Promise.all(rows.map(row => keysOf(row.uuid)))
       projects.set(rows.map((row, index) => ({ ...row, keys: counts[index] ?? null })))
+    }
+    if (clist.status === 200 && Array.isArray(clist.data?.data)) {
+      const active = clist.data.data.filter((c: any) => c.status !== 'deleted')
+      clusterSummary.set({
+        total: active.length,
+        raft: active.filter((c: any) => c.consensus?.mode === 'raft').length,
+      })
     }
   }
   view.set('ready')
@@ -113,7 +124,7 @@ load()
     </div>
   </div>
 
-  <dl class="grid gap-3 sm:grid-cols-3 mt-6" data-overview="summary">
+  <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-6" data-overview="summary">
     <div class="p-5 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-sm">Team</dt>
       <dd class="mt-1 font-semibold text-fg text-xl truncate">{{ context().team.name }}</dd>
@@ -128,6 +139,11 @@ load()
       <dt class="text-fg-muted text-sm">Active API keys</dt>
       <dd class="mt-1 font-semibold text-fg text-xl">{{ allKeys() }}</dd>
       <dd class="mt-1 text-xs"><a href="/dashboard/keys" class="text-link underline underline-offset-4 hover:text-link-hover">Manage keys</a></dd>
+    </div>
+    <div class="p-5 bg-panel border border-line rounded-panel">
+      <dt class="text-fg-muted text-sm">BYOC clusters</dt>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ clusterSummary().total }} <span :if="clusterSummary().raft > 0" class="font-mono font-normal text-success text-xs">({{ clusterSummary().raft }} Raft)</span></dd>
+      <dd class="mt-1 text-xs"><a href="/dashboard/clusters" class="text-link underline underline-offset-4 hover:text-link-hover">Manage clusters</a></dd>
     </div>
   </dl>
 
