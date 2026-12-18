@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import PoolNamespace from '../Models/PoolNamespace'
@@ -41,6 +42,13 @@ export function validateStemLanguage(raw: unknown): StemLanguage {
   if (!mapped)
     throw new HttpError(422, `Unknown stemming language "${String(raw)}". Supported: none, en, fr, de, es, pt, it, nl.`)
   return mapped
+}
+
+function safeParseStemLanguage(raw: unknown): StemLanguage {
+  if (raw === undefined || raw === null || raw === '')
+    return 'none'
+  const normalized = String(raw).trim().toLowerCase()
+  return STEM_ALIASES[normalized] ?? 'none'
 }
 
 function stemFallbackToken(word: string, lang: StemLanguage): string {
@@ -279,6 +287,155 @@ function cosineSim(a: number[], b: number[]): number {
   return denom > 0 ? dot / denom : 0
 }
 
+const VALID_COLUMN_TYPES = new Set(['int', 'float', 'keyword', 'geo'])
+const VALID_VECTOR_METRICS = new Set(['cosine', 'dot', 'l2'])
+const VALID_VECTOR_QUANTIZATIONS = new Set(['int8', 'binary'])
+const ENGINE_FETCH_TIMEOUT_MS = 10_000
+
+function boundedLevenshtein(a: string, b: string, maxDist: number): number {
+  if (a === b)
+    return 0
+  if (Math.abs(a.length - b.length) > maxDist)
+    return maxDist + 1
+
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i)
+  const curr = Array.from({ length: b.length + 1 }, () => 0)
+
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i
+    let rowMin = curr[0]!
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      const val = Math.min(
+        prev[j]! + 1,
+        curr[j - 1]! + 1,
+        prev[j - 1]! + cost,
+      )
+      curr[j] = val
+      if (val < rowMin)
+        rowMin = val
+    }
+    if (rowMin > maxDist)
+      return maxDist + 1
+    for (let j = 0; j <= b.length; j++)
+      prev[j] = curr[j]!
+  }
+  return prev[b.length]!
+}
+
+function parseFilterLiteral(raw: string): string {
+  const trimmed = raw.trim()
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"'))
+    || (trimmed.startsWith('\'') && trimmed.endsWith('\''))
+  ) {
+    return trimmed.slice(1, -1)
+  }
+  return trimmed
+}
+
+function evaluateFilter(doc: Record<string, unknown>, filterExpr: string): boolean {
+  const clauses = filterExpr
+    .split(/\s+(?:&&|AND)\s+/i)
+    .map(c => c.trim())
+    .filter(Boolean)
+
+  for (const clause of clauses) {
+    const match = clause.match(/^([a-zA-Z_][\w.-]*)\s*(==|!=|>=|<=|>|<|=)\s*(.+)$/)
+    if (!match)
+      continue
+    const field = match[1]!
+    const op = match[2]!
+    const rhsRaw = parseFilterLiteral(match[3]!)
+    const docVal = doc[field]
+
+    if (docVal === undefined || docVal === null) {
+      if (op === '!=')
+        continue
+      return false
+    }
+
+    const docNum = typeof docVal === 'number' ? docVal : Number(docVal)
+    const rhsNum = Number(rhsRaw)
+    const bothNumeric = rhsRaw !== '' && Number.isFinite(docNum) && Number.isFinite(rhsNum)
+
+    if (op === '=' || op === '==') {
+      const matched = bothNumeric
+        ? docNum === rhsNum
+        : String(docVal).toLowerCase() === rhsRaw.toLowerCase()
+      if (!matched)
+        return false
+    }
+    else if (op === '!=') {
+      const matched = bothNumeric
+        ? docNum !== rhsNum
+        : String(docVal).toLowerCase() !== rhsRaw.toLowerCase()
+      if (!matched)
+        return false
+    }
+    else if (bothNumeric) {
+      if (op === '>' && !(docNum > rhsNum))
+        return false
+      if (op === '>=' && !(docNum >= rhsNum))
+        return false
+      if (op === '<' && !(docNum < rhsNum))
+        return false
+      if (op === '<=' && !(docNum <= rhsNum))
+        return false
+    }
+    else {
+      const lhsStr = String(docVal).toLowerCase()
+      const rhsStr = rhsRaw.toLowerCase()
+      if (op === '>' && !(lhsStr > rhsStr))
+        return false
+      if (op === '>=' && !(lhsStr >= rhsStr))
+        return false
+      if (op === '<' && !(lhsStr < rhsStr))
+        return false
+      if (op === '<=' && !(lhsStr <= rhsStr))
+        return false
+    }
+  }
+  return true
+}
+
+function parseSortSpec(sortExpr?: string): Array<{ field: string, dir: 1 | -1 }> {
+  if (!sortExpr || !sortExpr.trim())
+    return []
+  return sortExpr
+    .split(',')
+    .map(part => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const [field, rawDir] = part.split(':')
+      const dir: 1 | -1 = rawDir?.trim().toLowerCase() === 'asc' ? 1 : -1
+      return { field: field!.trim(), dir }
+    })
+    .filter(spec => spec.field.length > 0)
+}
+
+function compareSortValues(a: unknown, b: unknown, dir: 1 | -1): number {
+  const aMissing = a === undefined || a === null
+  const bMissing = b === undefined || b === null
+  if (aMissing && bMissing)
+    return 0
+  if (aMissing)
+    return 1
+  if (bMissing)
+    return -1
+
+  const aNum = typeof a === 'number' ? a : Number(a)
+  const bNum = typeof b === 'number' ? b : Number(b)
+  if (Number.isFinite(aNum) && Number.isFinite(bNum) && String(a) !== '' && String(b) !== '') {
+    if (aNum === bNum)
+      return 0
+    return aNum < bNum ? -dir : dir
+  }
+
+  const cmp = String(a).localeCompare(String(b), undefined, { sensitivity: 'base' })
+  return cmp === 0 ? 0 : cmp * dir
+}
+
 function memSearch(ns: MemNamespace, collectionName: string, query: SearchQueryInput): SearchResponse {
   const started = performance.now()
   const col = ns.collections.get(collectionName)
@@ -317,10 +474,20 @@ function memSearch(ns: MemNamespace, collectionName: string, query: SearchQueryI
 
   const searchFields = query.fields?.length ? query.fields : col.schema.fields
   const vecReq = query.hybrid ?? query.vector
-  const scored: Array<{ id: string, score: number, document: Record<string, unknown> }> = []
+  const maxTypos = Math.max(0, Math.min(2, Number.isFinite(query.typos) ? Math.floor(query.typos!) : 0))
+  const filterExpr = query.filter?.trim() || ''
+
+  const candidates: Array<{
+    id: string
+    lexicalScore: number
+    vectorScore: number
+    document: Record<string, unknown>
+  }> = []
 
   for (const [id, doc] of col.docs.entries()) {
     if (excluded.has(id))
+      continue
+    if (filterExpr && !evaluateFilter(doc, filterExpr))
       continue
 
     let lexicalScore = 0
@@ -329,12 +496,26 @@ function memSearch(ns: MemNamespace, collectionName: string, query: SearchQueryI
     }
     else {
       const haystack = searchFields.map(f => String(doc[f] ?? '')).join(' ').toLowerCase()
+      const docTokens = haystack.split(/[^a-z0-9\u00C0-\u024F]+/i).filter(Boolean)
       const stemmedTokens = stemLang !== 'none'
-        ? new Set(haystack.split(/[^a-z0-9\u00C0-\u024F]+/i).filter(Boolean).map(w => stemFallbackToken(w, stemLang)))
+        ? new Set(docTokens.map(w => stemFallbackToken(w, stemLang)))
         : null
       for (const term of expandedTerms) {
-        if (haystack.includes(term) || (stemmedTokens && stemmedTokens.has(stemFallbackToken(term, stemLang))))
+        if (haystack.includes(term) || (stemmedTokens && stemmedTokens.has(stemFallbackToken(term, stemLang)))) {
           lexicalScore += 1
+        }
+        else if (maxTypos > 0 && term.length >= 3) {
+          let bestDist = maxTypos + 1
+          for (const token of docTokens) {
+            const dist = boundedLevenshtein(term, token, maxTypos)
+            if (dist < bestDist)
+              bestDist = dist
+            if (bestDist === 1)
+              break
+          }
+          if (bestDist <= maxTypos)
+            lexicalScore += Math.max(0.25, 1 - bestDist * 0.25)
+        }
       }
     }
 
@@ -343,28 +524,56 @@ function memSearch(ns: MemNamespace, collectionName: string, query: SearchQueryI
       vectorScore = cosineSim(vecReq.values, doc[vecReq.field] as number[])
     }
 
-    let total = 0
-    if (query.hybrid)
-      total = (lexicalScore > 0 ? 1 / (60 + 1) : 0) + (vectorScore > 0 ? vectorScore : 0)
-    else if (query.vector)
-      total = vectorScore
-    else
-      total = lexicalScore
-
-    if (pinned.has(id) || total > 0 || (!q && !vecReq))
-      scored.push({ id, score: Number(total.toFixed(4)), document: doc })
+    candidates.push({ id, lexicalScore, vectorScore, document: doc })
   }
 
+  const scored: Array<{ id: string, score: number, document: Record<string, unknown> }> = []
+  if (query.hybrid) {
+    const rrfK = Math.max(1, Number.isFinite(query.hybrid.rrf_k) ? Number(query.hybrid.rrf_k) : 60)
+    const lexRanks = new Map<string, number>()
+    candidates
+      .filter(c => c.lexicalScore > 0)
+      .sort((a, b) => b.lexicalScore - a.lexicalScore)
+      .forEach((c, idx) => lexRanks.set(c.id, idx + 1))
+
+    const vecRanks = new Map<string, number>()
+    candidates
+      .filter(c => c.vectorScore > 0)
+      .sort((a, b) => b.vectorScore - a.vectorScore)
+      .forEach((c, idx) => vecRanks.set(c.id, idx + 1))
+
+    for (const c of candidates) {
+      const lr = lexRanks.get(c.id)
+      const vr = vecRanks.get(c.id)
+      const total = (lr ? 1 / (rrfK + lr) : 0) + (vr ? 1 / (rrfK + vr) : 0)
+      if (pinned.has(c.id) || total > 0)
+        scored.push({ id: c.id, score: Number(total.toFixed(6)), document: c.document })
+    }
+  }
+  else {
+    for (const c of candidates) {
+      const total = query.vector ? c.vectorScore : c.lexicalScore
+      if (pinned.has(c.id) || total > 0 || (!q && !vecReq))
+        scored.push({ id: c.id, score: Number(total.toFixed(4)), document: c.document })
+    }
+  }
+
+  const sortSpecs = parseSortSpec(query.sort)
   scored.sort((a, b) => {
     const pa = pinned.get(a.id) ?? Number.MAX_SAFE_INTEGER
     const pb = pinned.get(b.id) ?? Number.MAX_SAFE_INTEGER
     if (pa !== pb)
       return pa - pb
+    for (const spec of sortSpecs) {
+      const cmp = compareSortValues(a.document[spec.field], b.document[spec.field], spec.dir)
+      if (cmp !== 0)
+        return cmp
+    }
     return b.score - a.score
   })
 
-  const offset = Math.max(0, query.offset ?? 0)
-  const limit = Math.max(1, Math.min(100, query.limit ?? 20))
+  const offset = Math.max(0, Number.isFinite(query.offset) ? Math.floor(query.offset!) : 0)
+  const limit = Math.max(1, Math.min(100, Number.isFinite(query.limit) ? Math.floor(query.limit!) : 20))
   const facets: Record<string, Array<{ value: string, count: number }>> = {}
   for (const facetField of query.facets ?? []) {
     const counts = new Map<string, number>()
@@ -396,7 +605,11 @@ async function engineFetch(path: string, init: RequestInit & { apiKey: string })
   if (!headers.has('Content-Type') && init.body !== undefined)
     headers.set('Content-Type', 'application/json')
 
-  const res = await fetch(`${url}${path}`, { ...init, headers })
+  const res = await fetch(`${url}${path}`, {
+    ...init,
+    headers,
+    signal: init.signal ?? AbortSignal.timeout(ENGINE_FETCH_TIMEOUT_MS),
+  })
   const text = await res.text()
   let parsed: any = null
   try {
@@ -603,7 +816,7 @@ export async function listCollections(project: { id: unknown, team_id?: unknown,
     const raw = Array.isArray(res.collections) ? res.collections : []
     return raw.map((c: any) => ({
       ...c,
-      stem: validateStemLanguage(c?.text?.stem ?? c?.stem ?? 'none'),
+      stem: safeParseStemLanguage(c?.text?.stem ?? c?.stem ?? 'none'),
     }))
   }
   const ns = getMemNamespace(namespace)
@@ -626,9 +839,27 @@ export async function createCollection(
 ): Promise<{ name: string }> {
   if (!/^[\w.-]{1,128}$/.test(input.name))
     throw new HttpError(422, 'Collection name must contain only letters, digits, "_", "-" or ".".')
-  if (!input.fields?.length)
+  const normalizedFields = (input.fields ?? []).map(f => String(f ?? '').trim()).filter(Boolean)
+  if (!normalizedFields.length)
     throw new HttpError(422, 'A collection needs at least one searchable text field.')
   const stem = validateStemLanguage(input.stem)
+
+  for (const col of input.columns ?? []) {
+    if (!col || !/^[a-zA-Z_][\w.-]{0,63}$/.test(String(col.name ?? '')))
+      throw new HttpError(422, `Invalid column name "${String(col?.name ?? '')}".`)
+    if (!VALID_COLUMN_TYPES.has(String(col.type ?? '')))
+      throw new HttpError(422, `Invalid column type "${String(col.type ?? '')}". Supported: int, float, keyword, geo.`)
+  }
+  for (const vec of input.vectors ?? []) {
+    if (!vec || !/^[a-zA-Z_][\w.-]{0,63}$/.test(String(vec.name ?? '')))
+      throw new HttpError(422, `Invalid vector field name "${String(vec?.name ?? '')}".`)
+    if (!Number.isInteger(vec.dims) || vec.dims < 1 || vec.dims > 4096)
+      throw new HttpError(422, `Vector field "${vec.name}" dims must be an integer between 1 and 4096.`)
+    if (vec.metric && !VALID_VECTOR_METRICS.has(vec.metric))
+      throw new HttpError(422, `Invalid vector metric "${vec.metric}". Supported: cosine, dot, l2.`)
+    if (vec.quantization && !VALID_VECTOR_QUANTIZATIONS.has(vec.quantization))
+      throw new HttpError(422, `Invalid vector quantization "${vec.quantization}". Supported: int8, binary.`)
+  }
 
   const { namespace, key } = await projectEngineKey(project)
   if (isLivePool()) {
@@ -637,7 +868,7 @@ export async function createCollection(
       apiKey: key,
       body: JSON.stringify({
         id: input.id ?? 'id',
-        fields: input.fields,
+        fields: normalizedFields,
         ...(stem !== 'none' ? { text: { stem } } : {}),
         columns: input.columns ?? [],
         vectors: input.vectors ?? [],
@@ -650,7 +881,7 @@ export async function createCollection(
   if (ns.max_collections > 0 && ns.collections.size >= ns.max_collections)
     throw new HttpError(429, `Collection quota (${ns.max_collections}) exceeded for namespace "${namespace}".`)
   ns.collections.set(input.name, {
-    schema: { ...input, id: input.id ?? 'id', stem, columns: input.columns ?? [], vectors: input.vectors ?? [] },
+    schema: { ...input, fields: normalizedFields, id: input.id ?? 'id', stem, columns: input.columns ?? [], vectors: input.vectors ?? [] },
     docs: new Map(),
     synonyms: new Map(),
     curations: new Map(),
@@ -719,7 +950,7 @@ export async function upsertDocuments(
     put++
   }
   ns.documents_put += put
-  ns.bytes_in += ndjson.length
+  ns.bytes_in += Buffer.byteLength(ndjson, 'utf8')
   return { put, failed }
 }
 
@@ -737,6 +968,7 @@ export async function listDocuments(
     const { url } = getPoolRuntime()
     const res = await fetch(`${url}/v1/collections/${encodeURIComponent(collection)}/documents?${qs.toString()}`, {
       headers: { Authorization: `Bearer ${key}` },
+      signal: AbortSignal.timeout(ENGINE_FETCH_TIMEOUT_MS),
     })
     if (!res.ok)
       throw new HttpError(res.status, `Could not list documents from "${collection}".`)
