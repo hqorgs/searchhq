@@ -1,5 +1,5 @@
-{{-- The SearchHQ mark: layered memory-mapped segments inside a precision optical
-  lens with a cyan-indigo focus beam, matching public/favicon.svg.
+{{-- The SearchHQ mark: minimalist Apple-style squircle tile with a bold Q-like
+  search glyph (short rounded tail), matching public/favicon.svg.
 
   Props: `href` (default "/"), `size` ("sm", "md", or "lg"), `wordmark` (default
   true) and `label`, a marker shown after the wordmark such as "Admin". --}}
@@ -11,35 +11,13 @@ export const label = $props.label || ''
 export const ariaLabel = label ? `SearchHQ ${label}` : 'SearchHQ home'
 export const markClasses = size === 'sm' ? 'size-7' : size === 'lg' ? 'size-10' : 'size-8'
 export const textClasses = size === 'sm' ? 'text-base' : size === 'lg' ? 'text-xl' : 'text-[1.125rem]'
-export const gradId = `shq-mark-${size}`
 </script>
 
 <a href="{{ href }}" class="inline-flex gap-2.5 items-center rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent group" aria-label="{{ ariaLabel }}">
   <svg class="{{ markClasses }} shrink-0 rounded-[9px] shadow-sm transition-transform duration-200 group-hover:scale-[1.04]" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">
-    <defs>
-      <linearGradient id="{{ gradId }}-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="#6366f1" />
-        <stop offset="52%" stop-color="#4338ca" />
-        <stop offset="100%" stop-color="#1e1b4b" />
-      </linearGradient>
-      <linearGradient id="{{ gradId }}-ring" x1="14" y1="12" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="#ffffff" />
-        <stop offset="100%" stop-color="#c7d2fe" />
-      </linearGradient>
-      <linearGradient id="{{ gradId }}-beam" x1="36" y1="36" x2="52" y2="52" gradientUnits="userSpaceOnUse">
-        <stop offset="0%" stop-color="#a5b4fc" />
-        <stop offset="100%" stop-color="#38bdf8" />
-      </linearGradient>
-    </defs>
-    <rect width="64" height="64" rx="16" fill="url(#{{ gradId }}-bg)" />
-    <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" stroke="#ffffff" stroke-opacity="0.2" stroke-width="1.5" />
-    <circle cx="28" cy="27.5" r="14.5" stroke="url(#{{ gradId }}-ring)" stroke-width="4.5" />
-    <rect x="19.5" y="21.5" width="17" height="3.2" rx="1.6" fill="#ffffff" />
-    <rect x="19.5" y="26.5" width="12.5" height="3.2" rx="1.6" fill="#c7d2fe" />
-    <rect x="19.5" y="31.5" width="8.5" height="3.2" rx="1.6" fill="#38bdf8" />
-    <circle cx="34.5" cy="33.1" r="2.1" fill="#38bdf8" />
-    <path d="M39.5 39L50.5 50" stroke="url(#{{ gradId }}-beam)" stroke-width="5.5" stroke-linecap="round" />
-    <path d="M39.5 39L50.5 50" stroke="#ffffff" stroke-opacity="0.45" stroke-width="1.6" stroke-linecap="round" />
+    <rect x="1.5" y="1.5" width="61" height="61" rx="16" fill="var(--shq-color-panel)" stroke="var(--shq-color-line-strong)" stroke-width="1.5" />
+    <circle cx="29.5" cy="29.5" r="13.5" stroke="var(--shq-color-fg)" stroke-width="5.8" />
+    <path d="M39.5 39.5L47.2 47.2" stroke="var(--shq-color-fg)" stroke-width="5.8" stroke-linecap="round" />
   </svg>
   @if(wordmark)
     <span class="{{ textClasses }} font-bold tracking-tight text-fg leading-none">Search<span class="text-accent">HQ</span></span>
