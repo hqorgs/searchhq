@@ -85,14 +85,14 @@ const allEngines = engines
           <text x="48" y="181" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-sans)">{{ engine.id === 'typesense' ? 'HTTP server only · managed RAM-tiered cloud' : 'HTTP server only · document &amp; search tier billing' }}</text>
 
           <!-- Center transition badge -->
-          <path d="M382 114 L438 114" stroke="var(--shq-color-accent-solid)" stroke-width="2" stroke-dasharray="5 3" />
+          <path d="M382 114 L438 114" stroke="var(--shq-color-accent)" stroke-width="2" stroke-dasharray="5 3" />
           <circle cx="410" cy="114" r="15" fill="var(--shq-color-accent-solid)" />
-          <text x="410" y="118" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" font-family="var(--shq-font-mono)">VS</text>
+          <text x="410" y="118" text-anchor="middle" fill="var(--shq-color-accent-ink)" font-size="10" font-weight="700" font-family="var(--shq-font-mono)">VS</text>
 
           <!-- Right: SearchHQ zig-search Model -->
-          <rect x="438" y="16" width="366" height="196" rx="12" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" stroke-width="1.5" />
+          <rect x="438" y="16" width="366" height="196" rx="12" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent)" stroke-width="1.4" />
           <text x="456" y="42" fill="var(--shq-color-accent-soft-ink)" font-size="11" font-weight="700" font-family="var(--shq-font-mono)">SEARCHHQ · ZIG-SEARCH ARCHITECTURE</text>
-          <rect x="456" y="56" width="330" height="42" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.4" stroke-width="1.2" />
+          <rect x="456" y="56" width="330" height="42" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-accent)" stroke-opacity="0.4" stroke-width="1.2" />
           <text x="470" y="81" fill="var(--shq-color-fg)" font-size="11.5" font-weight="600" font-family="var(--shq-font-sans)">Immutable .zseg + HNSW on NVMe (OS page cache)</text>
           <rect x="456" y="106" width="330" height="42" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
           <text x="470" y="131" fill="var(--shq-color-fg)" font-size="11" font-family="var(--shq-font-sans)">Multi-writer Raft quorum + zero-alloc stemming</text>

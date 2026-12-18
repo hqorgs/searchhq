@@ -16,10 +16,10 @@ export interface FeatureDiagramSpec {
 }
 
 const CARD = 'fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2"'
-const ACCENT_BOX = 'fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" stroke-width="1.5"'
-const SOLID_BOX = 'fill="var(--shq-color-accent-solid)"'
+const ACCENT_BOX = 'fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent)" stroke-width="1.4"'
+const SOLID_BOX = 'fill="#18181b" stroke="#3f3f46" stroke-width="1.2"'
 const PANEL = 'fill="var(--shq-color-panel)" stroke="var(--shq-color-line)" stroke-width="1.2"'
-const LINE = 'stroke="var(--shq-color-accent-solid)" stroke-width="1.8" stroke-linecap="round"'
+const LINE = 'stroke="var(--shq-color-accent)" stroke-width="1.8" stroke-linecap="round"'
 const MUTED_LINE = 'stroke="var(--shq-color-line-strong)" stroke-width="1.4" stroke-linecap="round"'
 const MONO = 'font-family="var(--shq-font-mono)"'
 const SANS = 'font-family="var(--shq-font-sans)"'
@@ -360,8 +360,8 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
         return `
           <rect x="${x}" y="42" width="126" height="120" rx="11" ${i === 1 ? SOLID_BOX : ACCENT_BOX}/>
           <text x="${x + 12}" y="80" fill="${i === 1 ? '#ffffff' : 'var(--shq-color-fg)'}" font-size="12" font-weight="700" ${SANS}>${title}</text>
-          <text x="${x + 12}" y="106" fill="${i === 1 ? '#e0e7ff' : 'var(--shq-color-fg-muted)'}" font-size="10.5" ${MONO}>${sub}</text>
-          ${i === 1 ? `<text x="${x + 12}" y="132" fill="#c7d2fe" font-size="9.5" ${MONO}>EN·FR·DE·ES·PT·IT·NL</text>` : ''}
+          <text x="${x + 12}" y="106" fill="${i === 1 ? '#d4d4d8' : 'var(--shq-color-fg-muted)'}" font-size="10.5" ${MONO}>${sub}</text>
+          ${i === 1 ? `<text x="${x + 12}" y="132" fill="#fb923c" font-size="9.5" ${MONO}>EN·FR·DE·ES·PT·IT·NL</text>` : ''}
           ${i < 2 ? `<path d="M${x + 126} 102 L${x + 142} 102" ${LINE}/>` : ''}
         `
       }).join('')}
@@ -491,7 +491,7 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
 
       <rect x="488" y="64" width="118" height="86" rx="12" ${SOLID_BOX}/>
       <text x="510" y="102" fill="#fff" font-size="14" font-weight="700" ${MONO}>RRF</text>
-      <text x="504" y="124" fill="#e0e7ff" font-size="10.5" ${SANS}>Rank fusion</text>
+      <text x="504" y="124" fill="#d4d4d8" font-size="10.5" ${SANS}>Rank fusion</text>
 
       <path d="M606 107 L642 107" ${LINE}/>
 
@@ -583,7 +583,7 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
     viewBox: '0 0 820 210',
     svgInner: `
       <rect x="16" y="64" width="180" height="82" rx="12" ${SOLID_BOX}/>
-      <text x="34" y="92" fill="#c7d2fe" font-size="10" font-weight="600" ${MONO}>CLIENT ALIAS</text>
+      <text x="34" y="92" fill="#fb923c" font-size="10" font-weight="600" ${MONO}>CLIENT ALIAS</text>
       <text x="34" y="120" fill="#fff" font-size="16" font-weight="700" ${MONO}>"products"</text>
 
       <path d="M196 92 L292 64" ${MUTED_LINE} stroke-dasharray="4 4"/>
@@ -736,10 +736,10 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
       <path d="M542 100 L590 100" ${LINE}/>
 
       <rect x="590" y="36" width="214" height="128" rx="12" ${SOLID_BOX}/>
-      <text x="608" y="64" fill="#c7d2fe" font-size="10.5" font-weight="600" ${MONO}>CORE ENGINE</text>
+      <text x="608" y="64" fill="#fb923c" font-size="10.5" font-weight="600" ${MONO}>CORE ENGINE</text>
       <text x="608" y="94" fill="#fff" font-size="16" font-weight="700" ${SANS}>zig-search</text>
-      <text x="608" y="120" fill="#e0e7ff" font-size="11" ${SANS}>On-disk mmap segments</text>
-      <text x="608" y="140" fill="#e0e7ff" font-size="11" ${SANS}>+ FST + HNSW vectors</text>
+      <text x="608" y="120" fill="#d4d4d8" font-size="11" ${SANS}>On-disk mmap segments</text>
+      <text x="608" y="140" fill="#d4d4d8" font-size="11" ${SANS}>+ FST + HNSW vectors</text>
     `,
   },
 
@@ -768,10 +768,10 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
       <path d="M542 100 L590 100" ${LINE}/>
 
       <rect x="590" y="36" width="214" height="128" rx="12" ${SOLID_BOX}/>
-      <text x="608" y="64" fill="#c7d2fe" font-size="10.5" font-weight="600" ${MONO}>CORE ENGINE</text>
+      <text x="608" y="64" fill="#fb923c" font-size="10.5" font-weight="600" ${MONO}>CORE ENGINE</text>
       <text x="608" y="94" fill="#fff" font-size="16" font-weight="700" ${SANS}>zig-search</text>
-      <text x="608" y="120" fill="#e0e7ff" font-size="11" ${SANS}>On-disk mmap segments</text>
-      <text x="608" y="140" fill="#e0e7ff" font-size="11" ${SANS}>+ FST + HNSW vectors</text>
+      <text x="608" y="120" fill="#d4d4d8" font-size="11" ${SANS}>On-disk mmap segments</text>
+      <text x="608" y="140" fill="#d4d4d8" font-size="11" ${SANS}>+ FST + HNSW vectors</text>
     `,
   },
 
@@ -825,10 +825,10 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
       <path d="M262 105 L314 105" ${LINE}/>
 
       <rect x="314" y="34" width="224" height="142" rx="12" ${SOLID_BOX}/>
-      <text x="332" y="62" fill="#c7d2fe" font-size="10.5" font-weight="600" ${MONO}>IN-PROCESS STATIC LIB</text>
+      <text x="332" y="62" fill="#fb923c" font-size="10.5" font-weight="600" ${MONO}>IN-PROCESS STATIC LIB</text>
       <text x="332" y="92" fill="#fff" font-size="15" font-weight="700" ${SANS}>libzig-search</text>
-      <text x="332" y="118" fill="#e0e7ff" font-size="11" ${SANS}>Zero network hop</text>
-      <text x="332" y="138" fill="#e0e7ff" font-size="11" ${SANS}>Zero separate daemon</text>
+      <text x="332" y="118" fill="#d4d4d8" font-size="11" ${SANS}>Zero network hop</text>
+      <text x="332" y="138" fill="#d4d4d8" font-size="11" ${SANS}>Zero separate daemon</text>
 
       <path d="M538 105 L584 105" ${LINE}/>
 
@@ -887,11 +887,11 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
     viewBox: '0 0 820 215',
     svgInner: `
       <rect x="16" y="34" width="212" height="146" rx="12" ${SOLID_BOX}/>
-      <text x="34" y="60" fill="#c7d2fe" font-size="10" font-weight="600" ${MONO}>TS-CLOUD + PANTRY</text>
+      <text x="34" y="60" fill="#fb923c" font-size="10" font-weight="600" ${MONO}>TS-CLOUD + PANTRY</text>
       <text x="34" y="88" fill="#fff" font-size="15" font-weight="700" ${SANS}>Automated Provisioner</text>
-      <text x="34" y="114" fill="#e0e7ff" font-size="10.5" ${SANS}>• Linux mmap + BBR + THP</text>
-      <text x="34" y="134" fill="#e0e7ff" font-size="10.5" ${SANS}>• XFS NVMe + noatime</text>
-      <text x="34" y="154" fill="#e0e7ff" font-size="10.5" ${SANS}>• Scoped IAM · 0 markup</text>
+      <text x="34" y="114" fill="#d4d4d8" font-size="10.5" ${SANS}>• Linux mmap + BBR + THP</text>
+      <text x="34" y="134" fill="#d4d4d8" font-size="10.5" ${SANS}>• XFS NVMe + noatime</text>
+      <text x="34" y="154" fill="#d4d4d8" font-size="10.5" ${SANS}>• Scoped IAM · 0 markup</text>
 
       <path d="M228 107 L278 107" ${LINE}/>
 
@@ -956,10 +956,10 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
     viewBox: '0 0 820 220',
     svgInner: `
       <rect x="16" y="42" width="224" height="136" rx="12" ${SOLID_BOX}/>
-      <text x="34" y="68" fill="#c7d2fe" font-size="10.5" font-weight="600" ${MONO}>RAFT LEADER · NODE 1 (AZ-A)</text>
+      <text x="34" y="68" fill="#fb923c" font-size="10.5" font-weight="600" ${MONO}>RAFT LEADER · NODE 1 (AZ-A)</text>
       <text x="34" y="98" fill="#fff" font-size="14" font-weight="700" ${SANS}>Quorum Writes + Reads</text>
-      <text x="34" y="124" fill="#e0e7ff" font-size="10.5" ${MONO}>/v1/raft/append · raft.bin</text>
-      <text x="34" y="150" fill="#c7d2fe" font-size="10" ${SANS}>Private VPC mesh only</text>
+      <text x="34" y="124" fill="#d4d4d8" font-size="10.5" ${MONO}>/v1/raft/append · raft.bin</text>
+      <text x="34" y="150" fill="#fb923c" font-size="10" ${SANS}>Private VPC mesh only</text>
 
       <path d="M240 84 L310 58" ${LINE}/>
       <path d="M240 136 L310 162" ${LINE}/>

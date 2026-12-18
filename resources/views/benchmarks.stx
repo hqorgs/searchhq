@@ -76,7 +76,7 @@ const chartHeight = 36 + latencyBars.length * 46
         </div>
         <div class="flex gap-3 font-mono text-[11px] text-fg-muted">
           <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-accent-solid rounded-sm"></span>p50</span>
-          <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-sky-400 rounded-sm"></span>p95</span>
+          <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 rounded-sm" style="background:#ea580c"></span>p95</span>
           <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-amber-400 rounded-sm"></span>p99</span>
         </div>
       </div>
@@ -86,7 +86,7 @@ const chartHeight = 36 + latencyBars.length * 46
             <text x="8" y="{{ bar.y + 4 }}" fill="var(--shq-color-fg)" font-size="11.5" font-weight="600" font-family="var(--shq-font-sans)">{{ bar.label }}</text>
             <rect x="210" y="{{ bar.y - 10 }}" width="340" height="22" rx="6" fill="var(--shq-color-surface)" stroke="var(--shq-color-line)" stroke-width="1" />
             <rect x="210" y="{{ bar.y - 10 }}" width="{{ bar.p99W }}" height="22" rx="6" fill="#fbbf24" fill-opacity="0.38" />
-            <rect x="210" y="{{ bar.y - 10 }}" width="{{ bar.p95W }}" height="22" rx="6" fill="#38bdf8" fill-opacity="0.58" />
+            <rect x="210" y="{{ bar.y - 10 }}" width="{{ bar.p95W }}" height="22" rx="6" fill="#ea580c" fill-opacity="0.62" />
             <rect x="210" y="{{ bar.y - 10 }}" width="{{ bar.p50W }}" height="22" rx="6" fill="var(--shq-color-accent-solid)" />
             <text x="560" y="{{ bar.y + 4 }}" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-mono)">{{ bar.p50Ms }} / {{ bar.p99Ms }} ms</text>
           @endforeach

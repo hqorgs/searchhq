@@ -102,28 +102,28 @@ async function copyMigrationScript(): Promise<void> {
       </div>
       <div class="p-4 sm:p-6">
         <svg class="h-auto w-full" viewBox="0 0 820 130" fill="none" role="img" aria-label="Four-stage migration flow from {{ name }} to SearchHQ">
-          <rect x="16" y="22" width="178" height="86" rx="11" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" stroke-width="1.5" />
+          <rect x="16" y="22" width="178" height="86" rx="11" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent)" stroke-width="1.4" />
           <text x="32" y="48" fill="var(--shq-color-accent-soft-ink)" font-size="10.5" font-weight="700" font-family="var(--shq-font-mono)">STEP 1 · READY</text>
           <text x="32" y="72" fill="var(--shq-color-fg)" font-size="12.5" font-weight="700" font-family="var(--shq-font-sans)">Project &amp; Keys</text>
           <text x="32" y="92" fill="var(--shq-color-fg-muted)" font-size="10.5" font-family="var(--shq-font-sans)">Admin + search keys</text>
-          <path d="M194 65 L220 65" stroke="var(--shq-color-accent-solid)" stroke-width="1.8" />
+          <path d="M194 65 L220 65" stroke="var(--shq-color-accent)" stroke-width="1.8" />
 
           <rect x="220" y="22" width="178" height="86" rx="11" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
           <text x="236" y="48" fill="var(--shq-color-fg-muted)" font-size="10.5" font-weight="700" font-family="var(--shq-font-mono)">STEP 2 · IMPORT</text>
           <text x="236" y="72" fill="var(--shq-color-fg)" font-size="12.5" font-weight="700" font-family="var(--shq-font-sans)">Schema &amp; Docs</text>
           <text x="236" y="92" fill="var(--shq-color-fg-muted)" font-size="10.5" font-family="var(--shq-font-sans)">Same JSON payload</text>
-          <path d="M398 65 L424 65" stroke="var(--shq-color-accent-solid)" stroke-width="1.8" />
+          <path d="M398 65 L424 65" stroke="var(--shq-color-accent)" stroke-width="1.8" />
 
           <rect x="424" y="22" width="178" height="86" rx="11" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
           <text x="440" y="48" fill="var(--shq-color-fg-muted)" font-size="10.5" font-weight="700" font-family="var(--shq-font-mono)">STEP 3 · VERIFY</text>
           <text x="440" y="72" fill="var(--shq-color-fg)" font-size="12.5" font-weight="700" font-family="var(--shq-font-sans)">Shadow Queries</text>
           <text x="440" y="92" fill="var(--shq-color-fg-muted)" font-size="10.5" font-family="var(--shq-font-sans)">Compare hits &amp; facets</text>
-          <path d="M602 65 L628 65" stroke="var(--shq-color-accent-solid)" stroke-width="1.8" />
+          <path d="M602 65 L628 65" stroke="var(--shq-color-accent)" stroke-width="1.8" />
 
-          <rect x="628" y="22" width="176" height="86" rx="11" fill="var(--shq-color-accent-solid)" />
-          <text x="644" y="48" fill="#c7d2fe" font-size="10.5" font-weight="700" font-family="var(--shq-font-mono)">STEP 4 · SWITCH</text>
+          <rect x="628" y="22" width="176" height="86" rx="11" fill="#18181b" stroke="#3f3f46" stroke-width="1.2" />
+          <text x="644" y="48" fill="#fb923c" font-size="10.5" font-weight="700" font-family="var(--shq-font-mono)">STEP 4 · SWITCH</text>
           <text x="644" y="72" fill="#ffffff" font-size="12.5" font-weight="700" font-family="var(--shq-font-sans)">Swap Host URL</text>
-          <text x="644" y="92" fill="#e0e7ff" font-size="10.5" font-family="var(--shq-font-sans)">Keep existing client</text>
+          <text x="644" y="92" fill="#d4d4d8" font-size="10.5" font-family="var(--shq-font-sans)">Keep existing client</text>
         </svg>
       </div>
     </figure>
