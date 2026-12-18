@@ -72,6 +72,7 @@ const probes = state<ProbeRow[]>([])
 async function runLiveProbe(): Promise<void> {
   probing.set(true)
   const targets = [
+    { label: 'Control Plane Health (/api/health)', url: '/api/health' },
     { label: 'Instant-Search Demo API (/api/demo/search)', url: '/api/demo/search?q=raft&stem=en&typos=1' },
     { label: 'Web Components Manifest (/elements/manifest.json)', url: '/elements/manifest.json' },
   ]
@@ -119,7 +120,7 @@ async function runLiveProbe(): Promise<void> {
       </button>
     </div>
 
-    <div :if="probes().length > 0" class="grid gap-3 sm:grid-cols-2 mt-6">
+    <div :if="probes().length > 0" class="grid gap-3 sm:grid-cols-3 mt-6">
       <div :for="row in probes()" class="flex gap-3 items-center justify-between px-4 py-3 bg-panel border border-line rounded-control">
         <div class="min-w-0">
           <p class="font-medium text-fg text-xs truncate">{{ row.label }}</p>

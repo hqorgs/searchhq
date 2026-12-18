@@ -35,4 +35,6 @@
 - Migrate from Meilisearch: https://searchhq.org/migrate/meilisearch
 - Hosted Elements Entry: https://searchhq.org/searchhq-elements.js
 - Hosted Elements SRI Manifest: https://searchhq.org/elements/manifest.json
+- OpenAPI 3.1 Spec: https://searchhq.org/api/openapi.json
+- Health Endpoint: https://searchhq.org/api/health
 - Sitemap: https://searchhq.org/sitemap.xml

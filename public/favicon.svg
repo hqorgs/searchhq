@@ -1,11 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <defs>
-    <linearGradient id="shq-tile" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="100%" stop-color="#f1f2f4"/>
-    </linearGradient>
-  </defs>
-  <rect x="1.5" y="1.5" width="61" height="61" rx="16" fill="url(#shq-tile)" stroke="#e4e4e7" stroke-width="1.5"/>
-  <circle cx="29.5" cy="29.5" r="13.5" stroke="#262628" stroke-width="5.8"/>
-  <path d="M39.5 39.5L47.2 47.2" stroke="#262628" stroke-width="5.8" stroke-linecap="round"/>
+  <style>
+    .tile { fill: #f8f8f7; stroke: #d8d8d4; }
+    .ring { stroke: #18181b; }
+    .handle { stroke: #18181b; }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #141416; stroke: #2e2e36; }
+      .ring { stroke: #fafafa; }
+      .handle { stroke: #fb923c; }
+    }
+  </style>
+  <rect class="tile" x="1.5" y="1.5" width="61" height="61" rx="16" stroke-width="1.5"/>
+  <circle class="ring" cx="29.5" cy="29.5" r="13.5" stroke-width="5.8"/>
+  <path class="handle" d="M39.5 39.5L47.2 47.2" stroke-width="5.8" stroke-linecap="round"/>
 </svg>

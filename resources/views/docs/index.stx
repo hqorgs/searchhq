@@ -53,6 +53,7 @@ const docsIndex = encodeURIComponent(JSON.stringify(
       <a href="/docs/web-component" class="inline-flex items-center px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">Web Components</a>
       <a href="/demo" class="inline-flex items-center px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">Interactive demo</a>
       <a href="/benchmarks" class="inline-flex items-center px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">Benchmarks</a>
+      <a href="/api/openapi.json" class="inline-flex gap-1.5 items-center px-4 py-2 font-mono text-fg text-xs bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">OpenAPI 3.1 JSON</a>
     </div>
   </div>
 </section>
