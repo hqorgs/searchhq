@@ -3,6 +3,8 @@ import { benchmarkRun } from '~/resources/data/benchmarks'
 
 const pageTitle = 'Benchmarks'
 const pageDescription = 'Reproducible latency, memory, disk and ANN recall benchmarks for zig-search, with exact commands to run them yourself.'
+const canonicalPath = '/benchmarks'
+const navActive = '/benchmarks'
 
 const rssMb = (benchmarkRun.zigSearch.rssBytes / (1024 * 1024)).toFixed(1)
 const diskMb = (benchmarkRun.zigSearch.diskBytes / (1024 * 1024)).toFixed(2)
@@ -13,15 +15,26 @@ const recallDashOffset = Number((251.2 * (1 - benchmarkRun.vectorAnn.recallAt10)
 const maxP99 = Math.max(...benchmarkRun.zigSearch.queries.map(q => q.p99Ms), 1)
 const maxQps = Math.max(...benchmarkRun.zigSearch.queries.map(q => q.qps), 1)
 
-const latencyBars = benchmarkRun.zigSearch.queries.map((row, idx) => ({
+const chartRows = benchmarkRun.zigSearch.queries.map(row => ({
   ...row,
-  y: 26 + idx * 46,
-  p50W: Math.max(8, Math.round((row.p50Ms / maxP99) * 340)),
-  p95W: Math.max(12, Math.round((row.p95Ms / maxP99) * 340)),
-  p99W: Math.max(16, Math.round((row.p99Ms / maxP99) * 340)),
-  qpsW: Math.max(18, Math.round((row.qps / maxQps) * 320)),
+  p50Pct: Math.max(4, Math.min(100, Math.round((row.p50Ms / maxP99) * 100))),
+  p95Pct: Math.max(7, Math.min(100, Math.round((row.p95Ms / maxP99) * 100))),
+  p99Pct: Math.max(10, Math.min(100, Math.round((row.p99Ms / maxP99) * 100))),
+  qpsPct: Math.max(10, Math.min(100, Math.round((row.qps / maxQps) * 100))),
 }))
-const chartHeight = 36 + latencyBars.length * 46
+
+const productionGates = [
+  { metric: 'Steady resident RAM (15.5M streets)', baseline: '3.5 GB heap', target: '<= 1 GB RSS (page cache)' },
+  { metric: 'Bulk import memory & speed', baseline: '> 2x steady · 28-42k docs/s', target: '<= 1 GB · >= 100k docs/s' },
+  { metric: 'One-letter last-word prefix ("hopeman c")', baseline: '300-1,300 ms', target: '< 10 ms (precomputed top-K)' },
+  { metric: 'High-frequency word ("rue", 900k hits)', baseline: '400 ms uncached', target: '< 10 ms (block-max WAND)' },
+  { metric: 'Load mix on 4 vCPU box', baseline: 'p95 111-173 ms · 80-140 q/s', target: 'p95 < 20 ms · >= 1,000 q/s' },
+  { metric: 'Build new release beside live index', baseline: 'OOM (does not fit)', target: 'Zero dropped searches (atomic alias)' },
+]
+</script>
+
+<script client>
+const chartView = state<'latency' | 'throughput'>('latency')
 </script>
 
 @extends('default')
@@ -36,28 +49,28 @@ const chartHeight = 36 + latencyBars.length * 46
     </div>
     <h1 id="bench-title" class="mt-5 font-bold text-4xl text-fg tracking-tight sm:text-5xl">Live benchmarks</h1>
     <p class="mt-4 max-w-2xl text-fg-muted text-lg">
-      Every chart and figure below comes straight from a recorded run of the open-source harness in <code class="font-mono text-fg">zig-search/bench/</code> with result caching disabled (<code class="font-mono text-fg">--cache-mb 0</code>).
+      Every chart and figure below comes straight from a recorded run of the open-source harness in <code class="px-1.5 py-0.5 font-mono text-fg text-sm bg-surface border border-line rounded-md">zig-search/bench/</code> with result caching disabled (<code class="px-1.5 py-0.5 font-mono text-fg text-sm bg-surface border border-line rounded-md">--cache-mb 0</code>).
     </p>
 
-    <dl class="grid gap-4 sm:grid-cols-4 mt-8">
+    <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mt-8">
       <div class="p-5 bg-panel border border-line rounded-panel shadow-sm">
         <dt class="font-mono text-fg-muted text-xs uppercase">Resident RAM (RSS)</dt>
-        <dd class="mt-1.5 font-bold text-3xl text-fg tracking-tight">{{ rssMb }} MB</dd>
+        <dd class="mt-1.5 font-bold font-mono text-3xl text-fg tracking-tight">{{ rssMb }} MB</dd>
         <p class="mt-1 text-fg-soft text-xs">OS page cache + runtime</p>
       </div>
       <div class="p-5 bg-panel border border-line rounded-panel shadow-sm">
         <dt class="font-mono text-fg-muted text-xs uppercase">On-disk index</dt>
-        <dd class="mt-1.5 font-bold text-3xl text-fg tracking-tight">{{ diskMb }} MB</dd>
+        <dd class="mt-1.5 font-bold font-mono text-3xl text-fg tracking-tight">{{ diskMb }} MB</dd>
         <p class="mt-1 text-fg-soft text-xs">Immutable .zseg files</p>
       </div>
       <div class="p-5 bg-panel border border-line rounded-panel shadow-sm">
         <dt class="font-mono text-fg-muted text-xs uppercase">Bulk import</dt>
-        <dd class="mt-1.5 font-bold text-3xl text-accent tracking-tight">{{ benchmarkRun.zigSearch.importDocsPerSec.toLocaleString() }}</dd>
+        <dd class="mt-1.5 font-bold font-mono text-3xl text-accent tracking-tight">{{ benchmarkRun.zigSearch.importDocsPerSec.toLocaleString() }}</dd>
         <p class="mt-1 text-fg-soft text-xs">docs / second</p>
       </div>
       <div class="p-5 bg-panel border border-line rounded-panel shadow-sm">
         <dt class="font-mono text-fg-muted text-xs uppercase">Vector recall@10</dt>
-        <dd class="mt-1.5 font-bold text-3xl text-success tracking-tight">{{ recallPct }}%</dd>
+        <dd class="mt-1.5 font-bold font-mono text-3xl text-success tracking-tight">{{ recallPct }}%</dd>
         <p class="mt-1 text-fg-soft text-xs">int8 HNSW · {{ benchmarkRun.vectorAnn.p50Us }} µs p50</p>
       </div>
     </dl>
@@ -65,36 +78,88 @@ const chartHeight = 36 + latencyBars.length * 46
 </section>
 
 <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
-  <!-- Visual Charts Grid -->
+  <!-- Visual Charts Grid (100% responsive HTML/CSS bars, zero SVG clipping) -->
   <div class="grid gap-6 lg:grid-cols-12">
-    <!-- Query Latency Distribution Chart -->
     <figure class="overflow-hidden lg:col-span-7 bg-panel border border-line rounded-panel site-diagram">
-      <div class="flex flex-wrap gap-2 items-center justify-between px-6 py-4 bg-surface/80 border-b border-line">
+      <div class="flex flex-wrap gap-3 items-center justify-between px-6 py-4 bg-surface/80 border-b border-line">
         <div>
-          <p class="font-medium font-mono text-accent text-xs uppercase">Uncached HTTP Latency</p>
-          <h2 class="mt-0.5 font-semibold text-base text-fg">p50 vs p95 vs p99 per query (ms)</h2>
+          <p class="font-medium font-mono text-accent text-xs uppercase">Uncached HTTP Benchmark</p>
+          <h2 class="mt-0.5 font-semibold text-base text-fg">
+            {{ chartView() === 'latency' ? 'p50 vs p95 vs p99 latency per query (ms)' : 'Single-client sequential throughput (q/s)' }}
+          </h2>
         </div>
-        <div class="flex gap-3 font-mono text-[11px] text-fg-muted">
-          <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-accent-solid rounded-sm"></span>p50</span>
-          <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 rounded-sm" style="background:#ea580c"></span>p95</span>
-          <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-amber-400 rounded-sm"></span>p99</span>
+        <div class="inline-flex gap-1 p-1 text-xs bg-panel border border-line rounded-control" role="tablist" aria-label="Benchmark chart metric">
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="chartView() === 'latency' ? 'true' : 'false'"
+            @click="chartView.set('latency')"
+            :class="chartView() === 'latency' ? 'px-2.5 py-1 font-medium bg-accent-solid text-accent-ink rounded-md' : 'px-2.5 py-1 text-fg-muted hover:text-fg rounded-md'"
+          >Latency (ms)</button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="chartView() === 'throughput' ? 'true' : 'false'"
+            @click="chartView.set('throughput')"
+            :class="chartView() === 'throughput' ? 'px-2.5 py-1 font-medium bg-accent-solid text-accent-ink rounded-md' : 'px-2.5 py-1 text-fg-muted hover:text-fg rounded-md'"
+          >Throughput (q/s)</button>
         </div>
       </div>
-      <div class="p-5">
-        <svg class="h-auto w-full" viewBox="0 0 640 {{ chartHeight }}" fill="none" role="img" aria-label="Horizontal bar chart comparing p50, p95, and p99 HTTP latency across queries">
-          @foreach(latencyBars as bar)
-            <text x="8" y="{{ bar.y + 4 }}" fill="var(--shq-color-fg)" font-size="11.5" font-weight="600" font-family="var(--shq-font-sans)">{{ bar.label }}</text>
-            <rect x="210" y="{{ bar.y - 10 }}" width="340" height="22" rx="6" fill="var(--shq-color-surface)" stroke="var(--shq-color-line)" stroke-width="1" />
-            <rect x="210" y="{{ bar.y - 10 }}" width="{{ bar.p99W }}" height="22" rx="6" fill="#fbbf24" fill-opacity="0.38" />
-            <rect x="210" y="{{ bar.y - 10 }}" width="{{ bar.p95W }}" height="22" rx="6" fill="#ea580c" fill-opacity="0.62" />
-            <rect x="210" y="{{ bar.y - 10 }}" width="{{ bar.p50W }}" height="22" rx="6" fill="var(--shq-color-accent-solid)" />
-            <text x="560" y="{{ bar.y + 4 }}" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-mono)">{{ bar.p50Ms }} / {{ bar.p99Ms }} ms</text>
+
+      <!-- Latency view -->
+      <div :if="chartView() === 'latency'" class="p-6">
+        <div class="flex flex-wrap gap-4 items-center justify-between mb-5 font-mono text-[11px] text-fg-muted">
+          <div class="flex gap-3">
+            <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-accent-solid rounded-sm"></span>p50</span>
+            <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 rounded-sm" style="background:#ea580c"></span>p95</span>
+            <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-amber-400 rounded-sm"></span>p99</span>
+          </div>
+          <span>Lower is better</span>
+        </div>
+
+        <ul class="space-y-4">
+          @foreach(chartRows as bar)
+            <li>
+              <div class="flex gap-3 items-baseline justify-between mb-1.5">
+                <span class="font-medium text-fg text-xs truncate sm:text-sm">{{ bar.label }}</span>
+                <span class="shrink-0 font-mono text-[11.5px] text-fg-muted">
+                  <strong class="text-fg">{{ bar.p50Ms }}</strong> / {{ bar.p95Ms }} / {{ bar.p99Ms }} ms
+                </span>
+              </div>
+              <div class="overflow-hidden relative h-5 w-full bg-surface border border-line rounded-md">
+                <div class="absolute inset-y-0 left-0 rounded-md" style="width:{{ bar.p99Pct }}%;background:rgba(251,191,36,0.4)"></div>
+                <div class="absolute inset-y-0 left-0 rounded-md" style="width:{{ bar.p95Pct }}%;background:rgba(234,88,12,0.68)"></div>
+                <div class="absolute inset-y-0 left-0 bg-accent-solid rounded-md" style="width:{{ bar.p50Pct }}%"></div>
+              </div>
+            </li>
           @endforeach
-        </svg>
+        </ul>
+      </div>
+
+      <!-- Throughput view -->
+      <div :if="chartView() === 'throughput'" class="p-6">
+        <div class="flex items-center justify-between mb-5 font-mono text-[11px] text-fg-muted">
+          <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-success rounded-sm"></span>Sequential HTTP q/s</span>
+          <span class="px-2 py-0.5 text-success-soft-ink bg-success-soft rounded-pill">Higher is better</span>
+        </div>
+
+        <ul class="space-y-4">
+          @foreach(chartRows as bar)
+            <li>
+              <div class="flex gap-3 items-baseline justify-between mb-1.5">
+                <span class="font-medium text-fg text-xs truncate sm:text-sm">{{ bar.label }}</span>
+                <span class="shrink-0 font-mono font-semibold text-success text-xs">{{ bar.qps.toLocaleString() }} q/s</span>
+              </div>
+              <div class="overflow-hidden h-5 w-full bg-surface border border-line rounded-md">
+                <div class="h-full bg-success/85 rounded-md" style="width:{{ bar.qpsPct }}%"></div>
+              </div>
+            </li>
+          @endforeach
+        </ul>
       </div>
     </figure>
 
-    <!-- Vector ANN Recall Gauge + Throughput Summary -->
+    <!-- Vector ANN Recall Gauge + Reproducible Harness -->
     <div class="flex flex-col gap-6 lg:col-span-5">
       <figure class="overflow-hidden bg-panel border border-line rounded-panel site-diagram">
         <div class="px-6 py-4 bg-surface/80 border-b border-line">
@@ -129,29 +194,8 @@ const chartHeight = 36 + latencyBars.length * 46
     </div>
   </div>
 
-  <!-- Sequential Throughput Bar Chart -->
-  <figure class="overflow-hidden mt-8 bg-panel border border-line rounded-panel site-diagram">
-    <div class="flex flex-wrap gap-2 items-center justify-between px-6 py-4 bg-surface/80 border-b border-line">
-      <div>
-        <p class="font-medium font-mono text-accent text-xs uppercase">Single-Client Sequential Throughput</p>
-        <h2 class="mt-0.5 font-semibold text-base text-fg">Queries per second (q/s), uncached HTTP</h2>
-      </div>
-      <span class="px-2.5 py-1 font-mono text-[11px] text-success-soft-ink bg-success-soft rounded-pill">Higher is better</span>
-    </div>
-    <div class="p-5">
-      <svg class="h-auto w-full" viewBox="0 0 640 {{ chartHeight }}" fill="none" role="img" aria-label="Horizontal bar chart showing sequential HTTP queries per second across benchmark queries">
-        @foreach(latencyBars as bar)
-          <text x="8" y="{{ bar.y + 4 }}" fill="var(--shq-color-fg)" font-size="11.5" font-weight="600" font-family="var(--shq-font-sans)">{{ bar.label }}</text>
-          <rect x="210" y="{{ bar.y - 10 }}" width="320" height="22" rx="6" fill="var(--shq-color-surface)" stroke="var(--shq-color-line)" stroke-width="1" />
-          <rect x="210" y="{{ bar.y - 10 }}" width="{{ bar.qpsW }}" height="22" rx="6" fill="var(--shq-color-success)" fill-opacity="0.82" />
-          <text x="540" y="{{ bar.y + 4 }}" fill="var(--shq-color-fg)" font-size="11" font-weight="600" font-family="var(--shq-font-mono)">{{ bar.qps.toLocaleString() }} q/s</text>
-        @endforeach
-      </svg>
-    </div>
-  </figure>
-
   <!-- Full-text & prefix table -->
-  <section class="mt-10 p-6 bg-panel border border-line rounded-panel">
+  <section class="mt-8 p-6 bg-panel border border-line rounded-panel">
     <h2 class="font-semibold text-fg text-lg">Full-text &amp; prefix query latencies (uncached HTTP)</h2>
     <div class="overflow-x-auto mt-4">
       <table class="w-full text-sm">
@@ -180,6 +224,36 @@ const chartHeight = 36 + latencyBars.length * 46
       </table>
     </div>
   </section>
+
+  <!-- MapsHQ 15.5M Streets Production Engineering Gates -->
+  <section class="mt-8 p-6 bg-panel border border-line rounded-panel" aria-labelledby="gates-title">
+    <div class="flex flex-wrap gap-3 items-baseline justify-between">
+      <div>
+        <h2 id="gates-title" class="font-semibold text-fg text-lg">MapsHQ 15.5M-street production release gates</h2>
+        <p class="mt-1 text-fg-muted text-sm">Measured Typesense 30.2 pain points on MapsHQ vs. the hard engineering gates zig-search is built to clear.</p>
+      </div>
+      <a href="/compare/typesense" class="font-medium text-link text-sm hover:text-link-hover">Compare vs Typesense &rarr;</a>
+    </div>
+    <div class="overflow-x-auto mt-4">
+      <table class="w-full text-sm">
+        <thead class="text-fg-muted text-left text-xs border-b border-line">
+          <tr>
+            <th class="pr-4 py-2.5 font-medium">Workload / Gate</th>
+            <th class="px-3 py-2.5 font-medium">Typesense 30.2 (measured)</th>
+            <th class="pl-3 py-2.5 font-medium">zig-search gate</th>
+          </tr>
+        </thead>
+        <tbody class="divide-line divide-y">
+          @foreach(productionGates as gate)
+            <tr>
+              <td class="pr-4 py-2.5 font-medium text-fg">{{ gate.metric }}</td>
+              <td class="px-3 py-2.5 font-mono text-fg-muted text-xs">{{ gate.baseline }}</td>
+              <td class="pl-3 py-2.5 font-mono font-semibold text-success text-xs">{{ gate.target }}</td>
+            </tr>
+          @endforeach
+        </tbody>
+      </table>
+    </div>
+  </section>
 </div>
-<CallToAction />
 @endsection
