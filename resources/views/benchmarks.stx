@@ -119,13 +119,36 @@ const chartHeight = 36 + latencyBars.length * 46
 
       <div class="p-6 bg-panel border border-line rounded-panel">
         <p class="font-medium font-mono text-accent text-xs uppercase">Reproduce locally</p>
-        <pre class="overflow-x-auto mt-2.5 p-3 font-mono text-fg text-xs bg-surface border border-line rounded-control">{{ benchmarkRun.command }}</pre>
-        <p class="mt-2.5 text-fg-muted text-xs">
+        <div class="mt-3">
+          <CodeSample label="Benchmark harness" :code="benchmarkRun.command" />
+        </div>
+        <p class="mt-3 text-fg-muted text-xs">
           Recorded {{ benchmarkRun.generatedAt }} · {{ benchmarkRun.machine.cpuModel }} ({{ benchmarkRun.machine.cpuCount }} cores, {{ benchmarkRun.machine.platform }}/{{ benchmarkRun.machine.arch }}) · {{ benchmarkRun.dataset.documents.toLocaleString() }} docs · {{ benchmarkRun.dataset.buildMode }}
         </p>
       </div>
     </div>
   </div>
+
+  <!-- Sequential Throughput Bar Chart -->
+  <figure class="overflow-hidden mt-8 bg-panel border border-line rounded-panel site-diagram">
+    <div class="flex flex-wrap gap-2 items-center justify-between px-6 py-4 bg-surface/80 border-b border-line">
+      <div>
+        <p class="font-medium font-mono text-accent text-xs uppercase">Single-Client Sequential Throughput</p>
+        <h2 class="mt-0.5 font-semibold text-base text-fg">Queries per second (q/s) — uncached HTTP</h2>
+      </div>
+      <span class="px-2.5 py-1 font-mono text-[11px] text-success-soft-ink bg-success-soft rounded-pill">Higher is better</span>
+    </div>
+    <div class="p-5">
+      <svg class="h-auto w-full" viewBox="0 0 640 {{ chartHeight }}" fill="none" role="img" aria-label="Horizontal bar chart showing sequential HTTP queries per second across benchmark queries">
+        @foreach(latencyBars as bar)
+          <text x="8" y="{{ bar.y + 4 }}" fill="var(--shq-color-fg)" font-size="11.5" font-weight="600" font-family="var(--shq-font-sans)">{{ bar.label }}</text>
+          <rect x="210" y="{{ bar.y - 10 }}" width="320" height="22" rx="6" fill="var(--shq-color-surface)" stroke="var(--shq-color-line)" stroke-width="1" />
+          <rect x="210" y="{{ bar.y - 10 }}" width="{{ bar.qpsW }}" height="22" rx="6" fill="var(--shq-color-success)" fill-opacity="0.82" />
+          <text x="540" y="{{ bar.y + 4 }}" fill="var(--shq-color-fg)" font-size="11" font-weight="600" font-family="var(--shq-font-mono)">{{ bar.qps.toLocaleString() }} q/s</text>
+        @endforeach
+      </svg>
+    </div>
+  </figure>
 
   <!-- Full-text & prefix table -->
   <section class="mt-10 p-6 bg-panel border border-line rounded-panel">
