@@ -91,6 +91,7 @@ describe('marketing pages', () => {
         const { status, html } = await page('features/[feature].stx', { feature: feature.slug })
         expect(status, feature.slug).toBe(200)
         expect(html, feature.slug).toContain(`>${feature.name}</h1>`)
+        expect(html, feature.slug).toContain(`data-feature-diagram="${feature.slug}"`)
         expect(html, feature.slug).toContain('data-status="in-development"')
         expect(html, feature.slug).toMatch(new RegExp(`<link rel="canonical" href="[^"]*/features/${feature.slug}"`))
         for (const point of feature.points)

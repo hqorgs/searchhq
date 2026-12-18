@@ -3,8 +3,7 @@
 <script server>
 /**
  * Every feature (/features), family by family, each linking to its own page
- * (resources/views/features/[feature].stx). The same list fills the header's
- * Features menu (resources/components/SiteHeader.stx).
+ * (resources/views/features/[feature].stx) with bespoke architecture diagrams.
  */
 import { featureFamilies } from '~/resources/data/features'
 
@@ -16,14 +15,19 @@ const families = featureFamilies
 </script>
 
 <section class="border-b border-line site-hero" aria-labelledby="features-title">
+  <div class="site-grid" aria-hidden="true"></div>
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
     <StatusNote text="In development. These pages describe what is being built; none of it is available yet." />
-    <h1 id="features-title" class="mt-5 max-w-3xl font-semibold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Everything a search service needs, on an engine built to be light</h1>
-    <p class="mt-5 max-w-2xl text-fg-muted text-lg">SearchHQ is hosted zig-search. Each feature below has a page that says what it does and how it is built.</p>
+    <h1 id="features-title" class="mt-5 max-w-3xl font-bold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Everything a search service needs, on an engine built to be light</h1>
+    <p class="mt-5 max-w-2xl text-fg-muted text-lg">SearchHQ is hosted zig-search. Open any feature below to inspect its architecture diagram, request shape, and implementation design.</p>
     <nav class="flex flex-wrap gap-2 mt-8" aria-label="Feature families">
       @foreach(families as family)
-        <a href="#{{ family.id }}" class="inline-flex gap-2 items-center px-3 py-1.5 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line rounded-pill transition-colors"><span class="size-4 text-accent {{ family.icon }}" aria-hidden="true"></span>{{ family.title }}</a>
+        <a href="#{{ family.id }}" class="inline-flex gap-2 items-center px-3.5 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line rounded-pill hover:border-accent transition-colors">
+          <span class="size-4 text-accent {{ family.icon }}" aria-hidden="true"></span>
+          <span>{{ family.title }}</span>
+          <span class="px-1.5 py-0.5 font-mono text-[11px] text-fg-muted bg-surface rounded-pill">{{ family.features.length }}</span>
+        </a>
       @endforeach
     </nav>
   </div>
@@ -31,20 +35,33 @@ const families = featureFamilies
 
 <div class="mx-auto px-4 py-6 sm:px-6 sm:py-10 max-w-6xl">
   @foreach(families as family)
-    <section id="{{ family.id }}" class="py-8 sm:py-10 scroll-mt-20" aria-labelledby="family-{{ family.id }}">
-      <div class="flex gap-4 items-start">
-        <span class="grid place-items-center shrink-0 size-11 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-6 {{ family.icon }}"></span></span>
-        <div class="min-w-0">
-          <h2 id="family-{{ family.id }}" class="font-semibold text-2xl text-fg tracking-tight">{{ family.title }}</h2>
-          <p class="mt-1 max-w-2xl text-fg-muted">{{ family.body }}</p>
+    <section id="{{ family.id }}" class="py-8 sm:py-10 border-b border-line last:border-b-0 scroll-mt-20" aria-labelledby="family-{{ family.id }}">
+      <div class="flex flex-wrap gap-4 items-start justify-between">
+        <div class="flex gap-4 items-start">
+          <span class="grid place-items-center shrink-0 size-11 text-accent-ink bg-accent-solid rounded-control shadow-sm" aria-hidden="true"><span class="size-6 {{ family.icon }}"></span></span>
+          <div class="min-w-0">
+            <h2 id="family-{{ family.id }}" class="font-semibold text-2xl text-fg tracking-tight">{{ family.title }}</h2>
+            <p class="mt-1 max-w-2xl text-fg-muted">{{ family.body }}</p>
+          </div>
         </div>
+        <span class="px-2.5 py-1 font-mono text-fg-muted text-xs bg-surface border border-line rounded-pill">{{ family.features.length }} capabilities</span>
       </div>
-      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-6">
+      <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mt-6">
         @foreach(family.features as feature)
           <li class="flex">
-            <a href="/features/{{ feature.slug }}" class="flex flex-1 flex-col p-5 bg-panel border border-line rounded-panel hover:border-accent site-card">
-              <span class="font-semibold text-fg">{{ feature.name }}</span>
-              <span class="mt-2 text-fg-muted text-sm">{{ feature.tagline }}</span>
+            <a href="/features/{{ feature.slug }}" class="flex flex-1 flex-col justify-between p-5 bg-panel border border-line rounded-panel hover:border-accent group site-card">
+              <div>
+                <div class="flex gap-3 items-center justify-between">
+                  <span class="grid place-items-center shrink-0 size-9 text-accent bg-accent-soft rounded-control" aria-hidden="true"><span class="size-4 {{ feature.icon }}"></span></span>
+                  <span class="font-mono text-[11px] text-fg-soft">Diagram + design</span>
+                </div>
+                <span class="block mt-4 font-semibold text-base text-fg group-hover:text-accent transition-colors">{{ feature.name }}</span>
+                <span class="block mt-2 leading-relaxed text-fg-muted text-sm">{{ feature.tagline }}</span>
+              </div>
+              <span class="inline-flex gap-1 items-center mt-4 font-medium text-accent text-xs">
+                Inspect architecture
+                <span class="size-3.5 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
+              </span>
             </a>
           </li>
         @endforeach

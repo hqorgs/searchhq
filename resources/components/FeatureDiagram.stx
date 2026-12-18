@@ -1,0 +1,28 @@
+{{-- Renders the bespoke technical SVG architecture visualization for a feature slug.
+  Props: `slug` (string matching a key in resources/data/featureDiagrams.ts). --}}
+<script server>
+import { getFeatureDiagram } from '~/resources/data/featureDiagrams'
+
+const slug = String($props.slug || '')
+export const diagram = getFeatureDiagram(slug)
+</script>
+
+@if(diagram)
+<figure class="overflow-hidden bg-panel border border-line rounded-panel shadow-sm site-diagram" data-feature-diagram="{{ slug }}">
+  <div class="flex flex-wrap gap-2 items-center justify-between px-6 py-4 bg-surface/80 border-b border-line">
+    <div>
+      <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">{{ diagram.eyebrow }}</p>
+      <h2 class="mt-1 font-semibold text-base text-fg sm:text-lg">{{ diagram.title }}</h2>
+    </div>
+    <span class="px-2.5 py-1 font-mono text-[11px] text-fg-muted bg-panel border border-line rounded-pill">Architecture</span>
+  </div>
+  <div class="p-4 sm:p-6">
+    <svg class="h-auto w-full" viewBox="{{ diagram.viewBox }}" fill="none" role="img" aria-label="{{ diagram.ariaLabel }}">
+      {!! diagram.svgInner !!}
+    </svg>
+  </div>
+  <figcaption class="px-6 py-3.5 text-fg-muted text-sm bg-surface/60 border-line border-t">
+    {{ diagram.caption }}
+  </figcaption>
+</figure>
+@endif
