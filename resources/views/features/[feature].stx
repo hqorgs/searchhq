@@ -43,7 +43,7 @@ const nextFeature = currentIndex >= 0 && currentIndex < features.length - 1 ? fe
           </ol>
         </nav>
         <div class="flex gap-4 items-center mt-6">
-          <span class="grid place-items-center shrink-0 size-12 text-accent-ink bg-accent-solid rounded-control shadow-sm" aria-hidden="true"><span class="size-6 {{ feature.icon }}"></span></span>
+          <span class="grid place-items-center shrink-0 size-11 text-fg bg-surface border border-line rounded-control shadow-xs" aria-hidden="true"><span class="size-5 text-accent {{ feature.icon }}"></span></span>
           <h1 id="feature-title" class="font-semibold text-3xl text-fg tracking-tight sm:text-4xl xl:text-5xl site-balance">{{ name }}</h1>
         </div>
         <p class="mt-6 font-medium text-fg text-xl sm:text-2xl site-balance">{{ feature.tagline }}</p>
@@ -110,9 +110,9 @@ const nextFeature = currentIndex >= 0 && currentIndex < features.length - 1 ? fe
       <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-6">
         @foreach(related as item)
           <li class="flex">
-            <a href="/features/{{ item.slug }}" class="flex flex-1 flex-col p-5 bg-panel border border-line rounded-panel hover:border-accent site-card">
+            <a href="/features/{{ item.slug }}" class="flex flex-1 flex-col p-5 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
               <div class="flex gap-2.5 items-center">
-                <span class="grid place-items-center shrink-0 size-8 text-accent bg-accent-soft rounded-control" aria-hidden="true"><span class="size-4 {{ item.icon }}"></span></span>
+                <span class="grid place-items-center shrink-0 size-8 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 {{ item.icon }}"></span></span>
                 <span class="font-semibold text-fg">{{ item.name }}</span>
               </div>
               <span class="mt-3 text-fg-muted text-sm">{{ item.tagline }}</span>

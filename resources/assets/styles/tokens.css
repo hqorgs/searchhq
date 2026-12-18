@@ -324,7 +324,14 @@ samp {
 .site-balance { text-wrap: balance; }
 .site-code { box-shadow: 0 24px 60px -30px rgb(24 24 27 / 0.22); }
 .dark .site-code { box-shadow: 0 28px 70px -28px rgb(0 0 0 / 0.72); }
-.site-code-method { color: var(--shq-color-accent); font-weight: 600; }
+.site-code-method {
+  display: inline-block;
+  padding: 0.08rem 0.42rem;
+  border-radius: 4px;
+  color: #fb923c;
+  background: rgba(234, 88, 12, 0.16);
+  font-weight: 600;
+}
 .site-diagram {
   background: var(--shq-color-panel);
   box-shadow: var(--shq-shadow-sm);
