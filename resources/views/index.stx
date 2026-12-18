@@ -19,19 +19,19 @@ const apis = [
     href: '/features/typesense-api',
     tag: 'Drop-in SDK',
     title: 'Typesense-compatible',
-    body: 'Collections, JSONL import, search, multi_search, aliases, HMAC scoped keys, synonyms, curation overrides and presets.',
+    body: 'Collections, JSONL import, stemming (stem + locale), search, multi_search, aliases, HMAC scoped keys, synonyms, curation overrides and presets.',
   },
   {
     href: '/features/meilisearch-api',
     tag: 'Drop-in SDK',
     title: 'Meilisearch-compatible',
-    body: 'Schemaless indexes, documents, partial merges, all 14 settings endpoints, async tasks, federated multi-search and JWT tenant tokens.',
+    body: 'Schemaless indexes, partial merges, all 15 settings endpoints including localizedAttributes stemming, _formatted highlights, async tasks and JWT tenant tokens.',
   },
   {
     href: '/features/native-api',
     tag: 'Direct + FFI',
     title: 'Native v1 & Bun FFI',
-    body: 'Direct HTTP API for hybrid RRF, hard-link snapshots and multi-tenant namespaces — or embed zig-search in-process with zero server.',
+    body: 'Direct HTTP API for hybrid RRF, Raft quorum status, hard-link snapshots and multi-tenant namespaces — or embed zig-search in-process with zero server.',
   },
 ]
 
@@ -67,7 +67,7 @@ const hostingModes = [
     <div class="lg:col-span-6 min-w-0">
       <div class="site-pill-live" data-status="launch-ready">
         <span class="site-pulse-dot" aria-hidden="true"></span>
-        <span>zig-search v0.1.1 · Open-source engine · Free tier live</span>
+        <span>zig-search · Stemming + Multi-writer Raft + Free tier live</span>
       </div>
       <h1 id="home-title" class="mt-5 font-bold text-4xl text-fg tracking-tight sm:text-5xl xl:leading-[1.06] xl:text-[3.5rem] site-balance">
         Search that keeps its index <span class="site-gradient-text">on disk, not in RAM</span>
@@ -88,18 +88,22 @@ const hostingModes = [
         </a>
       </div>
 
-      <dl class="grid gap-4 grid-cols-3 mt-10 pt-8 max-w-lg border-line border-t">
+      <dl class="grid gap-4 grid-cols-2 sm:grid-cols-4 mt-10 pt-8 border-line border-t">
         <div>
           <dt class="text-fg-muted text-xs">API Compatibility</dt>
-          <dd class="mt-1 font-semibold text-base text-fg">Native · TS · Meili</dd>
+          <dd class="mt-1 font-semibold text-fg text-sm">Native · TS · Meili</dd>
         </div>
         <div>
-          <dt class="text-fg-muted text-xs">Cloud Provisioning</dt>
-          <dd class="mt-1 font-semibold text-base text-fg">AWS · Hetzner · GCP</dd>
+          <dt class="text-fg-muted text-xs">Consensus &amp; HA</dt>
+          <dd class="mt-1 font-semibold text-fg text-sm">Multi-AZ Raft</dd>
         </div>
         <div>
           <dt class="text-fg-muted text-xs">Engine Storage</dt>
-          <dd class="mt-1 font-semibold text-base text-fg">mmap + HNSW</dd>
+          <dd class="mt-1 font-semibold text-fg text-sm">mmap + HNSW</dd>
+        </div>
+        <div>
+          <dt class="text-fg-muted text-xs">BYOC Clouds</dt>
+          <dd class="mt-1 font-semibold text-fg text-sm">AWS · Hetzner · GCP</dd>
         </div>
       </dl>
     </div>
@@ -110,6 +114,8 @@ const hostingModes = [
   </div>
 </section>
 
+<HomeLiveSearch />
+
 <section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="architecture-title">
   <div class="max-w-2xl">
     <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Architecture</p>
@@ -119,7 +125,7 @@ const hostingModes = [
 
   <ArchitectureDiagram />
 
-  <div class="grid gap-4 sm:grid-cols-2 mt-6">
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mt-6">
     <a href="/features/on-disk-indexes" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
       <div>
         <div class="flex gap-3 items-center">
@@ -202,6 +208,51 @@ const hostingModes = [
         <text x="252" y="36" fill="var(--shq-color-fg-muted)" font-size="10" font-family="var(--shq-font-mono)">partial: true</text>
       </svg>
     </a>
+
+    <a href="/features/languages" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+      <div>
+        <div class="flex gap-3 items-center">
+          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-translate"></span></span>
+          <h3 class="font-semibold text-fg text-lg">Zero-alloc multi-language stemming</h3>
+        </div>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">In-place Porter2 English plus French, German, Spanish, Portuguese, Italian and Dutch stemmers alongside Unicode folding and CJK bigrams — zero heap allocation per token.</p>
+      </div>
+      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
+        <rect x="0" y="14" width="112" height="36" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" />
+        <text x="12" y="36" fill="var(--shq-color-fg)" font-size="11" font-family="var(--shq-font-mono)">"running"</text>
+        <path d="M112 32H144" stroke="var(--shq-color-accent-solid)" stroke-width="1.8" />
+        <rect x="144" y="12" width="106" height="40" rx="8" fill="var(--shq-color-accent-solid)" />
+        <text x="156" y="30" fill="#ffffff" font-size="10" font-weight="700" font-family="var(--shq-font-mono)">Porter2 / FR</text>
+        <text x="156" y="44" fill="#c7d2fe" font-size="9.5" font-family="var(--shq-font-mono)">DE·ES·PT·IT·NL</text>
+        <path d="M250 32H280" stroke="var(--shq-color-success)" stroke-width="1.8" />
+        <rect x="280" y="14" width="80" height="36" rx="8" fill="var(--shq-color-success-soft)" stroke="var(--shq-color-success)" />
+        <text x="296" y="36" fill="var(--shq-color-success-soft-ink)" font-size="11.5" font-weight="700" font-family="var(--shq-font-mono)">"run"</text>
+      </svg>
+    </a>
+
+    <a href="/features/replicas-and-failover" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+      <div>
+        <div class="flex gap-3 items-center">
+          <span class="grid place-items-center shrink-0 size-10 text-accent-ink bg-accent-solid rounded-control" aria-hidden="true"><span class="size-5 i-hugeicons-copy-01"></span></span>
+          <h3 class="font-semibold text-fg text-lg">Multi-writer Raft consensus quorum</h3>
+        </div>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Three- or five-node multi-AZ Raft clusters with automatic leader election, follower write forwarding, CRC32 durable logs and private VPC /v1/raft/* isolation.</p>
+      </div>
+      <svg class="mt-5 h-16 w-full" viewBox="0 0 360 64" fill="none" aria-hidden="true">
+        <rect x="0" y="10" width="110" height="44" rx="8" fill="var(--shq-color-accent-solid)" />
+        <text x="12" y="29" fill="#ffffff" font-size="10" font-weight="700" font-family="var(--shq-font-mono)">LEADER AZ-A</text>
+        <text x="12" y="44" fill="#e0e7ff" font-size="9.5" font-family="var(--shq-font-mono)">quorum commit</text>
+        <path d="M110 24L142 18" stroke="var(--shq-color-accent-solid)" stroke-width="1.6" />
+        <path d="M110 40L142 46" stroke="var(--shq-color-accent-solid)" stroke-width="1.6" />
+        <rect x="142" y="6" width="104" height="22" rx="6" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" />
+        <text x="152" y="21" fill="var(--shq-color-accent-soft-ink)" font-size="9.5" font-weight="600" font-family="var(--shq-font-mono)">VOTER AZ-B</text>
+        <rect x="142" y="36" width="104" height="22" rx="6" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" />
+        <text x="152" y="51" fill="var(--shq-color-fg-muted)" font-size="9.5" font-family="var(--shq-font-mono)">VOTER AZ-C</text>
+        <rect x="256" y="12" width="104" height="40" rx="8" fill="var(--shq-color-success-soft)" stroke="var(--shq-color-success)" />
+        <text x="268" y="29" fill="var(--shq-color-success-soft-ink)" font-size="9.5" font-weight="700" font-family="var(--shq-font-mono)">CRC32 log</text>
+        <text x="268" y="44" fill="var(--shq-color-success-soft-ink)" font-size="9" font-family="var(--shq-font-mono)">auto-failover</text>
+      </svg>
+    </a>
   </div>
 </section>
 
@@ -257,6 +308,8 @@ const hostingModes = [
       </li>
     @endforeach
   </ul>
+  <HomeQuickstart />
+
   <p class="mt-6 text-fg-muted text-sm">
     Evaluating engines? Read the technical comparisons with
     <a href="/compare/typesense" class="font-medium text-link hover:text-link-hover">Typesense</a> and
