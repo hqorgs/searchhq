@@ -14,7 +14,7 @@ import {
   pricingQuestions,
 } from '../data/pricing'
 
-const pageTitle = 'Pricing — Flat subscription, your own cloud'
+const pageTitle = 'Pricing: flat subscription, your own cloud'
 const pageDescription = 'Simple flat pricing like Laravel Forge: $0 Free tier, $19/mo Hobby, $29/mo Pro, or $99/mo Business. Connect your own AWS, Hetzner, GCP or DigitalOcean account and pay your cloud bill directly with 0% markup.'
 
 const calcBootstrap = JSON.stringify({
@@ -201,7 +201,7 @@ function onSearchSlide(event: Event): void {
       Flat monthly pricing, <span class="site-gradient-text">provisioned into your own cloud</span>
     </h1>
     <p class="mt-5 max-w-2xl text-fg-muted text-lg sm:text-xl">
-      Like Laravel Forge or Vapor for search. Start free on our shared pool, or pay $19–$29/month for SearchHQ and connect your own AWS, Hetzner, Google Cloud or DigitalOcean account — we provision and optimize zig-search straight into your account while you pay your cloud bill directly.
+      Like Laravel Forge or Vapor for search. Start free on our shared pool, or pay $19 or $29/month for SearchHQ and connect your own AWS, Hetzner, Google Cloud or DigitalOcean account. We provision and tune zig-search straight inside your account while you pay your cloud bill directly.
     </p>
   </div>
 </section>
@@ -210,8 +210,7 @@ function onSearchSlide(event: Event): void {
   <div class="mx-auto px-4 py-14 sm:px-6 sm:py-16 max-w-6xl">
     <div class="flex flex-wrap gap-3 items-baseline justify-between">
       <div>
-        <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Simple Plans</p>
-        <h2 id="plans-title" class="mt-1.5 font-semibold text-2xl text-fg tracking-tight sm:text-3xl">One flat fee to SearchHQ. Zero markup on your cloud.</h2>
+        <h2 id="plans-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">One flat fee to SearchHQ. Zero markup on your cloud.</h2>
       </div>
       <p class="text-fg-muted text-sm">Every plan includes Native, Typesense &amp; Meilisearch APIs.</p>
     </div>
@@ -268,8 +267,7 @@ function onSearchSlide(event: Event): void {
 <section id="calculator" class="mx-auto px-4 py-14 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="calculator-title">
   <div class="flex flex-wrap gap-4 items-end justify-between">
     <div>
-      <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Interactive Cloud Cost Estimator</p>
-      <h2 id="calculator-title" class="mt-1.5 font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Estimate your SearchHQ plan + cloud bill</h2>
+      <h2 id="calculator-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Estimate your SearchHQ plan and cloud bill</h2>
     </div>
     <div class="flex flex-wrap gap-2 text-xs">
       <span class="self-center text-fg-muted">Presets:</span>

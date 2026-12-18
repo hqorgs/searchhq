@@ -54,7 +54,7 @@ export interface CloudProviderSpec {
 }
 
 export const nodeTiers: NodeTierSpec[] = [
-  { id: 'small', label: 'Small · 2–3 vCPU · 4 GB RAM · 80 GB NVMe', vcpus: 2, ramGb: 4, diskGb: 80, maxDocs: 5_000_000 },
+  { id: 'small', label: 'Small · 2 to 3 vCPU · 4 GB RAM · 80 GB NVMe', vcpus: 2, ramGb: 4, diskGb: 80, maxDocs: 5_000_000 },
   { id: 'medium', label: 'Medium · 4 vCPU · 8 GB RAM · 160 GB NVMe', vcpus: 4, ramGb: 8, diskGb: 160, maxDocs: 18_000_000 },
   { id: 'large', label: 'Large · 8 vCPU · 16 GB RAM · 240 GB NVMe', vcpus: 8, ramGb: 16, diskGb: 240, maxDocs: 45_000_000 },
   { id: 'xl', label: 'XL · 16 vCPU · 32 GB RAM · 360 GB NVMe', vcpus: 16, ramGb: 32, diskGb: 360, maxDocs: 120_000_000 },
@@ -120,7 +120,7 @@ export const plans: Plan[] = [
     id: 'free',
     name: 'Free',
     hosting: 'Shared pool',
-    summary: 'Start searching in seconds on our shared pool — no cloud account or credit card required.',
+    summary: 'Start searching in seconds on our shared pool with no cloud account or credit card required.',
     price: '$0',
     monthlyUsd: 0,
     per: 'forever',
@@ -158,7 +158,7 @@ export const plans: Plan[] = [
       'Connect AWS, Hetzner, Google Cloud or DigitalOcean (0% markup)',
       'Automated ts-cloud provisioning, NVMe & mmap kernel tuning, TLS and DNS',
       'Zero-downtime atomic alias swaps & automated S3/GCS/Spaces snapshots',
-      'You pay your cloud provider directly — your cloud credits apply',
+      'You pay your cloud provider directly so your cloud credits apply',
     ],
     limits: [
       { label: 'Clusters', value: 'Up to 2 clusters' },
@@ -333,7 +333,7 @@ export function estimatePricing(input: CalculatorInput): CalculatorEstimate {
     hourlyUsd: Number((totalMonthlyUsd / 730).toFixed(3)),
     inMemoryComparableRamGb,
     notes: [
-      `SearchHQ ${plan.name} is a flat $${searchhqMonthlyUsd}/mo subscription — no per-query fees or compute markup.`,
+      `SearchHQ ${plan.name} is a flat $${searchhqMonthlyUsd}/mo subscription with no per-query fees or compute markup.`,
       `Your ${provider.name} account is billed ~$${cloudComputeMonthlyUsd}/mo directly (${totalNodes} × ${inst.type}).`,
     ],
   }
@@ -355,7 +355,7 @@ export const pricingQuestions: PricingQuestion[] = [
   },
   {
     question: 'Why does zig-search cost so much less to run in my AWS or Hetzner account?',
-    answer: 'zig-search stores immutable segments on NVMe and uses the OS page cache instead of pinning the entire index in heap RAM. Because new releases build beside live segments on disk rather than doubling heap usage, 15.5M records fit comfortably on a single 8 GB node — saving 60–80% on your cloud bill compared to in-memory engines.',
+    answer: 'zig-search stores immutable segments on NVMe and uses the OS page cache instead of pinning the entire index in heap RAM. Because new releases build beside live segments on disk rather than doubling heap usage, 15.5M records fit comfortably on a single 8 GB node, saving 60 to 80% on your cloud bill compared to in-memory engines.',
   },
   {
     question: 'Can I use my existing AWS Activate, Google Cloud, or startup credits?',
@@ -363,6 +363,6 @@ export const pricingQuestions: PricingQuestion[] = [
   },
   {
     question: 'Can I start on the Free tier without connecting a cloud account?',
-    answer: 'Yes. Sign up and get an instant isolated namespace on our shared pool (100,000 docs and 100,000 searches/month free forever). When you are ready to deploy into AWS, Hetzner, GCP, or DigitalOcean, switching takes a host and key swap — the API is identical.',
+    answer: 'Yes. Sign up and get an instant isolated namespace on our shared pool (100,000 docs and 100,000 searches/month free forever). When you are ready to deploy into AWS, Hetzner, GCP, or DigitalOcean, switching takes a host and key swap because the API is identical.',
   },
 ]

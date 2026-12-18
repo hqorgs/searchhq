@@ -79,7 +79,7 @@ export const engines: Engine[] = [
     summary: 'Typesense is an open-source search engine that keeps its index in memory.',
     comparison: {
       tagline: 'The same Typesense API, on an engine that keeps the index on disk.',
-      body: 'Typesense holds the whole index in RAM and keeps a copy on disk to rebuild it from. zig-search works the other way round: immutable memory-mapped segments live on NVMe and stream through the OS page cache. SearchHQ speaks the Typesense API directly so switching is a two-line host change, not a rewrite.',
+      body: 'Typesense holds the whole index in RAM and keeps a copy on disk to rebuild it from. zig-search works the other way round: immutable memory-mapped segments live on NVMe and stream through the OS page cache. SearchHQ speaks the Typesense API directly so switching is a two-line host and key swap.',
       sdkSwap: {
         beforeLabel: 'Before · Typesense',
         beforeCode: `const client = new Typesense.Client({
@@ -162,7 +162,7 @@ export const engines: Engine[] = [
         {
           topic: 'A query that runs out of time',
           theirs: 'A search cutoff setting stops the search and returns what was found.',
-          ours: 'Every request carries a strict deadline and returns the best results found so far, flagged as partial — never an empty timeout.',
+          ours: 'Every request carries a strict deadline and returns the best results found so far, flagged as partial, instead of an empty timeout.',
         },
         {
           topic: 'High availability',
@@ -331,7 +331,7 @@ const client = new Meilisearch({
         {
           topic: 'A query that runs out of time',
           theirs: 'A search cutoff setting stops the search and returns what was found.',
-          ours: 'Every request carries a strict deadline and returns the best results found so far, flagged as partial — never an empty timeout.',
+          ours: 'Every request carries a strict deadline and returns the best results found so far, flagged as partial, instead of an empty timeout.',
         },
         {
           topic: 'High availability',
@@ -373,7 +373,7 @@ const client = new Meilisearch({
     },
     migration: {
       tagline: 'Keep your Meilisearch client. Change the host and the key.',
-      body: 'SearchHQ implements the Meilisearch HTTP API directly in zig-search — including schemaless discovery, all fifteen settings endpoints, async tasks, highlighting and JWT tenant tokens.',
+      body: 'SearchHQ implements the Meilisearch HTTP API directly in zig-search, including schemaless discovery, all fifteen settings endpoints, async tasks, highlighting and JWT tenant tokens.',
       covered: ['Indexes', 'Documents & partial merges', 'Settings (all 15 endpoints)', 'Localized attributes (stemming)', 'Search highlighting (_formatted)', 'Asynchronous tasks', 'Search & federated multi-search', 'API keys', 'JWT tenant tokens'],
       steps: [
         {

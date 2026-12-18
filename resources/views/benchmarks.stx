@@ -134,7 +134,7 @@ const chartHeight = 36 + latencyBars.length * 46
     <div class="flex flex-wrap gap-2 items-center justify-between px-6 py-4 bg-surface/80 border-b border-line">
       <div>
         <p class="font-medium font-mono text-accent text-xs uppercase">Single-Client Sequential Throughput</p>
-        <h2 class="mt-0.5 font-semibold text-base text-fg">Queries per second (q/s) — uncached HTTP</h2>
+        <h2 class="mt-0.5 font-semibold text-base text-fg">Queries per second (q/s), uncached HTTP</h2>
       </div>
       <span class="px-2.5 py-1 font-mono text-[11px] text-success-soft-ink bg-success-soft rounded-pill">Higher is better</span>
     </div>

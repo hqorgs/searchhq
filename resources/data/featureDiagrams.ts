@@ -109,7 +109,7 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
       <line x1="498" y1="130" x2="528" y2="130" ${LINE}/>
       <rect x="528" y="114" width="42" height="32" rx="8" ${ACCENT_BOX}/><text x="537" y="134" fill="var(--shq-color-accent-soft-ink)" font-size="11" font-weight="700" ${MONO}>ing</text>
 
-      <text x="246" y="172" fill="var(--shq-color-fg-soft)" font-size="10.5" ${SANS}>Walks only valid dictionary branches — never expands permutations</text>
+      <text x="246" y="172" fill="var(--shq-color-fg-soft)" font-size="10.5" ${SANS}>Walks only valid dictionary branches without expanding permutations</text>
 
       <path d="M584 105 L622 105" ${LINE}/>
 
@@ -428,7 +428,7 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
 
   'filtered-vector-search': {
     eyebrow: 'In-traversal bitmap filtering',
-    title: 'Filter bitmaps guide the HNSW walk — never post-filtered',
+    title: 'Filter bitmaps guide the HNSW walk during traversal',
     caption: 'Evaluating the filter into a Roaring bitmap up front lets the graph traversal consider only qualifying documents so every returned slot is full.',
     ariaLabel: 'Diagram showing a Roaring filter bitmap consulting HNSW traversal live to return only qualifying nearest neighbours',
     viewBox: '0 0 820 210',
@@ -713,7 +713,7 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
   // ── APIS (4) ────────────────────────────────────────────────────────────────
   'typesense-api': {
     eyebrow: 'Drop-in Typesense protocol layer',
-    title: 'Keep your official Typesense client — swap host and key only',
+    title: 'Keep your official Typesense client by swapping host and key only',
     caption: 'Collections, multi_search, aliases, synonyms, curation, presets, and scoped keys translate directly onto zig-search.',
     ariaLabel: 'Diagram showing an official Typesense client connecting through the SearchHQ Typesense protocol adapter to the zig-search core engine',
     viewBox: '0 0 820 200',

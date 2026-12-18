@@ -102,7 +102,7 @@ function flipStem(): void {
           <span>{{ totalFound() }} hit(s)</span>
           <span :if="tookMs() !== null">{{ tookMs() }} ms</span>
         </div>
-        <p :if="results().length === 0" class="text-fg-muted text-xs">No matches found — try enabling English stemming or opening the full demo.</p>
+        <p :if="results().length === 0" class="text-fg-muted text-xs">No matches found. Try enabling English stemming or opening the full demo.</p>
         <ul :if="results().length > 0" class="grid gap-2 sm:grid-cols-2">
           <li :for="hit in results()" class="p-3 bg-surface border border-line rounded-control">
             <div class="flex gap-2 items-center justify-between">

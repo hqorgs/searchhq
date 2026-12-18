@@ -16,14 +16,14 @@ const snippets = {
   typesense: {
     method: 'GET',
     path: '/collections/streets/documents/search?q=hopeman%20c&query_by=name,city',
-    request: `// Drop-in Typesense JS client — change host only\nnew Typesense.Client({\n  nodes: [{ host: 'pool.searchhq.org', port: 443, protocol: 'https' }],\n  apiKey: process.env.SEARCHHQ_KEY\n})`,
+    request: `// Drop-in Typesense JS client (change host and key only)\nnew Typesense.Client({\n  nodes: [{ host: 'pool.searchhq.org', port: 443, protocol: 'https' }],\n  apiKey: process.env.SEARCHHQ_KEY\n})`,
     response: `{\n  "found": 30, "search_time_ms": 1,\n  "hits": [\n    { "document": { "id": "1", "name": "Hopeman Close" } }\n  ]\n}`,
     badge: 'Stemming + Scoped keys',
   },
   meilisearch: {
     method: 'POST',
     path: '/indexes/articles/search',
-    request: `// Drop-in Meilisearch SDK — localizedAttributes stemming\nnew Meilisearch({\n  host: 'https://pool.searchhq.org',\n  apiKey: process.env.SEARCHHQ_KEY\n}).index('articles').search('running shoes', { attributesToHighlight: ['title'] })`,
+    request: `// Drop-in Meilisearch SDK with localizedAttributes stemming\nnew Meilisearch({\n  host: 'https://pool.searchhq.org',\n  apiKey: process.env.SEARCHHQ_KEY\n}).index('articles').search('running shoes', { attributesToHighlight: ['title'] })`,
     response: `{\n  "estimatedTotalHits": 18, "processingTimeMs": 1,\n  "hits": [\n    { "id": "1", "_formatted": { "title": "Trail <em>Run</em> <em>Shoe</em>" } }\n  ]\n}`,
     badge: '15 settings + JWT tokens',
   },

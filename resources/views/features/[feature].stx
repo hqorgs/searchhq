@@ -50,7 +50,7 @@ const nextFeature = currentIndex >= 0 && currentIndex < features.length - 1 ? fe
         <p class="mt-4 max-w-xl text-fg-muted text-lg">{{ feature.body }}</p>
         <div class="mt-6"><StatusNote /></div>
         <div class="flex flex-wrap gap-3 mt-6">
-          <a href="/register" class="inline-flex items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors active:translate-y-px">Create account</a>
+          <a href="/register" class="inline-flex items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors active:translate-y-px">Start on the free pool</a>
           <a href="/demo" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">Try live demo</a>
           <a href="/features" class="inline-flex gap-2 items-center px-4 py-3 font-medium text-fg-muted text-sm whitespace-nowrap hover:text-fg transition-colors">All features</a>
         </div>
@@ -71,8 +71,7 @@ const nextFeature = currentIndex >= 0 && currentIndex < features.length - 1 ? fe
 
   <section class="grid gap-10 lg:grid-cols-2 mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
     <div aria-labelledby="feature-points">
-      <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Capabilities</p>
-      <h2 id="feature-points" class="mt-1.5 font-semibold text-2xl text-fg tracking-tight">What you get</h2>
+      <h2 id="feature-points" class="font-semibold text-2xl text-fg tracking-tight">What you get</h2>
       <ul class="flex flex-col gap-3 mt-6">
         @foreach(feature.points as point)
           <li class="flex gap-3 p-5 bg-panel border border-line rounded-panel">
@@ -83,8 +82,7 @@ const nextFeature = currentIndex >= 0 && currentIndex < features.length - 1 ? fe
       </ul>
     </div>
     <div aria-labelledby="feature-how">
-      <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Under the hood</p>
-      <h2 id="feature-how" class="mt-1.5 font-semibold text-2xl text-fg tracking-tight">How it is built</h2>
+      <h2 id="feature-how" class="font-semibold text-2xl text-fg tracking-tight">How it is built</h2>
       <ul class="flex flex-col gap-3 mt-6">
         @foreach(feature.how as step)
           <li class="flex gap-3 p-5 bg-panel border border-line rounded-panel">
