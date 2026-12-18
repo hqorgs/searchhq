@@ -337,40 +337,42 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
   },
 
   languages: {
-    eyebrow: 'Deterministic Unicode analysis pipeline',
-    title: 'Identical normalization at index time and query time',
-    caption: 'Case folding, accent folding, configurable separators, stop-word filtering, and CJK bigram tokenization ensure multilingual queries align cleanly.',
-    ariaLabel: 'Diagram showing Unicode text analysis converting Zurich and CJK scripts into normalized tokens and bigrams',
+    eyebrow: 'Deterministic Unicode analysis + zero-alloc stemming',
+    title: 'Identical normalization and stemming at index time and query time',
+    caption: 'Case folding, accent folding, in-place multi-language stemming (EN/FR/DE/ES/PT/IT/NL), stop words, and CJK bigram tokenization ensure queries match inflections cleanly.',
+    ariaLabel: 'Diagram showing Unicode text analysis and Porter2 stemming converting Running Zurich Cafe and CJK scripts into normalized stems and bigrams',
     viewBox: '0 0 820 205',
     svgInner: `
       <rect x="16" y="34" width="166" height="136" rx="12" ${CARD}/>
       <text x="32" y="60" fill="var(--shq-color-accent-solid)" font-size="10.5" font-weight="600" ${MONO}>RAW INPUT</text>
-      <text x="32" y="96" fill="var(--shq-color-fg)" font-size="15" font-weight="700" ${SANS}>"Zürich Café"</text>
-      <text x="32" y="132" fill="var(--shq-color-fg)" font-size="15" font-weight="700" ${SANS}>"東京都渋谷"</text>
+      <text x="32" y="92" fill="var(--shq-color-fg)" font-size="13.5" font-weight="700" ${SANS}>"Running Café"</text>
+      <text x="32" y="120" fill="var(--shq-color-fg)" font-size="13.5" font-weight="700" ${SANS}>"Zürich Studies"</text>
+      <text x="32" y="148" fill="var(--shq-color-fg)" font-size="13.5" font-weight="700" ${SANS}>"東京都渋谷"</text>
 
-      <path d="M182 102 L222 102" ${LINE}/>
+      <path d="M182 102 L214 102" ${LINE}/>
 
       ${[
         ['Case & Accent', 'ü->u  é->e'],
-        ['Separators', 'custom split'],
+        ['Stemming', 'running->run'],
         ['CJK Bigrams', '東京 / 京都'],
       ].map(([title, sub], i) => {
-        const x = 222 + i * 138
+        const x = 214 + i * 142
         return `
-          <rect x="${x}" y="46" width="122" height="112" rx="11" ${i === 1 ? CARD : ACCENT_BOX}/>
-          <text x="${x + 14}" y="84" fill="var(--shq-color-fg)" font-size="12" font-weight="700" ${SANS}>${title}</text>
-          <text x="${x + 14}" y="110" fill="var(--shq-color-fg-muted)" font-size="10.5" ${MONO}>${sub}</text>
-          ${i < 2 ? `<path d="M${x + 122} 102 L${x + 138} 102" ${LINE}/>` : ''}
+          <rect x="${x}" y="42" width="126" height="120" rx="11" ${i === 1 ? SOLID_BOX : ACCENT_BOX}/>
+          <text x="${x + 12}" y="80" fill="${i === 1 ? '#ffffff' : 'var(--shq-color-fg)'}" font-size="12" font-weight="700" ${SANS}>${title}</text>
+          <text x="${x + 12}" y="106" fill="${i === 1 ? '#e0e7ff' : 'var(--shq-color-fg-muted)'}" font-size="10.5" ${MONO}>${sub}</text>
+          ${i === 1 ? `<text x="${x + 12}" y="132" fill="#c7d2fe" font-size="9.5" ${MONO}>EN·FR·DE·ES·PT·IT·NL</text>` : ''}
+          ${i < 2 ? `<path d="M${x + 126} 102 L${x + 142} 102" ${LINE}/>` : ''}
         `
       }).join('')}
 
-      <path d="M620 102 L652 102" ${LINE}/>
+      <path d="M624 102 L652 102" ${LINE}/>
 
       <rect x="652" y="34" width="152" height="136" rx="12" ${CARD}/>
       <text x="668" y="60" fill="var(--shq-color-success)" font-size="10.5" font-weight="700" ${MONO}>INDEX TOKENS</text>
-      <rect x="668" y="74" width="120" height="26" rx="6" ${PANEL}/><text x="678" y="91" fill="var(--shq-color-fg)" font-size="11" ${MONO}>zurich</text>
-      <rect x="668" y="106" width="120" height="26" rx="6" ${PANEL}/><text x="678" y="123" fill="var(--shq-color-fg)" font-size="11" ${MONO}>cafe</text>
-      <rect x="668" y="138" width="120" height="24" rx="6" ${PANEL}/><text x="678" y="154" fill="var(--shq-color-fg-muted)" font-size="10.5" ${MONO}>東京 · 京都</text>
+      <rect x="668" y="74" width="120" height="24" rx="6" ${PANEL}/><text x="678" y="90" fill="var(--shq-color-fg)" font-size="11" ${MONO}>run · cafe</text>
+      <rect x="668" y="104" width="120" height="24" rx="6" ${PANEL}/><text x="678" y="120" fill="var(--shq-color-fg)" font-size="11" ${MONO}>zurich · studi</text>
+      <rect x="668" y="134" width="120" height="24" rx="6" ${PANEL}/><text x="678" y="150" fill="var(--shq-color-fg-muted)" font-size="10.5" ${MONO}>東京 · 京都</text>
     `,
   },
 
@@ -947,38 +949,41 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
   },
 
   'replicas-and-failover': {
-    eyebrow: 'Immutable segment shipping + automated promotion',
-    title: 'Single writer shipping immutable segments to multi-AZ read replicas',
-    caption: 'Replicas pull finished .zseg files directly over the private VPC network. If the writer fails, the control plane promotes a healthy replica cleanly.',
-    ariaLabel: 'Diagram showing a primary writer node shipping immutable segments over private VPC to read replicas with control-plane failover monitoring',
-    viewBox: '0 0 820 215',
+    eyebrow: 'Multi-writer Raft quorum + segment shipping',
+    title: 'Multi-AZ Raft consensus with automatic failover and follower write forwarding',
+    caption: 'Every Raft voter serves search reads locally, forwards writes to the leader, and persists CRC32-verified log entries over the private VPC. Single-writer read-replica mode is also available.',
+    ariaLabel: 'Diagram showing a three-node multi-AZ Raft consensus cluster with leader election, private VPC AppendEntries replication, follower write forwarding, and CRC32 durable log persistence',
+    viewBox: '0 0 820 220',
     svgInner: `
-      <rect x="16" y="42" width="212" height="130" rx="12" ${SOLID_BOX}/>
-      <text x="34" y="68" fill="#c7d2fe" font-size="10.5" font-weight="600" ${MONO}>PRIMARY WRITER (AZ-A)</text>
-      <text x="34" y="98" fill="#fff" font-size="14" font-weight="700" ${SANS}>Writes + Compaction</text>
-      <text x="34" y="124" fill="#e0e7ff" font-size="10.5" ${MONO}>/manifest + /files/*.zseg</text>
-      <text x="34" y="148" fill="#c7d2fe" font-size="10" ${SANS}>Private VPC only</text>
+      <rect x="16" y="42" width="224" height="136" rx="12" ${SOLID_BOX}/>
+      <text x="34" y="68" fill="#c7d2fe" font-size="10.5" font-weight="600" ${MONO}>RAFT LEADER · NODE 1 (AZ-A)</text>
+      <text x="34" y="98" fill="#fff" font-size="14" font-weight="700" ${SANS}>Quorum Writes + Reads</text>
+      <text x="34" y="124" fill="#e0e7ff" font-size="10.5" ${MONO}>/v1/raft/append · raft.bin</text>
+      <text x="34" y="150" fill="#c7d2fe" font-size="10" ${SANS}>Private VPC mesh only</text>
 
-      <path d="M228 84 L304 58" ${LINE}/>
-      <path d="M228 130 L304 156" ${LINE}/>
+      <path d="M240 84 L310 58" ${LINE}/>
+      <path d="M240 136 L310 162" ${LINE}/>
 
-      <rect x="304" y="24" width="234" height="72" rx="11" ${ACCENT_BOX}/>
-      <text x="320" y="48" fill="var(--shq-color-accent-soft-ink)" font-size="11" font-weight="700" ${MONO}>READ REPLICA 1 (AZ-B)</text>
-      <text x="320" y="72" fill="var(--shq-color-fg)" font-size="10.5" ${SANS}>Serves search reads · syncs .zseg</text>
+      <rect x="310" y="22" width="234" height="76" rx="11" ${ACCENT_BOX}/>
+      <text x="326" y="46" fill="var(--shq-color-accent-soft-ink)" font-size="11" font-weight="700" ${MONO}>RAFT VOTER · NODE 2 (AZ-B)</text>
+      <text x="326" y="68" fill="var(--shq-color-fg)" font-size="10.5" ${SANS}>Local reads · forwards writes</text>
+      <text x="326" y="86" fill="var(--shq-color-fg-muted)" font-size="9.5" ${MONO}>CRC32 log · auto-election ready</text>
 
-      <rect x="304" y="118" width="234" height="72" rx="11" ${CARD}/>
-      <text x="320" y="142" fill="var(--shq-color-fg)" font-size="11" font-weight="700" ${MONO}>READ REPLICA 2 (AZ-C)</text>
-      <text x="320" y="166" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>Serves search reads · syncs .zseg</text>
+      <rect x="310" y="122" width="234" height="76" rx="11" ${CARD}/>
+      <text x="326" y="146" fill="var(--shq-color-fg)" font-size="11" font-weight="700" ${MONO}>RAFT VOTER · NODE 3 (AZ-C)</text>
+      <text x="326" y="168" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>Local reads · forwards writes</text>
+      <text x="326" y="186" fill="var(--shq-color-fg-muted)" font-size="9.5" ${MONO}>CRC32 log · auto-election ready</text>
 
-      <path d="M538 60 L588 100" ${MUTED_LINE} stroke-dasharray="4 3"/>
-      <path d="M538 154 L588 114" ${MUTED_LINE} stroke-dasharray="4 3"/>
+      <path d="M544 60 L592 102" ${MUTED_LINE} stroke-dasharray="4 3"/>
+      <path d="M544 160 L592 118" ${MUTED_LINE} stroke-dasharray="4 3"/>
 
-      <rect x="588" y="38" width="216" height="138" rx="12" ${CARD}/>
-      <text x="604" y="64" fill="var(--shq-color-success)" font-size="10.5" font-weight="700" ${MONO}>CONTROL-PLANE WATCH</text>
-      <text x="604" y="94" fill="var(--shq-color-fg)" font-size="12" font-weight="700" ${SANS}>Auto-promotion</text>
-      <text x="604" y="116" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>Detects writer loss and</text>
-      <text x="604" y="133" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>promotes healthy replica</text>
-      <text x="604" y="150" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>+ updates DNS cutover.</text>
+      <rect x="592" y="34" width="212" height="152" rx="12" ${CARD}/>
+      <text x="608" y="60" fill="var(--shq-color-success)" font-size="10.5" font-weight="700" ${MONO}>QUORUM SAFETY</text>
+      <text x="608" y="88" fill="var(--shq-color-fg)" font-size="12" font-weight="700" ${SANS}>Zero split-brain</text>
+      <text x="608" y="110" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>Majority commit required</text>
+      <text x="608" y="127" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>for every write; leader</text>
+      <text x="608" y="144" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>election runs automatically</text>
+      <text x="608" y="161" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>if any AZ goes offline.</text>
     `,
   },
 

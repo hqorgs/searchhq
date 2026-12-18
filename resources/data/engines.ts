@@ -105,9 +105,14 @@ export const engines: Engine[] = [
           ours: 'Every request carries a deadline and returns the best results found so far, flagged as partial.',
         },
         {
+          topic: 'Text analysis and stemming',
+          theirs: 'Locale-aware tokenization and Snowball stemming per field.',
+          ours: 'Unicode case and accent folding, CJK bigrams, configurable separators and zero-allocation stemming (English Porter2, French, German, Spanish, Portuguese, Italian and Dutch), mapped from Typesense stem and locale options.',
+        },
+        {
           topic: 'High availability',
           theirs: 'A multi-node cluster that replicates with Raft.',
-          ours: 'One writer and read replicas fed by shipping segments, with failover driven by the control plane.',
+          ours: 'Multi-writer Raft consensus (three or five voters across availability zones with automatic leader election and transparent follower write forwarding) or a single writer with immutable segment-shipping read replicas.',
         },
         {
           topic: 'Vectors',
@@ -122,9 +127,8 @@ export const engines: Engine[] = [
       ],
       ahead: [
         ...AHEAD_IN_COMMON,
-        'Multi-node clusters with Raft replication. zig-search v1 has one writer and read replicas; multi-writer consensus is out of scope for v1.',
-        'Embeddings generated on the server from built-in or remote models. zig-search v1 takes vectors from the client.',
-        'Stemming. zig-search v1 folds case and accents and handles CJK text; stemming comes later.',
+        'Embeddings generated on the server from built-in or remote models. zig-search takes vectors from the client.',
+        'Broader stemming dictionary coverage across dozens of locales. zig-search ships built-in stemmers for English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch.',
         'Official client libraries in many languages, written for it. SearchHQ relies on those same clients through the compatible API.',
       ],
       reasons: [
@@ -164,8 +168,8 @@ export const engines: Engine[] = [
       ],
       differences: [
         'Vectors must be sent by the client. Fields that Typesense embeds for you need their vectors computed before import.',
-        'Stemming is not in v1, so a field that relies on it matches differently.',
-        'Clustering is one writer with read replicas rather than a Raft cluster, so there is no node list to configure.',
+        'Built-in stemming covers English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch; other locales fall back to case and accent folding.',
+        'Clusters support both multi-writer Raft consensus (three or five voters) and single-writer read replicas provisioned via ts-cloud.',
         'Parts of the Typesense API outside the list above are not planned for the first version.',
       ],
     },
@@ -209,6 +213,16 @@ export const engines: Engine[] = [
           ours: 'Every request carries a deadline and returns the best results found so far, flagged as partial.',
         },
         {
+          topic: 'Text analysis and stemming',
+          theirs: 'Language-aware tokenization, stop words and stemming across many scripts.',
+          ours: 'Unicode case and accent folding, CJK bigrams, configurable separators and zero-allocation stemming (English Porter2, French, German, Spanish, Portuguese, Italian and Dutch) stored in each segment and manifest.',
+        },
+        {
+          topic: 'High availability',
+          theirs: 'Single-node by default, with sharding and replication available in enterprise setups.',
+          ours: 'Built-in multi-writer Raft consensus (three or five voters across availability zones with follower write forwarding) or single-writer segment-shipping read replicas.',
+        },
+        {
           topic: 'Multi-tenancy',
           theirs: 'Tenant tokens, signed by your backend, that carry a filter.',
           ours: 'A namespace per project inside the engine, hashed keys and scoped keys. Tenant tokens work through the compatible API.',
@@ -226,8 +240,8 @@ export const engines: Engine[] = [
       ],
       ahead: [
         ...AHEAD_IN_COMMON,
-        'Embedders configured on the index, so documents and queries are embedded for you. zig-search v1 takes vectors from the client.',
-        'Language-aware tokenization for many languages. zig-search v1 folds case and accents and handles CJK text; stemming comes later.',
+        'Embedders configured on the index, so documents and queries are embedded for you. zig-search takes vectors from the client.',
+        'Language-aware morphological tokenizers for a wider set of scripts. zig-search folds case and accents, indexes CJK bigrams and ships built-in stemming for English, French, German, Spanish, Portuguese, Italian and Dutch.',
         'A long list of integrations and front-end libraries written for it. SearchHQ relies on those through the compatible API.',
         'A settings model many teams already know. SearchHQ accepts those settings, and anything outside the planned list is not in the first version.',
       ],
@@ -268,7 +282,7 @@ export const engines: Engine[] = [
       ],
       differences: [
         'Vectors must be sent by the client. An index that uses an embedder needs its vectors computed before import.',
-        'Stemming and language-specific tokenization beyond case folding, accent folding and CJK are not in v1.',
+        'Built-in stemming supports English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch alongside case folding, accent folding and CJK bigrams; other script-specific tokenizers are not built in yet.',
         'Tasks are reported for compatibility, but a write does not wait in a queue behind other indexes’ work.',
         'Parts of the Meilisearch API outside the list above are not planned for the first version.',
       ],
