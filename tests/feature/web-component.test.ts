@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   filterLocalItems,
+  highlightText,
   isSafeUrl,
   parseItems,
   resolveProtocol,
@@ -37,6 +38,15 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
     expect(isSafeUrl('javascript:alert(1)')).toBe(false)
     expect(isSafeUrl('//evil.example/phish')).toBe(false)
     expect(isSafeUrl('data:text/html,<script>alert(1)</script>')).toBe(false)
+  })
+
+  it('safely highlights matched query tokens while escaping HTML', () => {
+    expect(highlightText('Multi-Writer Raft Quorum', 'raft')).toBe(
+      'Multi-Writer <mark class="shq-mark">Raft</mark> Quorum',
+    )
+    expect(highlightText('<script>alert("raft")</script>', 'raft')).toBe(
+      '&lt;script&gt;alert(&quot;<mark class="shq-mark">raft</mark>&quot;)&lt;/script&gt;',
+    )
   })
 
   it('emits hosted entrypoint, SRI manifest and custom-elements.json via Stacks build', () => {

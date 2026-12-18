@@ -32,7 +32,8 @@
     "tookMs": { "type": "number", "default": -1, "attribute": false, "reflect": false },
     "totalFound": { "type": "number", "default": 0, "attribute": false, "reflect": false },
     "notice": { "type": "string", "default": "", "attribute": false, "reflect": false },
-    "stemEnabled": { "type": "boolean", "default": true, "attribute": false, "reflect": false }
+    "stemEnabled": { "type": "boolean", "default": true, "attribute": false, "reflect": false },
+    "recent": { "type": "array", "default": [], "attribute": false, "reflect": false }
   },
   "events": {
     "searchhq:open": { "description": "Fired when the search modal opens" },
@@ -45,12 +46,16 @@
 </script>
 <script client>
 import {
+  clearRecentQueries,
   detectHostDarkMode,
   filterLocalItems,
+  highlightText,
   isSafeUrl,
+  loadRecentQueries,
   parseItems,
   parseSuggestions,
   queryEndpoint,
+  saveRecentQuery,
 } from './search-client'
 
 interface SearchItem {
@@ -109,6 +114,19 @@ function syncTheme(): void {
   this.setAttribute('data-resolved-theme', resolved)
 }
 
+function highlight(text: string): string {
+  return highlightText(text, this.query)
+}
+
+function recentKey(): string {
+  return `searchhq:recent:${this.collection || 'default'}`
+}
+
+function clearHistory(): void {
+  clearRecentQueries(this.recentKey())
+  this.recent = []
+}
+
 function syncDialog(): void {
   const dlg = this.shadowRoot?.querySelector('#shq-dialog') as HTMLDialogElement | null
   if (!dlg)
@@ -124,6 +142,8 @@ function syncDialog(): void {
       if (typeof input.setSelectionRange === 'function')
         input.setSelectionRange(pos, pos)
     }
+    const activeEl = this.shadowRoot?.querySelector('.shq-item-active') as HTMLElement | null
+    activeEl?.scrollIntoView?.({ block: 'nearest' })
   }
   else if (dlg.open && typeof dlg.close === 'function') {
     dlg.close()
@@ -263,6 +283,7 @@ function open(): void {
   this.tookMs = -1
   this.notice = ''
   this.pending = false
+  this.recent = loadRecentQueries(this.recentKey())
   this.refreshLocalResults('')
   this.lockBodyScroll()
   this.opened = true
@@ -407,6 +428,8 @@ function selectIndex(idx: number): void {
   const item = list[idx]
   if (!item)
     return
+  if (this.query.trim().length >= 2)
+    this.recent = saveRecentQuery(this.recentKey(), this.query)
   const detail = { item, query: this.query, source: item.source || 'local' }
   const custom = new CustomEvent('searchhq:select', { detail, bubbles: true, composed: true, cancelable: true })
   const allowed = this.dispatchEvent(custom)
@@ -500,7 +523,10 @@ function onKeydown(event: KeyboardEvent): void {
             @input="onInput"
             @keydown="onKeydown"
           >
-          @if(this.tookMs >= 0)
+          @if(this.pending)
+            <span class="shq-spinner" aria-hidden="true"></span>
+          @endif
+          @if(this.tookMs >= 0 && !this.pending)
             <span class="shq-metric">{{ this.tookMs }} ms</span>
           @endif
           @if(this.endpoint)
@@ -516,6 +542,16 @@ function onKeydown(event: KeyboardEvent): void {
           @endif
           <button type="button" class="shq-esc" @click="close">ESC</button>
         </div>
+
+        @if(!this.query && this.recent.length > 0)
+          <div class="shq-chips" aria-label="Recent searches">
+            <span class="shq-chips-label">Recent:</span>
+            @foreach(this.recent as term)
+              <button type="button" class="shq-chip" data-suggestion="{{ term }}" @click="pickSuggestion">{{ term }}</button>
+            @endforeach
+            <button type="button" class="shq-history-clear" @click="clearHistory">Clear</button>
+          </div>
+        @endif
 
         @if(!this.query && this.suggestionList().length > 0)
           <div class="shq-chips" aria-label="Try sample queries">
@@ -550,14 +586,19 @@ function onKeydown(event: KeyboardEvent): void {
                     @mouseenter="onHoverItem"
                   >
                     <div class="shq-item-main">
-                      <span class="shq-item-title">{{ item.title }}</span>
+                      <span class="shq-item-title">{!! this.highlight(item.title) !!}</span>
                       @if(item.subtitle)
-                        <span class="shq-item-sub">{{ item.subtitle }}</span>
+                        <span class="shq-item-sub">{!! this.highlight(item.subtitle) !!}</span>
                       @endif
                     </div>
                     <div class="shq-item-meta">
                       @if(item.source === 'live')
                         <span class="shq-badge shq-badge-live">Live</span>
+                      @endif
+                      @if(item.badges && item.badges.length > 0)
+                        @foreach(item.badges as kind)
+                          <span class="shq-badge shq-badge-kind">{{ kind }}</span>
+                        @endforeach
                       @endif
                       @if(item.category)
                         <span class="shq-badge">{{ item.category }}</span>
@@ -857,6 +898,37 @@ function onKeydown(event: KeyboardEvent): void {
   background: var(--shq-success-bg);
   border-color: transparent;
 }
+.shq-badge-kind {
+  color: var(--shq-accent-ink);
+  background: var(--shq-accent-soft);
+  border-color: var(--shq-accent-border);
+}
+.shq-mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  color: var(--shq-accent-ink);
+  background: var(--shq-accent-soft);
+  font-weight: 600;
+}
+.shq-history-clear {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  font: 500 10.5px/1 var(--shq-font-mono);
+  color: var(--shq-soft);
+  cursor: pointer;
+}
+.shq-history-clear:hover { color: var(--shq-fg); }
+.shq-spinner {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--shq-line-strong);
+  border-top-color: var(--shq-accent);
+  border-radius: 50%;
+  animation: shq-spin 0.65s linear infinite;
+}
+@keyframes shq-spin { to { transform: rotate(360deg); } }
 .shq-empty {
   padding: 28px 16px;
   text-align: center;

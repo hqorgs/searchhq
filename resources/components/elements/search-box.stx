@@ -25,7 +25,8 @@
     "tookMs": { "type": "number", "default": -1, "attribute": false, "reflect": false },
     "totalFound": { "type": "number", "default": 0, "attribute": false, "reflect": false },
     "notice": { "type": "string", "default": "", "attribute": false, "reflect": false },
-    "stemEnabled": { "type": "boolean", "default": true, "attribute": false, "reflect": false }
+    "stemEnabled": { "type": "boolean", "default": true, "attribute": false, "reflect": false },
+    "activeIdx": { "type": "number", "default": 0, "attribute": false, "reflect": false }
   },
   "events": {
     "searchhq:select": { "description": "Fired when a user selects a search result" },
@@ -38,6 +39,7 @@
 import {
   detectHostDarkMode,
   filterLocalItems,
+  highlightText,
   isSafeUrl,
   parseItems,
   parseSuggestions,
@@ -177,10 +179,54 @@ function runSearch(text: string): void {
   }, 60)
 }
 
+function highlight(text: string): string {
+  return highlightText(text, this.query)
+}
+
+function clearQuery(): void {
+  this.query = ''
+  this.activeIdx = 0
+  this.runSearch('')
+}
+
 function onInput(event: Event): void {
   const val = (event.target as HTMLInputElement).value
   this.query = val
+  this.activeIdx = 0
   this.runSearch(val)
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  const list = Array.isArray(this.results) ? (this.results as SearchItem[]) : []
+  if (event.key === 'Escape') {
+    this.clearQuery()
+    return
+  }
+  if (event.key === 'ArrowDown' && list.length > 0) {
+    event.preventDefault()
+    this.activeIdx = (this.activeIdx + 1) % list.length
+    return
+  }
+  if (event.key === 'ArrowUp' && list.length > 0) {
+    event.preventDefault()
+    this.activeIdx = (this.activeIdx - 1 + list.length) % list.length
+    return
+  }
+  if (event.key === 'Enter' && list.length > 0) {
+    event.preventDefault()
+    const item = list[this.activeIdx]
+    if (!item)
+      return
+    const custom = new CustomEvent('searchhq:select', {
+      detail: { item, query: this.query, source: item.source || 'live' },
+      bubbles: true,
+      composed: true,
+      cancelable: true,
+    })
+    const allowed = this.dispatchEvent(custom)
+    if (allowed && isSafeUrl(item.href) && globalThis.location)
+      globalThis.location.assign(item.href!)
+  }
 }
 
 function pickSuggestion(event: Event): void {
@@ -234,7 +280,11 @@ function onSelectItem(event: Event): void {
         autocomplete="off"
         spellcheck="false"
         @input="onInput"
+        @keydown="onKeydown"
       >
+      @if(this.query)
+        <button type="button" class="shq-clear" @click="clearQuery" aria-label="Clear query">&times;</button>
+      @endif
       @if(this.tookMs >= 0)
         <span class="shq-metric">{{ this.tookMs }} ms</span>
       @endif
@@ -266,17 +316,24 @@ function onSelectItem(event: Event): void {
     @if(this.results.length > 0)
       <ul class="shq-results" role="listbox">
         @foreach(this.results as idx => item)
-          <li role="option">
-            <button type="button" class="shq-row" data-idx="{{ idx }}" @click="onSelectItem">
+          <li role="option" aria-selected="{{ idx === this.activeIdx ? 'true' : 'false' }}">
+            <button type="button" class="{{ idx === this.activeIdx ? 'shq-row shq-row-active' : 'shq-row' }}" data-idx="{{ idx }}" @click="onSelectItem">
               <div class="shq-row-main">
-                <span class="shq-row-title">{{ item.title }}</span>
+                <span class="shq-row-title">{!! this.highlight(item.title) !!}</span>
                 @if(item.subtitle)
-                  <span class="shq-row-sub">{{ item.subtitle }}</span>
+                  <span class="shq-row-sub">{!! this.highlight(item.subtitle) !!}</span>
                 @endif
               </div>
-              @if(item.category)
-                <span class="shq-badge">{{ item.category }}</span>
-              @endif
+              <div class="shq-row-meta">
+                @if(item.badges && item.badges.length > 0)
+                  @foreach(item.badges as kind)
+                    <span class="shq-badge shq-badge-kind">{{ kind }}</span>
+                  @endforeach
+                @endif
+                @if(item.category)
+                  <span class="shq-badge">{{ item.category }}</span>
+                @endif
+              </div>
             </button>
           </li>
         @endforeach
@@ -432,10 +489,44 @@ function onSelectItem(event: Event): void {
   color: var(--shq-fg);
   cursor: pointer;
 }
-.shq-row:hover {
+.shq-row:hover,
+.shq-row-active {
   background: var(--shq-accent-soft);
   border-color: var(--shq-accent-border);
 }
+.shq-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.shq-badge-kind {
+  color: var(--shq-accent-ink);
+  background: var(--shq-accent-soft);
+  border-color: var(--shq-accent-border);
+}
+.shq-mark {
+  padding: 0 2px;
+  border-radius: 3px;
+  color: var(--shq-accent-ink);
+  background: var(--shq-accent-soft);
+  font-weight: 600;
+}
+.shq-clear {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--shq-soft);
+  font-size: 16px;
+  cursor: pointer;
+}
+.shq-clear:hover { color: var(--shq-fg); background: var(--shq-surface); }
 .shq-row-main {
   display: flex;
   flex-direction: column;

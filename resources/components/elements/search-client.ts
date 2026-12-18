@@ -127,6 +127,69 @@ export function isSafeUrl(url?: string): boolean {
   return /^https?:\/\//i.test(trimmed)
 }
 
+export function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/**
+ * Safely escape HTML and wrap matched query tokens in `<mark class="shq-mark">`.
+ * Returns escaped HTML safe for `{!! ... !!}` rendering inside Shadow DOM.
+ */
+export function highlightText(text: string, query: string): string {
+  const safe = escapeHtml(String(text || ''))
+  const tokens = String(query || '')
+    .trim()
+    .split(/\s+/)
+    .map(t => t.trim())
+    .filter(t => t.length >= 2)
+    .slice(0, 5)
+  if (!tokens.length)
+    return safe
+  const escapedTokens = tokens
+    .sort((a, b) => b.length - a.length)
+    .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const pattern = new RegExp(`(${escapedTokens.join('|')})`, 'gi')
+  return safe.replace(pattern, '<mark class="shq-mark">$1</mark>')
+}
+
+export function loadRecentQueries(storageKey: string): string[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(storageKey)
+    if (!raw)
+      return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).slice(0, 4) : []
+  }
+  catch {
+    return []
+  }
+}
+
+export function saveRecentQuery(storageKey: string, query: string): string[] {
+  const trimmed = query.trim()
+  if (trimmed.length < 2)
+    return loadRecentQueries(storageKey)
+  const existing = loadRecentQueries(storageKey).filter(q => q.toLowerCase() !== trimmed.toLowerCase())
+  const next = [trimmed, ...existing].slice(0, 4)
+  try {
+    globalThis.localStorage?.setItem(storageKey, JSON.stringify(next))
+  }
+  catch {}
+  return next
+}
+
+export function clearRecentQueries(storageKey: string): void {
+  try {
+    globalThis.localStorage?.removeItem(storageKey)
+  }
+  catch {}
+}
+
 export function detectHostDarkMode(theme?: string): 'light' | 'dark' {
   const explicit = String(theme || 'auto').toLowerCase()
   if (explicit === 'dark' || explicit === 'light')
