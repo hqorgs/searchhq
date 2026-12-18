@@ -35,6 +35,7 @@ const searchStep = state(3)
 const vectorDims = state<0 | 128 | 768 | 1536>(0)
 const clusters = state(1)
 const replicas = state(1)
+const consensusMode = state<'single-writer' | 'raft'>('single-writer')
 
 const docSteps = [50_000, 100_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 15_500_000, 25_000_000, 50_000_000]
 const searchSteps = [100_000, 500_000, 1_000_000, 2_000_000, 5_000_000, 10_000_000, 25_000_000, 50_000_000, 100_000_000]
@@ -57,6 +58,7 @@ function applyPreset(name: 'free' | 'hobby' | 'mapshq' | 'scale'): void {
     vectorDims.set(0)
     clusters.set(1)
     replicas.set(0)
+    consensusMode.set('single-writer')
   }
   else if (name === 'hobby') {
     planId.set('hobby')
@@ -66,6 +68,7 @@ function applyPreset(name: 'free' | 'hobby' | 'mapshq' | 'scale'): void {
     vectorDims.set(768)
     clusters.set(1)
     replicas.set(0)
+    consensusMode.set('single-writer')
   }
   else if (name === 'mapshq') {
     planId.set('pro')
@@ -74,7 +77,8 @@ function applyPreset(name: 'free' | 'hobby' | 'mapshq' | 'scale'): void {
     searchStep.set(5)
     vectorDims.set(0)
     clusters.set(1)
-    replicas.set(1)
+    replicas.set(2)
+    consensusMode.set('raft')
   }
   else {
     planId.set('business')
@@ -83,8 +87,15 @@ function applyPreset(name: 'free' | 'hobby' | 'mapshq' | 'scale'): void {
     searchStep.set(7)
     vectorDims.set(1536)
     clusters.set(3)
-    replicas.set(1)
+    replicas.set(2)
+    consensusMode.set('raft')
   }
+}
+
+function selectConsensus(mode: 'single-writer' | 'raft'): void {
+  consensusMode.set(mode)
+  if (mode === 'raft' && replicas() < 2)
+    replicas.set(2)
 }
 
 const currentDocs = () => docSteps[docStep()] ?? 2_000_000
@@ -95,7 +106,12 @@ const estimate = derived(() => {
   const searches = currentSearches()
   const vec = vectorDims()
   const clusterCount = clusters()
-  const reps = replicas()
+  const consensus = consensusMode()
+  const rawReps = replicas()
+  const nodesPerCluster = consensus === 'raft'
+    ? (rawReps >= 4 ? 5 : 3)
+    : 1 + rawReps
+  const reps = nodesPerCluster - 1
 
   const lexicalBytesPerDoc = 120
   const vectorBytesPerDoc = vec > 0 ? Math.round(vec * 1.45) + 96 : 0
@@ -140,7 +156,7 @@ const estimate = derived(() => {
   const activePlan = calcPlans.find((p: any) => p.id === effectivePlanId) ?? calcPlans[2]
   const provider = cloudProviders.find((p: any) => p.id === providerId()) ?? cloudProviders[0]
   const inst = provider.instances[size.id]
-  const totalNodes = clusterCount * (1 + reps)
+  const totalNodes = clusterCount * nodesPerCluster
   const cloudUsd = inst.monthlyUsd * totalNodes
   const searchhqUsd = activePlan.monthlyUsd
   const totalUsd = searchhqUsd + cloudUsd
@@ -152,8 +168,8 @@ const estimate = derived(() => {
     diskGb,
     ramGb,
     inMemoryRamGb,
-    sizeLabel: `${provider.shortName.toUpperCase()} · ${size.id.toUpperCase()}`,
-    instanceType: `${totalNodes} × ${inst.type}`,
+    sizeLabel: `${provider.shortName.toUpperCase()} · ${size.id.toUpperCase()}${consensus === 'raft' ? ` · RAFT ${nodesPerCluster}-NODE` : ''}`,
+    instanceType: `${totalNodes} × ${inst.type}${consensus === 'raft' ? ` (${nodesPerCluster}-voter Raft quorum)` : ''}`,
     totalNodes,
     searchhqUsd,
     cloudUsd,
@@ -347,7 +363,30 @@ function onSearchSlide(event: Event): void {
         </div>
       </div>
 
-      <!-- 4. Vectors, Clusters & Replicas -->
+      <!-- 4. Consensus & High Availability -->
+      <div :if="!estimate().isFreePool">
+        <p class="font-medium text-fg text-sm">3. Consensus &amp; high availability mode</p>
+        <div class="grid gap-2 sm:grid-cols-2 mt-2">
+          <button
+            type="button"
+            @click="selectConsensus('single-writer')"
+            :class="consensusMode() === 'single-writer' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
+          >
+            <span class="block font-semibold text-sm">Single-writer + read replicas</span>
+            <span class="block mt-0.5 text-xs opacity-80">1 primary writer with optional .zseg read replicas</span>
+          </button>
+          <button
+            type="button"
+            @click="selectConsensus('raft')"
+            :class="consensusMode() === 'raft' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
+          >
+            <span class="block font-semibold text-sm">Multi-writer Raft quorum</span>
+            <span class="block mt-0.5 text-xs opacity-80">3- or 5-node multi-AZ Raft + follower write forwarding</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 5. Vectors, Clusters & Replicas -->
       <div class="grid gap-4 sm:grid-cols-3">
         <div>
           <p class="font-medium text-fg text-sm">Vectors (int8 HNSW)</p>
@@ -370,12 +409,16 @@ function onSearchSlide(event: Event): void {
         </div>
 
         <div>
-          <p class="font-medium text-fg text-sm">Read replicas</p>
-          <div class="grid gap-1 grid-cols-4 mt-2">
+          <p class="font-medium text-fg text-sm">{{ consensusMode() === 'raft' ? 'Raft quorum size' : 'Read replicas' }}</p>
+          <div :if="consensusMode() === 'single-writer'" class="grid gap-1 grid-cols-4 mt-2">
             <button type="button" @click="replicas.set(0)" :class="replicas() === 0 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">Off</button>
             <button type="button" @click="replicas.set(1)" :class="replicas() === 1 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">+1</button>
             <button type="button" @click="replicas.set(2)" :class="replicas() === 2 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">+2</button>
             <button type="button" @click="replicas.set(3)" :class="replicas() === 3 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">+3</button>
+          </div>
+          <div :if="consensusMode() === 'raft'" class="grid gap-1 grid-cols-2 mt-2">
+            <button type="button" @click="replicas.set(2)" :class="replicas() < 4 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">3 voters</button>
+            <button type="button" @click="replicas.set(4)" :class="replicas() >= 4 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">5 voters</button>
           </div>
         </div>
       </div>
