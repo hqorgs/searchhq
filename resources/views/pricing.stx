@@ -29,6 +29,8 @@ const bootstrap = JSON.parse(decodeURIComponent('{{ encodeURIComponent(calcBoots
 const { plans: calcPlans, cloudProviders, nodeTiers } = bootstrap
 
 const planId = state<'free' | 'hobby' | 'pro' | 'business'>('pro')
+const billingCycle = state<'monthly' | 'annual'>('monthly')
+const copiedEstimate = state(false)
 const providerId = state<'hetzner' | 'aws' | 'gcp' | 'digitalocean'>('aws')
 const docStep = state(4)
 const searchStep = state(3)
@@ -136,6 +138,7 @@ const estimate = derived(() => {
       diskGb,
       ramGb,
       inMemoryRamGb,
+      ramRatioPct: Math.max(8, Math.min(92, Math.round((ramGb / Math.max(inMemoryRamGb, 1)) * 100))),
       sizeLabel: 'SHARED POOL · FREE',
       instanceType: '100,000 docs · 100,000 searches/mo · 10 req/s',
       totalNodes: 1,
@@ -158,8 +161,9 @@ const estimate = derived(() => {
   const inst = provider.instances[size.id]
   const totalNodes = clusterCount * nodesPerCluster
   const cloudUsd = inst.monthlyUsd * totalNodes
-  const searchhqUsd = activePlan.monthlyUsd
+  const searchhqUsd = billingCycle() === 'annual' ? Math.round(activePlan.monthlyUsd * 0.8) : activePlan.monthlyUsd
   const totalUsd = searchhqUsd + cloudUsd
+  const ramRatioPct = Math.max(8, Math.min(92, Math.round((ramGb / Math.max(inMemoryRamGb, 1)) * 100)))
 
   return {
     isFreePool: false,
@@ -168,6 +172,7 @@ const estimate = derived(() => {
     diskGb,
     ramGb,
     inMemoryRamGb,
+    ramRatioPct,
     sizeLabel: `${provider.shortName.toUpperCase()} · ${size.id.toUpperCase()}${consensus === 'raft' ? ` · RAFT ${nodesPerCluster}-NODE` : ''}`,
     instanceType: `${totalNodes} × ${inst.type}${consensus === 'raft' ? ` (${nodesPerCluster}-voter Raft quorum)` : ''}`,
     totalNodes,
@@ -176,9 +181,28 @@ const estimate = derived(() => {
     totalUsd,
     hourlyUsd: Number((totalUsd / 730).toFixed(3)),
     providerShort: provider.shortName,
-    ctaHref: `/register?plan=${activePlan.id}`,
+    ctaHref: `/register?plan=${activePlan.id}${billingCycle() === 'annual' ? '&billing=annual' : ''}`,
   }
 })
+
+async function copyEstimateSummary(): Promise<void> {
+  const est = estimate()
+  const lines = [
+    `SearchHQ Estimate (${est.sizeLabel})`,
+    `- Workload: ${formatCompact(currentDocs())} docs/cluster, ${formatCompact(currentSearches())} searches/mo${vectorDims() > 0 ? `, ${vectorDims()}d int8 HNSW vectors` : ''}`,
+    `- Topology: ${est.instanceType}`,
+    `- Footprint: ${est.diskGb} GB NVMe disk · ~${est.ramGb} GB zig-search RAM (vs ~${est.inMemoryRamGb} GB in-memory)`,
+    `- SearchHQ ${est.planName} (${billingCycle()}): $${est.searchhqUsd}/mo`,
+    ...(est.isFreePool ? [] : [`- Est. ${est.providerShort} bill (0% markup): $${est.cloudUsd}/mo`]),
+    `- Total estimated: $${est.totalUsd}/mo (~$${est.hourlyUsd}/hr)`,
+  ]
+  try {
+    await navigator.clipboard.writeText(lines.join('\n'))
+    copiedEstimate.set(true)
+    setTimeout(() => copiedEstimate.set(false), 1800)
+  }
+  catch {}
+}
 
 function onDocSlide(event: Event): void {
   docStep.set(Number((event.target as HTMLInputElement).value))
@@ -208,11 +232,26 @@ function onSearchSlide(event: Event): void {
 
 <section class="bg-content border-b border-line" aria-labelledby="plans-title">
   <div class="mx-auto px-4 py-14 sm:px-6 sm:py-16 max-w-6xl">
-    <div class="flex flex-wrap gap-3 items-baseline justify-between">
+    <div class="flex flex-wrap gap-4 items-center justify-between">
       <div>
         <h2 id="plans-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">One flat fee to SearchHQ. Zero markup on your cloud.</h2>
+        <p class="mt-1 text-fg-muted text-sm">Every plan includes Native, Typesense &amp; Meilisearch APIs plus @searchhq/elements.</p>
       </div>
-      <p class="text-fg-muted text-sm">Every plan includes Native, Typesense &amp; Meilisearch APIs.</p>
+      <div class="inline-flex gap-1 items-center p-1 text-xs bg-panel border border-line rounded-control" role="radiogroup" aria-label="Billing interval">
+        <button
+          type="button"
+          @click="billingCycle.set('monthly')"
+          :class="billingCycle() === 'monthly' ? 'px-3 py-1.5 font-medium bg-accent-solid text-accent-ink rounded-md' : 'px-3 py-1.5 text-fg-muted hover:text-fg rounded-md'"
+        >Monthly</button>
+        <button
+          type="button"
+          @click="billingCycle.set('annual')"
+          :class="billingCycle() === 'annual' ? 'inline-flex gap-1.5 items-center px-3 py-1.5 font-medium bg-accent-solid text-accent-ink rounded-md' : 'inline-flex gap-1.5 items-center px-3 py-1.5 text-fg-muted hover:text-fg rounded-md'"
+        >
+          <span>Annual</span>
+          <span class="px-1.5 py-0.5 font-mono text-[10px] text-success-soft-ink bg-success-soft rounded-pill">-20%</span>
+        </button>
+      </div>
     </div>
 
     <div class="grid gap-5 md:grid-cols-2 lg:grid-cols-4 mt-8" data-pricing="{{ PRICES_ARE_FINAL ? 'final' : 'placeholder' }}">
@@ -228,8 +267,10 @@ function onSearchSlide(event: Event): void {
             <p class="mt-2 min-h-[3.75rem] text-fg-muted text-sm">{{ plan.summary }}</p>
 
             <p class="flex flex-wrap gap-x-1.5 items-baseline mt-5">
-              <span class="font-bold text-3xl text-fg tracking-tight">{{ plan.price }}</span>
-              <span class="text-fg-muted text-xs">{{ plan.per }}</span>
+              <span :if="billingCycle() === 'monthly'" class="font-bold text-3xl text-fg tracking-tight">{{ plan.price }}</span>
+              <span :if="billingCycle() === 'annual'" class="font-bold text-3xl text-fg tracking-tight">{{ plan.monthlyUsd > 0 ? `$${Math.round(plan.monthlyUsd * 0.8)}` : '$0' }}</span>
+              <span :if="billingCycle() === 'monthly'" class="text-fg-muted text-xs">{{ plan.per }}</span>
+              <span :if="billingCycle() === 'annual'" class="text-fg-muted text-xs">{{ plan.monthlyUsd > 0 ? '/ month · billed annually' : plan.per }}</span>
             </p>
 
             <a
@@ -458,18 +499,29 @@ function onSearchSlide(event: Event): void {
           Automatically matched to <strong>{{ estimate().planName }} (${{ estimate().searchhqUsd }}/mo)</strong> for this cluster &amp; replica count.
         </p>
 
-        <div class="grid gap-2 grid-cols-3 mt-6 p-3.5 text-center bg-surface border border-line rounded-control">
-          <div>
-            <p class="text-[11px] text-fg-soft">Disk w/ swap</p>
-            <p class="mt-0.5 font-mono font-semibold text-fg text-sm">{{ estimate().diskGb }} GB</p>
+        <div class="mt-6 p-3.5 bg-surface border border-line rounded-control">
+          <div class="grid gap-2 grid-cols-3 text-center">
+            <div>
+              <p class="text-[11px] text-fg-soft">Disk w/ swap</p>
+              <p class="mt-0.5 font-mono font-semibold text-fg text-sm">{{ estimate().diskGb }} GB</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-fg-soft">zig-search RAM</p>
+              <p class="mt-0.5 font-mono font-semibold text-sm text-success">~{{ estimate().ramGb }} GB</p>
+            </div>
+            <div>
+              <p class="text-[11px] text-fg-soft">In-memory RAM</p>
+              <p class="mt-0.5 font-mono font-semibold text-fg-muted text-sm">~{{ estimate().inMemoryRamGb }} GB</p>
+            </div>
           </div>
-          <div>
-            <p class="text-[11px] text-fg-soft">zig-search RAM</p>
-            <p class="mt-0.5 font-mono font-semibold text-sm text-success">~{{ estimate().ramGb }} GB</p>
-          </div>
-          <div>
-            <p class="text-[11px] text-fg-soft">In-memory RAM</p>
-            <p class="mt-0.5 font-mono font-semibold text-fg-muted text-sm">~{{ estimate().inMemoryRamGb }} GB</p>
+          <div class="mt-3 pt-2.5 border-line border-t">
+            <div class="flex items-center justify-between mb-1 font-mono text-[10px] text-fg-muted">
+              <span>zig-search page cache vs in-memory heap</span>
+              <span class="font-semibold text-success">{{ estimate().ramRatioPct }}% of heap</span>
+            </div>
+            <div class="overflow-hidden h-2 w-full bg-panel border border-line rounded-pill">
+              <div class="h-full bg-success rounded-pill duration-200 transition-all" :style="`width:${estimate().ramRatioPct}%`"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -479,6 +531,10 @@ function onSearchSlide(event: Event): void {
           {{ estimate().isFreePool ? 'Start free on shared pool' : `Connect ${estimate().providerShort} with ${estimate().planName}` }}
           <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
         </a>
+        <button type="button" @click="copyEstimateSummary()" class="flex gap-1.5 items-center justify-center mt-2.5 px-4 py-2 w-full font-mono text-fg-muted text-xs hover:text-fg bg-panel hover:bg-surface-hover border border-line rounded-control transition-colors">
+          <span class="size-3.5 {{ copiedEstimate() ? 'text-success i-hugeicons-tick-02' : 'i-hugeicons-copy-01' }}" aria-hidden="true"></span>
+          <span>{{ copiedEstimate() ? 'Estimate copied to clipboard' : 'Copy estimate summary' }}</span>
+        </button>
         <p class="mt-2.5 text-center text-fg-soft text-xs">
           {{ estimate().isFreePool ? 'No credit card or cloud account needed · Live today' : 'Data stays in your VPC · AWS/GCP credits apply · Cancel anytime' }}
         </p>
