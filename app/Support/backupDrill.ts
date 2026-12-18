@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve, sep } from 'node:path'
+import process from 'node:process'
 import { sendOpsAlert } from './opsAlerts'
 
 export interface BackupDrillResult {
@@ -18,7 +19,7 @@ export interface BackupDrillResult {
 async function waitHealthy(url: string, attempts = 60): Promise<void> {
   for (let i = 0; i < attempts; i++) {
     try {
-      const r = await fetch(`${url}/health`)
+      const r = await fetch(`${url}/health`, { signal: AbortSignal.timeout(2_000) })
       if (r.ok)
         return
     }
@@ -102,9 +103,13 @@ export async function runBackupRestoreDrill(options: {
       throw new Error(`Snapshot failed: ${await snapRes.text()}`)
     const snap = await snapRes.json() as { files: Array<{ name: string, size: number, sha256: string }> }
 
+    const resolvedSnapDir = resolve(snapDir)
     let verifiedChecksums = 0
     for (const file of snap.files) {
-      const bytes = readFileSync(join(snapDir, file.name))
+      const filePath = resolve(resolvedSnapDir, file.name)
+      if (filePath !== resolvedSnapDir && !filePath.startsWith(`${resolvedSnapDir}${sep}`))
+        throw new Error(`Snapshot path traversal rejected: ${file.name}`)
+      const bytes = readFileSync(filePath)
       const actual = createHash('sha256').update(bytes).digest('hex')
       if (actual !== file.sha256 || bytes.length !== file.size)
         throw new Error(`Snapshot checksum mismatch on ${file.name}`)

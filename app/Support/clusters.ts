@@ -1,4 +1,5 @@
 import type { TeamAuthRequest } from '@stacksjs/auth'
+import { randomBytes } from 'node:crypto'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import { slugify } from '@stacksjs/strings'
@@ -170,6 +171,15 @@ export function validateConsensusMode(raw: unknown): ClusterConsensusMode {
   return v
 }
 
+export function validateClusterVersion(raw: unknown): string {
+  if (raw === undefined || raw === null || String(raw).trim() === '')
+    return config.searchhq.clusters.defaultVersion || 'latest'
+  const v = String(raw).trim()
+  if (v === 'latest' || /^v?\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/i.test(v))
+    return v
+  throw new HttpError(422, 'Cluster version must be "latest" or a valid semver tag (e.g. "0.1.1" or "v1.2.0").')
+}
+
 export function parseClusterPlan(cluster: any): ClusterLifecyclePlan | null {
   if (!cluster?.planJson)
     return null
@@ -187,12 +197,13 @@ export function clusterSlug(name: string): string {
 
 export async function uniqueClusterSlug(teamId: number, name: string): Promise<string> {
   const base = clusterSlug(name)
-  for (let n = 1; ; n++) {
+  for (let n = 1; n <= 500; n++) {
     const candidate = n === 1 ? base : `${base.slice(0, 44)}-${n}`
     const clash = await Cluster.where('team_id', teamId).where('slug', candidate).first()
     if (!clash)
       return candidate
   }
+  return `${base.slice(0, 39)}-${randomBytes(4).toString('hex')}`
 }
 
 export function clusterHostname(teamId: number, slug: string): string {
@@ -210,7 +221,7 @@ export function generateClusterIamPolicy(
       leastPrivilegeNotes: [
         `Compute & EBS actions restricted to ${spec.region}`,
         `S3 access limited strictly to s3://${spec.backupBucket}/*`,
-        'Provisioning runs over AWS SSM — TCP/22 stays closed',
+        'Provisioning runs over AWS SSM so TCP/22 stays closed',
       ],
       document: {
         Version: '2012-10-17',
@@ -242,6 +253,7 @@ export function generateClusterIamPolicy(
             Effect: 'Allow',
             Action: ['ssm:SendCommand', 'ssm:GetCommandInvocation'],
             Resource: '*',
+            Condition: { StringEquals: { 'aws:RequestedRegion': spec.region } },
           },
         ],
       },
@@ -323,7 +335,9 @@ export function buildClusterPlan(input: {
   const providerRegion = providerSpec.regions.find(r => r.id === regionSpec.id)
   const azPool = providerRegion?.azs ?? [`${regionSpec.id}-a`, `${regionSpec.id}-b`, `${regionSpec.id}-c`]
   const inst = providerSpec.instances[sizeSpec.id as keyof typeof providerSpec.instances]
-  const version = input.version || config.searchhq.clusters.defaultVersion
+  if (!inst)
+    throw new HttpError(422, `Cluster size "${sizeSpec.id}" is not available for provider "${providerSpec.id}".`)
+  const version = validateClusterVersion(input.version)
   const proxyEngine = input.proxyEngine ?? 'rpx'
   const consensusMode: ClusterConsensusMode = input.consensus ?? 'single-writer'
   const privateCidr = input.privateCidr ?? '10.42.0.0/16'

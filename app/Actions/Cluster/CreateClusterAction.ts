@@ -2,7 +2,8 @@ import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import Cluster from '../../Models/Cluster'
-import { buildClusterPlan, clusterHostname, findClusterProvider, findClusterRegion, findClusterSize, presentCluster, uniqueClusterSlug, validateConsensusMode, validateProxyEngine, validateReplicas } from '../../Support/clusters'
+import { auditCluster } from '../../Support/audit'
+import { buildClusterPlan, clusterHostname, findClusterProvider, findClusterRegion, findClusterSize, presentCluster, uniqueClusterSlug, validateClusterVersion, validateConsensusMode, validateProxyEngine, validateReplicas } from '../../Support/clusters'
 import { requireTeamId } from '../../Support/projects'
 
 export default new Action({
@@ -29,7 +30,7 @@ export default new Action({
     const proxyEngine = validateProxyEngine(request.get('proxy_engine'))
     const consensus = validateConsensusMode(request.get('consensus'))
     const replicas = validateReplicas(request.get('replicas') ?? (consensus === 'raft' ? 2 : 0))
-    const version = String(request.get('version') || '0.1.1').trim()
+    const version = validateClusterVersion(request.get('version') ?? '0.1.1')
     const slug = await uniqueClusterSlug(teamId, name)
     const hostname = clusterHostname(teamId, slug)
 
@@ -63,6 +64,17 @@ export default new Action({
       status: 'healthy',
       planJson: JSON.stringify(plan),
       lastHealthCheckAt: now,
+    })
+
+    await auditCluster('created', teamId, cluster, {
+      properties: {
+        provider: providerSpec.id,
+        region: regionSpec.id,
+        size: sizeSpec.id,
+        replicas: plan.replicas,
+        consensus,
+        version,
+      },
     })
 
     return response.json({ data: presentCluster(cluster) }, 201)

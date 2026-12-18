@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
 import Cluster from '../../Models/Cluster'
+import { auditCluster } from '../../Support/audit'
 import { buildClusterPlan, findClusterSize, findTeamCluster, parseClusterPlan, presentCluster, validateConsensusMode, validateReplicas } from '../../Support/clusters'
 
 export default new Action({
@@ -49,6 +50,15 @@ export default new Action({
     })
 
     const updated = await Cluster.find(cluster.id)
+    await auditCluster('resized', Number(cluster.team_id), updated ?? cluster, {
+      properties: {
+        replicas: plan.replicas,
+        consensus,
+      },
+      changes: {
+        size: { from: String(cluster.size), to: sizeSpec.id },
+      },
+    })
     return response.json({ data: presentCluster(updated) })
   },
 })

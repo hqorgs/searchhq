@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import Cluster from '../../Models/Cluster'
+import { auditCluster } from '../../Support/audit'
 import { buildClusterPlan, findTeamCluster, parseClusterPlan, presentCluster } from '../../Support/clusters'
 
 export default new Action({
@@ -28,6 +29,12 @@ export default new Action({
         status: 'deleted',
         deletedAt: new Date().toISOString(),
         planJson: JSON.stringify(plan),
+      })
+      await auditCluster('destroyed', Number(cluster.team_id), cluster, {
+        properties: {
+          region: String(cluster.region),
+          size: String(cluster.size),
+        },
       })
     }
     const updated = await Cluster.find(cluster.id)

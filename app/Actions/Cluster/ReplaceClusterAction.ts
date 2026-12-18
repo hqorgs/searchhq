@@ -2,7 +2,8 @@ import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
 import Cluster from '../../Models/Cluster'
-import { buildClusterPlan, findTeamCluster, parseClusterPlan, presentCluster } from '../../Support/clusters'
+import { auditCluster } from '../../Support/audit'
+import { buildClusterPlan, findTeamCluster, parseClusterPlan, presentCluster, validateClusterVersion } from '../../Support/clusters'
 
 export default new Action({
   name: 'ReplaceClusterAction',
@@ -15,7 +16,7 @@ export default new Action({
       throw new HttpError(409, 'Deleted clusters cannot be replaced.')
 
     const prevPlan = parseClusterPlan(cluster)
-    const version = request.get('version') ? String(request.get('version')).trim() : String(cluster.version ?? 'latest')
+    const version = validateClusterVersion(request.get('version') ?? cluster.version ?? 'latest')
     const plan = buildClusterPlan({
       action: 'replace',
       slug: String(cluster.slug),
@@ -37,6 +38,11 @@ export default new Action({
     })
 
     const updated = await Cluster.find(cluster.id)
+    await auditCluster('replaced', Number(cluster.team_id), updated ?? cluster, {
+      changes: {
+        version: { from: String(cluster.version ?? 'latest'), to: version },
+      },
+    })
     return response.json({ data: presentCluster(updated) })
   },
 })
