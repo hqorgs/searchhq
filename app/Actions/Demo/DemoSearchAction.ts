@@ -1,5 +1,4 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { response } from '@stacksjs/router'
 
 interface DemoDoc {
   id: string
@@ -179,7 +178,7 @@ export default new Action({
     for (const item of matched)
       facetCounts.set(item.doc.category, (facetCounts.get(item.doc.category) ?? 0) + 1)
 
-    return response.json({
+    return new Response(JSON.stringify({
       data: {
         query: rawQ,
         stem: stemEnabled ? 'en' : 'none',
@@ -196,6 +195,15 @@ export default new Action({
           matched_tokens: matchedTokens,
           document: doc,
         })),
+      },
+    }), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+        'Cache-Control': 'no-store',
       },
     })
   },

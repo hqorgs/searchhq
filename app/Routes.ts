@@ -1,11 +1,15 @@
-/**
- * Route Registry
- *
- * This file re-exports the default route registry.
- * Customize this file to add your own route files.
- *
- * @see https://docs.stacksjs.com/routing
- */
+import type { RouteDefinition, RouteRegistry } from '@stacksjs/router'
 
-export * from '@stacksjs/defaults/app/Routes.ts'
-export { default } from '@stacksjs/defaults/app/Routes.ts'
+export type { RouteDefinition, RouteRegistry }
+
+/**
+ * Application route registry.
+ *
+ * `api` mounts `routes/api.ts` under `/api`.
+ * `web` mounts `routes/web.ts` at `/` (no prefix) for CORS-enabled hosted
+ * Web Component CDN assets (`/searchhq-elements.js`, `/elements/*`).
+ */
+export default {
+  api: 'api',
+  web: 'web',
+} satisfies RouteRegistry

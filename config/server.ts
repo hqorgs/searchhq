@@ -39,8 +39,8 @@ export default {
    * unreachable.
    */
   proxy: {
-    prefixes: [],
-    paths: [],
+    prefixes: ['/elements/'],
+    paths: ['/searchhq-elements.js'],
   },
 
   /**

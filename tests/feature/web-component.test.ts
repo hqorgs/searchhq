@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import HostedElementsAction, { resolveHostedElementFile } from '../../app/Actions/HostedElementsAction'
 import {
   filterLocalItems,
   highlightText,
@@ -81,5 +82,27 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
     expect(content).toContain('All systems operational')
     expect(content).toContain('Run live probe')
     expect(content).toContain('/elements/manifest.json')
+  })
+
+  it('serves hosted Web Component CDN assets with CORS, CORP and immutable caching while blocking traversal', async () => {
+    const entryRes = await HostedElementsAction.handle({ method: 'GET', url: 'https://searchhq.org/searchhq-elements.js' } as any)
+    expect(entryRes.status).toBe(200)
+    expect(entryRes.headers.get('access-control-allow-origin')).toBe('*')
+    expect(entryRes.headers.get('cross-origin-resource-policy')).toBe('cross-origin')
+    expect(entryRes.headers.get('cache-control')).toContain('max-age=300')
+
+    const manifest = JSON.parse(readFileSync(resolve(ROOT, 'public/elements/manifest.json'), 'utf8'))
+    const bundlePath = manifest.immutableEntrypoint as string
+    const bundleRes = await HostedElementsAction.handle({ method: 'GET', url: `https://searchhq.org${bundlePath}` } as any)
+    expect(bundleRes.status).toBe(200)
+    expect(bundleRes.headers.get('access-control-allow-origin')).toBe('*')
+    expect(bundleRes.headers.get('cache-control')).toContain('immutable')
+
+    const preflight = await HostedElementsAction.handle({ method: 'OPTIONS', url: 'https://searchhq.org/searchhq-elements.js' } as any)
+    expect(preflight.status).toBe(204)
+    expect(preflight.headers.get('access-control-allow-origin')).toBe('*')
+
+    expect(resolveHostedElementFile('/elements/../package.json')).toBeNull()
+    expect(resolveHostedElementFile('/elements/0.1.0/../../.env')).toBeNull()
   })
 })
