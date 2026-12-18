@@ -75,6 +75,10 @@ interface PaletteInternalState {
   _mediaQuery?: MediaQueryList
   _onMediaChange?: () => void
   _caret?: number
+  _scrollLocked?: boolean
+  _prevHtmlOverflow?: string
+  _prevBodyOverflow?: string
+  _prevBodyPaddingRight?: string
 }
 
 function getLocalItems(): SearchItem[] {
@@ -173,7 +177,48 @@ function onConnect(): void {
   }
 }
 
+function lockBodyScroll(): void {
+  if (this._scrollLocked)
+    return
+  const doc = globalThis.document
+  const docEl = doc?.documentElement
+  const body = doc?.body
+  if (!docEl || !body)
+    return
+  this._prevHtmlOverflow = docEl.style.overflow
+  this._prevBodyOverflow = body.style.overflow
+  this._prevBodyPaddingRight = body.style.paddingRight
+  const scrollbarWidth = Math.max(0, (globalThis.innerWidth || 0) - docEl.clientWidth)
+  docEl.style.overflow = 'hidden'
+  body.style.overflow = 'hidden'
+  if (scrollbarWidth > 0) {
+    const computed = typeof globalThis.getComputedStyle === 'function'
+      ? Number.parseFloat(globalThis.getComputedStyle(body).paddingRight || '0') || 0
+      : 0
+    body.style.paddingRight = `${computed + scrollbarWidth}px`
+  }
+  this.setAttribute('data-open', 'true')
+  this._scrollLocked = true
+}
+
+function unlockBodyScroll(): void {
+  if (!this._scrollLocked)
+    return
+  const doc = globalThis.document
+  const docEl = doc?.documentElement
+  const body = doc?.body
+  if (docEl)
+    docEl.style.overflow = this._prevHtmlOverflow ?? ''
+  if (body) {
+    body.style.overflow = this._prevBodyOverflow ?? ''
+    body.style.paddingRight = this._prevBodyPaddingRight ?? ''
+  }
+  this.removeAttribute('data-open')
+  this._scrollLocked = false
+}
+
 function onDisconnect(): void {
+  this.unlockBodyScroll()
   if (this._onUpdated)
     this.removeEventListener('stx:updated', this._onUpdated)
   if (this._onGlobalKey)
@@ -194,6 +239,7 @@ function open(): void {
   this.notice = ''
   this.pending = false
   this.refreshLocalResults('')
+  this.lockBodyScroll()
   this.opened = true
   this.emit('searchhq:open', { endpoint: this.endpoint, collection: this.collection })
 }
@@ -204,6 +250,7 @@ function close(): void {
     clearTimeout(this._debounce)
   this.pending = false
   this.opened = false
+  this.unlockBodyScroll()
   this.emit('searchhq:close', {})
 }
 
@@ -591,6 +638,7 @@ function onKeydown(event: KeyboardEvent): void {
   background: transparent;
   color: var(--shq-fg);
   overflow: visible;
+  overscroll-behavior: contain;
 }
 .shq-dialog::backdrop {
   background: rgba(9, 9, 11, 0.56);
@@ -703,6 +751,7 @@ function onKeydown(event: KeyboardEvent): void {
 .shq-body {
   max-height: min(56vh, 380px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 8px;
 }
 .shq-notice {
