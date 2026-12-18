@@ -339,9 +339,9 @@ const homeFaqs = [
     <ul class="grid gap-4 md:grid-cols-3 mt-6">
       @foreach(hostingModes as mode)
         <li class="flex">
-          <a href="{{ mode.href }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
+          <a href="{{ mode.href }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
             <div class="flex gap-2 items-center justify-between">
-              <span class="grid place-items-center size-10 text-accent bg-accent-soft rounded-control" aria-hidden="true"><span class="size-5 {{ mode.icon }}"></span></span>
+              <span class="grid place-items-center size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 {{ mode.icon }}"></span></span>
               <span class="px-2.5 py-0.5 font-mono text-fg-muted text-xs bg-surface border border-line rounded-pill">{{ mode.badge }}</span>
             </div>
             <span class="mt-4 font-semibold text-fg text-lg">{{ mode.title }}</span>
@@ -413,8 +413,8 @@ const homeFaqs = [
   <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-8">
     @foreach(families as family)
       <li class="flex">
-        <a href="/features#{{ family.id }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
-          <span class="grid place-items-center size-10 text-accent bg-accent-soft rounded-control" aria-hidden="true"><span class="size-5 {{ family.icon }}"></span></span>
+        <a href="/features#{{ family.id }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
+          <span class="grid place-items-center size-9 text-fg bg-surface border border-line rounded-control group-hover:text-accent group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 {{ family.icon }}"></span></span>
           <span class="mt-4 font-semibold text-fg text-lg">{{ family.title }}</span>
           <span class="mt-2 text-fg-muted text-sm">{{ family.body }}</span>
           <span class="mt-4 text-fg-subtle text-xs">{{ family.features.map(f => f.name).join(' · ') }}</span>

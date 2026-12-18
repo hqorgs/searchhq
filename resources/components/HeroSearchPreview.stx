@@ -1,6 +1,6 @@
 {{-- Interactive hero API console: lets visitors toggle between Native,
   Typesense-compatible, Meilisearch-compatible, and Raft cluster requests
-  with live response payloads and one-click copy. Pure STX signals. --}}
+  with live response payloads and one-click copy. Obsidian terminal framing. --}}
 <script client>
 const apiTab = state<'native' | 'typesense' | 'meilisearch' | 'raft'>('native')
 const copied = state(false)
@@ -48,56 +48,60 @@ async function copyActive(): Promise<void> {
 }
 </script>
 
-<div class="overflow-hidden min-w-0 bg-panel border border-line rounded-panel site-code">
-  <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-surface border-b border-line">
+<div class="relative overflow-hidden min-w-0 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-lg site-code">
+  <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#fb923c]/50 to-transparent" aria-hidden="true"></div>
+  <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-[#18181b] border-b border-white/10">
     <div class="flex flex-wrap gap-1 items-center" role="tablist" aria-label="API protocol">
       <button
         type="button"
         role="tab"
         :aria-selected="apiTab() === 'native' ? 'true' : 'false'"
         @click="apiTab.set('native')"
-        :class="apiTab() === 'native' ? 'px-2.5 py-1 font-medium text-xs bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-medium text-xs text-fg-muted hover:text-fg rounded-control'"
+        :class="apiTab() === 'native' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
       >Native v1</button>
       <button
         type="button"
         role="tab"
         :aria-selected="apiTab() === 'typesense' ? 'true' : 'false'"
         @click="apiTab.set('typesense')"
-        :class="apiTab() === 'typesense' ? 'px-2.5 py-1 font-medium text-xs bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-medium text-xs text-fg-muted hover:text-fg rounded-control'"
+        :class="apiTab() === 'typesense' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
       >Typesense</button>
       <button
         type="button"
         role="tab"
         :aria-selected="apiTab() === 'meilisearch' ? 'true' : 'false'"
         @click="apiTab.set('meilisearch')"
-        :class="apiTab() === 'meilisearch' ? 'px-2.5 py-1 font-medium text-xs bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-medium text-xs text-fg-muted hover:text-fg rounded-control'"
+        :class="apiTab() === 'meilisearch' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
       >Meilisearch</button>
       <button
         type="button"
         role="tab"
         :aria-selected="apiTab() === 'raft' ? 'true' : 'false'"
         @click="apiTab.set('raft')"
-        :class="apiTab() === 'raft' ? 'px-2.5 py-1 font-medium text-xs bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 font-medium text-xs text-fg-muted hover:text-fg rounded-control'"
+        :class="apiTab() === 'raft' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
       >Raft HA</button>
     </div>
     <div class="flex gap-2 items-center">
-      <span class="inline-flex gap-1.5 items-center px-2 py-0.5 font-mono text-[11px] text-success-soft-ink bg-success-soft rounded-pill">{{ active().badge }}</span>
-      <button type="button" @click="copyActive()" class="px-2 py-0.5 font-mono text-[11px] text-fg-muted hover:text-fg bg-panel border border-line rounded-control">
+      <span class="inline-flex gap-1.5 items-center px-2 py-0.5 font-mono text-[11px] text-emerald-300 bg-emerald-500/15 border border-emerald-500/25 rounded-pill">{{ active().badge }}</span>
+      <button type="button" @click="copyActive()" class="px-2 py-0.5 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
         {{ copied() ? 'Copied' : 'Copy' }}
       </button>
     </div>
   </div>
 
-  <div class="px-4 py-3 bg-panel border-b border-line">
-    <p class="font-mono text-xs truncate">
-      <span class="site-code-method">{{ active().method }}</span>
-      <span class="ml-1.5 text-fg-muted">{{ active().path }}</span>
+  <div class="px-4 py-3.5 bg-[#111113] border-b border-white/10">
+    <p class="flex gap-2 items-center font-mono text-xs truncate">
+      <span class="px-1.5 py-0.5 font-semibold text-[11px] text-[#fb923c] bg-[#ea580c]/15 rounded">{{ active().method }}</span>
+      <span class="text-zinc-400 truncate">{{ active().path }}</span>
     </p>
-    <pre class="overflow-x-auto mt-2.5 font-mono leading-5 text-fg text-xs whitespace-pre-wrap">{{ active().request }}</pre>
+    <pre class="overflow-x-auto mt-3 font-mono leading-5 text-zinc-100 text-xs whitespace-pre-wrap">{{ active().request }}</pre>
   </div>
 
-  <div class="px-4 py-3 bg-surface/60">
-    <p class="font-mono text-[11px] text-fg-soft tracking-wide uppercase">Response</p>
-    <pre class="overflow-x-auto mt-1.5 font-mono leading-5 text-fg-muted text-xs whitespace-pre-wrap">{{ active().response }}</pre>
+  <div class="px-4 py-3.5 bg-[#0a0a0c]">
+    <div class="flex items-center justify-between font-mono text-[10.5px]">
+      <span class="text-zinc-500 tracking-wider uppercase">Response</span>
+      <span class="text-emerald-400">200 OK</span>
+    </div>
+    <pre class="overflow-x-auto mt-2 font-mono leading-5 text-zinc-300 text-xs whitespace-pre-wrap">{{ active().response }}</pre>
   </div>
 </div>
