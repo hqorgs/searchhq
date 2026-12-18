@@ -339,7 +339,7 @@ function onSearchSlide(event: Event): void {
             :class="planId() === 'hobby' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
           >
             <span class="block font-semibold text-sm">Hobby</span>
-            <span class="block mt-0.5 font-mono text-xs opacity-80">$19/mo</span>
+            <span class="block mt-0.5 font-mono text-xs opacity-80">{{ billingCycle() === 'annual' ? '$15/mo' : '$19/mo' }}</span>
           </button>
           <button
             type="button"
@@ -347,7 +347,7 @@ function onSearchSlide(event: Event): void {
             :class="planId() === 'pro' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
           >
             <span class="block font-semibold text-sm">Pro</span>
-            <span class="block mt-0.5 font-mono text-xs opacity-80">$29/mo</span>
+            <span class="block mt-0.5 font-mono text-xs opacity-80">{{ billingCycle() === 'annual' ? '$23/mo' : '$29/mo' }}</span>
           </button>
           <button
             type="button"
@@ -355,7 +355,7 @@ function onSearchSlide(event: Event): void {
             :class="planId() === 'business' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'"
           >
             <span class="block font-semibold text-sm">Business</span>
-            <span class="block mt-0.5 font-mono text-xs opacity-80">$99/mo</span>
+            <span class="block mt-0.5 font-mono text-xs opacity-80">{{ billingCycle() === 'annual' ? '$79/mo' : '$99/mo' }}</span>
           </button>
         </div>
       </div>
