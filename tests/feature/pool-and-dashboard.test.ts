@@ -117,6 +117,42 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     expect(analytics.data.modes.hybrid).toBe(1)
     expect(analytics.data.poolUsage.documents).toBe(3)
   })
+
+  it('supports multi-language stemming on collections and matches inflected words', async () => {
+    const created = await actingAs(alice).post(`/api/projects/${projectUuid}/collections`, {
+      name: 'articles',
+      fields: ['title', 'body'],
+      stem: 'en',
+    })
+    expect(created.status).toBe(201)
+    expect((await created.json<any>()).data.stem).toBe('en')
+
+    const listed = await (await actingAs(alice).get(`/api/projects/${projectUuid}/collections`)).json<any>()
+    const articles = listed.data.find((c: any) => c.name === 'articles')
+    expect(articles?.stem).toBe('en')
+
+    const up = await actingAs(alice).post(`/api/projects/${projectUuid}/collections/articles/documents`, {
+      documents: [
+        { id: 'a1', title: 'Running distributed search', body: 'Nodes connected over private VPC' },
+        { id: 'a2', title: 'Static site builds', body: 'Compiled templates' },
+      ],
+    })
+    expect(up.status).toBe(200)
+
+    const stemSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/articles/search`, {
+      q: 'run connections',
+    })).json<any>()
+    expect(stemSearch.data.found).toBe(1)
+    expect(stemSearch.data.hits[0].id).toBe('a1')
+
+    // Rejects unknown stem language
+    const badStem = await actingAs(alice).post(`/api/projects/${projectUuid}/collections`, {
+      name: 'invalid-stem',
+      fields: ['title'],
+      stem: 'klingon',
+    })
+    expect(badStem.status).toBe(422)
+  })
 })
 
 const ZIG_SEARCH_BIN = '/Users/chris/Code/Libraries/zig-search/zig-out/bin/zig-search'

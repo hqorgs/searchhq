@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
 import { findTeamProject } from '../../Support/projects'
-import { createCollection } from '../../Support/zigSearchPool'
+import { createCollection, validateStemLanguage } from '../../Support/zigSearchPool'
 
 export default new Action({
   name: 'CreateCollectionAction',
@@ -22,8 +22,10 @@ export default new Action({
       : String(rawFields ?? '').split(',').map(s => s.trim()).filter(Boolean)
     const columns = Array.isArray(request.get('columns')) ? request.get('columns') : []
     const vectors = Array.isArray(request.get('vectors')) ? request.get('vectors') : []
+    const rawText = request.get('text') as { stem?: unknown } | undefined
+    const stem = validateStemLanguage(request.get('stem') ?? rawText?.stem)
 
-    const created = await createCollection(project, { name, id, fields, columns, vectors })
-    return response.json({ data: created }, 201)
+    const created = await createCollection(project, { name, id, fields, stem, columns, vectors })
+    return response.json({ data: { ...created, stem } }, 201)
   },
 })

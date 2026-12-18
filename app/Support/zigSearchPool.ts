@@ -4,6 +4,89 @@ import PoolNamespace from '../Models/PoolNamespace'
 import TeamBilling from '../Models/TeamBilling'
 
 export type PoolTierId = keyof typeof config.searchhq.pool.tiers
+export type StemLanguage = 'none' | 'en' | 'fr' | 'de' | 'es' | 'pt' | 'it' | 'nl'
+
+const STEM_ALIASES: Record<string, StemLanguage> = {
+  '': 'none',
+  'none': 'none',
+  'off': 'none',
+  'en': 'en',
+  'eng': 'en',
+  'english': 'en',
+  'fr': 'fr',
+  'fra': 'fr',
+  'french': 'fr',
+  'de': 'de',
+  'deu': 'de',
+  'german': 'de',
+  'es': 'es',
+  'spa': 'es',
+  'spanish': 'es',
+  'pt': 'pt',
+  'por': 'pt',
+  'portuguese': 'pt',
+  'it': 'it',
+  'ita': 'it',
+  'italian': 'it',
+  'nl': 'nl',
+  'nld': 'nl',
+  'dutch': 'nl',
+}
+
+export function validateStemLanguage(raw: unknown): StemLanguage {
+  if (raw === undefined || raw === null || raw === '')
+    return 'none'
+  const normalized = String(raw).trim().toLowerCase()
+  const mapped = STEM_ALIASES[normalized]
+  if (!mapped)
+    throw new HttpError(422, `Unknown stemming language "${String(raw)}". Supported: none, en, fr, de, es, pt, it, nl.`)
+  return mapped
+}
+
+function stemFallbackToken(word: string, lang: StemLanguage): string {
+  if (lang === 'none' || word.length < 4 || /\d/.test(word))
+    return word
+  if (lang === 'en') {
+    const irregular: Record<string, string> = {
+      running: 'run',
+      ran: 'run',
+      runs: 'run',
+      studies: 'studi',
+      studying: 'studi',
+      studied: 'studi',
+      connected: 'connect',
+      connecting: 'connect',
+      connection: 'connect',
+      connections: 'connect',
+    }
+    if (irregular[word])
+      return irregular[word]!
+    if (word.endsWith('ies') && word.length > 4)
+      return `${word.slice(0, -3)}i`
+    if (word.endsWith('ing') && word.length > 5)
+      return word.slice(0, -3).replace(/([bcdfghjklmnpqrstvwxz])\1$/, '$1')
+    if (word.endsWith('ed') && word.length > 4)
+      return word.slice(0, -2).replace(/([bcdfghjklmnpqrstvwxz])\1$/, '$1')
+    if (word.endsWith('es') && word.length > 4)
+      return word.slice(0, -2)
+    if (word.endsWith('s') && !word.endsWith('ss') && word.length > 3)
+      return word.slice(0, -1)
+    return word
+  }
+  const suffixesByLang: Record<Exclude<StemLanguage, 'none' | 'en'>, string[]> = {
+    fr: ['ement', 'ation', 'ations', 'ments', 'ment', 'euse', 'eux', 'er', 'ir', 'es', 's'],
+    de: ['ungen', 'ung', 'heit', 'keit', 'lich', 'isch', 'ern', 'en', 'er', 'es', 'e', 's'],
+    es: ['aciones', 'acion', 'mente', 'ando', 'iendo', 'ados', 'idos', 'es', 's'],
+    pt: ['acoes', 'acao', 'mente', 'ando', 'endo', 'indo', 'ados', 'idos', 'es', 's'],
+    it: ['azioni', 'azione', 'mente', 'ando', 'endo', 'ati', 'iti', 'e', 'i'],
+    nl: ['heden', 'heid', 'ingen', 'ing', 'lijk', 'en', 's'],
+  }
+  for (const suffix of suffixesByLang[lang]) {
+    if (word.endsWith(suffix) && word.length - suffix.length >= 3)
+      return word.slice(0, -suffix.length)
+  }
+  return word
+}
 
 export interface PoolQuota {
   tier: PoolTierId
@@ -32,6 +115,7 @@ export interface CollectionSchemaInput {
   name: string
   id?: string
   fields: string[]
+  stem?: StemLanguage
   columns?: Array<{ name: string, type: 'int' | 'float' | 'keyword' | 'geo' }>
   vectors?: Array<{ name: string, dims: number, metric?: 'cosine' | 'dot' | 'l2', quantization?: 'int8' | 'binary' }>
 }
@@ -44,6 +128,7 @@ export interface CollectionInfo {
   removed: number
   id: string
   fields: string[]
+  stem: StemLanguage
   columns: Array<{ name: string, type: string }>
 }
 
@@ -201,8 +286,14 @@ function memSearch(ns: MemNamespace, collectionName: string, query: SearchQueryI
     throw new HttpError(404, `Collection "${collectionName}" not found.`)
   ns.searches++
 
+  const stemLang: StemLanguage = col.schema.stem ?? 'none'
   const q = String(query.q ?? '').trim().toLowerCase()
-  const expandedTerms = new Set<string>(q ? q.split(/\s+/).filter(Boolean) : [])
+  const rawTerms = q ? q.split(/\s+/).filter(Boolean) : []
+  const expandedTerms = new Set<string>(rawTerms)
+  if (stemLang !== 'none') {
+    for (const t of rawTerms)
+      expandedTerms.add(stemFallbackToken(t, stemLang))
+  }
   for (const syn of col.synonyms.values()) {
     const group = [syn.root, ...syn.synonyms].filter(Boolean).map(s => String(s).toLowerCase())
     if (group.some(term => expandedTerms.has(term))) {
@@ -238,8 +329,11 @@ function memSearch(ns: MemNamespace, collectionName: string, query: SearchQueryI
     }
     else {
       const haystack = searchFields.map(f => String(doc[f] ?? '')).join(' ').toLowerCase()
+      const stemmedTokens = stemLang !== 'none'
+        ? new Set(haystack.split(/[^a-z0-9\u00C0-\u024F]+/i).filter(Boolean).map(w => stemFallbackToken(w, stemLang)))
+        : null
       for (const term of expandedTerms) {
-        if (haystack.includes(term))
+        if (haystack.includes(term) || (stemmedTokens && stemmedTokens.has(stemFallbackToken(term, stemLang))))
           lexicalScore += 1
       }
     }
@@ -506,7 +600,11 @@ export async function listCollections(project: { id: unknown, team_id?: unknown,
   const { namespace, key } = await projectEngineKey(project)
   if (isLivePool()) {
     const res = await engineFetch('/v1/collections', { method: 'GET', apiKey: key })
-    return Array.isArray(res.collections) ? res.collections : []
+    const raw = Array.isArray(res.collections) ? res.collections : []
+    return raw.map((c: any) => ({
+      ...c,
+      stem: validateStemLanguage(c?.text?.stem ?? c?.stem ?? 'none'),
+    }))
   }
   const ns = getMemNamespace(namespace)
   return [...ns.collections.values()].map(c => ({
@@ -517,6 +615,7 @@ export async function listCollections(project: { id: unknown, team_id?: unknown,
     removed: 0,
     id: c.schema.id ?? 'id',
     fields: c.schema.fields,
+    stem: c.schema.stem ?? 'none',
     columns: c.schema.columns ?? [],
   }))
 }
@@ -529,6 +628,7 @@ export async function createCollection(
     throw new HttpError(422, 'Collection name must contain only letters, digits, "_", "-" or ".".')
   if (!input.fields?.length)
     throw new HttpError(422, 'A collection needs at least one searchable text field.')
+  const stem = validateStemLanguage(input.stem)
 
   const { namespace, key } = await projectEngineKey(project)
   if (isLivePool()) {
@@ -538,6 +638,7 @@ export async function createCollection(
       body: JSON.stringify({
         id: input.id ?? 'id',
         fields: input.fields,
+        ...(stem !== 'none' ? { text: { stem } } : {}),
         columns: input.columns ?? [],
         vectors: input.vectors ?? [],
       }),
@@ -549,7 +650,7 @@ export async function createCollection(
   if (ns.max_collections > 0 && ns.collections.size >= ns.max_collections)
     throw new HttpError(429, `Collection quota (${ns.max_collections}) exceeded for namespace "${namespace}".`)
   ns.collections.set(input.name, {
-    schema: { ...input, id: input.id ?? 'id', columns: input.columns ?? [], vectors: input.vectors ?? [] },
+    schema: { ...input, id: input.id ?? 'id', stem, columns: input.columns ?? [], vectors: input.vectors ?? [] },
     docs: new Map(),
     synonyms: new Map(),
     curations: new Map(),
