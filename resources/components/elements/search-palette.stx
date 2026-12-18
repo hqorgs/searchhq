@@ -1,0 +1,820 @@
+<script component type="application/json">
+{
+  "tag": "searchhq-search",
+  "shadowDOM": "open",
+  "properties": {
+    "endpoint": { "type": "string", "default": "" },
+    "collection": { "type": "string", "default": "documents" },
+    "apiKey": { "type": "string", "default": "" },
+    "protocol": { "type": "string", "default": "auto" },
+    "placeholder": { "type": "string", "default": "Search docs, features, or live index..." },
+    "buttonLabel": { "type": "string", "default": "Search" },
+    "ariaLabel": { "type": "string", "default": "Search site" },
+    "shortcut": { "type": "string", "default": "k" },
+    "theme": { "type": "string", "default": "auto" },
+    "stem": { "type": "string", "default": "en" },
+    "typos": { "type": "number", "default": 1 },
+    "queryBy": { "type": "string", "default": "title,subtitle" },
+    "titleField": { "type": "string", "default": "title" },
+    "subtitleField": { "type": "string", "default": "subtitle" },
+    "urlField": { "type": "string", "default": "url" },
+    "categoryField": { "type": "string", "default": "category" },
+    "items": { "type": "string", "default": "" },
+    "suggestions": { "type": "string", "default": "" },
+    "fallbackHref": { "type": "string", "default": "" },
+    "hideBranding": { "type": "boolean", "default": false },
+    "hideTrigger": { "type": "boolean", "default": false },
+    "opened": { "type": "boolean", "default": false, "attribute": false, "reflect": false },
+    "query": { "type": "string", "default": "", "attribute": false, "reflect": false },
+    "activeIdx": { "type": "number", "default": 0, "attribute": false, "reflect": false },
+    "results": { "type": "array", "default": [], "attribute": false, "reflect": false },
+    "pending": { "type": "boolean", "default": false, "attribute": false, "reflect": false },
+    "tookMs": { "type": "number", "default": -1, "attribute": false, "reflect": false },
+    "totalFound": { "type": "number", "default": 0, "attribute": false, "reflect": false },
+    "notice": { "type": "string", "default": "", "attribute": false, "reflect": false },
+    "stemEnabled": { "type": "boolean", "default": true, "attribute": false, "reflect": false }
+  },
+  "events": {
+    "searchhq:open": { "description": "Fired when the search modal opens" },
+    "searchhq:close": { "description": "Fired when the search modal closes" },
+    "searchhq:select": { "description": "Fired when a user selects a search result" },
+    "searchhq:results": { "description": "Fired when remote search results resolve" },
+    "searchhq:error": { "description": "Fired when a remote search request fails" }
+  }
+}
+</script>
+<script client>
+import {
+  detectHostDarkMode,
+  filterLocalItems,
+  isSafeUrl,
+  parseItems,
+  parseSuggestions,
+  queryEndpoint,
+} from './search-client'
+
+interface SearchItem {
+  id: string
+  title: string
+  subtitle?: string
+  category?: string
+  href?: string
+  keywords?: string
+  badges?: string[]
+  source?: 'local' | 'live'
+}
+
+interface PaletteInternalState {
+  _localItems?: SearchItem[]
+  _itemsRaw?: string
+  _abort?: AbortController
+  _debounce?: ReturnType<typeof setTimeout>
+  _onGlobalKey?: (event: KeyboardEvent) => void
+  _onUpdated?: () => void
+  _themeObserver?: MutationObserver
+  _mediaQuery?: MediaQueryList
+  _onMediaChange?: () => void
+  _caret?: number
+}
+
+function getLocalItems(): SearchItem[] {
+  const raw = String(this.items || '')
+  if (this._itemsRaw !== raw || !this._localItems) {
+    this._itemsRaw = raw
+    this._localItems = parseItems(raw)
+  }
+  return this._localItems
+}
+
+function suggestionList(): string[] {
+  return parseSuggestions(this.suggestions)
+}
+
+function shortcutBadge(): string {
+  const key = String(this.shortcut || '').trim()
+  if (!key)
+    return ''
+  if (key === '/')
+    return '/'
+  return `⌘${key.toUpperCase()}`
+}
+
+function syncTheme(): void {
+  const resolved = detectHostDarkMode(this.theme)
+  this.setAttribute('data-resolved-theme', resolved)
+}
+
+function syncDialog(): void {
+  const dlg = this.shadowRoot?.querySelector('#shq-dialog') as HTMLDialogElement | null
+  if (!dlg)
+    return
+  if (this.opened) {
+    if (!dlg.open && typeof dlg.showModal === 'function')
+      dlg.showModal()
+    const input = this.shadowRoot?.querySelector('#shq-input') as HTMLInputElement | null
+    if (input) {
+      input.focus()
+      const len = input.value.length
+      const pos = typeof this._caret === 'number' ? Math.min(this._caret, len) : len
+      if (typeof input.setSelectionRange === 'function')
+        input.setSelectionRange(pos, pos)
+    }
+  }
+  else if (dlg.open && typeof dlg.close === 'function') {
+    dlg.close()
+  }
+}
+
+function onConnect(): void {
+  this.stemEnabled = String(this.stem || 'en').toLowerCase() !== 'none'
+  this.syncTheme()
+  this.refreshLocalResults('')
+
+  this._onUpdated = () => {
+    this.syncTheme()
+    this.syncDialog()
+  }
+  this.addEventListener('stx:updated', this._onUpdated)
+
+  this._onGlobalKey = (event: KeyboardEvent) => {
+    const key = String(this.shortcut || '').trim().toLowerCase()
+    if (!key)
+      return
+    if (key === '/') {
+      const target = event.target as HTMLElement | null
+      const tag = target?.tagName?.toLowerCase()
+      if (tag === 'input' || tag === 'textarea' || target?.isContentEditable)
+        return
+      if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault()
+        this.open()
+      }
+      return
+    }
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === key) {
+      event.preventDefault()
+      if (this.opened)
+        this.close()
+      else
+        this.open()
+    }
+  }
+  globalThis.addEventListener?.('keydown', this._onGlobalKey)
+
+  const docEl = globalThis.document?.documentElement
+  if (docEl && typeof globalThis.MutationObserver === 'function') {
+    this._themeObserver = new globalThis.MutationObserver(() => this.syncTheme())
+    this._themeObserver.observe(docEl, { attributes: true, attributeFilter: ['class', 'data-theme'] })
+  }
+  if (typeof globalThis.matchMedia === 'function') {
+    this._mediaQuery = globalThis.matchMedia('(prefers-color-scheme: dark)')
+    this._onMediaChange = () => this.syncTheme()
+    this._mediaQuery.addEventListener?.('change', this._onMediaChange)
+  }
+}
+
+function onDisconnect(): void {
+  if (this._onUpdated)
+    this.removeEventListener('stx:updated', this._onUpdated)
+  if (this._onGlobalKey)
+    globalThis.removeEventListener?.('keydown', this._onGlobalKey)
+  this._themeObserver?.disconnect()
+  if (this._mediaQuery && this._onMediaChange)
+    this._mediaQuery.removeEventListener?.('change', this._onMediaChange)
+  this._abort?.abort()
+  if (this._debounce)
+    clearTimeout(this._debounce)
+}
+
+function open(): void {
+  this._caret = 0
+  this.query = ''
+  this.activeIdx = 0
+  this.tookMs = -1
+  this.notice = ''
+  this.pending = false
+  this.refreshLocalResults('')
+  this.opened = true
+  this.emit('searchhq:open', { endpoint: this.endpoint, collection: this.collection })
+}
+
+function close(): void {
+  this._abort?.abort()
+  if (this._debounce)
+    clearTimeout(this._debounce)
+  this.pending = false
+  this.opened = false
+  this.emit('searchhq:close', {})
+}
+
+function onDialogCancel(event: Event): void {
+  event.preventDefault()
+  this.close()
+}
+
+function onDialogClick(event: Event): void {
+  const dlg = this.shadowRoot?.querySelector('#shq-dialog')
+  if (event.target === dlg)
+    this.close()
+}
+
+function refreshLocalResults(text: string): SearchItem[] {
+  const local = filterLocalItems(this.getLocalItems(), text, text.trim() ? 6 : 8)
+  this.results = local
+  this.totalFound = local.length
+  return local
+}
+
+function runRemoteSearch(text: string): void {
+  const endpoint = String(this.endpoint || '').trim()
+  const q = text.trim()
+  this._abort?.abort()
+  if (this._debounce)
+    clearTimeout(this._debounce)
+  if (!endpoint || !q) {
+    this.pending = false
+    this.tookMs = -1
+    this.notice = ''
+    return
+  }
+
+  this.pending = true
+  this._debounce = setTimeout(async () => {
+    const controller = new AbortController()
+    this._abort = controller
+    try {
+      const res = await queryEndpoint({
+        endpoint,
+        collection: this.collection,
+        apiKey: this.apiKey,
+        protocol: this.protocol,
+        query: q,
+        limit: 6,
+        stem: this.stemEnabled ? (this.stem || 'en') : 'none',
+        typos: Number(this.typos ?? 1),
+        queryBy: this.queryBy,
+        titleField: this.titleField,
+        subtitleField: this.subtitleField,
+        urlField: this.urlField,
+        categoryField: this.categoryField,
+        signal: controller.signal,
+      })
+      if (this._abort !== controller)
+        return
+      const local = filterLocalItems(this.getLocalItems(), q, 5)
+      const merged: SearchItem[] = [
+        ...local,
+        ...res.hits.map(hit => ({
+          ...hit,
+          href: hit.href || (this.fallbackHref ? `${this.fallbackHref}${this.fallbackHref.includes('?') ? '&' : '?'}q=${encodeURIComponent(q)}` : undefined),
+        })),
+      ]
+      this.results = merged
+      this.tookMs = res.tookMs
+      this.totalFound = res.found + local.length
+      this.notice = ''
+      if (this.activeIdx >= merged.length)
+        this.activeIdx = 0
+      this.emit('searchhq:results', { query: q, hits: res.hits, found: res.found, tookMs: res.tookMs })
+    }
+    catch (error) {
+      if (this._abort !== controller || (error instanceof Error && error.name === 'AbortError'))
+        return
+      const message = error instanceof Error ? error.message : 'Search request failed.'
+      this.notice = message
+      this.emit('searchhq:error', { message, query: q })
+    }
+    finally {
+      if (this._abort === controller)
+        this.pending = false
+    }
+  }, 65)
+}
+
+function onInput(event: Event): void {
+  const input = event.target as HTMLInputElement
+  const val = input.value
+  this._caret = input.selectionStart ?? val.length
+  this.query = val
+  this.activeIdx = 0
+  this.refreshLocalResults(val)
+  this.runRemoteSearch(val)
+}
+
+function clearQuery(): void {
+  this._caret = 0
+  this.query = ''
+  this.activeIdx = 0
+  this.tookMs = -1
+  this.notice = ''
+  this.refreshLocalResults('')
+  this._abort?.abort()
+}
+
+function pickSuggestion(event: Event): void {
+  const btn = event.currentTarget as HTMLElement | null
+  const term = btn?.getAttribute('data-suggestion') || ''
+  if (!term)
+    return
+  this._caret = term.length
+  this.query = term
+  this.activeIdx = 0
+  this.refreshLocalResults(term)
+  this.runRemoteSearch(term)
+}
+
+function toggleStem(): void {
+  this.stemEnabled = !this.stemEnabled
+  if (this.query.trim())
+    this.runRemoteSearch(this.query)
+}
+
+function selectIndex(idx: number): void {
+  const list = Array.isArray(this.results) ? (this.results as SearchItem[]) : []
+  const item = list[idx]
+  if (!item)
+    return
+  const detail = { item, query: this.query, source: item.source || 'local' }
+  const custom = new CustomEvent('searchhq:select', { detail, bubbles: true, composed: true, cancelable: true })
+  const allowed = this.dispatchEvent(custom)
+  this.close()
+  if (allowed && isSafeUrl(item.href) && globalThis.location)
+    globalThis.location.assign(item.href!)
+}
+
+function onSelectItem(event: Event): void {
+  const btn = event.currentTarget as HTMLElement | null
+  const idx = Number(btn?.getAttribute('data-idx') ?? -1)
+  if (idx >= 0)
+    this.selectIndex(idx)
+}
+
+function onHoverItem(event: Event): void {
+  const btn = event.currentTarget as HTMLElement | null
+  const idx = Number(btn?.getAttribute('data-idx') ?? -1)
+  if (idx >= 0 && idx !== this.activeIdx)
+    this.activeIdx = idx
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  const list = Array.isArray(this.results) ? (this.results as SearchItem[]) : []
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    this.close()
+    return
+  }
+  if (event.key === 'ArrowDown' && list.length > 0) {
+    event.preventDefault()
+    this.activeIdx = (this.activeIdx + 1) % list.length
+    return
+  }
+  if (event.key === 'ArrowUp' && list.length > 0) {
+    event.preventDefault()
+    this.activeIdx = (this.activeIdx - 1 + list.length) % list.length
+    return
+  }
+  if (event.key === 'Enter' && list.length > 0) {
+    event.preventDefault()
+    this.selectIndex(this.activeIdx)
+  }
+}
+</script>
+<template>
+  @if(!this.hideTrigger)
+    <button
+      type="button"
+      class="shq-trigger"
+      @click="open"
+      aria-label="{{ this.ariaLabel || 'Search site' }}"
+      aria-haspopup="dialog"
+      aria-expanded="{{ this.opened ? 'true' : 'false' }}"
+    >
+      <svg class="shq-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.7" />
+        <path d="M13.2 13.2L16.5 16.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+      </svg>
+      <span class="shq-trigger-label">{{ this.buttonLabel || 'Search' }}</span>
+      @if(this.shortcutBadge())
+        <kbd class="shq-kbd">{{ this.shortcutBadge() }}</kbd>
+      @endif
+    </button>
+  @endif
+
+  @if(this.opened)
+    <dialog
+      id="shq-dialog"
+      class="shq-dialog"
+      aria-label="{{ this.ariaLabel || 'Search' }}"
+      @cancel="onDialogCancel"
+      @click="onDialogClick"
+    >
+      <div class="shq-panel">
+        <div class="shq-head">
+          <svg class="shq-head-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.8" />
+            <path d="M13.2 13.2L16.5 16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+          <input
+            id="shq-input"
+            type="search"
+            class="shq-input"
+            value="{{ this.query }}"
+            placeholder="{{ this.placeholder }}"
+            autocomplete="off"
+            spellcheck="false"
+            @input="onInput"
+            @keydown="onKeydown"
+          >
+          @if(this.tookMs >= 0)
+            <span class="shq-metric">{{ this.tookMs }} ms</span>
+          @endif
+          @if(this.endpoint)
+            <button
+              type="button"
+              class="{{ this.stemEnabled ? 'shq-stem shq-stem-on' : 'shq-stem' }}"
+              @click="toggleStem"
+              title="Toggle Porter2 word stemming"
+            >Stem: {{ this.stemEnabled ? 'ON' : 'OFF' }}</button>
+          @endif
+          @if(this.query)
+            <button type="button" class="shq-clear" @click="clearQuery" aria-label="Clear query">&times;</button>
+          @endif
+          <button type="button" class="shq-esc" @click="close">ESC</button>
+        </div>
+
+        @if(!this.query && this.suggestionList().length > 0)
+          <div class="shq-chips" aria-label="Try sample queries">
+            <span class="shq-chips-label">Try:</span>
+            @foreach(this.suggestionList() as term)
+              <button type="button" class="shq-chip" data-suggestion="{{ term }}" @click="pickSuggestion">{{ term }}</button>
+            @endforeach
+          </div>
+        @endif
+
+        <div class="shq-body" role="listbox" aria-live="polite">
+          @if(this.notice)
+            <p class="shq-notice">{{ this.notice }}</p>
+          @endif
+
+          @if(this.results.length === 0 && !this.pending)
+            <div class="shq-empty">
+              <p class="shq-empty-title">No matching results</p>
+              <p class="shq-empty-sub">Try a shorter prefix, a typo, or a different keyword.</p>
+            </div>
+          @endif
+
+          @if(this.results.length > 0)
+            <ul class="shq-list">
+              @foreach(this.results as idx => item)
+                <li role="option" aria-selected="{{ idx === this.activeIdx ? 'true' : 'false' }}">
+                  <button
+                    type="button"
+                    data-idx="{{ idx }}"
+                    class="{{ idx === this.activeIdx ? 'shq-item shq-item-active' : 'shq-item' }}"
+                    @click="onSelectItem"
+                    @mouseenter="onHoverItem"
+                  >
+                    <div class="shq-item-main">
+                      <span class="shq-item-title">{{ item.title }}</span>
+                      @if(item.subtitle)
+                        <span class="shq-item-sub">{{ item.subtitle }}</span>
+                      @endif
+                    </div>
+                    <div class="shq-item-meta">
+                      @if(item.source === 'live')
+                        <span class="shq-badge shq-badge-live">Live</span>
+                      @endif
+                      @if(item.category)
+                        <span class="shq-badge">{{ item.category }}</span>
+                      @endif
+                    </div>
+                  </button>
+                </li>
+              @endforeach
+            </ul>
+          @endif
+        </div>
+
+        <div class="shq-foot">
+          <span class="shq-hints">&uarr;&darr; navigate &middot; &crarr; open &middot; esc close</span>
+          @if(!this.hideBranding)
+            <a class="shq-brand" href="https://searchhq.org/features/web-component" target="_top">Powered by <strong>SearchHQ</strong></a>
+          @endif
+        </div>
+      </div>
+    </dialog>
+  @endif
+</template>
+<style>
+:host {
+  --shq-font-sans: Geist, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --shq-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --shq-panel: #ffffff;
+  --shq-surface: #f4f4f2;
+  --shq-surface-hover: #eaeae7;
+  --shq-fg: #18181b;
+  --shq-muted: #52525b;
+  --shq-soft: #71717a;
+  --shq-line: #e5e5e3;
+  --shq-line-strong: #d4d4d0;
+  --shq-accent: #c2410c;
+  --shq-accent-soft: #fff7ed;
+  --shq-accent-ink: #9a3412;
+  --shq-accent-border: rgba(234, 88, 12, 0.28);
+  --shq-success-bg: #ecfdf5;
+  --shq-success-ink: #047857;
+  --shq-radius: 14px;
+  --shq-control-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--shq-font-sans);
+  color: var(--shq-fg);
+}
+:host([theme="dark"]),
+:host([data-resolved-theme="dark"]) {
+  --shq-panel: #121216;
+  --shq-surface: #18181d;
+  --shq-surface-hover: #222228;
+  --shq-fg: #f4f4f5;
+  --shq-muted: #a1a1aa;
+  --shq-soft: #71717a;
+  --shq-line: #27272d;
+  --shq-line-strong: #3a3a44;
+  --shq-accent: #fb923c;
+  --shq-accent-soft: rgba(234, 88, 12, 0.16);
+  --shq-accent-ink: #fdba74;
+  --shq-accent-border: rgba(251, 146, 60, 0.34);
+  --shq-success-bg: rgba(34, 197, 94, 0.15);
+  --shq-success-ink: #4ade80;
+}
+* { box-sizing: border-box; }
+.shq-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  font: 500 12.5px/1 var(--shq-font-sans);
+  color: var(--shq-muted);
+  background: var(--shq-surface);
+  border: 1px solid var(--shq-line);
+  border-radius: var(--shq-control-radius);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+.shq-trigger:hover {
+  color: var(--shq-fg);
+  background: var(--shq-surface-hover);
+  border-color: var(--shq-line-strong);
+}
+.shq-trigger:focus-visible {
+  outline: 2px solid var(--shq-accent);
+  outline-offset: 2px;
+}
+.shq-icon { width: 14px; height: 14px; flex-shrink: 0; }
+.shq-kbd {
+  padding: 2px 6px;
+  font: 500 10px/1.2 var(--shq-font-mono);
+  color: var(--shq-soft);
+  background: var(--shq-panel);
+  border: 1px solid var(--shq-line);
+  border-radius: 5px;
+}
+.shq-dialog {
+  width: 100%;
+  max-width: 600px;
+  margin: min(12vh, 96px) auto auto;
+  padding: 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--shq-fg);
+  overflow: visible;
+}
+.shq-dialog::backdrop {
+  background: rgba(9, 9, 11, 0.56);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.shq-panel {
+  overflow: hidden;
+  background: var(--shq-panel);
+  border: 1px solid var(--shq-line-strong);
+  border-radius: var(--shq-radius);
+  box-shadow: 0 28px 70px -18px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+}
+.shq-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--shq-line);
+}
+.shq-head-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--shq-accent);
+}
+.shq-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--shq-fg);
+  font: 400 14px/1.4 var(--shq-font-sans);
+  outline: none;
+}
+.shq-input::placeholder { color: var(--shq-soft); }
+.shq-metric {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  font: 600 10.5px/1.4 var(--shq-font-mono);
+  color: var(--shq-success-ink);
+  background: var(--shq-success-bg);
+  border-radius: 999px;
+}
+.shq-stem {
+  flex-shrink: 0;
+  padding: 3px 7px;
+  font: 500 10.5px/1.3 var(--shq-font-mono);
+  color: var(--shq-muted);
+  background: var(--shq-surface);
+  border: 1px solid var(--shq-line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.shq-stem-on {
+  color: var(--shq-accent-ink);
+  background: var(--shq-accent-soft);
+  border-color: var(--shq-accent-border);
+}
+.shq-clear {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--shq-soft);
+  font-size: 16px;
+  cursor: pointer;
+}
+.shq-clear:hover { color: var(--shq-fg); background: var(--shq-surface); }
+.shq-esc {
+  flex-shrink: 0;
+  padding: 3px 7px;
+  font: 500 10.5px/1.3 var(--shq-font-mono);
+  color: var(--shq-muted);
+  background: var(--shq-surface);
+  border: 1px solid var(--shq-line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.shq-esc:hover { color: var(--shq-fg); }
+.shq-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: var(--shq-surface);
+  border-bottom: 1px solid var(--shq-line);
+}
+.shq-chips-label {
+  font: 500 11px/1 var(--shq-font-mono);
+  color: var(--shq-soft);
+}
+.shq-chip {
+  padding: 3px 8px;
+  font: 500 11px/1.3 var(--shq-font-mono);
+  color: var(--shq-muted);
+  background: var(--shq-panel);
+  border: 1px solid var(--shq-line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.shq-chip:hover { color: var(--shq-fg); border-color: var(--shq-line-strong); }
+.shq-body {
+  max-height: min(56vh, 380px);
+  overflow-y: auto;
+  padding: 8px;
+}
+.shq-notice {
+  margin: 4px 8px 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: var(--shq-accent-ink);
+  background: var(--shq-accent-soft);
+  border: 1px solid var(--shq-accent-border);
+  border-radius: 8px;
+}
+.shq-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.shq-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--shq-fg);
+  cursor: pointer;
+  transition: background 0.1s ease;
+}
+.shq-item:hover { background: var(--shq-surface); }
+.shq-item-active,
+.shq-item-active:hover {
+  background: var(--shq-accent-soft);
+  border-color: var(--shq-accent-border);
+  color: var(--shq-accent-ink);
+}
+.shq-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.shq-item-title {
+  font: 500 13.5px/1.35 var(--shq-font-sans);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shq-item-sub {
+  font: 400 12px/1.35 var(--shq-font-sans);
+  color: var(--shq-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shq-item-meta {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.shq-badge {
+  padding: 2px 8px;
+  font: 500 10.5px/1.4 var(--shq-font-mono);
+  color: var(--shq-muted);
+  background: var(--shq-panel);
+  border: 1px solid var(--shq-line);
+  border-radius: 999px;
+}
+.shq-badge-live {
+  color: var(--shq-success-ink);
+  background: var(--shq-success-bg);
+  border-color: transparent;
+}
+.shq-empty {
+  padding: 28px 16px;
+  text-align: center;
+}
+.shq-empty-title {
+  margin: 0;
+  font: 600 13.5px/1.4 var(--shq-font-sans);
+  color: var(--shq-fg);
+}
+.shq-empty-sub {
+  margin: 4px 0 0;
+  font: 400 12.5px/1.4 var(--shq-font-sans);
+  color: var(--shq-muted);
+}
+.shq-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  font: 400 11px/1.3 var(--shq-font-mono);
+  color: var(--shq-soft);
+  background: var(--shq-surface);
+  border-top: 1px solid var(--shq-line);
+}
+.shq-brand {
+  color: var(--shq-muted);
+  text-decoration: none;
+}
+.shq-brand strong {
+  color: var(--shq-fg);
+  font-weight: 600;
+}
+.shq-brand:hover strong { color: var(--shq-accent); }
+@media (max-width: 640px) {
+  .shq-trigger-label, .shq-kbd, .shq-stem { display: none; }
+  .shq-dialog { margin-top: 16px; padding: 0 10px; }
+}
+</style>

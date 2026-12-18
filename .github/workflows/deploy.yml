@@ -127,6 +127,10 @@ jobs:
         if: steps.check.outputs.configured == 'true'
         run: bun install --frozen-lockfile
 
+      - name: Build hosted web components
+        if: steps.check.outputs.configured == 'true'
+        run: ./buddy build:web-components
+
       - name: Deploy
         id: deploy
         if: steps.check.outputs.configured == 'true'

@@ -236,3 +236,9 @@ docs/erd.md
 /storage/framework/server-auto-imports.json
 /storage/framework/types/server-auto-imports.d.ts
 /database/types.d.ts
+
+# Compiled web component library packages and hosted public output
+# (rebuilt cleanly by `buddy build:web-components` / `buddy release:prepare`).
+/storage/framework/libs/
+/public/elements/
+/public/searchhq-elements.js

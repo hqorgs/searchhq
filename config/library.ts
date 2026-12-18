@@ -3,64 +3,72 @@ import type { LibraryConfig } from '@stacksjs/types/library'
 /**
  * **Library Configuration**
  *
- * This configuration defines all of your library options. Because Stacks is fully-typed, you
- * may hover any of the options below and the definitions will be provided. In case you
- * have any questions, feel free to reach out via Discord or GitHub Discussions.
+ * Defines the publishable SearchHQ Web Component (`@searchhq/elements`) and
+ * STX component (`@searchhq/components`) packages built directly from
+ * `resources/components/elements/*.stx` via `buddy build:libs`,
+ * `buddy build:web-components`, and `buddy libs:publish`.
+ *
+ * The `hosted` block on `@searchhq/elements` emits immutable hashed browser
+ * revisions under `public/elements/` plus the stable public entrypoint
+ * `public/searchhq-elements.js` and `public/elements/manifest.json` (with
+ * SHA-384 SRI and CSP style hashes).
  */
 export default {
   name: 'searchhq',
-  // The npm scope your packages publish under, e.g. 'your-org'. Set it before
-  // `buddy libs:publish`; the @ prefix is added automatically.
-  owner: null,
-  // `owner/name` on GitHub; fills in each package's repository, homepage and bugs links.
-  repository: '',
+  owner: 'searchhq',
+  repository: 'hqorgs/searchhq',
   license: 'MIT',
-  author: '',
-  contributors: [],
+  author: 'Chris Breuer',
+  contributors: ['Chris Breuer'],
   defaultLanguage: 'en',
-  // Enable after choosing your own public packages, repository and registry.
-  // Local `buddy build:libs` remains available for the sample packages below.
-  releaseable: false,
+  releaseable: true,
 
-  /**
-   * One `resources/` tree, any number of npm packages.
-   *
-   * Each entry claims a slice of `resources/functions` or `resources/components`
-   * by glob and becomes its own package: its own name, manifest, dist and
-   * version. Slices may overlap, so a component can ship in a bundle package
-   * and in a focused one. `buddy libs` prints what each package resolved to,
-   * `buddy build:libs` builds them all, `buddy libs:publish` publishes them.
-   */
   packages: [
     {
-      name: 'searchhq-fx',
-      kind: 'functions',
-      description: 'Your function library description.',
-      keywords: ['functions', 'composables', 'library', 'typescript', 'javascript'],
-      include: ['*.ts'],
-      // These composables call stx's ambient globals (`state`, `useDark`),
-      // which no module exports. Saying so here is what lets them ship: the
-      // build otherwise refuses them, because a consumer importing the
-      // published package would hit `ReferenceError: state is not defined`.
-      runtime: 'stx',
-    },
-
-    {
-      name: 'searchhq-components',
-      kind: 'components',
-      description: 'Your STX component library, as tree-shakeable modules.',
-      keywords: ['components', 'custom-elements', 'stx', 'library', 'typescript'],
-      prefix: 'searchhq',
-      include: ['*.stx'],
-    },
-
-    {
-      name: 'searchhq-elements',
+      name: '@searchhq/elements',
       kind: 'web-components',
-      description: 'Your framework agnostic web component library description.',
-      keywords: ['custom-elements', 'web-components', 'library', 'framework-agnostic', 'typescript', 'javascript'],
+      version: '0.1.0',
+      access: 'public',
+      registry: 'npm',
       prefix: 'searchhq',
-      include: ['*.stx'],
+      readme: 'resources/components/elements/README.md',
+      description: 'Framework-agnostic SearchHQ Web Components (<searchhq-search> and <searchhq-search-box>) for zig-search, Typesense and Meilisearch.',
+      keywords: [
+        'searchhq',
+        'zig-search',
+        'search',
+        'command-palette',
+        'web-components',
+        'custom-elements',
+        'typesense',
+        'meilisearch',
+      ],
+      include: ['elements/*.stx'],
+      hosted: {
+        outputDir: 'public/elements',
+        base: '/elements',
+        entry: 'public/searchhq-elements.js',
+      },
+    },
+
+    {
+      name: '@searchhq/components',
+      kind: 'components',
+      version: '0.1.0',
+      access: 'public',
+      registry: 'npm',
+      prefix: 'searchhq',
+      readme: 'resources/components/elements/README.md',
+      description: 'Tree-shakeable SearchHQ STX search components (<searchhq-search> and <searchhq-search-box>).',
+      keywords: [
+        'searchhq',
+        'zig-search',
+        'stx',
+        'stacks',
+        'components',
+        'search',
+      ],
+      include: ['elements/*.stx'],
     },
   ],
 } satisfies LibraryConfig
