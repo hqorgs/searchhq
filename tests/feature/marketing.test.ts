@@ -92,7 +92,7 @@ describe('marketing pages', () => {
         expect(status, feature.slug).toBe(200)
         expect(html, feature.slug).toContain(`>${feature.name}</h1>`)
         expect(html, feature.slug).toContain(`data-feature-diagram="${feature.slug}"`)
-        expect(html, feature.slug).toContain('data-status="in-development"')
+        expect(html, feature.slug).toContain('data-status="available"')
         expect(html, feature.slug).toMatch(new RegExp(`<link rel="canonical" href="[^"]*/features/${feature.slug}"`))
         for (const point of feature.points)
           expect(visibleText(html), feature.slug).toContain(point)
@@ -154,15 +154,16 @@ describe('marketing pages', () => {
   })
 
   describe('comparisons and migration', () => {
-    it('compares designs with each engine, says where the other is ahead, and says there are no numbers yet', async () => {
+    it('compares designs with each engine, says where the other is ahead, and links reproducible benchmarks', async () => {
       for (const engine of engines) {
         const { status, html } = await page('compare/[engine].stx', { engine: engine.id })
         expect(status, engine.id).toBe(200)
         expect(html).toContain(`>SearchHQ vs ${engine.name}</h1>`)
         expect(html).toContain('data-section="ahead"')
-        expect(html).toContain('data-benchmarks="not-yet"')
-        expect(html).toContain('data-status="in-development"')
+        expect(html).toContain('data-benchmarks="reproducible"')
+        expect(html).toContain('data-status="available"')
         expect(html).toContain(`href="/migrate/${engine.id}"`)
+        expect(html).toContain('href="/benchmarks"')
         const text = visibleText(html)
         for (const row of engine.comparison.rows)
           expect(text, `${engine.id}: ${row.topic}`).toContain(row.topic)
@@ -172,7 +173,7 @@ describe('marketing pages', () => {
       }
     })
 
-    it('gives each engine a migration guide whose first step is the only one that works today', async () => {
+    it('gives each engine a launch-ready migration guide where all steps work today', async () => {
       const index = await page('migrate/index.stx')
       expect(index.status).toBe(200)
       for (const engine of engines) {
@@ -180,9 +181,9 @@ describe('marketing pages', () => {
         const { status, html } = await page('migrate/[engine].stx', { engine: engine.id })
         expect(status, engine.id).toBe(200)
         expect(html).toContain(`>Migrate from ${engine.name}</h1>`)
-        expect(html).toContain('data-status="in-development"')
-        expect(engine.migration.steps.map(step => step.availableNow === true)).toEqual([true, ...engine.migration.steps.slice(1).map(() => false)])
-        expect(html.split('>Works today<').length - 1).toBe(1)
+        expect(html).toContain('data-status="available"')
+        expect(engine.migration.steps.every(step => step.availableNow === true)).toBe(true)
+        expect(html.split('>Works today<').length - 1).toBe(engine.migration.steps.length)
         const text = visibleText(html)
         for (const step of engine.migration.steps)
           expect(text, engine.id).toContain(step.title)

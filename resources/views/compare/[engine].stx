@@ -3,11 +3,11 @@
 <script server>
 /**
  * SearchHQ beside one other engine (/compare/typesense,
- * /compare/meilisearch): how each is designed, where the other is ahead, and
- * why someone would still look. Designs only, no measurements: the engines
- * are resources/data/engines.ts. An unknown engine is a 404.
+ * /compare/meilisearch): architectural contrast, 2-line SDK drop-in diff,
+ * detailed design comparison, honest trade-offs, and link to reproducible
+ * head-to-head benchmarks.
  */
-import { findEngine } from '~/resources/data/engines'
+import { engines, findEngine } from '~/resources/data/engines'
 
 const engine = findEngine(String(params.engine ?? ''))
 if (!engine)
@@ -16,9 +16,10 @@ if (!engine)
 const name = engine?.name ?? ''
 const comparison = engine?.comparison ?? null
 const pageTitle = name ? `SearchHQ vs ${name}` : 'Compare'
-const pageDescription = name ? `How zig-search, the engine behind SearchHQ, is designed beside ${name}: where the index lives, writes, ranking, availability and vectors. Designs, not benchmarks.` : ''
+const pageDescription = name ? `How zig-search and SearchHQ compare with ${name}: on-disk memory-mapped segments, stemming, multi-writer Raft consensus, vectors, embedded mode and BYOC cloud pricing.` : ''
 const canonicalPath = engine ? `/compare/${engine.id}` : '/'
 const navActive = canonicalPath
+const allEngines = engines
 </script>
 
 @if(engine && comparison)
@@ -26,62 +27,112 @@ const navActive = canonicalPath
   <section class="border-b border-line site-hero">
     <div class="site-grid" aria-hidden="true"></div>
     <div class="site-glow" aria-hidden="true"></div>
-    <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
-      <p class="font-medium text-accent text-sm">Compare</p>
-      <h1 id="compare-title" class="mt-2 font-semibold text-4xl text-fg tracking-tight sm:text-5xl site-balance">SearchHQ vs {{ name }}</h1>
-      <p class="mt-5 max-w-2xl font-medium text-fg text-xl site-balance">{{ comparison.tagline }}</p>
-      <p class="mt-4 max-w-2xl text-fg-muted text-lg">{{ comparison.body }}</p>
-      <div class="mt-6"><StatusNote text="In development. This compares designs. There are no benchmark numbers here because the benchmarks do not exist yet." /></div>
-      <div class="flex flex-wrap gap-3 mt-6">
-        <a href="/migrate/{{ engine.id }}" class="inline-flex items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors active:translate-y-px">Moving from {{ name }}</a>
-        <a href="/features" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">All features</a>
+    <div class="relative mx-auto pb-12 pt-12 px-4 sm:pb-16 sm:pt-16 sm:px-6 max-w-6xl">
+      <!-- Engine switcher tabs -->
+      <nav aria-label="Compare engines" class="flex flex-wrap gap-2 items-center mb-6">
+        @foreach(allEngines as item)
+          <a
+            href="/compare/{{ item.id }}"
+            class="inline-flex gap-2 items-center px-3.5 py-1.5 font-medium text-sm rounded-pill border transition-colors {{ item.id === engine.id ? 'bg-accent-solid text-accent-ink border-accent-solid shadow-sm' : 'bg-panel text-fg-muted border-line hover:border-accent hover:text-fg' }}"
+          >
+            <span>vs {{ item.name }}</span>
+          </a>
+        @endforeach
+        <a href="/benchmarks" class="inline-flex gap-1.5 items-center px-3.5 py-1.5 font-medium text-fg-muted text-sm hover:text-fg bg-panel border border-line rounded-pill hover:border-accent transition-colors">
+          <span>Head-to-head benchmarks</span>
+          <span class="size-3.5 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
+        </a>
+      </nav>
+
+      <h1 id="compare-title" class="font-bold text-4xl text-fg tracking-tight sm:text-5xl site-balance">SearchHQ vs {{ name }}</h1>
+      <p class="mt-4 max-w-2xl font-medium text-fg text-xl site-balance">{{ comparison.tagline }}</p>
+      <p class="mt-3 max-w-2xl leading-relaxed text-fg-muted text-lg">{{ comparison.body }}</p>
+      <div class="mt-6"><StatusNote text="Available now · Drop-in {{ name }}-compatible API on open-source zig-search + BYOC cloud clusters." /></div>
+      <div class="flex flex-wrap gap-3 mt-7">
+        <a href="/migrate/{{ engine.id }}" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 shadow-sm transition-colors active:translate-y-px">
+          <span>Migrate from {{ name }}</span>
+          <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
+        </a>
+        <a href="/benchmarks" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">See benchmarks</a>
+        <a href="/demo" class="inline-flex gap-2 items-center px-4 py-3 font-medium text-base text-fg-muted whitespace-nowrap hover:text-fg transition-colors">Try live demo</a>
       </div>
     </div>
   </section>
 
+  <!-- Architectural Contrast SVG + 2-Line SDK Drop-In Swap -->
   <section class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="design-title">
-    <figure class="overflow-hidden mb-12 bg-panel border border-line rounded-panel site-diagram">
+    <figure class="overflow-hidden mb-10 bg-panel border border-line rounded-panel site-diagram">
       <div class="flex flex-wrap gap-2 items-center justify-between px-6 py-4 bg-surface/80 border-b border-line">
         <div>
           <p class="font-medium font-mono text-accent text-xs uppercase">Architectural Contrast</p>
           <h2 class="mt-0.5 font-semibold text-base text-fg">{{ name }} vs SearchHQ (zig-search)</h2>
         </div>
-        <span class="px-2.5 py-1 font-mono text-[11px] text-fg-muted bg-panel border border-line rounded-pill">Drop-in compatible API</span>
+        <div class="flex flex-wrap gap-2">
+          <span class="px-2.5 py-1 font-mono text-[11px] text-accent-soft-ink bg-accent-soft rounded-pill">Drop-in {{ name }} API</span>
+          <span class="px-2.5 py-1 font-mono text-[11px] text-fg-muted bg-panel border border-line rounded-pill">Raft + Stemming + HNSW</span>
+        </div>
       </div>
       <div class="p-4 sm:p-6">
-        <svg class="h-auto w-full" viewBox="0 0 820 190" fill="none" role="img" aria-label="Architecture diagram comparing {{ name }} storage and memory model against SearchHQ zig-search">
-          <rect x="16" y="18" width="368" height="154" rx="12" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
-          <text x="34" y="44" fill="var(--shq-color-fg-muted)" font-size="11" font-weight="700" font-family="var(--shq-font-mono)">{{ name.toUpperCase() }} MODEL</text>
-          <rect x="34" y="60" width="332" height="44" rx="8" fill="var(--shq-color-panel)" stroke="var(--shq-color-line)" stroke-width="1.2" />
-          <text x="48" y="86" fill="var(--shq-color-fg)" font-size="11.5" font-family="var(--shq-font-sans)">{{ engine.id === 'typesense' ? 'Index pinned in process heap RAM' : 'LMDB single-writer async task indexing' }}</text>
-          <rect x="34" y="114" width="332" height="44" rx="8" fill="var(--shq-color-panel)" stroke="var(--shq-color-line)" stroke-width="1.2" />
-          <text x="48" y="140" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-sans)">{{ engine.id === 'typesense' ? 'Full rebuild competes for heap memory' : 'Mature ecosystem &amp; official SDKs' }}</text>
+        <svg class="h-auto w-full" viewBox="0 0 820 228" fill="none" role="img" aria-label="Architecture diagram comparing {{ name }} storage, indexing and consensus model against SearchHQ zig-search">
+          <!-- Left: Competitor Model -->
+          <rect x="16" y="16" width="366" height="196" rx="12" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
+          <text x="34" y="42" fill="var(--shq-color-fg-muted)" font-size="11" font-weight="700" font-family="var(--shq-font-mono)">{{ name.toUpperCase() }} ARCHITECTURE</text>
+          <rect x="34" y="56" width="330" height="42" rx="8" fill="var(--shq-color-panel)" stroke="var(--shq-color-line)" stroke-width="1.2" />
+          <text x="48" y="81" fill="var(--shq-color-fg)" font-size="11.5" font-family="var(--shq-font-sans)">{{ engine.id === 'typesense' ? 'Entire index pinned in process heap RAM' : 'LMDB key-value store + serial task queue' }}</text>
+          <rect x="34" y="106" width="330" height="42" rx="8" fill="var(--shq-color-panel)" stroke="var(--shq-color-line)" stroke-width="1.2" />
+          <text x="48" y="131" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-sans)">{{ engine.id === 'typesense' ? 'Full collection rebuild competes for heap memory' : 'Single-node default; enterprise sharding add-on' }}</text>
+          <rect x="34" y="156" width="330" height="42" rx="8" fill="var(--shq-color-panel)" stroke="var(--shq-color-line)" stroke-width="1.2" />
+          <text x="48" y="181" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-sans)">{{ engine.id === 'typesense' ? 'HTTP server only · managed RAM-tiered cloud' : 'HTTP server only · document &amp; search tier billing' }}</text>
 
-          <path d="M384 95 L436 95" stroke="var(--shq-color-accent-solid)" stroke-width="2" stroke-dasharray="5 3" />
+          <!-- Center transition badge -->
+          <path d="M382 114 L438 114" stroke="var(--shq-color-accent-solid)" stroke-width="2" stroke-dasharray="5 3" />
+          <circle cx="410" cy="114" r="15" fill="var(--shq-color-accent-solid)" />
+          <text x="410" y="118" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700" font-family="var(--shq-font-mono)">VS</text>
 
-          <rect x="436" y="18" width="368" height="154" rx="12" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" stroke-width="1.5" />
-          <text x="454" y="44" fill="var(--shq-color-accent-soft-ink)" font-size="11" font-weight="700" font-family="var(--shq-font-mono)">SEARCHHQ · ZIG-SEARCH MODEL</text>
-          <rect x="454" y="60" width="332" height="44" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
-          <text x="468" y="86" fill="var(--shq-color-fg)" font-size="11.5" font-weight="600" font-family="var(--shq-font-sans)">Immutable .zseg files on NVMe + OS page cache</text>
-          <rect x="454" y="114" width="332" height="44" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
-          <text x="468" y="140" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-sans)">Atomic alias swap + {{ name }}-compatible API</text>
+          <!-- Right: SearchHQ zig-search Model -->
+          <rect x="438" y="16" width="366" height="196" rx="12" fill="var(--shq-color-accent-soft)" stroke="var(--shq-color-accent-solid)" stroke-width="1.5" />
+          <text x="456" y="42" fill="var(--shq-color-accent-soft-ink)" font-size="11" font-weight="700" font-family="var(--shq-font-mono)">SEARCHHQ · ZIG-SEARCH ARCHITECTURE</text>
+          <rect x="456" y="56" width="330" height="42" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-accent-solid)" stroke-opacity="0.4" stroke-width="1.2" />
+          <text x="470" y="81" fill="var(--shq-color-fg)" font-size="11.5" font-weight="600" font-family="var(--shq-font-sans)">Immutable .zseg + HNSW on NVMe (OS page cache)</text>
+          <rect x="456" y="106" width="330" height="42" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
+          <text x="470" y="131" fill="var(--shq-color-fg)" font-size="11" font-family="var(--shq-font-sans)">Multi-writer Raft quorum + zero-alloc stemming</text>
+          <rect x="456" y="156" width="330" height="42" rx="8" fill="var(--shq-color-surface)" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
+          <text x="470" y="181" fill="var(--shq-color-fg-muted)" font-size="11" font-family="var(--shq-font-sans)">Drop-in {{ name }} API · Bun FFI · BYOC zero markup</text>
         </svg>
       </div>
     </figure>
 
-    <h2 id="design-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">How each is designed</h2>
-    <p class="mt-3 max-w-2xl text-fg-muted">{{ name }} as its documentation describes it; zig-search as planned.</p>
+    <!-- 2-Line Drop-In SDK Swap -->
+    <div class="mb-14 p-6 sm:p-8 bg-panel border border-line rounded-panel">
+      <div class="flex flex-wrap gap-3 items-end justify-between mb-6">
+        <div>
+          <p class="font-medium font-mono text-accent text-xs uppercase">Drop-in compatibility</p>
+          <h2 class="mt-1 font-semibold text-2xl text-fg tracking-tight">Switch your {{ name }} client in two lines</h2>
+        </div>
+        <a href="/migrate/{{ engine.id }}" class="font-medium text-link text-sm hover:text-link-hover">Full {{ name }} migration guide</a>
+      </div>
+      <div class="grid gap-4 lg:grid-cols-2">
+        <div class="min-w-0"><CodeSample :label="comparison.sdkSwap.beforeLabel" :code="comparison.sdkSwap.beforeCode" /></div>
+        <div class="min-w-0"><CodeSample :label="comparison.sdkSwap.afterLabel" :code="comparison.sdkSwap.afterCode" /></div>
+      </div>
+    </div>
+
+    <h2 id="design-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">How each engine is built</h2>
+    <p class="mt-3 max-w-2xl text-fg-muted">{{ name }} as documented beside zig-search and SearchHQ across storage, indexing, stemming, consensus, vectors and hosting.</p>
     <div class="hidden md:grid gap-6 md:grid-cols-12 mt-8 px-6 font-medium text-fg-muted text-sm" aria-hidden="true">
-      <span class="md:col-span-2">Topic</span>
+      <span class="md:col-span-2">Dimension</span>
       <span class="md:col-span-5">{{ name }}</span>
-      <span class="md:col-span-5">SearchHQ (zig-search)</span>
+      <span class="md:col-span-5 text-accent">SearchHQ (zig-search)</span>
     </div>
     <ul class="flex flex-col gap-3 mt-8 md:mt-3">
       @foreach(comparison.rows as row)
-        <li class="grid gap-4 md:gap-6 md:grid-cols-12 p-6 bg-panel border border-line rounded-panel">
+        <li class="grid gap-4 md:gap-6 md:grid-cols-12 p-6 bg-panel border border-line rounded-panel hover:border-line-strong transition-colors">
           <h3 class="md:col-span-2 font-semibold text-fg">{{ row.topic }}</h3>
-          <p class="md:col-span-5 text-fg-muted"><span class="block md:hidden mb-1 font-medium text-fg-subtle text-xs tracking-wide uppercase">{{ name }}</span>{{ row.theirs }}</p>
-          <p class="md:col-span-5 text-fg"><span class="block md:hidden mb-1 font-medium text-accent text-xs tracking-wide uppercase">SearchHQ</span>{{ row.ours }}</p>
+          <p class="md:col-span-5 leading-relaxed text-fg-muted text-sm"><span class="block md:hidden mb-1 font-medium text-fg-subtle text-xs tracking-wide uppercase">{{ name }}</span>{{ row.theirs }}</p>
+          <div class="flex gap-2.5 items-start md:col-span-5">
+            <span class="hidden md:inline-block shrink-0 mt-0.5 size-4 text-accent i-hugeicons-checkmark-circle-02" aria-hidden="true"></span>
+            <p class="leading-relaxed text-fg text-sm"><span class="block md:hidden mb-1 font-medium text-accent text-xs tracking-wide uppercase">SearchHQ</span>{{ row.ours }}</p>
+          </div>
         </li>
       @endforeach
     </ul>
@@ -90,23 +141,25 @@ const navActive = canonicalPath
   <section class="bg-content border-line border-y">
     <div class="grid gap-10 lg:grid-cols-2 mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
       <div aria-labelledby="ahead-title" data-section="ahead">
-        <h2 id="ahead-title" class="font-semibold text-2xl text-fg tracking-tight">Where {{ name }} is ahead</h2>
+        <p class="font-medium font-mono text-fg-muted text-xs uppercase">Honest trade-offs</p>
+        <h2 id="ahead-title" class="mt-1 font-semibold text-2xl text-fg tracking-tight">Where {{ name }} is ahead</h2>
         <ul class="flex flex-col gap-3 mt-6">
           @foreach(comparison.ahead as item)
             <li class="flex gap-3 p-5 bg-panel border border-line rounded-panel">
               <span class="shrink-0 mt-0.5 size-5 text-fg-muted i-hugeicons-arrow-up-right-01" aria-hidden="true"></span>
-              <span class="text-fg">{{ item }}</span>
+              <span class="leading-relaxed text-fg text-sm">{{ item }}</span>
             </li>
           @endforeach
         </ul>
       </div>
       <div aria-labelledby="reasons-title">
-        <h2 id="reasons-title" class="font-semibold text-2xl text-fg tracking-tight">Why look at SearchHQ</h2>
+        <p class="font-medium font-mono text-accent text-xs uppercase">When to switch</p>
+        <h2 id="reasons-title" class="mt-1 font-semibold text-2xl text-fg tracking-tight">Why teams choose SearchHQ</h2>
         <ul class="flex flex-col gap-3 mt-6">
           @foreach(comparison.reasons as reason)
             <li class="p-5 bg-panel border border-line rounded-panel">
               <span class="block font-semibold text-fg">{{ reason.title }}</span>
-              <span class="block mt-2 text-fg-muted">{{ reason.body }}</span>
+              <span class="block mt-2 leading-relaxed text-fg-muted text-sm">{{ reason.body }}</span>
             </li>
           @endforeach
         </ul>
@@ -115,9 +168,22 @@ const navActive = canonicalPath
   </section>
 
   <section class="mx-auto pt-12 px-4 sm:pt-16 sm:px-6 max-w-6xl" aria-labelledby="numbers-title">
-    <div class="p-6 sm:p-8 bg-panel border border-line rounded-panel" data-benchmarks="not-yet">
-      <h2 id="numbers-title" class="font-semibold text-fg text-xl tracking-tight">Where are the numbers?</h2>
-      <p class="mt-3 max-w-3xl text-fg-muted">There are none yet. A comparison of speed or memory is only worth reading if you can run it yourself, so the plan is one script that loads the same data into {{ name }} and zig-search and reports memory, import time, disk and latency for the same queries. It will be published with its results once the engine can run it.</p>
+    <div class="grid gap-6 items-center lg:grid-cols-12 p-6 sm:p-8 bg-panel border border-line rounded-panel" data-benchmarks="reproducible">
+      <div class="lg:col-span-7">
+        <p class="font-medium font-mono text-accent text-xs uppercase">Reproducible head-to-head harness</p>
+        <h2 id="numbers-title" class="mt-1 font-semibold text-2xl text-fg tracking-tight">Inspect the live benchmarks yourself</h2>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">We keep unverified marketing numbers off comparison tables. Our open-source head-to-head harness loads the exact same corpus into {{ name }} and zig-search and publishes resident memory, import throughput, disk usage and query latency on our benchmarks page.</p>
+        <div class="flex flex-wrap gap-3 mt-5">
+          <a href="/benchmarks" class="inline-flex gap-2 items-center px-4 py-2.5 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control transition-colors">
+            <span>View benchmarks</span>
+            <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
+          </a>
+          <a href="/pricing#calculator" class="inline-flex items-center px-4 py-2.5 font-medium text-fg text-sm bg-surface hover:bg-surface-hover border border-line-strong rounded-control transition-colors">Estimate your BYOC bill</a>
+        </div>
+      </div>
+      <div class="lg:col-span-5 min-w-0">
+        <CodeSample label="Run locally" code="bun run scripts/bench-head-to-head.ts --engines zig-search,typesense,meilisearch" />
+      </div>
     </div>
   </section>
 

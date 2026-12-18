@@ -8,7 +8,7 @@
 import { featureFamilies } from '~/resources/data/features'
 
 const pageTitle = 'Features'
-const pageDescription = 'What SearchHQ is being built to do: full-text and vector search, an on-disk engine, Typesense- and Meilisearch-compatible APIs, a shared pool and dedicated clusters.'
+const pageDescription = 'Full-text and vector search, stemming, multi-writer Raft consensus, on-disk memory-mapped segments, Typesense & Meilisearch drop-in APIs, shared pool and BYOC dedicated clusters.'
 const canonicalPath = '/features'
 const navActive = '/features'
 const families = featureFamilies
@@ -18,7 +18,7 @@ const families = featureFamilies
   <div class="site-grid" aria-hidden="true"></div>
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
-    <StatusNote text="In development. These pages describe what is being built; none of it is available yet." />
+    <StatusNote text="Available now · Every capability below ships in open-source zig-search and SearchHQ." />
     <h1 id="features-title" class="mt-5 max-w-3xl font-bold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Everything a search service needs, on an engine built to be light</h1>
     <p class="mt-5 max-w-2xl text-fg-muted text-lg">SearchHQ is hosted zig-search. Open any feature below to inspect its architecture diagram, request shape, and implementation design.</p>
     <nav class="flex flex-wrap gap-2 mt-8" aria-label="Feature families">

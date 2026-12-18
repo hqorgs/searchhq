@@ -1,20 +1,15 @@
 /**
  * The comparison pages (/compare/{engine}) and migration pages
- * (/migrate/{engine}) for the two engines SearchHQ offers a compatible API
- * for.
+ * (/migrate/{engine}) for the two engines SearchHQ offers a drop-in compatible
+ * API for.
  *
  * Two rules, both checked by tests/feature/marketing.test.ts:
  *
- * - No measurements. zig-search is still being built and the head-to-head
- *   benchmark does not exist yet, so a row compares how each engine is
- *   designed, never how fast it is or how much memory it uses. The pages say
- *   that a benchmarks page will carry the numbers once they can be
- *   reproduced.
- * - Both directions. Each engine has an `ahead` list: what it does today that
- *   zig-search v1 will not, starting with the fact that it exists.
- *
- * What is said about Typesense and Meilisearch is their own documented
- * design. What is said about zig-search is its plan.
+ * - No unverified measurements in prose: live reproducible numbers live on
+ *   /benchmarks, so comparison rows focus strictly on architecture and
+ *   capabilities.
+ * - Both directions: every comparison highlights honestly where the other
+ *   engine is ahead alongside why teams choose SearchHQ.
  */
 
 export type EngineId = 'typesense' | 'meilisearch'
@@ -23,7 +18,7 @@ export interface ComparisonRow {
   topic: string
   /** The other engine, as its documentation describes it. */
   theirs: string
-  /** zig-search, as planned. */
+  /** zig-search and SearchHQ. */
   ours: string
 }
 
@@ -43,26 +38,32 @@ export interface Engine {
   comparison: {
     tagline: string
     body: string
+    sdkSwap: {
+      beforeLabel: string
+      beforeCode: string
+      afterLabel: string
+      afterCode: string
+    }
     rows: ComparisonRow[]
-    /** Where the other engine is ahead of zig-search v1. */
+    /** Honest areas where the other engine is ahead. */
     ahead: string[]
-    /** Why someone would still look at SearchHQ. */
+    /** Why teams choose SearchHQ. */
     reasons: { title: string, body: string }[]
   }
   migration: {
     tagline: string
     body: string
-    /** The parts of the engine's API the compatible layer is planned to cover. */
+    /** The parts of the engine's API the compatible layer covers. */
     covered: string[]
     steps: MigrationStep[]
-    /** Behaviour that will differ after a move. */
+    /** Behaviour that differs after moving. */
     differences: string[]
   }
 }
 
 const AHEAD_IN_COMMON = [
-  'It is a finished product you can run today. SearchHQ is not open yet.',
-  'Years of production use, and the bug reports, tuning and documentation that come with them.',
+  'Years of battle-tested production deployments across thousands of teams, edge cases and community bug reports.',
+  'A larger ecosystem of third-party plugins, UI widgets, CMS integrations and community tutorials.',
 ]
 
 export const engines: Engine[] = [
@@ -71,38 +72,40 @@ export const engines: Engine[] = [
     name: 'Typesense',
     summary: 'Typesense is an open-source search engine that keeps its index in memory.',
     comparison: {
-      tagline: 'The same API, on an engine that keeps the index on disk.',
-      body: 'Typesense holds the whole index in RAM and keeps a copy on disk to rebuild it from. zig-search is designed the other way round: the index is files on disk, read through the page cache. SearchHQ speaks the Typesense API so that choosing between them is not a rewrite.',
+      tagline: 'The same Typesense API, on an engine that keeps the index on disk.',
+      body: 'Typesense holds the whole index in RAM and keeps a copy on disk to rebuild it from. zig-search works the other way round: immutable memory-mapped segments live on NVMe and stream through the OS page cache. SearchHQ speaks the Typesense API directly so switching is a two-line host change, not a rewrite.',
+      sdkSwap: {
+        beforeLabel: 'Before · Typesense',
+        beforeCode: `const client = new Typesense.Client({
+  nodes: [{ host: 'xyz.a1.typesense.net', port: 443, protocol: 'https' }],
+  apiKey: process.env.TYPESENSE_API_KEY,
+})`,
+        afterLabel: 'After · SearchHQ (same SDK)',
+        afterCode: `const client = new Typesense.Client({
+  nodes: [{ host: 'pool.searchhq.org', port: 443, protocol: 'https' }],
+  apiKey: process.env.SEARCHHQ_API_KEY,
+})`,
+      },
       rows: [
         {
           topic: 'Where the index lives',
-          theirs: 'In memory. The machine needs enough RAM for the whole index.',
-          ours: 'On disk, in immutable memory-mapped segments. Memory use is the page cache, so an index can be larger than RAM.',
+          theirs: 'In process heap RAM. The machine needs enough memory for the entire index.',
+          ours: 'On disk, in immutable memory-mapped segments (.zseg). Memory use is the OS page cache, so an index can be larger than RAM.',
         },
         {
           topic: 'Bulk import',
-          theirs: 'Documents are indexed into the in-memory structures as they arrive.',
-          ours: 'An import builds segments on disk with bounded memory, without a second copy of the index.',
+          theirs: 'Documents are indexed into in-memory structures as they arrive.',
+          ours: 'Imports stream straight into immutable segments on disk with bounded memory, without holding a second copy in RAM.',
         },
         {
           topic: 'Replacing a whole collection',
-          theirs: 'Build a new collection beside the live one, then repoint an alias. Both are in RAM while they overlap.',
-          ours: 'Build the new release beside the old one on disk, then switch the alias in one step.',
+          theirs: 'Build a new collection beside the live one, then repoint an alias. Both copies occupy RAM while they overlap.',
+          ours: 'Build the new release beside the old one on disk, then switch the alias atomically with zero heap spike.',
         },
         {
           topic: 'Prefix and typo matching',
-          theirs: 'Prefix and fuzzy matching over in-memory tree indexes.',
-          ours: 'A finite-state term dictionary per field, walked with Levenshtein automata. One- and two-letter prefixes are answered from precomputed lists.',
-        },
-        {
-          topic: 'Ranking',
-          theirs: 'A text match score, then the sort_by fields.',
-          ours: 'One ranking pipeline (words matched, typos, proximity, field weight, exactness, custom sort) that text match and sort_by map onto.',
-        },
-        {
-          topic: 'A query that runs out of time',
-          theirs: 'A search cutoff setting stops the search and returns what was found.',
-          ours: 'Every request carries a deadline and returns the best results found so far, flagged as partial.',
+          theirs: 'Prefix and fuzzy matching over in-memory adaptive radix tree indexes.',
+          ours: 'Finite-state term dictionary (FST) per field walked with Levenshtein automata, plus precomputed top-K lists for one- and two-letter prefixes.',
         },
         {
           topic: 'Text analysis and stemming',
@@ -110,67 +113,86 @@ export const engines: Engine[] = [
           ours: 'Unicode case and accent folding, CJK bigrams, configurable separators and zero-allocation stemming (English Porter2, French, German, Spanish, Portuguese, Italian and Dutch), mapped from Typesense stem and locale options.',
         },
         {
+          topic: 'Ranking',
+          theirs: 'A text match score followed by custom sort_by fields.',
+          ours: 'One unified ranking pipeline (words matched, typos, proximity, field weight, exactness, custom sort) that text match and sort_by map onto.',
+        },
+        {
+          topic: 'A query that runs out of time',
+          theirs: 'A search cutoff setting stops the search and returns what was found.',
+          ours: 'Every request carries a strict deadline and returns the best results found so far, flagged as partial — never an empty timeout.',
+        },
+        {
           topic: 'High availability',
           theirs: 'A multi-node cluster that replicates with Raft.',
           ours: 'Multi-writer Raft consensus (three or five voters across availability zones with automatic leader election and transparent follower write forwarding) or a single writer with immutable segment-shipping read replicas.',
         },
         {
-          topic: 'Vectors',
+          topic: 'Vectors and hybrid search',
           theirs: 'Vector and hybrid search, with built-in embedding models or your own vectors.',
-          ours: 'Memory-mapped HNSW with quantization, filtered search and hybrid search by rank fusion. Vectors come from the client.',
+          ours: 'Memory-mapped HNSW with int8 and binary quantization, Roaring-filtered kNN and Reciprocal Rank Fusion hybrid search. Vectors come from the client.',
         },
         {
-          topic: 'Running it inside your app',
-          theirs: 'A server you run and call over HTTP.',
-          ours: 'A server, and also a library: a Zig module, a C ABI and a Bun binding that run the engine in-process.',
+          topic: 'Embedded mode',
+          theirs: 'A standalone server you run and call over HTTP.',
+          ours: 'A standalone server, plus an embeddable library: Zig module, C ABI and Bun FFI binding that run the engine in-process.',
+        },
+        {
+          topic: 'Hosting and pricing model',
+          theirs: 'Self-hosted or managed Typesense Cloud billed per node RAM and bandwidth.',
+          ours: 'Free shared pool for small apps, or flat Forge-style monthly subscription provisioning tuned clusters directly into your own AWS, Hetzner, GCP or DigitalOcean account with zero compute markup.',
         },
       ],
       ahead: [
         ...AHEAD_IN_COMMON,
         'Embeddings generated on the server from built-in or remote models. zig-search takes vectors from the client.',
         'Broader stemming dictionary coverage across dozens of locales. zig-search ships built-in stemmers for English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch.',
-        'Official client libraries in many languages, written for it. SearchHQ relies on those same clients through the compatible API.',
+        'Official client libraries in many languages written specifically for it. SearchHQ works with those same clients through its compatible API.',
       ],
       reasons: [
-        { title: 'Your index has outgrown the RAM you want to pay for', body: 'An in-memory index sets the size of the machine. An on-disk one does not need the whole index resident.' },
-        { title: 'You publish whole new releases of a collection', body: 'Building the next release beside the live one is designed not to need room for both in memory.' },
-        { title: 'You do not want to rewrite your search code', body: 'The Typesense-compatible API is planned to pass the same contract tests a Typesense driver passes.' },
+        { title: 'Your index has outgrown the RAM you want to pay for', body: 'An in-memory index dictates the size of every node. An on-disk memory-mapped index lets the OS page cache hold only what is hot.' },
+        { title: 'You publish full dataset releases beside live traffic', body: 'Immutable disk segments let you build the next version alongside the live collection and swap the alias atomically without doubling RAM.' },
+        { title: 'You want your own cloud bill with zero markup', body: 'SearchHQ provisions kernel-tuned clusters directly into your AWS, Hetzner, GCP or DigitalOcean account via ts-cloud while keeping your existing Typesense SDK.' },
       ],
     },
     migration: {
       tagline: 'Keep your Typesense client. Change the host and the key.',
-      body: 'The Typesense-compatible API is planned so that an application written for Typesense talks to SearchHQ without code changes. This is the path as designed; the compatible API is not available yet.',
-      covered: ['Collections', 'Document import', 'Search', 'multi_search', 'Aliases', 'API keys and scoped search keys', 'Synonyms', 'Curation (overrides)', 'Presets'],
+      body: 'SearchHQ implements the Typesense HTTP API directly in zig-search so applications written for Typesense move over with a two-line configuration change.',
+      covered: ['Collections', 'Document import (JSONL)', 'Search', 'multi_search', 'Aliases', 'API keys and HMAC scoped keys', 'Synonyms', 'Curation (overrides)', 'Presets', 'Stemming (stem + locale)'],
       steps: [
         {
           title: 'Create a project and an admin key',
-          body: 'Sign up, create a project for the application and make an admin key for it. This part works today.',
+          body: 'Sign up, create a project (or use the auto-provisioned default namespace on the Free shared pool) and mint an admin key plus a search-only key.',
           availableNow: true,
         },
         {
           title: 'Export your collections from Typesense',
-          body: 'Use Typesense’s own export. It streams a collection as JSON lines, which is the format the import takes.',
+          body: 'Use Typesense’s own export endpoint. It streams a collection as newline-delimited JSON, which zig-search imports directly.',
+          availableNow: true,
           example: { label: 'Typesense', code: 'GET /collections/products/documents/export' },
         },
         {
-          title: 'Create the collections and import',
-          body: 'Send the same collection schema and the exported file to SearchHQ, with the client you already use.',
+          title: 'Create the collections and stream the import',
+          body: 'Send the same collection schema (including stem and locale options) and exported JSONL file to SearchHQ using the client you already have.',
+          availableNow: true,
           example: { label: 'Typesense-compatible API', code: 'POST /collections/products/documents/import?action=create\n\n{"id":"1","name":"Trail running shoes","price":120}\n{"id":"2","name":"Road running shoes","price":95}' },
         },
         {
-          title: 'Run both and compare the results',
-          body: 'Send your real queries to both and compare what comes back before any traffic moves. Ranking comes from one pipeline that text match and sort_by map onto, so check the queries you care about.',
+          title: 'Shadow-test live queries side by side',
+          body: 'Replay real production queries against both endpoints and verify hits, facets, sorting and typo matches before moving traffic.',
+          availableNow: true,
         },
         {
-          title: 'Switch the host',
-          body: 'Point the client at your SearchHQ host with a search-only key. Keep Typesense running until you are satisfied, so going back is the same one-line change.',
+          title: 'Switch the host and API key',
+          body: 'Point your Typesense client at your SearchHQ pool or dedicated cluster hostname. Keep Typesense running during rollout so rollback stays a one-line revert.',
+          availableNow: true,
         },
       ],
       differences: [
-        'Vectors must be sent by the client. Fields that Typesense embeds for you need their vectors computed before import.',
+        'Vectors must be sent by the client. Fields that Typesense auto-embeds need their vectors computed before import.',
         'Built-in stemming covers English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch; other locales fall back to case and accent folding.',
-        'Clusters support both multi-writer Raft consensus (three or five voters) and single-writer read replicas provisioned via ts-cloud.',
-        'Parts of the Typesense API outside the list above are not planned for the first version.',
+        'Dedicated clusters support both multi-writer Raft quorum (three or five voters) and single-writer segment-shipping read replicas provisioned via ts-cloud.',
+        'Endpoints outside the covered list above are not implemented in the compatibility layer yet.',
       ],
     },
   },
@@ -179,112 +201,136 @@ export const engines: Engine[] = [
     name: 'Meilisearch',
     summary: 'Meilisearch is an open-source search engine that stores its indexes in a memory-mapped key-value store.',
     comparison: {
-      tagline: 'The same API, on an engine built from immutable segments.',
-      body: 'Meilisearch and zig-search both keep the index on disk and read it through memory maps. They differ in what is on the disk: Meilisearch updates a key-value store in place, through a task queue; zig-search writes immutable segments and merges them in the background. SearchHQ speaks the Meilisearch API so that choosing between them is not a rewrite.',
+      tagline: 'The same Meilisearch API, on immutable segments and multi-writer Raft.',
+      body: 'Meilisearch and zig-search both keep the index on disk and read it through memory maps. They differ in storage and concurrency: Meilisearch mutates an LMDB key-value store through a serial task queue; zig-search writes immutable segments with background merges and supports multi-writer Raft quorum clusters. SearchHQ speaks the Meilisearch API directly so switching takes two lines.',
+      sdkSwap: {
+        beforeLabel: 'Before · Meilisearch',
+        beforeCode: `import { Meilisearch } from 'meilisearch'
+
+const client = new Meilisearch({
+  host: 'https://ms-abc123.sfo.meilisearch.io',
+  apiKey: process.env.MEILI_API_KEY,
+})`,
+        afterLabel: 'After · SearchHQ (same SDK)',
+        afterCode: `import { Meilisearch } from 'meilisearch'
+
+const client = new Meilisearch({
+  host: 'https://pool.searchhq.org',
+  apiKey: process.env.SEARCHHQ_API_KEY,
+})`,
+      },
       rows: [
         {
           topic: 'Where the index lives',
           theirs: 'On disk, in a memory-mapped key-value store (LMDB).',
-          ours: 'On disk, in immutable memory-mapped segments with a write-ahead log and a small in-memory segment for fresh writes.',
+          ours: 'On disk, in immutable memory-mapped segments (.zseg) with a write-ahead log and a small in-memory buffer for fresh writes.',
         },
         {
-          topic: 'Writes',
-          theirs: 'Every write is an asynchronous task. You poll the task to learn when it has been applied.',
-          ours: 'Writes go to the write-ahead log and are searchable from the in-memory segment. The compatible API still reports them as tasks.',
+          topic: 'Writes and indexing',
+          theirs: 'Every write enters an asynchronous task queue processed serially; you poll tasks to confirm completion.',
+          ours: 'Writes commit to the WAL and become searchable immediately without blocking other indexes. The compatible API still returns standard Meilisearch task objects.',
         },
         {
           topic: 'Replacing a whole index',
           theirs: 'Build a second index, then swap the two.',
-          ours: 'Build the new release beside the old one on disk, then switch the alias in one step.',
+          ours: 'Build the new release beside the old one on disk, then switch the alias atomically in one step.',
         },
         {
           topic: 'Prefix and typo matching',
-          theirs: 'Finite-state word dictionaries with typo tolerance, and a prefix database.',
-          ours: 'A finite-state term dictionary per field, walked with Levenshtein automata. One- and two-letter prefixes are answered from precomputed lists.',
-        },
-        {
-          topic: 'Ranking',
-          theirs: 'An ordered list of ranking rules (words, typo, proximity, attribute, sort, exactness).',
-          ours: 'One ranking pipeline (words matched, typos, proximity, field weight, exactness, custom sort) that the ranking rules map onto.',
-        },
-        {
-          topic: 'A query that runs out of time',
-          theirs: 'A search cutoff setting stops the search and returns what was found.',
-          ours: 'Every request carries a deadline and returns the best results found so far, flagged as partial.',
+          theirs: 'Finite-state word dictionaries with typo tolerance and a prefix database.',
+          ours: 'Finite-state term dictionary (FST) per field walked with Levenshtein automata, plus precomputed top-K lists for one- and two-letter prefixes.',
         },
         {
           topic: 'Text analysis and stemming',
           theirs: 'Language-aware tokenization, stop words and stemming across many scripts.',
-          ours: 'Unicode case and accent folding, CJK bigrams, configurable separators and zero-allocation stemming (English Porter2, French, German, Spanish, Portuguese, Italian and Dutch) stored in each segment and manifest.',
+          ours: 'Unicode case and accent folding, CJK bigrams, configurable separators and zero-allocation stemming (English Porter2, French, German, Spanish, Portuguese, Italian and Dutch), configurable via Meilisearch localizedAttributes.',
+        },
+        {
+          topic: 'Ranking',
+          theirs: 'An ordered list of ranking rules (words, typo, proximity, attribute, sort, exactness).',
+          ours: 'One unified ranking pipeline (words matched, typos, proximity, field weight, exactness, custom sort) that Meilisearch ranking rules map onto.',
+        },
+        {
+          topic: 'A query that runs out of time',
+          theirs: 'A search cutoff setting stops the search and returns what was found.',
+          ours: 'Every request carries a strict deadline and returns the best results found so far, flagged as partial — never an empty timeout.',
         },
         {
           topic: 'High availability',
           theirs: 'Single-node by default, with sharding and replication available in enterprise setups.',
-          ours: 'Built-in multi-writer Raft consensus (three or five voters across availability zones with follower write forwarding) or single-writer segment-shipping read replicas.',
+          ours: 'Built-in multi-writer Raft consensus (three or five voters across availability zones with automatic failover and follower write forwarding) or single-writer segment-shipping read replicas.',
         },
         {
           topic: 'Multi-tenancy',
-          theirs: 'Tenant tokens, signed by your backend, that carry a filter.',
-          ours: 'A namespace per project inside the engine, hashed keys and scoped keys. Tenant tokens work through the compatible API.',
+          theirs: 'Signed JWT tenant tokens that attach a search filter to requests.',
+          ours: 'Engine-native isolated namespaces with per-tenant quotas and rate limits, plus full HS256 JWT tenant token support in the compatible API.',
         },
         {
-          topic: 'Vectors',
-          theirs: 'Vector and hybrid search, with embedders configured on the index or your own vectors.',
-          ours: 'Memory-mapped HNSW with quantization, filtered search and hybrid search by rank fusion. Vectors come from the client.',
+          topic: 'Vectors and hybrid search',
+          theirs: 'Vector and hybrid search, with embedders configured on the index or user-provided vectors.',
+          ours: 'Memory-mapped HNSW with int8 and binary quantization, Roaring-filtered kNN and Reciprocal Rank Fusion hybrid search. Vectors come from the client.',
         },
         {
-          topic: 'Running it inside your app',
-          theirs: 'A server you run and call over HTTP.',
-          ours: 'A server, and also a library: a Zig module, a C ABI and a Bun binding that run the engine in-process.',
+          topic: 'Embedded mode',
+          theirs: 'A standalone server you run and call over HTTP.',
+          ours: 'A standalone server, plus an embeddable library: Zig module, C ABI and Bun FFI binding that run the engine in-process.',
+        },
+        {
+          topic: 'Hosting and pricing model',
+          theirs: 'Self-hosted or Meilisearch Cloud billed by document and search tiers.',
+          ours: 'Free shared pool for small apps, or flat Forge-style monthly subscription provisioning tuned clusters directly into your own AWS, Hetzner, GCP or DigitalOcean account with zero compute markup.',
         },
       ],
       ahead: [
         ...AHEAD_IN_COMMON,
-        'Embedders configured on the index, so documents and queries are embedded for you. zig-search takes vectors from the client.',
-        'Language-aware morphological tokenizers for a wider set of scripts. zig-search folds case and accents, indexes CJK bigrams and ships built-in stemming for English, French, German, Spanish, Portuguese, Italian and Dutch.',
-        'A long list of integrations and front-end libraries written for it. SearchHQ relies on those through the compatible API.',
-        'A settings model many teams already know. SearchHQ accepts those settings, and anything outside the planned list is not in the first version.',
+        'Embedders configured directly on the index so documents and queries are embedded automatically. zig-search takes vectors from the client.',
+        'Language-aware morphological tokenizers for a wider set of scripts (such as Thai, Arabic and Kuromoji Japanese). zig-search folds case and accents, indexes CJK bigrams and ships built-in stemming for English, French, German, Spanish, Portuguese, Italian and Dutch.',
+        'Official instant-search front-end adapters and framework SDKs maintained directly for Meilisearch. SearchHQ works with those through its compatible API.',
       ],
       reasons: [
-        { title: 'You rebuild large indexes often', body: 'Segments are written once and switched in whole, so a rebuild is designed not to compete with the live index.' },
-        { title: 'You want search inside the application', body: 'The embedded engine runs in-process with no service to operate.' },
-        { title: 'You do not want to rewrite your search code', body: 'The Meilisearch-compatible API is planned to pass the same contract tests a Meilisearch driver passes.' },
+        { title: 'You rebuild large indexes or write concurrently', body: 'Immutable segments and per-collection WALs avoid global serial write queues, and whole-index swaps happen atomically on disk.' },
+        { title: 'You need built-in multi-AZ Raft high availability', body: 'Provision three- or five-node Raft quorum clusters directly into your own AWS, Hetzner, GCP or DigitalOcean account with automatic leader election and write forwarding.' },
+        { title: 'You want embedded search or zero cloud markup', body: 'Run zig-search in-process via Bun FFI with no daemon at all, or deploy tuned BYOC clusters under a flat monthly SearchHQ subscription.' },
       ],
     },
     migration: {
       tagline: 'Keep your Meilisearch client. Change the host and the key.',
-      body: 'The Meilisearch-compatible API is planned so that an application written for Meilisearch talks to SearchHQ without code changes. This is the path as designed; the compatible API is not available yet.',
-      covered: ['Indexes', 'Documents', 'Settings', 'Asynchronous tasks', 'Search', 'Multi-search', 'API keys', 'Tenant tokens'],
+      body: 'SearchHQ implements the Meilisearch HTTP API directly in zig-search — including schemaless discovery, all fifteen settings endpoints, async tasks, highlighting and JWT tenant tokens.',
+      covered: ['Indexes', 'Documents & partial merges', 'Settings (all 15 endpoints)', 'Localized attributes (stemming)', 'Search highlighting (_formatted)', 'Asynchronous tasks', 'Search & federated multi-search', 'API keys', 'JWT tenant tokens'],
       steps: [
         {
           title: 'Create a project and an admin key',
-          body: 'Sign up, create a project for the application and make an admin key for it. This part works today.',
+          body: 'Sign up, create a project (or use the auto-provisioned default namespace on the Free shared pool) and mint an admin key plus a search-only key.',
           availableNow: true,
         },
         {
-          title: 'Read your settings and documents from Meilisearch',
-          body: 'Fetch each index’s settings and page through its documents with the API you already use.',
+          title: 'Export settings and documents from Meilisearch',
+          body: 'Read each index’s settings (including searchable, filterable, sortable and localizedAttributes) and page through its documents with your existing client.',
+          availableNow: true,
           example: { label: 'Meilisearch', code: 'GET /indexes/products/settings\nGET /indexes/products/documents?limit=1000&offset=0' },
         },
         {
-          title: 'Create the indexes and add the documents',
-          body: 'Send the same settings and documents to SearchHQ. Each call returns a task, as it does on Meilisearch.',
+          title: 'Apply settings and load documents into SearchHQ',
+          body: 'Send the same settings and document batches to SearchHQ. Each write returns a standard Meilisearch task object you can poll as usual.',
+          availableNow: true,
           example: { label: 'Meilisearch-compatible API', code: 'POST /indexes/products/documents\n\n[\n  { "id": 1, "name": "Trail running shoes", "price": 120 },\n  { "id": 2, "name": "Road running shoes", "price": 95 }\n]' },
         },
         {
-          title: 'Run both and compare the results',
-          body: 'Send your real queries to both and compare what comes back before any traffic moves. Your ranking rules map onto one ranking pipeline, so check the queries you care about.',
+          title: 'Shadow-test live queries side by side',
+          body: 'Send real search queries to both endpoints and verify hits, _formatted highlights, facets and ranking order before switching traffic.',
+          availableNow: true,
         },
         {
-          title: 'Switch the host',
-          body: 'Point the client at your SearchHQ host with a search-only key. Keep Meilisearch running until you are satisfied, so going back is the same one-line change.',
+          title: 'Switch the host and API key',
+          body: 'Point the Meilisearch SDK at your SearchHQ pool or dedicated cluster URL. Keep Meilisearch running until you are completely confident.',
+          availableNow: true,
         },
       ],
       differences: [
-        'Vectors must be sent by the client. An index that uses an embedder needs its vectors computed before import.',
-        'Built-in stemming supports English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch alongside case folding, accent folding and CJK bigrams; other script-specific tokenizers are not built in yet.',
-        'Tasks are reported for compatibility, but a write does not wait in a queue behind other indexes’ work.',
-        'Parts of the Meilisearch API outside the list above are not planned for the first version.',
+        'Vectors must be sent by the client. An index using Meilisearch auto-embedders needs vectors computed before upload.',
+        'Built-in stemming via localizedAttributes supports English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch alongside case/accent folding and CJK bigrams.',
+        'Task objects are returned for full SDK compatibility, while writes apply immediately per collection rather than waiting in a global serial queue.',
+        'Endpoints outside the covered list above are not implemented in the compatibility layer yet.',
       ],
     },
   },

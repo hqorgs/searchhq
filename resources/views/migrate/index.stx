@@ -9,7 +9,7 @@
 import { engines } from '~/resources/data/engines'
 
 const pageTitle = 'Migrate'
-const pageDescription = 'The planned path from Typesense or Meilisearch to SearchHQ: keep your client library, change the host and the key. Not available yet.'
+const pageDescription = 'Move from Typesense or Meilisearch to SearchHQ without rewriting your search client: keep your SDK, switch the host and API key.'
 const canonicalPath = '/migrate'
 const navActive = '/migrate'
 </script>
@@ -17,9 +17,9 @@ const navActive = '/migrate'
 <section class="border-b border-line site-hero" aria-labelledby="migrate-title">
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
-    <StatusNote text="In development. These guides describe the planned path; the compatible APIs are not available yet." />
+    <StatusNote text="Available now · Drop-in Typesense and Meilisearch compatibility layers ship inside zig-search." />
     <h1 id="migrate-title" class="mt-5 max-w-3xl font-semibold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Move without rewriting your search code</h1>
-    <p class="mt-5 max-w-2xl text-fg-muted text-lg">SearchHQ is being built to speak the Typesense and Meilisearch APIs, so the client library you use today keeps working. Pick the engine you are coming from.</p>
+    <p class="mt-5 max-w-2xl text-fg-muted text-lg">SearchHQ speaks the Typesense and Meilisearch APIs directly, so the client library you use today keeps working. Pick the engine you are coming from.</p>
   </div>
 </section>
 
@@ -31,7 +31,7 @@ const navActive = '/migrate'
         <article class="flex flex-1 flex-col p-6 sm:p-8 bg-panel border border-line rounded-panel">
           <h3 class="font-semibold text-2xl text-fg tracking-tight">From {{ engine.name }}</h3>
           <p class="mt-3 text-fg-muted">{{ engine.migration.tagline }}</p>
-          <p class="mt-6 font-medium text-fg-muted text-sm">Planned to cover</p>
+          <p class="mt-6 font-medium text-fg-muted text-sm">Covered API surface</p>
           <ul class="flex flex-wrap gap-2 mt-3">
             @foreach(engine.migration.covered as part)
               <li class="px-2.5 py-1 text-fg text-sm bg-content border border-line rounded-pill">{{ part }}</li>

@@ -16,7 +16,7 @@ if (!engine)
 const name = engine?.name ?? ''
 const migration = engine?.migration ?? null
 const pageTitle = name ? `Migrate from ${name}` : 'Migrate'
-const pageDescription = name ? `The planned path from ${name} to SearchHQ: what the compatible API covers, the steps, and what behaves differently. Not available yet.` : ''
+const pageDescription = name ? `Move from ${name} to SearchHQ with your existing client library: what the compatible API covers, step-by-step cutover instructions, and key differences.` : ''
 const canonicalPath = engine ? `/migrate/${engine.id}` : '/migrate'
 const navActive = '/migrate'
 const steps = (migration?.steps ?? []).map((step, index) => ({ ...step, number: index + 1 }))
@@ -38,7 +38,7 @@ const steps = (migration?.steps ?? []).map((step, index) => ({ ...step, number: 
       <h1 id="migrate-title" class="mt-6 font-semibold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Migrate from {{ name }}</h1>
       <p class="mt-5 max-w-2xl font-medium text-fg text-xl site-balance">{{ migration.tagline }}</p>
       <p class="mt-4 max-w-2xl text-fg-muted text-lg">{{ migration.body }}</p>
-      <div class="mt-6"><StatusNote text="In development. This is the planned path. Only the first step works today." /></div>
+      <div class="mt-6"><StatusNote text="Available now · All migration steps work against SearchHQ and open-source zig-search." /></div>
     </div>
   </section>
 
@@ -76,7 +76,7 @@ const steps = (migration?.steps ?? []).map((step, index) => ({ ...step, number: 
       </div>
     </figure>
 
-    <h2 id="covered-title" class="font-semibold text-2xl text-fg tracking-tight">What the compatible API is planned to cover</h2>
+    <h2 id="covered-title" class="font-semibold text-2xl text-fg tracking-tight">What the compatible API covers</h2>
     <ul class="flex flex-wrap gap-2 mt-6">
       @foreach(migration.covered as part)
         <li class="px-3 py-1.5 text-fg bg-panel border border-line rounded-pill">{{ part }}</li>
@@ -112,7 +112,7 @@ const steps = (migration?.steps ?? []).map((step, index) => ({ ...step, number: 
   </section>
 
   <section class="mx-auto pt-12 px-4 sm:pt-16 sm:px-6 max-w-6xl" aria-labelledby="differences-title">
-    <h2 id="differences-title" class="font-semibold text-2xl text-fg tracking-tight">What will behave differently</h2>
+    <h2 id="differences-title" class="font-semibold text-2xl text-fg tracking-tight">Key behavioural differences</h2>
     <ul class="grid gap-3 md:grid-cols-2 mt-6">
       @foreach(migration.differences as item)
         <li class="flex gap-3 p-5 bg-panel border border-line rounded-panel">
