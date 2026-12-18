@@ -398,3 +398,13 @@ samp {
     100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
   }
 }
+
+/* Reserve header button space before /searchhq-elements.js upgrades the custom element (CLS = 0). */
+searchhq-search:not(:defined) {
+  display: inline-flex;
+  min-width: 96px;
+  min-height: 30px;
+  border-radius: var(--shq-radius-control);
+  background: var(--shq-color-surface);
+  border: 1px solid var(--shq-color-line);
+}
