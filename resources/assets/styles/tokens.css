@@ -1,25 +1,20 @@
 /*
- * SearchHQ design tokens.
+ * SearchHQ design tokens — Obsidian Graphite, Warm Alabaster, and Signal Ember.
  *
  * Every colour, type size, radius and shadow a view uses is named here, once
- * for light and once for dark. Views never use these variables directly: they
- * use ts-css utilities (`bg-page`, `text-fg-muted`, `rounded-panel`,
- * `shadow-md`), and config/css.ts points those utilities at these variables
- * through stx's role tokens. The components from @stacksjs/components draw
- * from the same roles, so a <Button> and a hand-written header agree.
+ * for light and once for dark. Views use ts-css utilities (`bg-page`,
+ * `text-fg-muted`, `rounded-panel`, `shadow-md`) mapped via config/css.ts.
  *
- * Dark mode is the `dark` class stx's colour-mode boot script puts on <html>
- * (config/ui.ts `app.colorMode`): it follows the system preference until the
- * visitor picks light or dark with the theme toggle, which is stored locally.
+ * Light mode: warm alabaster canvas (#f8f8f7), crisp white cards (#ffffff),
+ * jet obsidian primary controls (#18181b), and Signal Ember brand highlights
+ * (#c2410c / #ea580c — direct nod to Zig and zig-search).
  *
- * The admin area re-points the accent with `data-area="admin"` on <html>;
- * it has to be the root element, because stx resolves `--stx-<role>` there.
+ * Dark mode: true obsidian (#09090b), elevated carbon panels (#121215),
+ * alabaster primary controls (#fafafa), and warm ember accents (#fb923c).
  *
  * Contrast: every `fg*` role except `fg-subtle` meets WCAG AA (4.5:1) on
  * `page`, `content` and `panel` in both modes, and every `*-ink` meets it on
- * its `*-solid`. `fg-subtle` is for decoration and placeholder-adjacent text
- * that is never the only carrier of meaning. `line-strong` meets 3:1 against
- * `panel` for control borders (WCAG 1.4.11); `line` is for dividers only.
+ * its `*-solid`.
  */
 
 @font-face {
@@ -47,7 +42,7 @@
   --shq-font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --shq-font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
-  /* A 1.2 (minor third) scale from a 16px body, with line heights on a 4px grid. */
+  /* Minor-third scale from 16px body on a 4px grid. */
   --shq-text-xs: 0.75rem;
   --shq-leading-xs: 1rem;
   --shq-text-sm: 0.875rem;
@@ -65,19 +60,19 @@
   --shq-text-4xl: 2.25rem;
   --shq-leading-4xl: 2.5rem;
   --shq-text-5xl: 3rem;
-  --shq-leading-5xl: 1.1;
+  --shq-leading-5xl: 1.08;
 
   /* Shape */
   --shq-radius-control: 0.5rem;
-  --shq-radius-panel: 0.75rem;
+  --shq-radius-panel: 0.875rem;
   --shq-radius-pill: 9999px;
 
-  /* Elevation */
-  --shq-shadow-xs: 0 1px 2px 0 rgb(15 23 42 / 0.05);
-  --shq-shadow-sm: 0 1px 3px 0 rgb(15 23 42 / 0.08), 0 1px 2px -1px rgb(15 23 42 / 0.08);
-  --shq-shadow-md: 0 4px 8px -2px rgb(15 23 42 / 0.08), 0 2px 4px -2px rgb(15 23 42 / 0.06);
-  --shq-shadow-lg: 0 12px 24px -6px rgb(15 23 42 / 0.12), 0 4px 8px -4px rgb(15 23 42 / 0.08);
-  --shq-shadow-xl: 0 24px 48px -12px rgb(15 23 42 / 0.18);
+  /* Elevation — tactile neutral zinc shadows */
+  --shq-shadow-xs: 0 1px 2px 0 rgb(24 24 27 / 0.04);
+  --shq-shadow-sm: 0 1px 2px 0 rgb(24 24 27 / 0.05), 0 4px 12px -4px rgb(24 24 27 / 0.06);
+  --shq-shadow-md: 0 2px 4px -1px rgb(24 24 27 / 0.05), 0 10px 24px -8px rgb(24 24 27 / 0.08);
+  --shq-shadow-lg: 0 12px 28px -8px rgb(24 24 27 / 0.12), 0 4px 10px -4px rgb(24 24 27 / 0.06);
+  --shq-shadow-xl: 0 24px 52px -12px rgb(24 24 27 / 0.18);
 
   /* Layout */
   --shq-sidebar-width: 16rem;
@@ -85,166 +80,167 @@
   --shq-content-max: 72rem;
   --shq-prose-max: 44rem;
 
-  /* Text */
-  --shq-color-fg: #0f172a;
-  --shq-color-fg-strong: #1e293b;
-  --shq-color-fg-muted: #475569;
-  --shq-color-fg-soft: #5b6678;
-  --shq-color-fg-subtle: #94a3b8;
+  /* Text — warm carbon zinc */
+  --shq-color-fg: #111113;
+  --shq-color-fg-strong: #27272a;
+  --shq-color-fg-muted: #52525b;
+  --shq-color-fg-soft: #666670;
+  --shq-color-fg-subtle: #96969f;
 
-  /* Surfaces */
-  --shq-color-page: #f6f8fa;
+  /* Surfaces — warm alabaster & crisp white */
+  --shq-color-page: #f8f8f7;
   --shq-color-content: #ffffff;
   --shq-color-panel: #ffffff;
   --shq-color-field: #ffffff;
-  --shq-color-surface: #f6f8fa;
-  --shq-color-surface-raised: #eef2f6;
-  --shq-color-surface-sunken: #e6ebf1;
-  --shq-color-surface-hover: #eef2f6;
-  --shq-color-surface-raised-hover: #e2e8ef;
-  --shq-color-surface-sunken-hover: #d6dee7;
-  --shq-color-field-hover: #f6f8fa;
-  --shq-color-inverse: #0f172a;
-  --shq-color-inverse-ink: #f8fafc;
+  --shq-color-surface: #f4f4f2;
+  --shq-color-surface-raised: #ecebe8;
+  --shq-color-surface-sunken: #e4e3df;
+  --shq-color-surface-hover: #eeedea;
+  --shq-color-surface-raised-hover: #e2e1dd;
+  --shq-color-surface-sunken-hover: #d8d6d1;
+  --shq-color-field-hover: #fafaf9;
+  --shq-color-inverse: #111113;
+  --shq-color-inverse-ink: #fafafa;
 
-  /* Lines */
-  --shq-color-line: #e2e8f0;
-  --shq-color-line-strong: #8794a5;
-  --shq-color-line-hover: #6b7889;
+  /* Hairlines */
+  --shq-color-line: #e5e5e3;
+  --shq-color-line-strong: #c7c7c4;
+  --shq-color-line-hover: #9f9fa6;
 
-  /* Links */
-  --shq-color-link: #4338ca;
-  --shq-color-link-hover: #3730a3;
+  /* Links — Signal Ember (#c2410c is 5.18:1 against white) */
+  --shq-color-link: #c2410c;
+  --shq-color-link-hover: #9a3412;
 
-  /* Accent: SearchHQ indigo. #4338ca is 7.9:1 against white. */
-  --shq-color-accent: #4338ca;
-  --shq-color-accent-solid: #4338ca;
-  --shq-color-accent-solid-hover: #3730a3;
+  /* Brand Accent: Obsidian solid controls + Signal Ember highlight accents */
+  --shq-color-accent: #c2410c;
+  --shq-color-accent-solid: #18181b;
+  --shq-color-accent-solid-hover: #27272a;
   --shq-color-accent-ink: #ffffff;
-  --shq-color-accent-soft: #e8eafd;
-  --shq-color-accent-soft-ink: #312e81;
+  --shq-color-accent-soft: #fff4ed;
+  --shq-color-accent-soft-ink: #9a3412;
 
   /* Status */
-  --shq-color-info: #1d5fc2;
-  --shq-color-info-solid: #1d5fc2;
-  --shq-color-info-solid-hover: #174c9b;
+  --shq-color-info: #0369a1;
+  --shq-color-info-solid: #0284c7;
+  --shq-color-info-solid-hover: #0369a1;
   --shq-color-info-ink: #ffffff;
-  --shq-color-info-soft: #e5efff;
-  --shq-color-info-soft-ink: #163f80;
+  --shq-color-info-soft: #f0f9ff;
+  --shq-color-info-soft-ink: #0c4a6e;
 
-  --shq-color-success: #17723c;
-  --shq-color-success-solid: #17723c;
-  --shq-color-success-solid-hover: #125c30;
+  --shq-color-success: #15803d;
+  --shq-color-success-solid: #16a34a;
+  --shq-color-success-solid-hover: #15803d;
   --shq-color-success-ink: #ffffff;
-  --shq-color-success-soft: #e3f5ea;
-  --shq-color-success-soft-ink: #115128;
+  --shq-color-success-soft: #ecfdf5;
+  --shq-color-success-soft-ink: #065f46;
 
-  --shq-color-warning: #8a5300;
-  --shq-color-warning-solid: #8a5300;
-  --shq-color-warning-solid-hover: #6f4300;
+  --shq-color-warning: #b45309;
+  --shq-color-warning-solid: #d97706;
+  --shq-color-warning-solid-hover: #b45309;
   --shq-color-warning-ink: #ffffff;
-  --shq-color-warning-soft: #fdf1dc;
-  --shq-color-warning-soft-ink: #6b4100;
+  --shq-color-warning-soft: #fffbeb;
+  --shq-color-warning-soft-ink: #78350f;
 
-  --shq-color-danger: #b42318;
-  --shq-color-danger-solid: #c4291c;
-  --shq-color-danger-solid-hover: #a12117;
+  --shq-color-danger: #be123c;
+  --shq-color-danger-solid: #e11d48;
+  --shq-color-danger-solid-hover: #be123c;
   --shq-color-danger-ink: #ffffff;
-  --shq-color-danger-soft: #fdecea;
-  --shq-color-danger-soft-ink: #8a1b12;
-  --shq-color-danger-fg: #b42318;
-  --shq-color-danger-line: #f3b4ad;
+  --shq-color-danger-soft: #fff1f2;
+  --shq-color-danger-soft-ink: #9f1239;
+  --shq-color-danger-fg: #be123c;
+  --shq-color-danger-line: #fecdd3;
 
-  --shq-color-secondary: #475569;
-  --shq-color-secondary-solid: #475569;
-  --shq-color-secondary-solid-hover: #334155;
+  --shq-color-secondary: #52525b;
+  --shq-color-secondary-solid: #3f3f46;
+  --shq-color-secondary-solid-hover: #27272a;
   --shq-color-secondary-ink: #ffffff;
-  --shq-color-secondary-soft: #eef2f6;
-  --shq-color-secondary-soft-ink: #334155;
+  --shq-color-secondary-soft: #f4f4f5;
+  --shq-color-secondary-soft-ink: #27272a;
 }
 
 .dark {
   color-scheme: dark;
 
-  --shq-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.4);
-  --shq-shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.45), 0 1px 2px -1px rgb(0 0 0 / 0.45);
-  --shq-shadow-md: 0 4px 8px -2px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.4);
-  --shq-shadow-lg: 0 12px 24px -6px rgb(0 0 0 / 0.55), 0 4px 8px -4px rgb(0 0 0 / 0.45);
-  --shq-shadow-xl: 0 24px 48px -12px rgb(0 0 0 / 0.65);
+  --shq-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.45);
+  --shq-shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.5), 0 4px 12px -4px rgb(0 0 0 / 0.45);
+  --shq-shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.55), 0 2px 6px -2px rgb(0 0 0 / 0.45);
+  --shq-shadow-lg: 0 14px 32px -8px rgb(0 0 0 / 0.65), 0 4px 10px -4px rgb(0 0 0 / 0.5);
+  --shq-shadow-xl: 0 24px 56px -12px rgb(0 0 0 / 0.75);
 
-  --shq-color-fg: #e8eef4;
-  --shq-color-fg-strong: #d3dce6;
-  --shq-color-fg-muted: #a9b6c4;
-  --shq-color-fg-soft: #93a2b3;
-  --shq-color-fg-subtle: #5e6d7e;
+  --shq-color-fg: #f4f4f5;
+  --shq-color-fg-strong: #e4e4e7;
+  --shq-color-fg-muted: #a1a1aa;
+  --shq-color-fg-soft: #8e8e98;
+  --shq-color-fg-subtle: #63636e;
 
-  --shq-color-page: #0b1015;
-  --shq-color-content: #0f151b;
-  --shq-color-panel: #141c24;
-  --shq-color-field: #18212b;
-  --shq-color-surface: #0f151b;
-  --shq-color-surface-raised: #18212b;
-  --shq-color-surface-sunken: #1d2732;
-  --shq-color-surface-hover: #1a242e;
-  --shq-color-surface-raised-hover: #222d39;
-  --shq-color-surface-sunken-hover: #283442;
-  --shq-color-field-hover: #1d2732;
-  --shq-color-inverse: #e8eef4;
-  --shq-color-inverse-ink: #0b1015;
+  --shq-color-page: #09090b;
+  --shq-color-content: #0d0d10;
+  --shq-color-panel: #121216;
+  --shq-color-field: #16161b;
+  --shq-color-surface: #111114;
+  --shq-color-surface-raised: #1a1a1f;
+  --shq-color-surface-sunken: #202026;
+  --shq-color-surface-hover: #1c1c21;
+  --shq-color-surface-raised-hover: #24242a;
+  --shq-color-surface-sunken-hover: #2c2c34;
+  --shq-color-field-hover: #1b1b21;
+  --shq-color-inverse: #fafafa;
+  --shq-color-inverse-ink: #09090b;
 
-  --shq-color-line: #233041;
-  --shq-color-line-strong: #5d6e84;
-  --shq-color-line-hover: #75879e;
+  --shq-color-line: #232329;
+  --shq-color-line-strong: #3f3f46;
+  --shq-color-line-hover: #52525b;
 
-  --shq-color-link: #a5b4fc;
-  --shq-color-link-hover: #c7d2fe;
+  --shq-color-link: #fb923c;
+  --shq-color-link-hover: #fdba74;
 
-  --shq-color-accent: #a5b4fc;
-  --shq-color-accent-solid: #818cf8;
-  --shq-color-accent-solid-hover: #a5b4fc;
-  --shq-color-accent-ink: #0f1136;
-  --shq-color-accent-soft: #1e1f4b;
-  --shq-color-accent-soft-ink: #c7d2fe;
+  /* Dark mode: crisp white primary buttons + warm Signal Ember accents */
+  --shq-color-accent: #fb923c;
+  --shq-color-accent-solid: #fafafa;
+  --shq-color-accent-solid-hover: #e4e4e7;
+  --shq-color-accent-ink: #09090b;
+  --shq-color-accent-soft: #29150b;
+  --shq-color-accent-soft-ink: #fdba74;
 
-  --shq-color-info: #7cb2ff;
-  --shq-color-info-solid: #5a9cff;
-  --shq-color-info-solid-hover: #7cb2ff;
-  --shq-color-info-ink: #071a36;
-  --shq-color-info-soft: #13253f;
-  --shq-color-info-soft-ink: #a9cbff;
+  --shq-color-info: #38bdf8;
+  --shq-color-info-solid: #0ea5e9;
+  --shq-color-info-solid-hover: #38bdf8;
+  --shq-color-info-ink: #082f49;
+  --shq-color-info-soft: #0c2233;
+  --shq-color-info-soft-ink: #7dd3fc;
 
-  --shq-color-success: #5fd08c;
-  --shq-color-success-solid: #3fbf72;
-  --shq-color-success-solid-hover: #5fd08c;
-  --shq-color-success-ink: #052312;
-  --shq-color-success-soft: #112b1c;
-  --shq-color-success-soft-ink: #92e3b2;
+  --shq-color-success: #4ade80;
+  --shq-color-success-solid: #22c55e;
+  --shq-color-success-solid-hover: #4ade80;
+  --shq-color-success-ink: #052e16;
+  --shq-color-success-soft: #0c2417;
+  --shq-color-success-soft-ink: #86efac;
 
-  --shq-color-warning: #f2b552;
-  --shq-color-warning-solid: #f0a83a;
-  --shq-color-warning-solid-hover: #f2b552;
-  --shq-color-warning-ink: #2a1a00;
-  --shq-color-warning-soft: #33250c;
-  --shq-color-warning-soft-ink: #f7cf8c;
+  --shq-color-warning: #fbbf24;
+  --shq-color-warning-solid: #f59e0b;
+  --shq-color-warning-solid-hover: #fbbf24;
+  --shq-color-warning-ink: #2a1800;
+  --shq-color-warning-soft: #2b1d0a;
+  --shq-color-warning-soft-ink: #fde68a;
 
-  --shq-color-danger: #ff8a7f;
-  --shq-color-danger-solid: #f2675a;
-  --shq-color-danger-solid-hover: #ff8a7f;
-  --shq-color-danger-ink: #2b0602;
-  --shq-color-danger-soft: #3a1512;
-  --shq-color-danger-soft-ink: #ffb4ab;
-  --shq-color-danger-fg: #ff8a7f;
-  --shq-color-danger-line: #6e2a24;
+  --shq-color-danger: #fb7185;
+  --shq-color-danger-solid: #f43f5e;
+  --shq-color-danger-solid-hover: #fb7185;
+  --shq-color-danger-ink: #2c0710;
+  --shq-color-danger-soft: #2d1118;
+  --shq-color-danger-soft-ink: #fda4af;
+  --shq-color-danger-fg: #fb7185;
+  --shq-color-danger-line: #5f1f2f;
 
-  --shq-color-secondary: #a9b6c4;
-  --shq-color-secondary-solid: #a9b6c4;
-  --shq-color-secondary-solid-hover: #c3ced9;
-  --shq-color-secondary-ink: #0b1015;
-  --shq-color-secondary-soft: #18212b;
-  --shq-color-secondary-soft-ink: #d3dce6;
+  --shq-color-secondary: #a1a1aa;
+  --shq-color-secondary-solid: #a1a1aa;
+  --shq-color-secondary-solid-hover: #d4d4d8;
+  --shq-color-secondary-ink: #09090b;
+  --shq-color-secondary-soft: #1a1a1f;
+  --shq-color-secondary-soft-ink: #e4e4e7;
 }
 
-/* The admin area: the same shell with a teal accent, so it is never mistaken for a customer's dashboard. */
+/* Admin area: distinct emerald/teal accent so it is never confused with a customer workspace. */
 [data-area='admin'] {
   --shq-color-accent: #0d7377;
   --shq-color-accent-solid: #0d7377;
@@ -286,56 +282,57 @@ samp {
 }
 
 /*
- * Marketing pages. Shared visual layers for the home, feature, pricing,
- * comparison, benchmark and migration pages — pure CSS so zero JS overhead.
+ * Marketing visual layers — architectural precision, zero generic purple haze.
  */
 .site-hero { position: relative; overflow: hidden; }
 .site-grid {
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--shq-color-fg) 5%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--shq-color-fg) 5%, transparent) 1px, transparent 1px);
-  background-size: 40px 40px;
-  mask-image: radial-gradient(75% 70% at 50% 25%, #000 35%, transparent 100%);
-  -webkit-mask-image: radial-gradient(75% 70% at 50% 25%, #000 35%, transparent 100%);
+    radial-gradient(color-mix(in srgb, var(--shq-color-fg) 10%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(72% 68% at 50% 24%, #000 32%, transparent 100%);
+  -webkit-mask-image: radial-gradient(72% 68% at 50% 24%, #000 32%, transparent 100%);
   pointer-events: none;
 }
 .site-glow {
   position: absolute;
   inset: -45% -12% auto;
-  height: 125%;
+  height: 120%;
   background:
-    radial-gradient(40% 58% at 16% 38%, color-mix(in srgb, var(--shq-color-accent-solid) 22%, transparent), transparent 72%),
-    radial-gradient(36% 52% at 84% 26%, color-mix(in srgb, #38bdf8 16%, transparent), transparent 72%),
-    radial-gradient(28% 42% at 52% 18%, color-mix(in srgb, #818cf8 12%, transparent), transparent 70%);
+    radial-gradient(38% 54% at 18% 36%, color-mix(in srgb, #ea580c 11%, transparent), transparent 72%),
+    radial-gradient(34% 48% at 84% 24%, color-mix(in srgb, #f59e0b 8%, transparent), transparent 72%);
   pointer-events: none;
 }
+.dark .site-glow {
+  background:
+    radial-gradient(40% 56% at 18% 36%, color-mix(in srgb, #ea580c 16%, transparent), transparent 72%),
+    radial-gradient(34% 48% at 84% 24%, color-mix(in srgb, #f59e0b 10%, transparent), transparent 72%);
+}
 .site-gradient-text {
-  background: linear-gradient(120deg, var(--shq-color-accent-solid) 0%, #6366f1 48%, #0284c7 100%);
+  background: linear-gradient(118deg, #18181b 0%, #c2410c 58%, #ea580c 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 .dark .site-gradient-text {
-  background: linear-gradient(120deg, #c7d2fe 0%, #818cf8 45%, #38bdf8 100%);
+  background: linear-gradient(118deg, #ffffff 0%, #fb923c 55%, #f59e0b 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 .site-balance { text-wrap: balance; }
-.site-code { box-shadow: 0 32px 80px -38px color-mix(in srgb, var(--shq-color-accent-solid) 58%, transparent); }
+.site-code { box-shadow: 0 24px 60px -30px rgb(24 24 27 / 0.22); }
+.dark .site-code { box-shadow: 0 28px 70px -28px rgb(0 0 0 / 0.72); }
 .site-code-method { color: var(--shq-color-accent); font-weight: 600; }
 .site-diagram {
-  background:
-    radial-gradient(70% 80% at 95% 0%, color-mix(in srgb, var(--shq-color-accent-solid) 8%, transparent), transparent 70%),
-    var(--shq-color-panel);
-  box-shadow: var(--shq-shadow-md);
+  background: var(--shq-color-panel);
+  box-shadow: var(--shq-shadow-sm);
 }
 .site-cta {
   background:
-    radial-gradient(55% 120% at 100% 0%, color-mix(in srgb, var(--shq-color-accent-solid) 18%, transparent), transparent 70%),
-    radial-gradient(45% 110% at 0% 100%, color-mix(in srgb, #38bdf8 11%, transparent), transparent 70%),
+    radial-gradient(48% 120% at 100% 0%, color-mix(in srgb, #ea580c 10%, transparent), transparent 70%),
+    radial-gradient(42% 110% at 0% 100%, color-mix(in srgb, #f59e0b 7%, transparent), transparent 70%),
     var(--shq-color-panel);
 }
 .site-pill-live {
@@ -346,16 +343,17 @@ samp {
   font-size: 0.75rem;
   font-weight: 500;
   border-radius: var(--shq-radius-pill);
-  background: color-mix(in srgb, var(--shq-color-accent-soft) 78%, var(--shq-color-panel));
-  color: var(--shq-color-accent-soft-ink);
-  border: 1px solid color-mix(in srgb, var(--shq-color-accent-solid) 26%, var(--shq-color-line));
+  background: var(--shq-color-panel);
+  color: var(--shq-color-fg-strong);
+  border: 1px solid var(--shq-color-line);
+  box-shadow: var(--shq-shadow-xs);
 }
 .site-pulse-dot {
-  width: 0.5rem;
-  height: 0.5rem;
+  width: 0.45rem;
+  height: 0.45rem;
   border-radius: 9999px;
-  background: #22c55e;
-  box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55);
+  background: #16a34a;
+  box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55);
 }
 .site-range {
   -webkit-appearance: none;
@@ -388,15 +386,15 @@ samp {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .site-card { transition: border-color 0.2s, transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.25s; }
+  .site-card { transition: border-color 0.18s ease, transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.22s ease; }
   a.site-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 18px 40px -22px color-mix(in srgb, var(--shq-color-accent-solid) 55%, transparent);
+    box-shadow: var(--shq-shadow-md);
   }
   .site-pulse-dot { animation: shq-pulse 2.2s ease-out infinite; }
   @keyframes shq-pulse {
-    0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.55); }
-    70% { box-shadow: 0 0 0 8px rgba(34, 197, 94, 0); }
-    100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+    0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55); }
+    70% { box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
   }
 }

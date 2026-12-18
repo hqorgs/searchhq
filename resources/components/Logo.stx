@@ -1,5 +1,6 @@
-{{-- The SearchHQ mark: minimalist Apple-style squircle tile with a bold Q-like
-  search glyph (short rounded tail), matching public/favicon.svg.
+{{-- The SearchHQ mark and wordmark lockup: tactile porcelain/obsidian squircle
+  with a bold Q-search glyph (short rounded tail), paired with a tight
+  architectural Search + HQ lockup.
 
   Props: `href` (default "/"), `size` ("sm", "md", or "lg"), `wordmark` (default
   true) and `label`, a marker shown after the wordmark such as "Admin". --}}
@@ -10,17 +11,22 @@ export const wordmark = $bool($props.wordmark, true)
 export const label = $props.label || ''
 export const ariaLabel = label ? `SearchHQ ${label}` : 'SearchHQ home'
 export const markClasses = size === 'sm' ? 'size-7' : size === 'lg' ? 'size-10' : 'size-8'
-export const textClasses = size === 'sm' ? 'text-base' : size === 'lg' ? 'text-xl' : 'text-[1.125rem]'
+export const textClasses = size === 'sm' ? 'text-[15px]' : size === 'lg' ? 'text-[22px]' : 'text-[17px]'
+export const hqClasses = size === 'sm' ? 'text-[10px] px-1 py-[1px]' : size === 'lg' ? 'text-[12px] px-1.5 py-0.5' : 'text-[10.5px] px-1.5 py-[2px]'
 </script>
 
 <a href="{{ href }}" class="inline-flex gap-2.5 items-center rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent group" aria-label="{{ ariaLabel }}">
-  <svg class="{{ markClasses }} shrink-0 rounded-[9px] shadow-sm transition-transform duration-200 group-hover:scale-[1.04]" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">
-    <rect x="1.5" y="1.5" width="61" height="61" rx="16" fill="var(--shq-color-panel)" stroke="var(--shq-color-line-strong)" stroke-width="1.5" />
+  <svg class="{{ markClasses }} shrink-0 rounded-[9px] shadow-xs transition-transform duration-200 group-hover:scale-[1.03]" viewBox="0 0 64 64" fill="none" aria-hidden="true" focusable="false">
+    <rect x="1.5" y="1.5" width="61" height="61" rx="16" fill="var(--shq-color-panel)" stroke="var(--shq-color-line)" stroke-width="1.5" />
+    <rect x="3" y="3" width="58" height="58" rx="14.5" stroke="var(--shq-color-surface-raised)" stroke-opacity="0.7" stroke-width="1" />
     <circle cx="29.5" cy="29.5" r="13.5" stroke="var(--shq-color-fg)" stroke-width="5.8" />
     <path d="M39.5 39.5L47.2 47.2" stroke="var(--shq-color-fg)" stroke-width="5.8" stroke-linecap="round" />
   </svg>
   @if(wordmark)
-    <span class="{{ textClasses }} font-bold tracking-tight text-fg leading-none">Search<span class="text-accent">HQ</span></span>
+    <span class="inline-flex gap-1 items-center leading-none">
+      <span class="{{ textClasses }} font-semibold tracking-[-0.04em] text-fg">Search</span>
+      <span class="{{ hqClasses }} font-mono font-semibold tracking-[0.06em] text-fg-strong bg-surface-raised border border-line rounded-[5px] leading-none">HQ</span>
+    </span>
   @endif
   @if(label)
     <span class="px-1.5 py-0.5 font-medium text-accent-soft-ink text-xs tracking-wide uppercase bg-accent-soft rounded-control">{{ label }}</span>

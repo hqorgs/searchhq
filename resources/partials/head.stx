@@ -55,8 +55,8 @@ const jsonLd = !isNoIndex && headPath === '/'
 <title>{{ headTitle }}</title>
 <meta name="description" content="{{ headDescription }}">
 <meta name="robots" content="{{ robots }}">
-<meta name="theme-color" content="#f6f8fa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b1015" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f8f8f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
 @if(canonicalUrl)
   <link rel="canonical" href="{{ canonicalUrl }}">
   <meta property="og:url" content="{{ canonicalUrl }}">
