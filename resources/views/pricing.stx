@@ -207,10 +207,10 @@ function onSearchSlide(event: Event): void {
             <div class="flex gap-2 items-center justify-between">
               <h3 class="font-semibold text-fg text-lg">{{ plan.name }}</h3>
               @if(plan.badge)
-                <span class="px-2.5 py-0.5 font-medium text-xs rounded-pill {{ plan.featured ? 'bg-accent-solid text-accent-ink' : 'bg-surface border border-line text-fg-muted' }}">{{ plan.badge }}</span>
+                <span class="shrink-0 whitespace-nowrap px-2.5 py-0.5 font-medium text-xs rounded-pill {{ plan.featured ? 'bg-accent-solid text-accent-ink' : 'bg-surface border border-line text-fg-muted' }}">{{ plan.badge }}</span>
               @endif
             </div>
-            <p class="mt-2 min-h-[2.75rem] text-fg-muted text-sm">{{ plan.summary }}</p>
+            <p class="mt-2 min-h-[3.75rem] text-fg-muted text-sm">{{ plan.summary }}</p>
 
             <p class="flex flex-wrap gap-x-1.5 items-baseline mt-5">
               <span class="font-bold text-3xl text-fg tracking-tight">{{ plan.price }}</span>
