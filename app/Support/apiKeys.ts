@@ -128,7 +128,25 @@ export interface KeyRules {
 
 const IPV4_PART = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)'
 const IPV4_RE = new RegExp(`^${IPV4_PART}(?:\\.${IPV4_PART}){3}(?:/(?:3[0-2]|[12]?\\d))?$`)
-const IPV6_RE = /^[0-9a-f:]+(?:\/(?:12[0-8]|1[01]\d|[1-9]?\d))?$/i
+const IPV6_HEXTET_RE = /^[0-9a-f]{1,4}$/i
+const IPV6_PREFIX_RE = /^(?:12[0-8]|1[01]\d|[1-9]?\d)$/
+
+function isValidIpv6(addr: string): boolean {
+  if (!addr || addr.includes(':::'))
+    return false
+  const parts = addr.split('::')
+  if (parts.length > 2)
+    return false
+  if (parts.length === 2) {
+    const left = parts[0] === '' ? [] : parts[0]!.split(':')
+    const right = parts[1] === '' ? [] : parts[1]!.split(':')
+    if (left.length + right.length >= 8)
+      return false
+    return [...left, ...right].every(group => IPV6_HEXTET_RE.test(group))
+  }
+  const groups = addr.split(':')
+  return groups.length === 8 && groups.every(group => IPV6_HEXTET_RE.test(group))
+}
 
 function validateOrigin(origin: string): void {
   if (origin === '*' || origin === 'null')
@@ -153,10 +171,14 @@ function validateOrigin(origin: string): void {
 function validateIpOrCidr(entry: string): void {
   if (IPV4_RE.test(entry))
     return
-  if (entry.includes(':') && IPV6_RE.test(entry)) {
-    const [addr] = entry.split('/')
-    if (addr && !addr.includes(':::') && addr.split(':').length <= 8)
-      return
+  if (entry.includes(':')) {
+    const slashParts = entry.split('/')
+    if (slashParts.length <= 2) {
+      const [addr, prefix] = slashParts
+      const prefixValid = prefix === undefined || IPV6_PREFIX_RE.test(prefix)
+      if (addr && prefixValid && isValidIpv6(addr))
+        return
+    }
   }
   throw new HttpError(422, `Allowed IP "${entry}" is not a valid IPv4/IPv6 address or CIDR range.`)
 }

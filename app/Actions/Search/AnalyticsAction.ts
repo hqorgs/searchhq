@@ -4,6 +4,8 @@ import SearchQueryLog from '../../Models/SearchQueryLog'
 import { findTeamProject } from '../../Support/projects'
 import { getNamespaceUsage } from '../../Support/zigSearchPool'
 
+const ANALYTICS_ROW_LIMIT = 5_000
+
 function percentile(sorted: number[], p: number): number {
   if (!sorted.length)
     return 0
@@ -18,7 +20,11 @@ export default new Action({
 
   async handle(request) {
     const project = await findTeamProject(request, String(request.getParam('project')))
-    const rows = await SearchQueryLog.where('project_id', Number(project.id)).orderBy('id', 'desc').get()
+    const collectionFilter = String(request.get('collection') ?? '').trim()
+    let query = SearchQueryLog.where('project_id', Number(project.id))
+    if (collectionFilter)
+      query = query.where('collection', collectionFilter)
+    const rows = await query.orderBy('id', 'desc').limit(ANALYTICS_ROW_LIMIT).get()
     const poolUsage = await getNamespaceUsage(project)
 
     const latencies = rows.map((r: any) => Number(r.latencyMs ?? 0)).sort((a: number, b: number) => a - b)
@@ -75,7 +81,9 @@ export default new Action({
           zeroResultRate: totalSearches > 0 ? Number(((zeroResults.length / totalSearches) * 100).toFixed(1)) : 0,
           p50LatencyMs: percentile(latencies, 50),
           p95LatencyMs: percentile(latencies, 95),
+          p99LatencyMs: percentile(latencies, 99),
           avgLatencyMs,
+          sampled: totalSearches >= ANALYTICS_ROW_LIMIT,
         },
         modes,
         topQueries,

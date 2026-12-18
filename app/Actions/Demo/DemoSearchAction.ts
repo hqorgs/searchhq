@@ -108,20 +108,21 @@ export default new Action({
 
   async handle(request) {
     const started = performance.now()
-    const rawQ = String(request.get('q') ?? '').trim().toLowerCase()
+    const rawQ = String(request.get('q') ?? '').trim().slice(0, 200).toLowerCase()
     const category = String(request.get('category') ?? '').trim().toLowerCase()
     const stemParam = String(request.get('stem') ?? 'en').trim().toLowerCase()
     const stemEnabled = stemParam !== 'none' && stemParam !== 'false' && stemParam !== '0'
     const rawTypos = Number(request.get('typos') ?? 1)
     const maxTypos = Number.isFinite(rawTypos) ? Math.max(0, Math.min(2, Math.trunc(rawTypos))) : 1
-    const terms = rawQ ? rawQ.split(/\s+/).filter(Boolean) : []
+    const terms = rawQ ? rawQ.split(/\s+/).filter(Boolean).slice(0, 12) : []
 
+    const facetCounts = new Map<string, number>()
     const matched: Array<{ doc: DemoDoc, score: number, matchKinds: MatchKind[], matchedTokens: string[] }> = []
     for (const doc of DEMO_CORPUS) {
-      if (category && doc.category !== category)
-        continue
       if (!terms.length) {
-        matched.push({ doc, score: doc.importance, matchKinds: [], matchedTokens: [] })
+        facetCounts.set(doc.category, (facetCounts.get(doc.category) ?? 0) + 1)
+        if (!category || doc.category === category)
+          matched.push({ doc, score: doc.importance, matchKinds: [], matchedTokens: [] })
         continue
       }
       const words = `${doc.title} ${doc.subtitle} ${doc.tags.join(' ')}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
@@ -168,15 +169,14 @@ export default new Action({
         allMatched = false
         break
       }
-      if (allMatched)
-        matched.push({ doc, score: score + doc.importance * 0.1, matchKinds: [...matchKinds], matchedTokens: [...matchedTokens] })
+      if (allMatched) {
+        facetCounts.set(doc.category, (facetCounts.get(doc.category) ?? 0) + 1)
+        if (!category || doc.category === category)
+          matched.push({ doc, score: score + doc.importance * 0.1, matchKinds: [...matchKinds], matchedTokens: [...matchedTokens] })
+      }
     }
 
     matched.sort((a, b) => b.score - a.score)
-
-    const facetCounts = new Map<string, number>()
-    for (const item of matched)
-      facetCounts.set(item.doc.category, (facetCounts.get(item.doc.category) ?? 0) + 1)
 
     return new Response(JSON.stringify({
       data: {

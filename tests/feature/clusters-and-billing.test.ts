@@ -186,18 +186,22 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect(nsAfter?.planTier).toBe('starter')
     expect(Number(nsAfter?.searchesPerSecond)).toBe(100)
 
-    // Set spend cap to $30.00 (3000 cents; starter base is 2900 cents, 1 overage block is 150 cents -> 3050 > 3000)
-    const capRes = await actingAs(alice).patch('/api/billing/spend-cap', { spend_cap_cents: 3000 })
+    // Set spend cap to $31.00 (3100 cents; starter base is 2900 cents, 1 overage block is 150 cents -> 3050 <= 3100)
+    const capRes = await actingAs(alice).patch('/api/billing/spend-cap', { spend_cap_cents: 3100 })
     expect(capRes.status).toBe(200)
 
-    // Recording 1,050,000 searches pushes overage to 150 cents (total 3050 > 3000 cap) -> blocked + ops alert emitted
-    const metered = await recordSearchUsage(aliceTeam, 1_050_000)
+    // Recording 1,050,000 searches pushes overage to 150 cents (total 3050 <= 3100 cap) -> allowed and invoiced
+    const withinCap = await recordSearchUsage(aliceTeam, 1_050_000)
+    expect(withinCap.allowed).toBe(true)
+
+    // Recording another 100,000 pushes projected total to 3200 > 3100 cap -> blocked + ops alert emitted without inflating overage
+    const metered = await recordSearchUsage(aliceTeam, 100_000)
     expect(metered.allowed).toBe(false)
     expect(metered.reason).toContain('spend cap')
     const alerts = listRecentOpsAlerts(aliceTeam)
     expect(alerts.some(a => a.category === 'billing' && a.to.includes('@'))).toBe(true)
 
-    // Invoices endpoint lists upcoming invoice with overage line item
+    // Invoices endpoint lists upcoming invoice with overage line item from the allowed usage
     const inv = await (await actingAs(alice).get('/api/billing/invoices')).json<any>()
     expect(inv.data.length).toBe(1)
     expect(inv.data[0].lineItems.some((l: any) => l.code === 'pool.overage')).toBe(true)

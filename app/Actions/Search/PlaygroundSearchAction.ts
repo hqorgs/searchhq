@@ -13,26 +13,31 @@ export default new Action({
 
   async handle(request) {
     const project = await findTeamProject(request, String(request.getParam('project')))
+    if (project.archivedAt)
+      throw new HttpError(409, 'Archived projects cannot execute searches.')
     const teamId = Number(project.team_id)
     const collection = String(request.getParam('collection') ?? '')
-
-    const quota = await recordSearchUsage(teamId, 1)
-    if (!quota.allowed)
-      throw new HttpError(429, quota.reason || 'Search quota exceeded.')
 
     const q = String(request.get('q') ?? '')
     const fields = Array.isArray(request.get('fields')) ? request.get('fields').map(String) : undefined
     const filter = request.get('filter') ? String(request.get('filter')) : undefined
     const sort = request.get('sort') ? String(request.get('sort')) : undefined
     const facets = Array.isArray(request.get('facets')) ? request.get('facets').map(String) : undefined
-    const limit = request.get('limit') !== undefined ? Number(request.get('limit')) : 20
-    const offset = request.get('offset') !== undefined ? Number(request.get('offset')) : 0
-    const typos = request.get('typos') !== undefined ? Number(request.get('typos')) : undefined
+    const rawLimit = request.get('limit') !== undefined ? Number(request.get('limit')) : 20
+    const rawOffset = request.get('offset') !== undefined ? Number(request.get('offset')) : 0
+    const rawTypos = request.get('typos') !== undefined ? Number(request.get('typos')) : undefined
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, Math.floor(rawLimit))) : 20
+    const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0
+    const typos = rawTypos !== undefined && Number.isFinite(rawTypos) ? Math.max(0, Math.min(2, Math.floor(rawTypos))) : undefined
     const vector = request.get('vector') && typeof request.get('vector') === 'object' ? request.get('vector') : undefined
     const hybrid = request.get('hybrid') && typeof request.get('hybrid') === 'object' ? request.get('hybrid') : undefined
 
     const mode = hybrid ? 'hybrid' : vector ? 'vector' : 'lexical'
     const result = await searchCollection(project, collection, { q, fields, filter, sort, facets, limit, offset, typos, vector, hybrid })
+
+    const quota = await recordSearchUsage(teamId, 1)
+    if (!quota.allowed)
+      throw new HttpError(429, quota.reason || 'Search quota exceeded.')
 
     await SearchQueryLog.create({
       team_id: teamId,
