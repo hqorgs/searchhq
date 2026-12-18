@@ -9,7 +9,7 @@ const navActive = '/dashboard/playground'
 import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
 
 interface ProjectRow { uuid: string, name: string }
-interface CollectionRow { name: string, documents: number }
+interface CollectionRow { name: string, documents: number, stem?: string }
 
 const view = state('loading')
 const pageError = state('')
@@ -25,11 +25,34 @@ const query = state('')
 const filter = state('')
 const sort = state('')
 const facets = state('')
+const typos = state(1)
 const mode = state<'lexical' | 'vector' | 'hybrid'>('lexical')
 const vectorField = state('embedding')
 const vectorJson = state('[0.9, 0.1, 0.0, 0.0]')
+const showCurl = state(false)
+const copiedCurl = state(false)
 
 const result = state<{ found: number, took_ms: number, hits: Array<{ id: string, score: number, document: Record<string, unknown> }>, facets?: Record<string, Array<{ value: string, count: number }>> } | null>(null)
+
+const activeCollectionObj = derived(() => collections().find(c => c.name === selectedCollection()) ?? null)
+
+const curlCommand = derived(() => {
+  const payload: Record<string, unknown> = { q: query(), limit: 20, typos: Number(typos()) }
+  if (filter().trim())
+    payload.filter = filter().trim()
+  if (sort().trim())
+    payload.sort = sort().trim()
+  if (facets().trim())
+    payload.facets = facets().split(',').map(s => s.trim()).filter(Boolean)
+  if (mode() === 'vector' || mode() === 'hybrid') {
+    try {
+      payload[mode()] = { field: vectorField().trim() || 'embedding', values: JSON.parse(vectorJson()), k: 20 }
+    }
+    catch {}
+  }
+  const col = selectedCollection() || 'products'
+  return `curl -fsS -X POST "https://pool.searchhq.org/v1/collections/${encodeURIComponent(col)}/search" \\\n  -H "Authorization: Bearer $SEARCHHQ_SEARCH_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(payload, null, 2)}'`
+})
 
 const routeInfo = useRoute()
 
@@ -64,8 +87,7 @@ async function load(): Promise<void> {
   view.set('ready')
 }
 
-async function runSearch(event: Event): Promise<void> {
-  event.preventDefault()
+async function executeSearch(): Promise<void> {
   if (busy() || !selectedProject() || !selectedCollection())
     return
   busy.set(true)
@@ -74,6 +96,7 @@ async function runSearch(event: Event): Promise<void> {
     const body: Record<string, unknown> = {
       q: query(),
       limit: 20,
+      typos: Number(typos()),
     }
     if (filter().trim())
       body.filter = filter().trim()
@@ -104,24 +127,50 @@ async function runSearch(event: Event): Promise<void> {
   }
 }
 
+async function runSearch(event: Event): Promise<void> {
+  event.preventDefault()
+  await executeSearch()
+}
+
+async function applyFacetChip(field: string, value: string): Promise<void> {
+  filter.set(`${field} = ${value}`)
+  await executeSearch()
+}
+
+async function copyCurl(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(curlCommand())
+    copiedCurl.set(true)
+    setTimeout(() => copiedCurl.set(false), 1800)
+  }
+  catch {}
+}
+
 async function selectProject(event: Event): Promise<void> {
   selectedProject.set((event.target as HTMLSelectElement).value)
   await loadCollections()
 }
+
+const facetGroups = derived(() => {
+  const f = result()?.facets
+  if (!f)
+    return []
+  return Object.entries(f).map(([field, buckets]) => ({ field, buckets }))
+})
 
 load()
 </script>
 
 @extends('dashboard')
 @section('content')
-<PageHeader title="Search playground" description="Test lexical, vector and hybrid queries with live filters, facets and latency readouts." />
+<PageHeader title="Search playground" description="Test lexical, stemmed, vector and hybrid queries with live filters, sorting, interactive facet chips and ready-to-copy cURL." />
 
 <p :if="view() === 'loading'" class="mt-6 text-fg-muted text-sm">Loading...</p>
 <div :if="view() === 'error'" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
 
 <div :if="view() === 'ready'" class="flex flex-col gap-6 mt-6">
   <form @submit="runSearch" class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel" data-playground="form">
-    <div class="grid gap-3 md:grid-cols-3">
+    <div class="grid gap-3 md:grid-cols-4">
       <div>
         <label for="pg-project" class="block mb-1 font-medium text-fg-muted text-xs">Project</label>
         <select id="pg-project" :value="selectedProject()" @change="selectProject($event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
@@ -129,7 +178,10 @@ load()
         </select>
       </div>
       <div>
-        <label for="pg-collection" class="block mb-1 font-medium text-fg-muted text-xs">Collection</label>
+        <div class="flex items-center justify-between mb-1">
+          <label for="pg-collection" class="font-medium text-fg-muted text-xs">Collection</label>
+          <span :if="activeCollectionObj()?.stem && activeCollectionObj()?.stem !== 'none'" class="px-1.5 py-0.5 font-mono text-[10px] text-accent-soft-ink bg-accent-soft rounded-control">stem:{{ activeCollectionObj()?.stem }}</span>
+        </div>
         <select id="pg-collection" :model="selectedCollection" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
           <option :for="c in collections()" :value="c.name">{{ c.name }} ({{ c.documents }})</option>
         </select>
@@ -142,16 +194,28 @@ load()
           <option value="hybrid">Hybrid (RRF fusion)</option>
         </select>
       </div>
+      <div>
+        <label for="pg-typos" class="block mb-1 font-medium text-fg-muted text-xs">Typo tolerance</label>
+        <select id="pg-typos" :model="typos" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+          <option value="0">0 typos (exact / prefix)</option>
+          <option value="1">1 typo</option>
+          <option value="2">2 typos</option>
+        </select>
+      </div>
     </div>
 
-    <div class="grid gap-3 md:grid-cols-4">
+    <div class="grid gap-3 md:grid-cols-5">
       <div class="md:col-span-2">
         <label for="pg-query" class="block mb-1 font-medium text-fg-muted text-xs">Query</label>
         <input id="pg-query" type="text" placeholder="Search query..." :model="query" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
       </div>
       <div>
         <label for="pg-filter" class="block mb-1 font-medium text-fg-muted text-xs">Filter</label>
-        <input id="pg-filter" type="text" placeholder="category=engine" :model="filter" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+        <input id="pg-filter" type="text" placeholder="category = engine" :model="filter" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      </div>
+      <div>
+        <label for="pg-sort" class="block mb-1 font-medium text-fg-muted text-xs">Sort</label>
+        <input id="pg-sort" type="text" placeholder="price:asc" :model="sort" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
       </div>
       <div>
         <label for="pg-facets" class="block mb-1 font-medium text-fg-muted text-xs">Facets (comma)</label>
@@ -170,22 +234,48 @@ load()
       </div>
     </div>
 
-    <div class="flex gap-3 items-center">
-      <button type="submit" :disabled="busy() || !selectedCollection()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Run search</button>
+    <div class="flex flex-wrap gap-3 items-center justify-between">
+      <div class="flex gap-3 items-center">
+        <button type="submit" :disabled="busy() || !selectedCollection()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Run search</button>
+        <button type="button" @click="showCurl.set(!showCurl())" class="px-3 py-2 font-mono text-fg-muted text-xs hover:text-fg bg-surface border border-border rounded-control">{{ showCurl() ? 'Hide cURL' : 'Show cURL' }}</button>
+      </div>
       <span :if="!selectedCollection()" class="text-fg-muted text-xs">Create a collection first on the Collections page.</span>
     </div>
+
+    <div :if="showCurl()" class="p-4 bg-surface border border-line rounded-control">
+      <div class="flex items-center justify-between mb-2">
+        <span class="font-mono text-accent text-xs uppercase">Generated cURL</span>
+        <button type="button" @click="copyCurl()" class="px-2 py-0.5 font-mono text-fg-muted text-xs hover:text-fg bg-panel border border-line rounded-control">{{ copiedCurl() ? 'Copied' : 'Copy' }}</button>
+      </div>
+      <pre class="overflow-x-auto font-mono text-fg text-xs whitespace-pre">{{ curlCommand() }}</pre>
+    </div>
+
     <p :if="searchError()" role="alert" class="text-danger text-sm">{{ searchError() }}</p>
   </form>
 
   <div :if="result()" class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel" data-playground="results">
-    <div class="flex gap-4 items-center justify-between text-fg-muted text-xs">
-      <span>{{ result()!.found }} hit(s)</span>
+    <div class="flex gap-4 items-center justify-between font-mono text-fg-muted text-xs">
+      <span class="font-semibold text-fg">{{ result()!.found }} hit(s)</span>
       <span>{{ result()!.took_ms }} ms</span>
     </div>
+
+    <!-- Clickable facet filter chips -->
+    <div :if="facetGroups().length > 0" class="flex flex-col gap-2 pb-3 border-b border-line">
+      <div :for="grp in facetGroups()" class="flex flex-wrap gap-1.5 items-center text-xs">
+        <span class="font-mono text-fg-muted">{{ grp.field }}:</span>
+        <button
+          :for="b in grp.buckets"
+          type="button"
+          @click="applyFacetChip(grp.field, b.value)"
+          class="px-2 py-0.5 font-mono text-fg hover:text-accent-soft-ink bg-surface hover:bg-accent-soft border border-line rounded-pill transition-colors"
+        >{{ b.value }} ({{ b.count }})</button>
+      </div>
+    </div>
+
     <ul class="flex flex-col gap-2">
       <li :for="hit in result()!.hits" class="p-3 bg-surface border border-line rounded-control">
-        <div class="flex justify-between text-fg-muted text-xs">
-          <span class="font-mono text-fg">id: {{ hit.id }}</span>
+        <div class="flex justify-between font-mono text-fg-muted text-xs">
+          <span class="text-fg">id: {{ hit.id }}</span>
           <span>score: {{ hit.score }}</span>
         </div>
         <pre class="overflow-x-auto mt-1.5 font-mono text-fg text-xs">{{ JSON.stringify(hit.document) }}</pre>

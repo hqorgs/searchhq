@@ -9,52 +9,78 @@ if (!cluster)
   notFound()
 
 const status = cluster ? clusterStatusPayload(cluster) : null
+const isRaft = status?.consensus?.mode === 'raft'
 const pageTitle = status ? `${status.name} status` : 'Cluster not found'
 const pageDescription = status
-  ? `Live operational health and node status for dedicated SearchHQ cluster ${status.hostname}.`
+  ? `Live operational health, ${isRaft ? 'Raft consensus quorum' : 'replica topology'} and TLS status for dedicated SearchHQ cluster ${status.hostname}.`
   : 'The requested dedicated cluster status page could not be found.'
 </script>
 
 @extends('default')
 @section('content')
-<div class="mx-auto px-6 py-16 max-w-3xl">
+<div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-4xl">
   @if(status)
-    <p class="font-mono text-fg-muted text-xs uppercase">Dedicated cluster status</p>
-    <h1 class="mt-2 font-semibold text-3xl text-fg">{{ status.name }}</h1>
-    <p class="mt-2 font-mono text-fg-muted text-sm">{{ status.hostname }}</p>
-
-    <div class="mt-8 p-6 bg-panel border border-line rounded-panel" data-cluster-status="{{ status.status }}">
-      <div class="flex items-center justify-between">
-        <span class="font-medium text-fg">Overall status</span>
-        <Badge size="sm" variant="{{ status.operational ? 'success' : 'warning' }}">{{ status.status }}</Badge>
+    <div class="flex flex-wrap gap-3 items-start justify-between">
+      <div>
+        <p class="font-medium font-mono text-accent text-xs uppercase">Dedicated cluster status</p>
+        <h1 class="mt-1.5 font-bold text-3xl text-fg tracking-tight sm:text-4xl">{{ status.name }}</h1>
+        <p class="mt-2 font-mono text-fg-muted text-sm">{{ status.hostname }}</p>
       </div>
-      <dl class="grid gap-4 sm:grid-cols-3 mt-6 pt-6 text-sm border-line border-t">
+      <div class="flex flex-wrap gap-2 items-center">
+        <Badge size="sm" variant="{{ status.operational ? 'success' : 'warning' }}">{{ status.operational ? 'All systems operational' : status.status }}</Badge>
+        @if(isRaft)
+          <span class="px-2.5 py-1 font-mono text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-pill">RAFT QUORUM {{ status.consensus.quorumSize }}/{{ status.consensus.voters }}</span>
+        @endif
+      </div>
+    </div>
+
+    <div class="mt-8 p-6 bg-panel border border-line rounded-panel shadow-sm" data-cluster-status="{{ status.status }}">
+      <dl class="grid gap-5 grid-cols-2 sm:grid-cols-4 text-sm">
         <div>
-          <dt class="text-fg-muted text-xs">Region</dt>
-          <dd class="mt-1 font-medium text-fg">{{ status.region }}</dd>
+          <dt class="font-mono text-fg-muted text-xs uppercase">Cloud &amp; Region</dt>
+          <dd class="mt-1 font-semibold text-fg">{{ status.provider.toUpperCase() }} · {{ status.region }}</dd>
         </div>
         <div>
-          <dt class="text-fg-muted text-xs">Size</dt>
-          <dd class="mt-1 font-medium text-fg">{{ status.size }}</dd>
+          <dt class="font-mono text-fg-muted text-xs uppercase">Consensus</dt>
+          <dd class="mt-1 font-semibold text-fg">{{ isRaft ? `Multi-writer Raft (${status.consensus.voters} voters)` : 'Single-writer + replicas' }}</dd>
         </div>
         <div>
-          <dt class="text-fg-muted text-xs">Engine version</dt>
-          <dd class="mt-1 font-mono text-fg">{{ status.version }}</dd>
+          <dt class="font-mono text-fg-muted text-xs uppercase">Node Size</dt>
+          <dd class="mt-1 font-mono text-fg">{{ status.size }}</dd>
+        </div>
+        <div>
+          <dt class="font-mono text-fg-muted text-xs uppercase">TLS &amp; Engine</dt>
+          <dd class="mt-1 font-mono text-fg text-xs">{{ status.tls.issuer }} · v{{ status.version }}</dd>
         </div>
       </dl>
     </div>
 
     <div class="mt-6 p-6 bg-panel border border-line rounded-panel">
-      <h2 class="font-semibold text-base text-fg">Nodes ({{ status.nodes.total }})</h2>
-      <ul class="flex flex-col gap-2 mt-4 text-sm">
-        <li class="flex items-center justify-between p-3 bg-surface border border-line rounded-control">
-          <span>Primary writer</span>
-          <span class="font-mono text-fg-muted text-xs">{{ status.nodes.primary.status }}</span>
+      <div class="flex flex-wrap gap-2 items-center justify-between">
+        <h2 class="font-semibold text-base text-fg">Multi-AZ Nodes ({{ status.nodes.total }})</h2>
+        <span class="font-mono text-fg-muted text-xs">Checked {{ status.checkedAt }}</span>
+      </div>
+      <ul class="flex flex-col gap-2.5 mt-4 text-sm">
+        <li class="flex flex-wrap gap-3 items-center justify-between p-4 bg-surface border border-line rounded-control">
+          <div class="flex gap-3 items-center">
+            <span class="size-2.5 rounded-full {{ status.operational ? 'bg-success' : 'bg-warning' }}" aria-hidden="true"></span>
+            <div>
+              <p class="font-semibold text-fg">{{ isRaft ? 'Raft Leader (Node 1)' : 'Primary Writer' }}</p>
+              <p class="font-mono text-fg-muted text-xs">AZ: {{ status.nodes.primary.az }} · role: {{ status.nodes.primary.role }}</p>
+            </div>
+          </div>
+          <span class="px-2.5 py-0.5 font-mono text-success-soft-ink text-xs bg-success-soft rounded-pill">{{ status.nodes.primary.status }}</span>
         </li>
         @foreach(status.nodes.replicas as replica)
-          <li class="flex items-center justify-between p-3 bg-surface border border-line rounded-control">
-            <span>{{ replica.id }} (segment-shipping reader)</span>
-            <span class="font-mono text-fg-muted text-xs">{{ replica.status }}</span>
+          <li class="flex flex-wrap gap-3 items-center justify-between p-4 bg-surface border border-line rounded-control">
+            <div class="flex gap-3 items-center">
+              <span class="size-2.5 rounded-full {{ status.operational ? 'bg-success' : 'bg-warning' }}" aria-hidden="true"></span>
+              <div>
+                <p class="font-semibold text-fg">{{ replica.id }} <span class="font-normal text-fg-muted text-xs">({{ isRaft ? 'Raft voter · write forwarding' : 'segment-shipping read replica' }})</span></p>
+                <p class="font-mono text-fg-muted text-xs">AZ: {{ replica.az }} · role: {{ replica.role }}@if(replica.replicationLagMs !== null) · lag: {{ replica.replicationLagMs }} ms@endif</p>
+              </div>
+            </div>
+            <span class="px-2.5 py-0.5 font-mono text-success-soft-ink text-xs bg-success-soft rounded-pill">{{ replica.status }}</span>
           </li>
         @endforeach
       </ul>
