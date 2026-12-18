@@ -2,7 +2,7 @@
 import { docPages } from '~/resources/data/docs'
 
 const pageTitle = 'Documentation'
-const pageDescription = 'Guides and API references for SearchHQ and zig-search: quickstart, Pantry CLI, native API, Typesense and Meilisearch compatibility, stemming, multi-writer Raft consensus, vectors, BYOC provisioning and embedded Bun FFI.'
+const pageDescription = 'Guides and API references for SearchHQ and zig-search: quickstart, Pantry CLI, native API, Typesense and Meilisearch compatibility, stemming, multi-writer Raft consensus, vectors, BYOC provisioning, embedded Bun FFI and Web Components.'
 const canonicalPath = '/docs'
 const navActive = '/docs'
 
@@ -13,6 +13,17 @@ const grouped = categories
     pages: docPages.filter(doc => doc.category === category),
   }))
   .filter(group => group.pages.length > 0)
+
+const docsIndex = encodeURIComponent(JSON.stringify(
+  docPages.map(d => ({
+    id: d.slug,
+    title: d.title,
+    subtitle: d.summary,
+    category: d.category,
+    href: `/docs/${d.slug}`,
+    keywords: `${d.category} ${d.slug} ${d.sections.map(s => s.heading).join(' ')}`,
+  })),
+))
 </script>
 
 @extends('default')
@@ -21,14 +32,25 @@ const grouped = categories
   <div class="site-grid" aria-hidden="true"></div>
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-10 pt-12 px-4 sm:pb-14 sm:pt-16 sm:px-6 max-w-6xl">
-    <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Documentation</p>
-    <h1 class="mt-2 font-bold text-4xl text-fg tracking-tight sm:text-5xl">SearchHQ &amp; zig-search docs</h1>
-    <p class="mt-4 max-w-2xl text-fg-muted text-lg">Everything you need to index, configure stemming, deploy multi-writer Raft clusters in your own cloud, migrate from Typesense or Meilisearch, or embed zig-search directly in Bun.</p>
+    <h1 class="font-bold text-4xl text-fg tracking-tight sm:text-5xl">SearchHQ &amp; zig-search docs</h1>
+    <p class="mt-4 max-w-2xl text-fg-muted text-lg">Everything you need to index, configure stemming, deploy multi-writer Raft clusters in your own cloud, migrate from Typesense or Meilisearch, or embed zig-search and Web Components directly in your app.</p>
+
+    <div class="mt-6 max-w-xl">
+      <searchhq-search-box
+        placeholder="Search guides: quickstart, raft, stemming, typesense, web component..."
+        suggestions="quickstart,raft,stemming,web component,pantry"
+        theme="auto"
+        hide-branding
+        items="{{ docsIndex }}"
+      ></searchhq-search-box>
+    </div>
+
     <div class="flex flex-wrap gap-2 mt-6">
       <a href="/docs/quickstart" class="inline-flex gap-2 items-center px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control transition-colors">
         <span>Quickstart</span>
         <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
       </a>
+      <a href="/docs/web-component" class="inline-flex items-center px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">Web Components</a>
       <a href="/demo" class="inline-flex items-center px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">Interactive demo</a>
       <a href="/benchmarks" class="inline-flex items-center px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">Benchmarks</a>
     </div>
@@ -38,12 +60,18 @@ const grouped = categories
 <div class="flex flex-col gap-12 mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
   @foreach(grouped as group)
     <section>
-      <h2 class="font-mono font-semibold text-accent text-xs tracking-wide uppercase">{{ group.category }}</h2>
+      <div class="flex gap-3 items-center justify-between">
+        <h2 class="font-mono font-semibold text-accent text-xs tracking-[0.12em] uppercase">{{ group.category }}</h2>
+        <span class="font-mono text-[11px] text-fg-soft">{{ group.pages.length }} {{ group.pages.length === 1 ? 'guide' : 'guides' }}</span>
+      </div>
       <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3 mt-4">
         @foreach(group.pages as doc)
-          <a href="/docs/{{ doc.slug }}" class="flex flex-col justify-between p-6 bg-panel hover:bg-surface border border-line rounded-panel hover:border-accent transition-colors site-card">
+          <a href="/docs/{{ doc.slug }}" class="flex flex-col justify-between p-6 bg-panel hover:bg-surface border border-line rounded-panel hover:border-line-strong transition-colors group site-card">
             <div>
-              <h3 class="font-semibold text-fg text-lg">{{ doc.title }}</h3>
+              <div class="flex gap-2 items-center justify-between">
+                <span class="px-2 py-0.5 font-mono text-[10.5px] text-fg-muted bg-surface border border-line rounded-pill">{{ doc.sections.length }} {{ doc.sections.length === 1 ? 'section' : 'sections' }}</span>
+              </div>
+              <h3 class="mt-3 font-semibold text-fg text-lg group-hover:text-accent transition-colors">{{ doc.title }}</h3>
               <p class="mt-2 leading-relaxed text-fg-muted text-sm">{{ doc.summary }}</p>
             </div>
             <span class="inline-flex gap-1 items-center mt-4 font-medium text-accent text-xs">

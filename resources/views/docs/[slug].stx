@@ -11,6 +11,44 @@ const pageDescription = doc ? doc.summary : 'The requested documentation page do
 const canonicalPath = doc ? `/docs/${doc.slug}` : '/docs'
 const navActive = '/docs'
 
+const categories = ['Getting Started', 'APIs', 'Engine', 'Cloud & HA', 'SDKs'] as const
+const sidebarGroups = categories
+  .map(category => ({
+    category,
+    pages: docPages.filter(item => item.category === category),
+  }))
+  .filter(group => group.pages.length > 0)
+
+function slugify(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+}
+
+/** Escape prose safely and render inline `backtick` spans as styled <code>. */
+function formatInlineCode(text: string): string {
+  return escapeHtml(text).replace(
+    /`([^`]+)`/g,
+    '<code class="px-1.5 py-0.5 font-mono text-[12.5px] text-fg bg-surface border border-line rounded-md">$1</code>',
+  )
+}
+
+const renderedSections = doc
+  ? doc.sections.map(section => ({
+      id: slugify(section.heading),
+      heading: section.heading,
+      bodyHtml: formatInlineCode(section.body),
+      code: section.code,
+      codeLabel: section.codeLabel,
+    }))
+  : []
+
 const currentIdx = docPages.findIndex(item => item.slug === slug)
 const prevDoc = currentIdx > 0 ? docPages[currentIdx - 1]! : null
 const nextDoc = currentIdx >= 0 && currentIdx < docPages.length - 1 ? docPages[currentIdx + 1]! : null
@@ -19,18 +57,26 @@ const nextDoc = currentIdx >= 0 && currentIdx < docPages.length - 1 ? docPages[c
 @extends('default')
 @section('content')
 <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
-  <div class="grid gap-10 lg:grid-cols-4">
-    <aside class="lg:col-span-1">
-      <p class="font-mono font-semibold text-accent text-xs tracking-wide uppercase">Documentation</p>
-      <ul class="flex flex-col gap-1 mt-3 text-sm">
-        @foreach(docPages as item)
-          <li>
-            <a href="/docs/{{ item.slug }}" class="block px-3 py-1.5 rounded-control transition-colors {{ item.slug === slug ? 'bg-accent-soft text-accent-soft-ink font-medium' : 'text-fg-muted hover:text-fg hover:bg-surface' }}">
-              {{ item.title }}
-            </a>
-          </li>
-        @endforeach
-      </ul>
+  <div class="grid gap-10 items-start lg:grid-cols-4">
+    <aside class="lg:sticky lg:top-24 lg:col-span-1 space-y-5">
+      @foreach(sidebarGroups as group)
+        <div>
+          <p class="px-3 font-mono font-semibold text-[11px] text-fg-soft tracking-[0.12em] uppercase">{{ group.category }}</p>
+          <ul class="flex flex-col gap-0.5 mt-2 text-sm">
+            @foreach(group.pages as item)
+              <li>
+                <a
+                  href="/docs/{{ item.slug }}"
+                  class="block px-3 py-1.5 rounded-control transition-colors {{ item.slug === slug ? 'bg-accent-soft text-accent-soft-ink font-medium border border-accent/25' : 'text-fg-muted hover:text-fg hover:bg-surface' }}"
+                  @if(item.slug === slug)aria-current="page"@endif
+                >
+                  {{ item.title }}
+                </a>
+              </li>
+            @endforeach
+          </ul>
+        </div>
+      @endforeach
     </aside>
 
     <article class="lg:col-span-3 min-w-0">
@@ -46,11 +92,21 @@ const nextDoc = currentIdx >= 0 && currentIdx < docPages.length - 1 ? docPages[c
         <h1 class="font-bold text-3xl text-fg tracking-tight sm:text-4xl">{{ doc.title }}</h1>
         <p class="mt-3 leading-relaxed text-base text-fg-muted">{{ doc.summary }}</p>
 
-        <div class="flex flex-col gap-8 mt-8 pt-8 border-line border-t">
-          @foreach(doc.sections as section)
-            <section>
-              <h2 class="font-semibold text-fg text-xl tracking-tight">{{ section.heading }}</h2>
-              <p class="mt-2 leading-relaxed text-fg-muted text-sm">{{ section.body }}</p>
+        @if(renderedSections.length > 1)
+          <nav aria-label="On this page" class="flex flex-wrap gap-2 mt-6">
+            @foreach(renderedSections as sec)
+              <a href="#{{ sec.id }}" class="px-2.5 py-1 font-mono text-[11.5px] text-fg-muted hover:text-fg bg-surface hover:bg-surface-hover border border-line rounded-pill transition-colors">{{ sec.heading }}</a>
+            @endforeach
+          </nav>
+        @endif
+
+        <div class="flex flex-col gap-10 mt-8 pt-8 border-line border-t">
+          @foreach(renderedSections as section)
+            <section id="{{ section.id }}" class="scroll-mt-24">
+              <h2 class="font-semibold text-fg text-xl tracking-tight">
+                <a href="#{{ section.id }}" class="hover:text-accent transition-colors">{{ section.heading }}</a>
+              </h2>
+              <p class="mt-2.5 leading-relaxed text-[15px] text-fg-muted">{!! section.bodyHtml !!}</p>
               @if(section.code)
                 <div class="mt-4">
                   <CodeSample :label="section.codeLabel || 'Example'" :code="section.code" />
@@ -60,20 +116,26 @@ const nextDoc = currentIdx >= 0 && currentIdx < docPages.length - 1 ? docPages[c
           @endforeach
         </div>
 
+        @if(doc.slug === 'web-component')
+          <div class="mt-10">
+            <WidgetBuilder />
+          </div>
+        @endif
+
         @if(prevDoc || nextDoc)
         <nav aria-label="Doc navigation" class="grid gap-3 sm:grid-cols-2 mt-12 pt-8 border-line border-t">
           @if(prevDoc)
-            <a href="/docs/{{ prevDoc.slug }}" class="flex flex-col p-4 bg-panel border border-line rounded-panel hover:border-accent transition-colors">
-              <span class="font-mono text-fg-soft text-xs uppercase">Previous</span>
-              <span class="mt-1 font-semibold text-fg text-sm">{{ prevDoc.title }}</span>
+            <a href="/docs/{{ prevDoc.slug }}" class="flex flex-col p-4 bg-panel border border-line rounded-panel hover:border-line-strong transition-colors group">
+              <span class="font-mono text-fg-soft text-xs uppercase">&larr; Previous</span>
+              <span class="mt-1 font-semibold text-fg text-sm group-hover:text-accent transition-colors">{{ prevDoc.title }}</span>
             </a>
           @else
             <div></div>
           @endif
           @if(nextDoc)
-            <a href="/docs/{{ nextDoc.slug }}" class="flex flex-col sm:items-end p-4 bg-panel border border-line rounded-panel hover:border-accent transition-colors">
-              <span class="font-mono text-fg-soft text-xs uppercase">Next</span>
-              <span class="mt-1 font-semibold text-fg text-sm">{{ nextDoc.title }}</span>
+            <a href="/docs/{{ nextDoc.slug }}" class="flex flex-col sm:items-end p-4 bg-panel border border-line rounded-panel hover:border-line-strong transition-colors group">
+              <span class="font-mono text-fg-soft text-xs uppercase">Next &rarr;</span>
+              <span class="mt-1 font-semibold text-fg text-sm group-hover:text-accent transition-colors">{{ nextDoc.title }}</span>
             </a>
           @endif
         </nav>
