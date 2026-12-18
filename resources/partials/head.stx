@@ -31,11 +31,32 @@ const headTitle = typeof pageTitle !== 'undefined' && pageTitle ? `${pageTitle} 
 const headDescription = typeof pageDescription !== 'undefined' && pageDescription ? pageDescription : config.app.description
 const headPath = typeof canonicalPath !== 'undefined' && canonicalPath ? canonicalPath : '/'
 const canonicalUrl = siteUrl ? `${siteUrl}${headPath}` : ''
-const robots = typeof noindex !== 'undefined' && noindex ? 'noindex, nofollow' : 'index, follow'
+const ogImageUrl = siteUrl ? `${siteUrl}/og-card.svg` : '/og-card.svg'
+const isNoIndex = typeof noindex !== 'undefined' && Boolean(noindex)
+const robots = isNoIndex ? 'noindex, nofollow' : 'index, follow'
+const jsonLd = !isNoIndex && headPath === '/'
+  ? JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      'name': appName,
+      'applicationCategory': 'DeveloperApplication',
+      'operatingSystem': 'Linux, macOS, Cloud',
+      'url': siteUrl || 'https://searchhq.org',
+      'description': headDescription,
+      'offers': {
+        '@type': 'AggregateOffer',
+        'priceCurrency': 'USD',
+        'lowPrice': '0',
+        'highPrice': '99',
+      },
+    })
+  : ''
 </script>
 <title>{{ headTitle }}</title>
 <meta name="description" content="{{ headDescription }}">
 <meta name="robots" content="{{ robots }}">
+<meta name="theme-color" content="#f6f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b1015" media="(prefers-color-scheme: dark)">
 @if(canonicalUrl)
   <link rel="canonical" href="{{ canonicalUrl }}">
   <meta property="og:url" content="{{ canonicalUrl }}">
@@ -44,6 +65,13 @@ const robots = typeof noindex !== 'undefined' && noindex ? 'noindex, nofollow' :
 <meta property="og:type" content="website">
 <meta property="og:title" content="{{ headTitle }}">
 <meta property="og:description" content="{{ headDescription }}">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="{{ ogImageUrl }}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ headTitle }}">
 <meta name="twitter:description" content="{{ headDescription }}">
+<meta name="twitter:image" content="{{ ogImageUrl }}">
+@if(jsonLd)
+  <script type="application/ld+json">{!! jsonLd !!}</script>
+@endif
