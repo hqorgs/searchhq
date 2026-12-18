@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import Cluster from '../../Models/Cluster'
-import { buildClusterPlan, findTeamCluster, presentCluster } from '../../Support/clusters'
+import { buildClusterPlan, findTeamCluster, parseClusterPlan, presentCluster } from '../../Support/clusters'
 
 export default new Action({
   name: 'DestroyClusterAction',
@@ -11,13 +11,17 @@ export default new Action({
   async handle(request) {
     const cluster = await findTeamCluster(request, String(request.getParam('cluster')))
     if (!cluster.deletedAt) {
+      const prevPlan = parseClusterPlan(cluster)
       const plan = buildClusterPlan({
         action: 'destroy',
         slug: String(cluster.slug),
         hostname: String(cluster.hostname),
+        provider: prevPlan?.provider,
         region: String(cluster.region),
         size: String(cluster.size),
         replicas: Number(cluster.replicas ?? 0),
+        consensus: prevPlan?.consensus?.mode,
+        proxyEngine: prevPlan?.optimizations?.proxyEngine,
         version: String(cluster.version ?? 'latest'),
       })
       await cluster.update({

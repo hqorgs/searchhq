@@ -123,6 +123,47 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect(mismatch.status).toBe(422)
   })
 
+  it('provisions and resizes a multi-writer Raft consensus quorum cluster across AZs', async () => {
+    const res = await actingAs(alice).post('/api/clusters', {
+      name: 'Raft Quorum Prod',
+      provider: 'aws',
+      region: 'us-east-1',
+      size: 'm-4vcpu-8gb',
+      consensus: 'raft',
+      replicas: 1, // Even node count automatically rounds up to odd 3-node Raft quorum
+    })
+    expect(res.status).toBe(201)
+    const { data: c } = await res.json<any>()
+    expect(c.consensus.mode).toBe('raft')
+    expect(c.consensus.voters).toBe(3)
+    expect(c.consensus.quorumSize).toBe(2)
+    expect(c.consensus.writeForwarding).toBe(true)
+    expect(c.nodes).toBe(3)
+    expect(c.readEndpoint).toBeNull()
+    expect(c.plan.topology.map((n: any) => [n.role, n.raftNodeId, n.az])).toEqual([
+      ['raft-voter', 1, 'us-east-1a'],
+      ['raft-voter', 2, 'us-east-1b'],
+      ['raft-voter', 3, 'us-east-1c'],
+    ])
+    expect(c.plan.steps.some((s: string) => s.includes('/v1/raft/*'))).toBe(true)
+
+    // Status payload reports Raft leader + followers
+    const statusRes = await featureTest().get(`/api/status/${c.slug}`)
+    expect(statusRes.status).toBe(200)
+    const statusBody = await statusRes.json<any>()
+    expect(statusBody.data.consensus.mode).toBe('raft')
+    expect(statusBody.data.nodes.primary.role).toBe('raft-leader')
+    expect(statusBody.data.nodes.replicas.map((r: any) => r.role)).toEqual(['raft-follower', 'raft-follower'])
+
+    // Resizing preserves Raft consensus mode
+    const resized = await actingAs(alice).post(`/api/clusters/${c.id}/resize`, { size: 'l-8vcpu-16gb' })
+    expect(resized.status).toBe(200)
+    const resizedData = (await resized.json<any>()).data
+    expect(resizedData.consensus.mode).toBe('raft')
+    expect(resizedData.consensus.voters).toBe(3)
+    expect(resizedData.plan.steps.some((s: string) => s.includes('rolling Raft voter replacement'))).toBe(true)
+  })
+
   it('marks paid subscription tiers as coming soon on API while billing engine syncs quotas, spend cap and ops alert', async () => {
     const proj = await (await actingAs(alice).post('/api/projects', { name: 'Billing Demo' })).json<any>()
     const nsBefore = await PoolNamespace.where('project_id', Number(proj.data.id)).first()

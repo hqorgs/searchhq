@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import Cluster from '../../Models/Cluster'
-import { buildClusterPlan, clusterHostname, findClusterProvider, findClusterRegion, findClusterSize, presentCluster, uniqueClusterSlug, validateProxyEngine, validateReplicas } from '../../Support/clusters'
+import { buildClusterPlan, clusterHostname, findClusterProvider, findClusterRegion, findClusterSize, presentCluster, uniqueClusterSlug, validateConsensusMode, validateProxyEngine, validateReplicas } from '../../Support/clusters'
 import { requireTeamId } from '../../Support/projects'
 
 export default new Action({
@@ -27,7 +27,8 @@ export default new Action({
     const providerParam = request.get('provider') ? String(request.get('provider')) : undefined
     const providerSpec = findClusterProvider(providerParam, regionSpec.id)
     const proxyEngine = validateProxyEngine(request.get('proxy_engine'))
-    const replicas = validateReplicas(request.get('replicas') ?? 0)
+    const consensus = validateConsensusMode(request.get('consensus'))
+    const replicas = validateReplicas(request.get('replicas') ?? (consensus === 'raft' ? 2 : 0))
     const version = String(request.get('version') || '0.1.1').trim()
     const slug = await uniqueClusterSlug(teamId, name)
     const hostname = clusterHostname(teamId, slug)
@@ -40,6 +41,7 @@ export default new Action({
       region: regionSpec.id,
       size: sizeSpec.id,
       replicas,
+      consensus,
       version,
       proxyEngine,
     })
@@ -51,7 +53,7 @@ export default new Action({
       slug,
       region: regionSpec.id,
       size: sizeSpec.id,
-      replicas,
+      replicas: plan.replicas,
       vcpus: sizeSpec.vcpus,
       memoryMb: sizeSpec.memoryMb,
       storageGb: sizeSpec.storageGb,

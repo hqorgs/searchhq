@@ -8,10 +8,12 @@ import { requireTeamId } from './projects'
 export type ClusterAction = 'create' | 'resize' | 'replace' | 'destroy'
 export type ClusterProviderId = 'aws' | 'hetzner' | 'gcp' | 'digitalocean'
 export type ClusterProxyEngine = 'rpx' | 'caddy'
+export type ClusterConsensusMode = 'single-writer' | 'raft'
 
 export interface ClusterNodeTopology {
   name: string
-  role: 'writer' | 'reader'
+  role: 'writer' | 'reader' | 'raft-voter'
+  raftNodeId?: number
   az: string
   privateIpHint: string
   instanceType: string
@@ -37,6 +39,13 @@ export interface ClusterLifecyclePlan {
   size: string
   providerInstanceType: string
   replicas: number
+  consensus: {
+    mode: ClusterConsensusMode
+    voters: number
+    quorumSize: number
+    writeForwarding: boolean
+    peers: Array<{ id: number, url: string }>
+  }
   version: string
   estimatedCloudMonthlyUsd: number
   pantryPackages: string[]
@@ -150,6 +159,26 @@ export function validateProxyEngine(raw: unknown): ClusterProxyEngine {
   if (v !== 'rpx' && v !== 'caddy')
     throw new HttpError(422, 'proxy_engine must be "rpx" or "caddy".')
   return v
+}
+
+export function validateConsensusMode(raw: unknown): ClusterConsensusMode {
+  if (raw === undefined || raw === null || raw === '')
+    return 'single-writer'
+  const v = String(raw)
+  if (v !== 'single-writer' && v !== 'raft')
+    throw new HttpError(422, 'consensus must be "single-writer" or "raft".')
+  return v
+}
+
+export function parseClusterPlan(cluster: any): ClusterLifecyclePlan | null {
+  if (!cluster?.planJson)
+    return null
+  try {
+    return JSON.parse(String(cluster.planJson)) as ClusterLifecyclePlan
+  }
+  catch {
+    return null
+  }
 }
 
 export function clusterSlug(name: string): string {
@@ -278,6 +307,7 @@ export function buildClusterPlan(input: {
   region: string
   size: string
   replicas: number
+  consensus?: ClusterConsensusMode
   version?: string
   previousSize?: string
   proxyEngine?: ClusterProxyEngine
@@ -295,28 +325,49 @@ export function buildClusterPlan(input: {
   const inst = providerSpec.instances[sizeSpec.id as keyof typeof providerSpec.instances]
   const version = input.version || config.searchhq.clusters.defaultVersion
   const proxyEngine = input.proxyEngine ?? 'rpx'
+  const consensusMode: ClusterConsensusMode = input.consensus ?? 'single-writer'
   const privateCidr = input.privateCidr ?? '10.42.0.0/16'
   const backupBucket = `searchhq-snapshots-${input.slug}`
   const backupSchedule = input.backupSchedule ?? 'hourly'
 
-  const topology: ClusterNodeTopology[] = [
-    {
-      name: `${input.slug}-primary`,
-      role: 'writer',
-      az: azPool[0]!,
-      privateIpHint: '10.42.0.10',
-      instanceType: inst.type,
-      arch: providerSpec.arch,
-    },
-    ...Array.from({ length: input.replicas }, (_, idx) => ({
-      name: `${input.slug}-replica-${idx + 1}`,
-      role: 'reader' as const,
-      az: azPool[(idx + 1) % azPool.length]!,
-      privateIpHint: `10.42.0.${11 + idx}`,
-      instanceType: inst.type,
-      arch: providerSpec.arch,
-    })),
-  ]
+  const totalRaftVoters = consensusMode === 'raft'
+    ? Math.min(5, Math.max(3, (1 + input.replicas) % 2 === 0 ? 2 + input.replicas : 1 + input.replicas))
+    : 0
+  const effectiveReplicas = consensusMode === 'raft' ? totalRaftVoters - 1 : input.replicas
+  const quorumSize = consensusMode === 'raft' ? Math.floor(totalRaftVoters / 2) + 1 : 1
+
+  const topology: ClusterNodeTopology[] = consensusMode === 'raft'
+    ? Array.from({ length: totalRaftVoters }, (_, idx) => ({
+        name: `${input.slug}-raft-${idx + 1}`,
+        role: 'raft-voter' as const,
+        raftNodeId: idx + 1,
+        az: azPool[idx % azPool.length]!,
+        privateIpHint: `10.42.0.${10 + idx}`,
+        instanceType: inst.type,
+        arch: providerSpec.arch,
+      }))
+    : [
+        {
+          name: `${input.slug}-primary`,
+          role: 'writer',
+          az: azPool[0]!,
+          privateIpHint: '10.42.0.10',
+          instanceType: inst.type,
+          arch: providerSpec.arch,
+        },
+        ...Array.from({ length: effectiveReplicas }, (_, idx) => ({
+          name: `${input.slug}-replica-${idx + 1}`,
+          role: 'reader' as const,
+          az: azPool[(idx + 1) % azPool.length]!,
+          privateIpHint: `10.42.0.${11 + idx}`,
+          instanceType: inst.type,
+          arch: providerSpec.arch,
+        })),
+      ]
+
+  const raftPeers = consensusMode === 'raft'
+    ? topology.map(node => ({ id: node.raftNodeId!, url: `http://${node.privateIpHint}:8108` }))
+    : []
 
   const storageDesc = inst.iops
     ? `${sizeSpec.storageGb} GB ${inst.volumeType} (${inst.iops} IOPS${inst.throughputMbps ? `, ${inst.throughputMbps} MB/s` : ''}, XFS noatime, 64 KB read-ahead)`
@@ -324,33 +375,51 @@ export function buildClusterPlan(input: {
 
   const steps: string[] = []
   if (input.action === 'create') {
-    steps.push(`Provision primary ${inst.type} (${providerSpec.arch}) in ${topology[0]!.az} (${providerSpec.name}) with ${storageDesc}`)
-    if (input.replicas > 0)
-      steps.push(`Provision ${input.replicas} multi-AZ read replica(s) across ${topology.slice(1).map(n => n.az).join(', ')} on private VPC ${privateCidr}`)
-    steps.push('Apply Linux kernel tuning (vm.max_map_count=262144, vm.swappiness=1, BBR TCP, THP=madvise) and format/mount XFS NVMe volume')
-    steps.push(`Install ${providerSpec.arch} packages via Pantry (${[`github.com/zig-utils/zig-search@${version}`, ...(proxyEngine === 'caddy' ? ['caddyserver.com'] : []), 'aws.amazon.com/cli'].join(', ')}) with hardened systemd unit (MemorySwapMax=0, OOMScoreAdjust=-500, LimitNOFILE=262144)`)
-    steps.push(`Configure tuned ${proxyEngine} TLS (HTTP/3, Zstd/Gzip, keep-alive pool), default-deny firewall, and idle-IO zero-copy snapshots to ${backupBucket}`)
-    steps.push(`Upsert DNS A record for ${input.hostname}${input.replicas > 0 ? ` + read.${input.hostname}` : ''} (TTL 60s) and verify GET /health`)
+    if (consensusMode === 'raft') {
+      steps.push(`Provision ${totalRaftVoters} multi-AZ Raft voter nodes (${inst.type}, ${providerSpec.arch}) across ${topology.map(n => n.az).join(', ')} (${providerSpec.name}) with ${storageDesc}`)
+      steps.push('Apply Linux kernel tuning (vm.max_map_count=262144, vm.swappiness=1, BBR TCP, THP=madvise) and format/mount XFS NVMe volume')
+      steps.push(`Install ${providerSpec.arch} packages via Pantry (${[`github.com/zig-utils/zig-search@${version}`, ...(proxyEngine === 'caddy' ? ['caddyserver.com'] : []), 'aws.amazon.com/cli'].join(', ')}) with Raft peer mesh (quorum ${quorumSize}/${totalRaftVoters}) and hardened systemd unit`)
+      steps.push(`Configure tuned ${proxyEngine} TLS (HTTP/3, Zstd/Gzip), private VPC isolation for /v1/raft/* + /metrics, default-deny firewall, and idle-IO zero-copy snapshots to ${backupBucket}`)
+      steps.push(`Verify Raft leader election (/v1/raft/status), follower write forwarding, and upsert DNS A records for ${input.hostname} (TTL 60s)`)
+    }
+    else {
+      steps.push(`Provision primary ${inst.type} (${providerSpec.arch}) in ${topology[0]!.az} (${providerSpec.name}) with ${storageDesc}`)
+      if (effectiveReplicas > 0)
+        steps.push(`Provision ${effectiveReplicas} multi-AZ read replica(s) across ${topology.slice(1).map(n => n.az).join(', ')} on private VPC ${privateCidr}`)
+      steps.push('Apply Linux kernel tuning (vm.max_map_count=262144, vm.swappiness=1, BBR TCP, THP=madvise) and format/mount XFS NVMe volume')
+      steps.push(`Install ${providerSpec.arch} packages via Pantry (${[`github.com/zig-utils/zig-search@${version}`, ...(proxyEngine === 'caddy' ? ['caddyserver.com'] : []), 'aws.amazon.com/cli'].join(', ')}) with hardened systemd unit (MemorySwapMax=0, OOMScoreAdjust=-500, LimitNOFILE=262144)`)
+      steps.push(`Configure tuned ${proxyEngine} TLS (HTTP/3, Zstd/Gzip, keep-alive pool), default-deny firewall, and idle-IO zero-copy snapshots to ${backupBucket}`)
+      steps.push(`Upsert DNS A record for ${input.hostname}${effectiveReplicas > 0 ? ` + read.${input.hostname}` : ''} (TTL 60s) and verify GET /health`)
+    }
   }
   else if (input.action === 'resize') {
     steps.push(`Trigger zero-copy hard-link snapshot on ${input.hostname} and sync to ${backupBucket}`)
-    steps.push(`Provision blue/green ${inst.type} (${providerSpec.arch}) nodes in ${regionSpec.id} with ${storageDesc}`)
-    steps.push(`Ship immutable .zseg segments and WAL tail over private VPC ${privateCidr}`)
-    steps.push(`Cut over DNS ${input.hostname} to resized primary and drain previous nodes`)
+    if (consensusMode === 'raft') {
+      steps.push(`Perform rolling Raft voter replacement one node at a time (${inst.type}, ${providerSpec.arch}, ${storageDesc}) while keeping ${quorumSize}/${totalRaftVoters} write quorum`)
+      steps.push(`Replicate immutable .zseg segments and Raft log tail over private VPC ${privateCidr}`)
+      steps.push(`Update DNS A records for ${input.hostname} and verify leader health via /v1/raft/status`)
+    }
+    else {
+      steps.push(`Provision blue/green ${inst.type} (${providerSpec.arch}) nodes in ${regionSpec.id} with ${storageDesc}`)
+      steps.push(`Ship immutable .zseg segments and WAL tail over private VPC ${privateCidr}`)
+      steps.push(`Cut over DNS ${input.hostname} to resized primary and drain previous nodes`)
+    }
   }
   else if (input.action === 'replace') {
     steps.push(`Trigger zero-copy snapshot of ${input.hostname} before replacement`)
     steps.push(`Provision fresh replacement ${inst.type} (${providerSpec.arch}) running zig-search@${version} with kernel & NVMe tuning`)
-    steps.push('Ship immutable segments + verify /health, latency probes, and collection parity')
+    steps.push(consensusMode === 'raft'
+      ? `Ship immutable segments + catch up Raft log via private VPC /v1/raft/* while preserving ${quorumSize}/${totalRaftVoters} quorum`
+      : 'Ship immutable segments + verify /health, latency probes, and collection parity')
     steps.push(`Cut over DNS ${input.hostname} with zero downtime and terminate old node`)
   }
   else {
     steps.push(`Take final zero-copy snapshot of ${input.hostname} to ${backupBucket}`)
-    steps.push(`Delete DNS A records for ${input.hostname}${input.replicas > 0 ? ` and read.${input.hostname}` : ''}`)
+    steps.push(`Delete DNS A records for ${input.hostname}${consensusMode === 'single-writer' && effectiveReplicas > 0 ? ` and read.${input.hostname}` : ''}`)
     steps.push(`Terminate ${topology.length} node(s) (${topology.map(n => n.name).join(', ')}) and release attached volumes`)
   }
 
-  const readHostname = input.replicas > 0 ? `read.${input.hostname}` : undefined
+  const readHostname = consensusMode === 'single-writer' && effectiveReplicas > 0 ? `read.${input.hostname}` : undefined
   const dnsRecords: Array<{ type: 'A', name: string, ttl: number, proxied: boolean }> = [
     { type: 'A', name: input.hostname, ttl: 60, proxied: false },
     ...(readHostname ? [{ type: 'A' as const, name: readHostname, ttl: 60, proxied: false }] : []),
@@ -367,7 +436,14 @@ export function buildClusterPlan(input: {
     region: regionSpec.id,
     size: sizeSpec.id,
     providerInstanceType: inst.type,
-    replicas: input.replicas,
+    replicas: effectiveReplicas,
+    consensus: {
+      mode: consensusMode,
+      voters: consensusMode === 'raft' ? totalRaftVoters : 1,
+      quorumSize,
+      writeForwarding: consensusMode === 'raft',
+      peers: raftPeers,
+    },
     version,
     estimatedCloudMonthlyUsd: inst.monthlyUsd * topology.length,
     pantryPackages: [
@@ -438,18 +514,17 @@ export async function findTeamCluster(request: TeamAuthRequest, uuid: string) {
 }
 
 export function presentCluster(cluster: any) {
-  let plan: ClusterLifecyclePlan | null = null
-  if (cluster.planJson) {
-    try {
-      plan = JSON.parse(String(cluster.planJson))
-    }
-    catch {
-      plan = null
-    }
-  }
+  const plan = parseClusterPlan(cluster)
   const hourlyPerNode = Number(cluster.hourlyCents ?? 0)
   const nodes = 1 + Number(cluster.replicas ?? 0)
   const providerSpec = findClusterProvider(plan?.provider, String(cluster.region))
+  const consensus = plan?.consensus ?? {
+    mode: 'single-writer' as const,
+    voters: 1,
+    quorumSize: 1,
+    writeForwarding: false,
+    peers: [],
+  }
   return {
     id: String(cluster.uuid),
     name: String(cluster.name),
@@ -461,6 +536,7 @@ export function presentCluster(cluster: any) {
     size: String(cluster.size),
     replicas: Number(cluster.replicas ?? 0),
     nodes,
+    consensus,
     vcpus: Number(cluster.vcpus ?? 2),
     memoryMb: Number(cluster.memoryMb ?? 4096),
     storageGb: Number(cluster.storageGb ?? 80),
@@ -483,15 +559,15 @@ export function clusterStatusPayload(cluster: any) {
   const status = String(cluster.status ?? 'healthy')
   const operational = status === 'healthy'
   const nodes = 1 + Number(cluster.replicas ?? 0)
-  let plan: ClusterLifecyclePlan | null = null
-  if (cluster.planJson) {
-    try {
-      plan = JSON.parse(String(cluster.planJson))
-    }
-    catch {
-      plan = null
-    }
+  const plan = parseClusterPlan(cluster)
+  const consensus = plan?.consensus ?? {
+    mode: 'single-writer' as const,
+    voters: 1,
+    quorumSize: 1,
+    writeForwarding: false,
+    peers: [],
   }
+  const isRaft = consensus.mode === 'raft'
   return {
     id: String(cluster.uuid),
     name: String(cluster.name),
@@ -503,18 +579,19 @@ export function clusterStatusPayload(cluster: any) {
     version: String(cluster.version ?? 'latest'),
     status,
     operational,
+    consensus,
     nodes: {
       primary: {
-        role: 'writer',
+        role: isRaft ? 'raft-leader' : 'writer',
         az: plan?.topology?.[0]?.az ?? `${cluster.region}-a`,
         status: status === 'deleted' ? 'terminated' : operational ? 'healthy' : status,
       },
       replicas: Array.from({ length: Number(cluster.replicas ?? 0) }, (_, idx) => ({
-        id: `replica-${idx + 1}`,
-        role: 'reader',
+        id: isRaft ? `raft-${idx + 2}` : `replica-${idx + 1}`,
+        role: isRaft ? 'raft-follower' : 'reader',
         az: plan?.topology?.[idx + 1]?.az ?? `${cluster.region}-${String.fromCharCode(98 + idx)}`,
         status: status === 'deleted' ? 'terminated' : operational ? 'healthy' : status,
-        replicationLagMs: operational ? 12 : null,
+        replicationLagMs: operational ? (isRaft ? 2 : 12) : null,
       })),
       total: nodes,
     },

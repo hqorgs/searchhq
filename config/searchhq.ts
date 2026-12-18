@@ -26,6 +26,16 @@ const searchhq = {
     adminKey: process.env.ZIG_SEARCH_POOL_ADMIN_KEY || '',
     /** Paid shared-pool subscription tiers stay gated until launch pricing & Stripe products are live. */
     paidTiersEnabled: false,
+    stemmingLanguages: [
+      { id: 'none', label: 'None (exact token matching)' },
+      { id: 'en', label: 'English (Porter2 / Snowball)' },
+      { id: 'fr', label: 'French' },
+      { id: 'de', label: 'German' },
+      { id: 'es', label: 'Spanish' },
+      { id: 'pt', label: 'Portuguese' },
+      { id: 'it', label: 'Italian' },
+      { id: 'nl', label: 'Dutch' },
+    ],
     tiers: {
       free: {
         id: 'free',
@@ -86,6 +96,10 @@ const searchhq = {
     defaultVersion: '0.1.1',
     defaultProvider: 'aws' as const,
     maxReplicas: 5,
+    consensusModes: [
+      { id: 'single-writer' as const, label: 'Single-writer + read replicas', description: 'One primary writer with immutable segment-shipping read replicas.' },
+      { id: 'raft' as const, label: 'Multi-writer Raft quorum (3 or 5 nodes)', description: 'Multi-AZ Raft consensus with automatic leader election, transparent follower write forwarding, and crash-safe log replication.' },
+    ],
     providers: [
       {
         id: 'aws' as const,

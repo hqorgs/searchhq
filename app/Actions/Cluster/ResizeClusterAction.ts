@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
 import Cluster from '../../Models/Cluster'
-import { buildClusterPlan, findClusterSize, findTeamCluster, presentCluster, validateReplicas } from '../../Support/clusters'
+import { buildClusterPlan, findClusterSize, findTeamCluster, parseClusterPlan, presentCluster, validateConsensusMode, validateReplicas } from '../../Support/clusters'
 
 export default new Action({
   name: 'ResizeClusterAction',
@@ -14,24 +14,31 @@ export default new Action({
     if (cluster.deletedAt || cluster.status === 'deleted')
       throw new HttpError(409, 'Deleted clusters cannot be resized.')
 
+    const prevPlan = parseClusterPlan(cluster)
     const sizeId = request.get('size') ? String(request.get('size')) : String(cluster.size)
     const sizeSpec = findClusterSize(sizeId)
+    const consensus = request.get('consensus') !== undefined
+      ? validateConsensusMode(request.get('consensus'))
+      : (prevPlan?.consensus?.mode ?? 'single-writer')
     const replicas = request.get('replicas') !== undefined ? validateReplicas(request.get('replicas')) : Number(cluster.replicas ?? 0)
 
     const plan = buildClusterPlan({
       action: 'resize',
       slug: String(cluster.slug),
       hostname: String(cluster.hostname),
+      provider: prevPlan?.provider,
       region: String(cluster.region),
       size: sizeSpec.id,
       previousSize: String(cluster.size),
       replicas,
+      consensus,
+      proxyEngine: prevPlan?.optimizations?.proxyEngine,
       version: String(cluster.version ?? 'latest'),
     })
 
     await cluster.update({
       size: sizeSpec.id,
-      replicas,
+      replicas: plan.replicas,
       vcpus: sizeSpec.vcpus,
       memoryMb: sizeSpec.memoryMb,
       storageGb: sizeSpec.storageGb,
