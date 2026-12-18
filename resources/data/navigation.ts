@@ -34,6 +34,7 @@ export const footerGroups: NavGroup[] = [
       { label: 'Pricing', href: '/pricing' },
       { label: 'Benchmarks', href: '/benchmarks' },
       { label: 'Instant-search demo', href: '/demo' },
+      { label: 'Web Components', href: '/features/web-component' },
       { label: 'Documentation', href: '/docs' },
     ],
   },

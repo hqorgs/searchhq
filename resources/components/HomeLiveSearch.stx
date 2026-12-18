@@ -67,12 +67,13 @@ function flipStem(): void {
           <h2 id="live-try-title" class="font-semibold text-fg text-sm">Try instant search live</h2>
           <span class="hidden sm:inline font-mono text-[11px] text-fg-soft">prefix · Porter2 stemming · typo tolerance</span>
         </div>
-        <div class="flex gap-2 items-center text-xs">
+        <div class="flex flex-wrap gap-2.5 items-center text-xs">
           <button
             type="button"
             @click="flipStem()"
             :class="stemOn() ? 'px-2 py-0.5 font-mono text-[11px] bg-accent-soft text-accent-soft-ink border border-accent/30 rounded-control' : 'px-2 py-0.5 font-mono text-[11px] bg-surface text-fg-muted border border-line rounded-control'"
           >Stem (EN): {{ stemOn() ? 'ON' : 'OFF' }}</button>
+          <a href="/features/web-component" class="hidden sm:inline font-mono text-[11px] text-fg-muted hover:text-fg">Embed widget</a>
           <a href="/demo" class="font-medium text-link hover:text-link-hover">Full demo</a>
         </div>
       </div>
