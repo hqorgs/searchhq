@@ -78,6 +78,10 @@ route.get('/status/{cluster}', 'Actions/Cluster/ClusterStatusAction')
 // Public instant-search demo endpoint (feeds `/demo`).
 route.get('/demo/search', 'Actions/Demo/DemoSearchAction')
 
+// Public operational health and OpenAPI 3.1 specification.
+route.get('/health', 'Actions/HealthAction')
+route.get('/openapi.json', 'Actions/OpenApiAction')
+
 // Billing: shared-pool tiers, dedicated hourly metering, spend caps and invoices.
 route.group({ prefix: '/billing', middleware: ['auth', 'team'] }, () => {
   route.get('/', 'Actions/Billing/BillingSummaryAction')
