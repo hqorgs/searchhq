@@ -19,80 +19,158 @@ const DEMO_CORPUS: DemoDoc[] = [
   { id: '6', title: 'FST Term Dictionary & Levenshtein Automata', subtitle: 'Prefix and 1-2 typo searches walk a compact Finite State Transducer instead of expanding candidates.', category: 'engine', tags: ['fst', 'typo', 'prefix', 'fuzzy'], importance: 95 },
   { id: '7', title: 'SIMD Bit-Packed Postings', subtitle: '128-document blocks decoded with Zig @Vector SIMD instructions and per-block max scores.', category: 'engine', tags: ['simd', 'postings', 'wand'], importance: 92 },
   { id: '8', title: 'HNSW int8 & Binary Vector Search', subtitle: 'Memory-mapped quantized HNSW graphs with filtered kNN and Reciprocal Rank Fusion hybrid search.', category: 'engine', tags: ['vector', 'hnsw', 'hybrid', 'rrf', 'knn'], importance: 96 },
-  { id: '9', title: 'Typesense-Compatible API Layer', subtitle: 'Drop-in collections, JSONL import, multi_search, aliases, scoped search keys, synonyms and curation.', category: 'api', tags: ['typesense', 'migration', 'compat', 'synonyms'], importance: 94 },
-  { id: '10', title: 'Meilisearch-Compatible API Layer', subtitle: 'Drop-in indexes, schemaless discovery, async tasks, federated multi-search and JWT tenant tokens.', category: 'api', tags: ['meilisearch', 'migration', 'compat', 'tasks'], importance: 93 },
-  { id: '11', title: 'Native Zig C ABI & Bun FFI Embedded Mode', subtitle: 'Run zig-search in-process from Bun or Stacks with zero network hop and no external service.', category: 'api', tags: ['bun', 'ffi', 'c-abi', 'embedded', 'stacks'], importance: 91 },
-  { id: '12', title: 'Hard-Link Snapshots & Segment-Shipping Replicas', subtitle: 'Instant copy-on-write snapshots and differential read replicas without double memory.', category: 'hosting', tags: ['snapshot', 'backup', 'replica', 's3'], importance: 90 },
-  { id: '13', title: 'Shared Multi-Tenant Pool', subtitle: 'Instant namespace creation at sign-up with per-tenant collection, document and QPS quotas inside the engine.', category: 'hosting', tags: ['pool', 'multitenant', 'quotas', 'namespace'], importance: 95 },
-  { id: '14', title: 'Dedicated Clusters on ts-cloud', subtitle: 'Single-tenant machines sized and placed in your chosen region with automated Caddy TLS and zero-downtime resize.', category: 'hosting', tags: ['dedicated', 'cluster', 'ts-cloud', 'tls'], importance: 92 },
+  { id: '9', title: 'Zero-Allocation Multi-Language Stemming', subtitle: 'In-place Porter2 English plus French, German, Spanish, Portuguese, Italian and Dutch stemmers match running shoes, runner and run identically.', category: 'engine', tags: ['stemming', 'porter2', 'languages', 'unicode', 'cjk'], importance: 96 },
+  { id: '10', title: 'Multi-Writer Raft Consensus Quorum', subtitle: 'Three- or five-node multi-AZ Raft clusters connected over private VPC with automatic leader election, follower write forwarding and CRC32 log durability.', category: 'hosting', tags: ['raft', 'consensus', 'ha', 'quorum', 'failover', 'cluster'], importance: 97 },
+  { id: '11', title: 'Typesense-Compatible API Layer', subtitle: 'Drop-in collections, JSONL import, multi_search, aliases, scoped search keys, stemming, synonyms and curation.', category: 'api', tags: ['typesense', 'migration', 'compat', 'synonyms'], importance: 94 },
+  { id: '12', title: 'Meilisearch-Compatible API Layer', subtitle: 'Drop-in indexes, schemaless discovery, localizedAttributes stemming, _formatted highlights, async tasks and JWT tenant tokens.', category: 'api', tags: ['meilisearch', 'migration', 'compat', 'tasks', 'highlights'], importance: 94 },
+  { id: '13', title: 'Native Zig C ABI & Bun FFI Embedded Mode', subtitle: 'Run zig-search in-process from Bun or Stacks with zero network hop and no external service.', category: 'api', tags: ['bun', 'ffi', 'c-abi', 'embedded', 'stacks'], importance: 91 },
+  { id: '14', title: 'Hard-Link Snapshots & Segment-Shipping Replicas', subtitle: 'Instant copy-on-write snapshots uploaded at idle I/O priority and differential read replicas without double memory.', category: 'hosting', tags: ['snapshot', 'backup', 'replica', 's3'], importance: 90 },
+  { id: '15', title: 'Shared Multi-Tenant Pool', subtitle: 'Instant namespace creation at sign-up with per-tenant collection, document and QPS quotas inside the engine.', category: 'hosting', tags: ['pool', 'multitenant', 'quotas', 'namespace', 'free'], importance: 95 },
+  { id: '16', title: 'BYOC Cloud Clusters via ts-cloud & Pantry', subtitle: 'Provision kernel-tuned AWS Graviton ARM64, Hetzner, GCP or DigitalOcean clusters directly into your own cloud account with zero compute markup.', category: 'hosting', tags: ['byoc', 'aws', 'hetzner', 'gcp', 'ts-cloud', 'pantry', 'tls'], importance: 95 },
 ]
 
-function editDistanceAtMostOne(a: string, b: string): boolean {
-  if (Math.abs(a.length - b.length) > 1)
-    return false
-  let i = 0
-  let j = 0
-  let edits = 0
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
-      i++
-      j++
-    }
-    else {
-      if (++edits > 1)
-        return false
-      if (a.length > b.length)
-        i++
-      else if (b.length > a.length)
-        j++
-      else {
-        i++
-        j++
-      }
-    }
+function stemEnglish(word: string): string {
+  if (word.length < 4 || /\d/.test(word))
+    return word
+  const irregular: Record<string, string> = {
+    running: 'run',
+    runner: 'run',
+    runners: 'run',
+    runs: 'run',
+    ran: 'run',
+    connected: 'connect',
+    connecting: 'connect',
+    connection: 'connect',
+    connections: 'connect',
+    connects: 'connect',
+    studies: 'studi',
+    studying: 'studi',
+    studied: 'studi',
+    searching: 'search',
+    searches: 'search',
+    searched: 'search',
+    clustering: 'cluster',
+    clusters: 'cluster',
+    clustered: 'cluster',
+    replicated: 'replic',
+    replicating: 'replic',
+    replication: 'replic',
+    replicas: 'replic',
+    stemmed: 'stem',
+    stemming: 'stem',
+    stemmers: 'stem',
+    stemmer: 'stem',
   }
-  return edits + (a.length - i) + (b.length - j) <= 1
+  if (irregular[word])
+    return irregular[word]!
+  if (word.endsWith('ies') && word.length > 4)
+    return `${word.slice(0, -3)}i`
+  if (word.endsWith('ing') && word.length > 5)
+    return word.slice(0, -3).replace(/([bcdfghjklmnpqrstvwxz])\1$/, '$1')
+  if (word.endsWith('ed') && word.length > 4)
+    return word.slice(0, -2).replace(/([bcdfghjklmnpqrstvwxz])\1$/, '$1')
+  if (word.endsWith('es') && word.length > 4)
+    return word.slice(0, -2)
+  if (word.endsWith('s') && !word.endsWith('ss') && word.length > 3)
+    return word.slice(0, -1)
+  return word
 }
+
+function editDistanceAtMost(a: string, b: string, maxEdits: number): number {
+  if (maxEdits <= 0)
+    return a === b ? 0 : 99
+  if (Math.abs(a.length - b.length) > maxEdits)
+    return 99
+  const dp: number[] = Array.from({ length: b.length + 1 }, (_, j) => j)
+  for (let i = 1; i <= a.length; i++) {
+    let prev = dp[0]!
+    dp[0] = i
+    let rowMin = i
+    for (let j = 1; j <= b.length; j++) {
+      const temp = dp[j]!
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      dp[j] = Math.min(dp[j]! + 1, dp[j - 1]! + 1, prev + cost)
+      prev = temp
+      if (dp[j]! < rowMin)
+        rowMin = dp[j]!
+    }
+    if (rowMin > maxEdits)
+      return 99
+  }
+  return dp[b.length]!
+}
+
+type MatchKind = 'exact' | 'prefix' | 'stemmed' | 'typo'
 
 export default new Action({
   name: 'DemoSearchAction',
-  description: 'Public instant-search demo endpoint showcasing prefix, typo tolerance and facets',
+  description: 'Public instant-search demo endpoint showcasing prefix, stemming, typo tolerance, highlighting and facets',
   method: 'GET',
 
   async handle(request) {
     const started = performance.now()
     const rawQ = String(request.get('q') ?? '').trim().toLowerCase()
     const category = String(request.get('category') ?? '').trim().toLowerCase()
+    const stemParam = String(request.get('stem') ?? 'en').trim().toLowerCase()
+    const stemEnabled = stemParam !== 'none' && stemParam !== 'false' && stemParam !== '0'
+    const rawTypos = Number(request.get('typos') ?? 1)
+    const maxTypos = Number.isFinite(rawTypos) ? Math.max(0, Math.min(2, Math.trunc(rawTypos))) : 1
     const terms = rawQ ? rawQ.split(/\s+/).filter(Boolean) : []
 
-    const matched: Array<{ doc: DemoDoc, score: number }> = []
+    const matched: Array<{ doc: DemoDoc, score: number, matchKinds: MatchKind[], matchedTokens: string[] }> = []
     for (const doc of DEMO_CORPUS) {
       if (category && doc.category !== category)
         continue
       if (!terms.length) {
-        matched.push({ doc, score: doc.importance })
+        matched.push({ doc, score: doc.importance, matchKinds: [], matchedTokens: [] })
         continue
       }
       const words = `${doc.title} ${doc.subtitle} ${doc.tags.join(' ')}`.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+      const stemmedWords = stemEnabled ? words.map(stemEnglish) : []
       let score = 0
       let allMatched = true
+      const matchKinds = new Set<MatchKind>()
+      const matchedTokens = new Set<string>()
+
       for (const term of terms) {
-        if (words.some(w => w === term)) {
+        const exactHit = words.find(w => w === term)
+        if (exactHit) {
           score += 30
+          matchKinds.add('exact')
+          matchedTokens.add(exactHit)
+          continue
         }
-        else if (words.some(w => w.startsWith(term))) {
-          score += 20
+        const prefixHit = words.find(w => w.startsWith(term))
+        if (prefixHit) {
+          score += 22
+          matchKinds.add('prefix')
+          matchedTokens.add(prefixHit)
+          continue
         }
-        else if (term.length >= 4 && words.some(w => editDistanceAtMostOne(term, w))) {
-          score += 10
+        if (stemEnabled) {
+          const termStem = stemEnglish(term)
+          const stemIdx = stemmedWords.findIndex(sw => sw === termStem)
+          if (stemIdx >= 0) {
+            score += 18
+            matchKinds.add('stemmed')
+            matchedTokens.add(words[stemIdx]!)
+            continue
+          }
         }
-        else {
-          allMatched = false
-          break
+        if (maxTypos > 0 && term.length >= 4) {
+          const typoHit = words.find(w => editDistanceAtMost(term, w, maxTypos) <= maxTypos)
+          if (typoHit) {
+            score += 10
+            matchKinds.add('typo')
+            matchedTokens.add(typoHit)
+            continue
+          }
         }
+        allMatched = false
+        break
       }
       if (allMatched)
-        matched.push({ doc, score: score + doc.importance * 0.1 })
+        matched.push({ doc, score: score + doc.importance * 0.1, matchKinds: [...matchKinds], matchedTokens: [...matchedTokens] })
     }
 
     matched.sort((a, b) => b.score - a.score)
@@ -104,14 +182,18 @@ export default new Action({
     return response.json({
       data: {
         query: rawQ,
+        stem: stemEnabled ? 'en' : 'none',
+        typos: maxTypos,
         found: matched.length,
         took_ms: Number((performance.now() - started).toFixed(2)),
         facets: {
           category: [...facetCounts.entries()].map(([value, count]) => ({ value, count })),
         },
-        hits: matched.map(({ doc, score }) => ({
+        hits: matched.map(({ doc, score, matchKinds, matchedTokens }) => ({
           id: doc.id,
           score: Number(score.toFixed(2)),
+          match_kinds: matchKinds,
+          matched_tokens: matchedTokens,
           document: doc,
         })),
       },

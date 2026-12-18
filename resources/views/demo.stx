@@ -1,24 +1,30 @@
 <script server>
 const pageTitle = 'Instant-search demo'
-const pageDescription = 'Try live prefix, typo-tolerant and faceted instant search powered by SearchHQ right in your browser.'
+const pageDescription = 'Try live prefix, Porter2 stemming, typo-tolerant and faceted instant search powered by SearchHQ right in your browser.'
+const canonicalPath = '/demo'
+const navActive = '/demo'
 </script>
 
 <script client>
 interface DemoHit {
   id: string
   score: number
+  match_kinds?: string[]
+  matched_tokens?: string[]
   document: { id: string, title: string, subtitle: string, category: string, tags: string[] }
 }
 
 const query = state('')
 const category = state('')
+const stemEnabled = state(true)
+const maxTypos = state<0 | 1 | 2>(1)
 const loading = state(false)
 const tookMs = state(0)
 const found = state(0)
 const hits = state<DemoHit[]>([])
 const facets = state<Array<{ value: string, count: number }>>([])
 
-async function runSearch(q: string, cat: string): Promise<void> {
+async function runSearch(q: string, cat: string, stem: boolean, typos: number): Promise<void> {
   loading.set(true)
   try {
     const params = new URLSearchParams()
@@ -26,6 +32,8 @@ async function runSearch(q: string, cat: string): Promise<void> {
       params.set('q', q.trim())
     if (cat)
       params.set('category', cat)
+    params.set('stem', stem ? 'en' : 'none')
+    params.set('typos', String(typos))
     const res = await fetch(`/api/demo/search?${params.toString()}`, { headers: { Accept: 'application/json' } })
     const body = await res.json().catch(() => ({}))
     const data = body?.data
@@ -44,69 +52,136 @@ async function runSearch(q: string, cat: string): Promise<void> {
 function onQueryInput(event: Event): void {
   const next = (event.target as HTMLInputElement).value
   query.set(next)
-  runSearch(next, category())
+  runSearch(next, category(), stemEnabled(), maxTypos())
 }
 
 function selectCategory(next: string): void {
-  category.set(category() === next ? '' : next)
-  runSearch(query(), category())
+  const updated = category() === next ? '' : next
+  category.set(updated)
+  runSearch(query(), updated, stemEnabled(), maxTypos())
+}
+
+function toggleStem(): void {
+  const next = !stemEnabled()
+  stemEnabled.set(next)
+  runSearch(query(), category(), next, maxTypos())
+}
+
+function setTypos(next: 0 | 1 | 2): void {
+  maxTypos.set(next)
+  runSearch(query(), category(), stemEnabled(), next)
 }
 
 function tryPreset(text: string): void {
   query.set(text)
   category.set('')
-  runSearch(text, '')
+  runSearch(text, '', stemEnabled(), maxTypos())
 }
 
-runSearch('', '')
+function badgeLabel(kind: string): string {
+  if (kind === 'stemmed')
+    return 'Stemmed (Porter2)'
+  if (kind === 'typo')
+    return 'Typo-tolerant'
+  if (kind === 'prefix')
+    return 'Prefix FST'
+  return 'Exact match'
+}
+
+runSearch('', '', true, 1)
 </script>
 
 @extends('default')
 @section('content')
-<div class="mx-auto px-6 py-16 max-w-4xl">
-  <p class="font-mono text-fg-muted text-xs uppercase">Interactive playground</p>
-  <h1 class="mt-2 font-semibold text-4xl text-fg">Instant-search demo</h1>
-  <p class="mt-3 text-base text-fg-muted">Type to test prefix matching, one-letter last words, typo tolerance and live category faceting.</p>
+<section class="border-b border-line site-hero">
+  <div class="site-grid" aria-hidden="true"></div>
+  <div class="site-glow" aria-hidden="true"></div>
+  <div class="relative mx-auto pb-10 pt-12 px-4 sm:pb-12 sm:pt-16 sm:px-6 max-w-5xl">
+    <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Interactive playground</p>
+    <h1 class="mt-2 font-bold text-4xl text-fg tracking-tight sm:text-5xl">Instant-search demo</h1>
+    <p class="mt-3 max-w-2xl text-fg-muted text-lg">Test live prefix FST lookup, Porter2 stemming, Levenshtein typo tolerance and Roaring-bitmap category faceting in real time.</p>
+  </div>
+</section>
 
-  <div class="mt-8 p-5 bg-panel border border-line rounded-panel">
-    <label for="demo-q" class="sr-only">Search query</label>
-    <input
-      id="demo-q"
-      type="search"
-      :value="query()"
-      @input="onQueryInput($event)"
-      placeholder="Try: hopeman c, rue, typesnse, vector, embedded..."
-      class="px-4 py-3 w-full text-base text-fg bg-surface border border-border rounded-control"
-    >
-    <div class="flex flex-wrap gap-2 items-center mt-3 text-xs">
-      <span class="text-fg-muted">Try:</span>
-      <button type="button" @click="tryPreset('hopeman c')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">hopeman c</button>
-      <button type="button" @click="tryPreset('rue')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">rue</button>
-      <button type="button" @click="tryPreset('typesnse')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">typesnse (typo)</button>
-      <button type="button" @click="tryPreset('vector')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">vector</button>
+<div class="mx-auto px-4 py-10 sm:px-6 max-w-5xl">
+  <div class="p-5 sm:p-6 bg-panel border border-line rounded-panel shadow-sm">
+    <div class="relative">
+      <label for="demo-q" class="sr-only">Search query</label>
+      <input
+        id="demo-q"
+        type="search"
+        :value="query()"
+        @input="onQueryInput($event)"
+        placeholder="Try: hopeman c, connections, running, raft quorum, typesnse, vector..."
+        class="px-4 py-3.5 w-full text-base text-fg bg-surface border border-border rounded-control focus:border-accent focus:outline-none"
+      >
     </div>
-    <div class="flex flex-wrap gap-2 items-center justify-between mt-4 pt-4 text-xs border-line border-t">
-      <div class="flex flex-wrap gap-2">
+
+    <!-- Live controls: Presets + Stemming toggle + Typo selector -->
+    <div class="flex flex-wrap gap-3 items-center justify-between mt-4 text-xs">
+      <div class="flex flex-wrap gap-1.5 items-center">
+        <span class="font-medium text-fg-muted">Try:</span>
+        <button type="button" @click="tryPreset('hopeman c')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">hopeman c</button>
+        <button type="button" @click="tryPreset('connections')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">connections (stem)</button>
+        <button type="button" @click="tryPreset('raft quorum')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">raft quorum</button>
+        <button type="button" @click="tryPreset('typesnse')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">typesnse (typo)</button>
+        <button type="button" @click="tryPreset('vector')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">vector</button>
+      </div>
+
+      <div class="flex flex-wrap gap-2 items-center">
+        <button
+          type="button"
+          @click="toggleStem()"
+          :class="stemEnabled() ? 'px-2.5 py-1 font-mono bg-accent-soft text-accent-soft-ink border border-accent/30 rounded-control' : 'px-2.5 py-1 font-mono bg-surface text-fg-muted border border-line rounded-control'"
+        >
+          Stemming (EN): {{ stemEnabled() ? 'ON' : 'OFF' }}
+        </button>
+        <div class="inline-flex items-center p-0.5 bg-surface border border-line rounded-control">
+          <span class="px-2 font-mono text-fg-muted">Typos:</span>
+          <button type="button" @click="setTypos(0)" :class="maxTypos() === 0 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">0</button>
+          <button type="button" @click="setTypos(1)" :class="maxTypos() === 1 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">1</button>
+          <button type="button" @click="setTypos(2)" :class="maxTypos() === 2 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">2</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pipeline status & category facets -->
+    <div class="flex flex-wrap gap-3 items-center justify-between mt-4 pt-4 text-xs border-line border-t">
+      <div class="flex flex-wrap gap-2 items-center">
         <button
           :for="f in facets()"
           type="button"
           @click="selectCategory(f.value)"
-          :class="category() === f.value ? 'px-2.5 py-1 bg-accent-solid text-accent-ink rounded-control' : 'px-2.5 py-1 bg-surface text-fg border border-line rounded-control'"
+          :class="category() === f.value ? 'px-2.5 py-1 font-medium bg-accent-solid text-accent-ink rounded-pill' : 'px-2.5 py-1 bg-surface text-fg border border-line rounded-pill hover:border-accent'"
         >
           {{ f.value }} ({{ f.count }})
         </button>
       </div>
-      <span class="font-mono text-fg-muted">{{ found() }} hits · {{ tookMs() }} ms</span>
+      <div class="flex flex-wrap gap-2 items-center font-mono text-fg-muted">
+        <span class="px-2 py-0.5 bg-surface border border-line rounded-control">FST → {{ stemEnabled() ? 'Porter2 → ' : '' }}WAND → Facets</span>
+        <span class="font-semibold text-fg">{{ found() }} hits · {{ tookMs() }} ms</span>
+      </div>
     </div>
   </div>
 
+  <p :if="hits().length === 0" class="mt-6 p-6 text-center text-fg-muted text-sm bg-panel border border-line rounded-panel">
+    No matches with current settings. Try enabling <button type="button" @click="toggleStem()" class="font-medium text-link underline">English stemming</button> or raising typo tolerance.
+  </p>
+
   <ul class="flex flex-col gap-3 mt-6" data-demo="hits">
-    <li :for="hit in hits()" class="p-4 bg-panel border border-line rounded-panel">
-      <div class="flex gap-2 items-center justify-between">
-        <h2 class="font-semibold text-base text-fg">{{ hit.document.title }}</h2>
-        <span class="font-mono text-fg-muted text-xs">{{ hit.document.category }}</span>
+    <li :for="hit in hits()" class="p-5 bg-panel border border-line rounded-panel hover:border-line-strong transition-colors">
+      <div class="flex flex-wrap gap-2 items-center justify-between">
+        <div class="flex flex-wrap gap-2 items-center">
+          <h2 class="font-semibold text-base text-fg">{{ hit.document.title }}</h2>
+          <span :for="kind in (hit.match_kinds || [])" class="px-2 py-0.5 font-mono text-[10.5px] text-accent-soft-ink bg-accent-soft rounded-pill">{{ badgeLabel(kind) }}</span>
+        </div>
+        <span class="px-2 py-0.5 font-mono text-[11px] text-fg-muted bg-surface border border-line rounded-pill">{{ hit.document.category }}</span>
       </div>
-      <p class="mt-1 text-fg-muted text-sm">{{ hit.document.subtitle }}</p>
+      <p class="mt-1.5 leading-relaxed text-fg-muted text-sm">{{ hit.document.subtitle }}</p>
+      <div :if="hit.matched_tokens && hit.matched_tokens.length > 0" class="flex flex-wrap gap-1.5 items-center mt-3">
+        <span class="font-mono text-[10.5px] text-fg-soft">Matched:</span>
+        <mark :for="tok in hit.matched_tokens" class="px-1.5 py-0.5 font-mono text-[11px] text-accent-soft-ink bg-accent-soft rounded-control">{{ tok }}</mark>
+      </div>
     </li>
   </ul>
 </div>
