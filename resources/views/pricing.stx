@@ -227,7 +227,7 @@ function onSearchSlide(event: Event): void {
     <p class="mt-5 max-w-2xl text-fg-muted text-lg sm:text-xl">
       Like Laravel Forge or Vapor for search. Start free on our shared pool, or pay $19 or $29/month for SearchHQ and connect your own AWS, Hetzner, Google Cloud or DigitalOcean account. We provision and tune zig-search straight inside your account while you pay your cloud bill directly.
     </p>
-    <p class="mt-4 text-fg text-sm">Running Stacks? <a class="underline underline-offset-4" href="https://hqorgs.com/?searchhq=hobby#bundle">Save 20% on monthly platform fees for 12 months with two or more paid HQ apps.</a></p>
+    <p class="mt-4 text-fg text-sm">Running Stacks? <a class="underline underline-offset-4" href="https://hqorgs.com/?searchhq=hobby#bundle">Save 20% on monthly platform fees for 12 months with two or more paid HQ apps.</a> Run <code>buddy hq:connect bughq</code> in your Stacks project and select the bundle check to verify eligible monthly Stripe plans.</p>
   </div>
 </section>
 
