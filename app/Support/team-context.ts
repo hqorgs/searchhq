@@ -8,12 +8,15 @@
 import type { TeamPermission } from './team-permissions'
 import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
+import { teamPlan } from './plan-features'
 import { roleCan } from './team-permissions'
 
 export interface TeamContext {
   team: { id: number, name: string, default_project: string | null }
   role: string
   permissions: Record<TeamPermission, boolean>
+  /** The team's plan and what it includes, so pages can say what an upgrade unlocks. */
+  plan: Awaited<ReturnType<typeof teamPlan>>
   teams: Array<{ id: number, name: string, role: string, current: boolean }>
 }
 
@@ -43,6 +46,7 @@ export async function teamContext(userId: number, teamId: number, role: string):
     team: { id: Number(team.id), name: String(team.name), default_project: project?.uuid ?? null },
     role,
     permissions: permissionsOf(role),
+    plan: await teamPlan(teamId),
     teams: memberships
       .map(row => ({ id: Number(row.id), name: String(row.name), role: String(row.role ?? 'viewer'), current: Number(row.id) === teamId }))
       .sort((a, b) => a.name.localeCompare(b.name)),
