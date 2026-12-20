@@ -1,343 +1,185 @@
 /**
- * SearchHQ launch pricing & cloud bill estimator.
+ * What the pricing page shows, built from the one place prices are defined:
+ * config/searchhq.ts. The plans are its `pool.tiers` (the same tiers
+ * config/saas.ts gives Stripe and billing charges), and the dedicated cluster
+ * rates are its `clusters.sizes` and provider instances. Nothing here states a
+ * price of its own, so the page cannot advertise a plan billing does not have.
  *
- * Simple flat monthly subscription (like Laravel Forge / Vapor):
- * start free on our shared pool, or pay a flat monthly fee ($19 Hobby,
- * $29 Pro, $99 Business) and connect your own AWS, Hetzner, Google Cloud
- * or DigitalOcean account. SearchHQ provisions, tunes and manages zig-search
- * directly inside your account while you pay your cloud provider directly
- * with 0% compute markup.
+ * The estimator itself is resources/data/pricing-estimate.ts, which the page's
+ * browser script shares.
  */
 
-export const PRICES_ARE_FINAL = true
+import type { PlanFeature } from '../../config/searchhq'
+import type { Estimate, EstimateInput, PricingCatalog, PricingTier } from './pricing-estimate'
+import searchhq from '../../config/searchhq'
+import { estimatePricing as estimateWith, formatCents } from './pricing-estimate'
 
-export type PlanId = 'free' | 'hobby' | 'pro' | 'business'
-export type CloudProviderId = 'hetzner' | 'aws' | 'gcp' | 'digitalocean'
-export type ClusterSizeId = 'small' | 'medium' | 'large' | 'xl'
-export type VectorDimsOption = 0 | 128 | 768 | 1536
+export type { Estimate, EstimateInput, PricingCatalog, PricingTier }
 
-export interface Plan {
-  id: PlanId
+const count = (n: number): string => n.toLocaleString('en-US')
+/** A rate in cents, always to the cent: $1.00 beside $1.50, not $1. */
+const rate = (cents: number): string => `$${(cents / 100).toFixed(2)}`
+/** A monthly figure, to the dollar. */
+const monthly = (cents: number): string => `$${Math.round(cents / 100).toLocaleString('en-US')}`
+
+/** The most documents the estimator puts on one node of each size. */
+const SIZE_MAX_DOCS: Record<string, number> = {
+  's-2vcpu-4gb': 5_000_000,
+  'm-4vcpu-8gb': 18_000_000,
+  'l-8vcpu-16gb': 45_000_000,
+  'xl-16vcpu-32gb': 120_000_000,
+}
+
+const PROVIDER_SHORT_NAMES: Record<string, string> = {
+  aws: 'AWS',
+  hetzner: 'Hetzner',
+  gcp: 'Google Cloud',
+  digitalocean: 'DigitalOcean',
+}
+
+/** Billing charges a cluster's hourly rate for every hour; a month is ~730 hours. */
+export const HOURS_PER_MONTH = 730
+
+/** The providers as a phrase: "AWS, Hetzner, Google Cloud or DigitalOcean". */
+export function providerList(): string {
+  const names = catalog.providers.map(provider => provider.shortName)
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names.join('')
+}
+
+export const catalog: PricingCatalog = {
+  tiers: Object.values(searchhq.pool.tiers).map(tier => ({
+    id: tier.id,
+    name: tier.name,
+    comingSoon: tier.comingSoon,
+    monthlyCents: tier.monthlyCents,
+    includedSearches: tier.includedSearches,
+    maxDocuments: tier.maxDocuments,
+    maxCollections: tier.maxCollections,
+    searchesPerSecond: tier.searchesPerSecond,
+    overageCentsPer100k: tier.overageCentsPer100k,
+    allowOverage: tier.allowOverage,
+    features: [...tier.features],
+  })),
+  sizes: searchhq.clusters.sizes.map(size => ({
+    id: size.id,
+    label: size.label,
+    vcpus: size.vcpus,
+    memoryGb: size.memoryMb / 1024,
+    storageGb: size.storageGb,
+    hourlyCents: size.hourlyCents,
+    maxDocs: SIZE_MAX_DOCS[size.id] ?? 5_000_000,
+  })),
+  providers: searchhq.clusters.providers.map(provider => ({
+    id: provider.id,
+    name: provider.name,
+    shortName: PROVIDER_SHORT_NAMES[provider.id] ?? provider.name,
+    instances: Object.fromEntries(Object.entries(provider.instances).map(([size, instance]) => [size, { type: instance.type, monthlyUsd: instance.monthlyUsd }])),
+  })),
+  maxReplicas: searchhq.clusters.maxReplicas,
+  hoursPerMonth: HOURS_PER_MONTH,
+  paidTiersEnabled: searchhq.pool.paidTiersEnabled,
+}
+
+/** Price a workload against the live catalog. */
+export function estimatePricing(input: EstimateInput): Estimate {
+  return estimateWith(input, catalog)
+}
+
+const stemmingLanguages = searchhq.pool.stemmingLanguages.filter(language => language.id !== 'none').length
+
+/** How each plan feature reads on a plan card. A new feature fails typecheck until it has copy. */
+export const FEATURE_COPY: Record<PlanFeature, string> = {
+  shared_pool: 'An isolated namespace on the shared pool, live at sign-up',
+  native_api: 'Native search API and @searchhq/elements',
+  typesense_api: 'Typesense compatible API',
+  meilisearch_api: 'Meilisearch compatible API',
+  vectors: 'Vector and hybrid search',
+  stemming: `Stemming in ${stemmingLanguages} languages`,
+  audit_log: 'Team audit log',
+  byoc_clusters: 'Dedicated clusters in your own AWS, Hetzner, Google Cloud or DigitalOcean account',
+  spend_caps: 'Monthly spend caps',
+  raft_quorum: 'Multi-writer Raft clusters across zones',
+  priority_support: 'Priority support',
+}
+
+export interface PlanCard {
+  id: string
   name: string
-  hosting: 'Shared pool' | 'Your cloud account'
-  summary: string
   price: string
-  monthlyUsd: number
   per: string
-  badge?: string
+  badge: string | null
+  summary: string
   ctaLabel: string
   ctaHref: string
-  includes: string[]
   limits: { label: string, value: string }[]
-  maxClusters: number | null
-  maxSeats: number | null
-  featured?: boolean
-  comingSoon?: boolean
+  /** The plan below, when this card lists only what it adds. */
+  everythingIn: string | null
+  includes: string[]
 }
 
-export interface NodeTierSpec {
-  id: ClusterSizeId
-  label: string
-  vcpus: number
-  ramGb: number
-  diskGb: number
-  maxDocs: number
+function summaryFor(tier: PricingTier): string {
+  if (tier.monthlyCents === 0)
+    return 'Everything you need to build and launch search, on the shared pool. No credit card.'
+  if (tier.features.includes('priority_support'))
+    return 'High-volume search with the largest allowance and priority support.'
+  if (tier.features.includes('raft_quorum'))
+    return 'More searches and documents, and multi-writer Raft clusters.'
+  return 'Pay for what you search past the allowance, and run dedicated clusters in your own cloud.'
 }
 
-export interface CloudProviderSpec {
-  id: CloudProviderId
-  name: string
-  shortName: string
-  tagline: string
-  regions: string[]
-  instances: Record<ClusterSizeId, { type: string, monthlyUsd: number }>
-}
-
-export const nodeTiers: NodeTierSpec[] = [
-  { id: 'small', label: 'Small · 2 to 3 vCPU · 4 GB RAM · 80 GB NVMe', vcpus: 2, ramGb: 4, diskGb: 80, maxDocs: 5_000_000 },
-  { id: 'medium', label: 'Medium · 4 vCPU · 8 GB RAM · 160 GB NVMe', vcpus: 4, ramGb: 8, diskGb: 160, maxDocs: 18_000_000 },
-  { id: 'large', label: 'Large · 8 vCPU · 16 GB RAM · 240 GB NVMe', vcpus: 8, ramGb: 16, diskGb: 240, maxDocs: 45_000_000 },
-  { id: 'xl', label: 'XL · 16 vCPU · 32 GB RAM · 360 GB NVMe', vcpus: 16, ramGb: 32, diskGb: 360, maxDocs: 120_000_000 },
-]
-
-export const cloudProviders: CloudProviderSpec[] = [
-  {
-    id: 'hetzner',
-    name: 'Hetzner Cloud',
-    shortName: 'Hetzner',
-    tagline: 'Lowest NVMe compute cost in EU & US',
-    regions: ['Falkenstein (fsn1)', 'Nuremberg (nbg1)', 'Helsinki (hel1)', 'Ashburn (ash)', 'Hillsboro (hil)'],
-    instances: {
-      small: { type: 'cpx21 (3 vCPU · 4 GB · 80 GB NVMe)', monthlyUsd: 9 },
-      medium: { type: 'cpx31 (4 vCPU · 8 GB · 160 GB NVMe)', monthlyUsd: 17 },
-      large: { type: 'cpx41 (8 vCPU · 16 GB · 240 GB NVMe)', monthlyUsd: 32 },
-      xl: { type: 'cpx51 (16 vCPU · 32 GB · 360 GB NVMe)', monthlyUsd: 64 },
-    },
-  },
-  {
-    id: 'aws',
-    name: 'Amazon Web Services (Graviton)',
-    shortName: 'AWS',
-    tagline: 'Deploy in your VPC · apply AWS credits & EDP',
-    regions: ['us-east-1 (N. Virginia)', 'us-west-2 (Oregon)', 'eu-central-1 (Frankfurt)', 'ap-southeast-1 (Singapore)'],
-    instances: {
-      small: { type: 't4g.medium + 80 GB gp3', monthlyUsd: 31 },
-      medium: { type: 'm7g.large + 160 GB gp3', monthlyUsd: 72 },
-      large: { type: 'm7g.xlarge + 240 GB gp3', monthlyUsd: 138 },
-      xl: { type: 'm7g.2xlarge + 360 GB gp3', monthlyUsd: 270 },
-    },
-  },
-  {
-    id: 'gcp',
-    name: 'Google Cloud Platform',
-    shortName: 'Google Cloud',
-    tagline: 'Private VPC peering · GCS snapshot backups',
-    regions: ['us-central1 (Iowa)', 'us-east1 (S. Carolina)', 'europe-west3 (Frankfurt)', 'asia-southeast1 (Singapore)'],
-    instances: {
-      small: { type: 'e2-standard-2 + 80 GB SSD', monthlyUsd: 58 },
-      medium: { type: 'c3-standard-4 + 160 GB SSD', monthlyUsd: 148 },
-      large: { type: 'c3-standard-8 + 240 GB SSD', monthlyUsd: 288 },
-      xl: { type: 'c3-standard-16 + 360 GB SSD', monthlyUsd: 565 },
-    },
-  },
-  {
-    id: 'digitalocean',
-    name: 'DigitalOcean',
-    shortName: 'DigitalOcean',
-    tagline: 'Simple NVMe droplets & Spaces snapshots',
-    regions: ['nyc3 (New York)', 'sfo3 (San Francisco)', 'fra1 (Frankfurt)', 'ams3 (Amsterdam)', 'sgp1 (Singapore)'],
-    instances: {
-      small: { type: 's-2vcpu-4gb-amd (80 GB NVMe)', monthlyUsd: 28 },
-      medium: { type: 's-4vcpu-8gb-amd (160 GB NVMe)', monthlyUsd: 56 },
-      large: { type: 's-8vcpu-16gb-amd (240 GB NVMe)', monthlyUsd: 112 },
-      xl: { type: 'g-8vcpu-32gb (360 GB NVMe)', monthlyUsd: 252 },
-    },
-  },
-]
-
-export const plans: Plan[] = [
-  {
-    id: 'free',
-    name: 'Free',
-    hosting: 'Shared pool',
-    summary: 'Start searching in seconds on our shared pool with no cloud account or credit card required.',
-    price: '$0',
-    monthlyUsd: 0,
-    per: 'forever',
-    badge: 'Live today',
-    ctaLabel: 'Start free',
-    ctaHref: '/register',
-    maxClusters: 0,
-    maxSeats: 1,
-    includes: [
-      'Instant isolated namespace created at sign-up',
-      'Full-text, vector (int8/binary HNSW) and hybrid RRF search',
-      'Native, Typesense-compatible and Meilisearch-compatible APIs',
-      'Admin, search-only and scoped API keys with rotation',
-    ],
-    limits: [
-      { label: 'Documents', value: '100,000' },
-      { label: 'Searches / month', value: '100,000' },
-      { label: 'Collections & burst', value: '5 · 10 req/s' },
-    ],
-  },
-  {
-    id: 'hobby',
-    name: 'Hobby',
-    hosting: 'Your cloud account',
-    summary: 'Connect your own AWS, Hetzner, GCP or DigitalOcean account. We provision and tune zig-search for you.',
-    price: '$19',
-    monthlyUsd: 19,
-    per: '/ month + your cloud bill',
-    badge: 'Solo',
-    ctaLabel: 'Start with Hobby',
-    ctaHref: '/register?plan=hobby',
-    maxClusters: 2,
-    maxSeats: 1,
-    includes: [
-      'Connect AWS, Hetzner, Google Cloud or DigitalOcean (0% markup)',
-      'Automated ts-cloud provisioning, NVMe & mmap kernel tuning, TLS and DNS',
-      'Zero-downtime atomic alias swaps & automated S3/GCS/Spaces snapshots',
-      'You pay your cloud provider directly so your cloud credits apply',
-    ],
-    limits: [
-      { label: 'Clusters', value: 'Up to 2 clusters' },
-      { label: 'Cloud markup', value: '0% (direct bill)' },
-      { label: 'Team seats', value: '1 member' },
-    ],
-  },
-  {
-    id: 'pro',
-    name: 'Pro',
-    hosting: 'Your cloud account',
-    summary: 'Unlimited clusters, read replicas and team access provisioned inside your own cloud account.',
-    price: '$29',
-    monthlyUsd: 29,
-    per: '/ month + your cloud bill',
-    badge: 'Most popular',
-    ctaLabel: 'Start with Pro',
-    ctaHref: '/register?plan=pro',
-    maxClusters: null,
-    maxSeats: 10,
-    featured: true,
-    includes: [
-      'Unlimited clusters and segment-shipping read replicas across any cloud',
-      'Automated HA failover, rolling zig-search upgrades and ops alerts',
-      'Up to 10 team members with RBAC roles, audit log and query analytics',
-      'Hybrid vector (int8 HNSW) tuning, synonyms and curation studio',
-    ],
-    limits: [
-      { label: 'Clusters & replicas', value: 'Unlimited' },
-      { label: 'Cloud markup', value: '0% (direct bill)' },
-      { label: 'Team seats', value: 'Up to 10 members' },
-    ],
-  },
-  {
-    id: 'business',
-    name: 'Business',
-    hosting: 'Your cloud account',
-    summary: 'Unlimited seats, private VPC peering, custom IAM boundaries and priority support.',
-    price: '$99',
-    monthlyUsd: 99,
-    per: '/ month + your cloud bill',
-    badge: 'Teams',
-    ctaLabel: 'Start with Business',
-    ctaHref: '/register?plan=business',
-    maxClusters: null,
-    maxSeats: null,
-    includes: [
-      'Everything in Pro with unlimited team seats and projects',
-      'Private VPC peering, least-privilege IAM boundaries and SSO-ready audit exports',
-      'Custom snapshot retention policies and automated restore drills',
-      'Priority Slack & email support directly with SearchHQ engineers',
-    ],
-    limits: [
-      { label: 'Clusters & replicas', value: 'Unlimited' },
-      { label: 'Team seats', value: 'Unlimited' },
-      { label: 'Support & VPC', value: 'VPC · Priority SLA' },
-    ],
-  },
-]
-
-export interface CalculatorInput {
-  plan: PlanId
-  provider: CloudProviderId
-  documents: number
-  monthlySearches: number
-  vectorDims: VectorDimsOption
-  clusters: number
-  replicas: number
-}
-
-export interface CalculatorEstimate {
-  planId: PlanId
-  planName: string
-  isFreePool: boolean
-  estimatedDiskGb: number
-  estimatedRamGb: number
-  recommendedSize: NodeTierSpec
-  instanceType: string
-  clusters: number
-  nodesPerCluster: number
-  totalNodes: number
-  searchhqMonthlyUsd: number
-  cloudComputeMonthlyUsd: number
-  totalMonthlyUsd: number
-  hourlyUsd: number
-  inMemoryComparableRamGb: number
-  notes: string[]
-}
-
-/**
- * Estimate SearchHQ flat subscription + direct cloud provider compute cost.
- * Follows the Laravel Forge / Vapor model: flat monthly platform plan plus
- * your own cloud bill at 0% markup.
- */
-export function estimatePricing(input: CalculatorInput): CalculatorEstimate {
-  const docs = Math.max(10_000, input.documents)
-  const searches = Math.max(10_000, input.monthlySearches)
-  const requestedClusters = Math.max(1, Math.min(10, Math.round(input.clusters || 1)))
-  const replicas = Math.max(0, Math.min(3, Math.round(input.replicas || 0)))
-
-  // zig-search on-disk footprint: ~120 B/doc lexical + int8 quantized HNSW vector (~dims * 1.45 + 96 B/doc)
-  const lexicalBytesPerDoc = 120
-  const vectorBytesPerDoc = input.vectorDims > 0 ? Math.round(input.vectorDims * 1.45) + 96 : 0
-  const rawIndexGb = ((docs * (lexicalBytesPerDoc + vectorBytesPerDoc)) / (1024 ** 3))
-  // Keep 2.2x headroom on disk for atomic blue/green swaps beside live segments + WAL
-  const estimatedDiskGb = Number(Math.max(0.2, rawIndexGb * 2.2).toFixed(2))
-  // Resident memory is OS page cache for hot blocks (~38% of index + 0.35 GB base runtime)
-  const estimatedRamGb = Number(Math.max(0.5, rawIndexGb * 0.38 + 0.35).toFixed(1))
-  // Comparable in-memory engine needs ~3.5x index size (heap + live rebuild headroom)
-  const inMemoryComparableRamGb = Math.max(2, Math.ceil(rawIndexGb * 3.5 + 1.5))
-
-  const requiredQps = searches / (30 * 24 * 3600)
-  const recommendedSize = nodeTiers.find(t =>
-    t.maxDocs >= docs
-    && t.diskGb * 0.8 >= estimatedDiskGb
-    && t.ramGb * 0.75 >= estimatedRamGb
-    && (t.vcpus * 400 >= requiredQps),
-  ) ?? nodeTiers[nodeTiers.length - 1]!
-
-  if (input.plan === 'free' && docs <= 100_000 && searches <= 100_000 && requestedClusters === 1 && replicas === 0) {
-    return {
-      planId: 'free',
-      planName: 'Free',
-      isFreePool: true,
-      estimatedDiskGb,
-      estimatedRamGb,
-      recommendedSize,
-      instanceType: 'SearchHQ Shared Pool · 100k docs · 10 req/s',
-      clusters: 1,
-      nodesPerCluster: 1,
-      totalNodes: 1,
-      searchhqMonthlyUsd: 0,
-      cloudComputeMonthlyUsd: 0,
-      totalMonthlyUsd: 0,
-      hourlyUsd: 0,
-      inMemoryComparableRamGb,
-      notes: [
-        'Runs instantly on the SearchHQ shared pool with zero cloud account setup.',
-        'Upgrade to Hobby ($19/mo) or Pro ($29/mo) whenever you want dedicated nodes in your own cloud.',
-      ],
-    }
-  }
-
-  // Pick the selected paid plan, auto-bumping Free -> Hobby/Pro if workload exceeds Free or Hobby cluster limits
-  let effectivePlanId: PlanId = input.plan === 'free' ? 'hobby' : input.plan
-  if (effectivePlanId === 'hobby' && (requestedClusters > 2 || replicas > 1))
-    effectivePlanId = 'pro'
-
-  const plan = plans.find(p => p.id === effectivePlanId) ?? plans[2]!
-  const provider = cloudProviders.find(p => p.id === input.provider) ?? cloudProviders[0]!
-  const inst = provider.instances[recommendedSize.id]
-  const nodesPerCluster = 1 + replicas
-  const totalNodes = requestedClusters * nodesPerCluster
-  const cloudComputeMonthlyUsd = inst.monthlyUsd * totalNodes
-  const searchhqMonthlyUsd = plan.monthlyUsd
-  const totalMonthlyUsd = searchhqMonthlyUsd + cloudComputeMonthlyUsd
-
+export const planCards: PlanCard[] = catalog.tiers.map((tier, index) => {
+  const previous = index > 0 ? catalog.tiers[index - 1]! : null
+  const isFree = tier.monthlyCents === 0
+  const waiting = tier.comingSoon && !catalog.paidTiersEnabled
   return {
-    planId: plan.id,
-    planName: plan.name,
-    isFreePool: false,
-    estimatedDiskGb,
-    estimatedRamGb,
-    recommendedSize,
-    instanceType: `${provider.shortName} ${inst.type}`,
-    clusters: requestedClusters,
-    nodesPerCluster,
-    totalNodes,
-    searchhqMonthlyUsd,
-    cloudComputeMonthlyUsd,
-    totalMonthlyUsd,
-    hourlyUsd: Number((totalMonthlyUsd / 730).toFixed(3)),
-    inMemoryComparableRamGb,
-    notes: [
-      `SearchHQ ${plan.name} is a flat $${searchhqMonthlyUsd}/mo subscription with no per-query fees or compute markup.`,
-      `Your ${provider.name} account is billed ~$${cloudComputeMonthlyUsd}/mo directly (${totalNodes} × ${inst.type}).`,
+    id: tier.id,
+    name: tier.name,
+    price: formatCents(tier.monthlyCents),
+    per: isFree ? 'a month, forever' : 'a month',
+    badge: isFree ? 'Live today' : waiting ? 'Coming soon' : null,
+    summary: summaryFor(tier),
+    ctaLabel: isFree ? 'Start free' : waiting ? 'Start free, upgrade at launch' : `Start with ${tier.name}`,
+    ctaHref: '/register',
+    limits: [
+      { label: 'Searches a month', value: count(tier.includedSearches) },
+      { label: 'Past the allowance', value: tier.allowOverage ? `${rate(tier.overageCentsPer100k)} per 100k` : 'Paused until the month resets' },
+      { label: 'Documents', value: count(tier.maxDocuments) },
+      { label: 'Collections', value: count(tier.maxCollections) },
+      { label: 'Searches a second', value: count(tier.searchesPerSecond) },
     ],
+    everythingIn: previous?.name ?? null,
+    includes: tier.features
+      .filter(feature => !previous?.features.includes(feature))
+      .map(feature => FEATURE_COPY[feature as PlanFeature] ?? feature),
   }
+})
+
+export interface ClusterRateRow {
+  id: string
+  label: string
+  hourly: string
+  monthly: string
+  cloud: { provider: string, type: string, monthly: string }[]
 }
+
+/** One row per cluster size: SearchHQ's fee per node, and each provider's own bill per node. */
+export const clusterRates: ClusterRateRow[] = catalog.sizes.map(size => ({
+  id: size.id,
+  label: size.label,
+  hourly: rate(size.hourlyCents),
+  monthly: monthly(size.hourlyCents * HOURS_PER_MONTH),
+  cloud: catalog.providers.map(provider => ({
+    provider: provider.shortName,
+    type: provider.instances[size.id]?.type ?? '',
+    monthly: `$${(provider.instances[size.id]?.monthlyUsd ?? 0).toLocaleString('en-US')}`,
+  })),
+}))
+
+const free = catalog.tiers[0]!
+const firstPaid = catalog.tiers.find(tier => tier.monthlyCents > 0)!
+const clusterTier = catalog.tiers.find(tier => tier.features.includes('byoc_clusters'))!
+const raftTier = catalog.tiers.find(tier => tier.features.includes('raft_quorum'))!
+const cheapestNode = catalog.sizes[0]!
 
 export interface PricingQuestion {
   question: string
@@ -346,23 +188,25 @@ export interface PricingQuestion {
 
 export const pricingQuestions: PricingQuestion[] = [
   {
-    question: 'How does the flat monthly subscription + own cloud account model work?',
-    answer: 'Just like Laravel Forge or Laravel Vapor. You pay SearchHQ a flat monthly subscription ($19 Hobby, $29 Pro, or $99 Business) for the control plane, dashboard, automated provisioning, tuning, backups, and upgrades. You connect your own AWS, Hetzner, Google Cloud, or DigitalOcean account via a scoped IAM role or API token, and pay your cloud provider directly for the instances you run with 0% markup.',
+    question: 'What does the Free plan include?',
+    answer: `${count(free.includedSearches)} searches a month, ${count(free.maxDocuments)} documents in up to ${count(free.maxCollections)} collections, and ${count(free.searchesPerSecond)} searches a second on the shared pool, with every API. No credit card. Free has hard limits: searches past the allowance are refused until the month resets, so it never bills you.`,
   },
   {
-    question: 'Do you charge per cluster, per replica, or per million searches?',
-    answer: 'No. Your SearchHQ subscription is a flat monthly fee. On Pro ($29/mo) and Business ($99/mo), you can provision unlimited clusters and read replicas across your connected cloud accounts without SearchHQ taxing your traffic or compute.',
+    question: 'What happens when a paid plan goes past its searches?',
+    answer: `Searching keeps working, and each started block of 100,000 searches past the allowance is billed at your plan's rate, from ${rate(firstPaid.overageCentsPer100k)} on ${firstPaid.name}. Set a monthly spend cap in Billing, and searches that would pass it are refused instead of billed.`,
   },
   {
-    question: 'Why does zig-search cost so much less to run in my AWS or Hetzner account?',
-    answer: 'zig-search stores immutable segments on NVMe and uses the OS page cache instead of pinning the entire index in heap RAM. Because new releases build beside live segments on disk rather than doubling heap usage, 15.5M records fit comfortably on a single 8 GB node, saving 60 to 80% on your cloud bill compared to in-memory engines.',
+    question: 'How are dedicated clusters billed?',
+    answer: `They run in your own AWS, Hetzner, Google Cloud or DigitalOcean account and need ${clusterTier.name} or higher (${raftTier.name} for a multi-writer Raft quorum). SearchHQ bills a fee per node for each hour it runs, from ${rate(cheapestNode.hourlyCents)} an hour for the smallest size. Your provider bills you for the servers directly, with no SearchHQ markup, so your cloud credits and discounts apply.`,
   },
   {
-    question: 'Can I use my existing AWS Activate, Google Cloud, or startup credits?',
-    answer: 'Yes. Because every instance, NVMe volume, and snapshot bucket lives inside your own cloud account, your cloud credits, savings plans, and enterprise discounts cover 100% of your compute and storage bill.',
+    question: 'When can I buy a paid plan?',
+    answer: catalog.paidTiersEnabled
+      ? 'Now. Switch plans any time in Billing; the new allowance applies at once.'
+      : 'Paid plans open soon. Start on Free today and switch in Billing when they launch; your namespace, data and keys stay as they are.',
   },
   {
-    question: 'Can I start on the Free tier without connecting a cloud account?',
-    answer: 'Yes. Sign up and get an instant isolated namespace on our shared pool (100,000 docs and 100,000 searches/month free forever). When you are ready to deploy into AWS, Hetzner, GCP, or DigitalOcean, switching takes a host and key swap because the API is identical.',
+    question: 'Can I move from the shared pool to a dedicated cluster later?',
+    answer: 'Yes. The shared pool and a dedicated cluster serve the same API, so your app moves by changing its host and key.',
   },
 ]

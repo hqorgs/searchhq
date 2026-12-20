@@ -5,15 +5,16 @@ import { loadStxConfig, renderTemplate } from '@stacksjs/stx'
 import { ENGINE_IDS, engines } from '../../resources/data/engines'
 import { FEATURE_SLUGS, featureFamilies, features } from '../../resources/data/features'
 import { dashboardGroups, footerGroups, marketingLinks } from '../../resources/data/navigation'
-import { cloudProviders, plans, PRICES_ARE_FINAL, pricingQuestions } from '../../resources/data/pricing'
+import searchhq from '../../config/searchhq'
+import { clusterRates, planCards, pricingQuestions } from '../../resources/data/pricing'
 
 /**
  * The marketing pages: home, the feature pages and the header menu that
  * lists them, pricing, the comparison pages and the migration guides.
  *
  * Two promises are kept here. The pages describe a product that is still
- * being built, so each says so and none states a measurement; and the prices
- * are placeholders, so every one is marked.
+ * being built, so each says so and none states a measurement; and every price
+ * is the one billing charges, read from config/searchhq.ts.
  */
 
 async function page(view: string, params: Record<string, string> = {}): Promise<{ status: number, html: string }> {
@@ -128,28 +129,34 @@ describe('marketing pages', () => {
   })
 
   describe('pricing', () => {
-    it('renders launch-ready plans including BYOC cloud provisioning and interactive cost calculator', async () => {
-      expect(PRICES_ARE_FINAL).toBe(true)
+    it('renders the plans billing charges, the cluster rates and the estimator, on the site layout', async () => {
       const { status, html } = await page('pricing.stx')
       expect(status).toBe(200)
+      expect(html).toContain('<title>Pricing')
+      expect(html).toContain('rel="canonical"')
       expect(html).toContain('data-pricing="calculator"')
       expect(html).toContain('data-pricing="estimate"')
-      for (const plan of plans) {
+      expect(html).toContain('data-pricing="cluster-rates"')
+      for (const plan of planCards) {
         expect(html, plan.id).toContain(`id="plan-${plan.id}"`)
-        expect(html, plan.id).toContain(plan.price)
+        expect(html, plan.id).toContain(`data-price="${plan.id}">${plan.price}<`)
       }
-      for (const provider of cloudProviders)
-        expect(html, provider.id).toContain(provider.name)
+      for (const row of clusterRates)
+        expect(html, row.id).toContain(`data-size="${row.id}"`)
+      const text = visibleText(html)
       for (const item of pricingQuestions)
-        expect(visibleText(html)).toContain(item.question)
+        expect(text).toContain(item.question)
+      // No plan, discount or command the product does not have.
+      for (const gone of ['Hobby', 'Business', 'Annual', '-20%', 'bughq'])
+        expect(text, gone).not.toContain(gone)
     })
 
-    it('offers Free ($0), Hobby ($19), Pro ($29) and Business ($99) flat plans with your own cloud account', () => {
-      expect(plans.map(plan => plan.id)).toEqual(['free', 'hobby', 'pro', 'business'])
-      expect(plans.find(plan => plan.id === 'hobby')!.monthlyUsd).toBe(19)
-      expect(plans.find(plan => plan.id === 'pro')!.monthlyUsd).toBe(29)
-      expect(plans.find(plan => plan.id === 'pro')!.featured).toBe(true)
-      expect(plans.find(plan => plan.id === 'business')!.monthlyUsd).toBe(99)
+    it('quotes no price of its own on the home page', async () => {
+      const text = visibleText((await page('index.stx')).html)
+      const free = searchhq.pool.tiers.free
+      expect(text).toContain(`${free.includedSearches.toLocaleString('en-US')} searches a month`)
+      for (const gone of ['$19', '100k docs'])
+        expect(text, gone).not.toContain(gone)
     })
   })
 

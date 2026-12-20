@@ -1,94 +1,94 @@
 import { describe, expect, it } from 'bun:test'
-import { estimatePricing } from '../../resources/data/pricing'
+import searchhq from '../../config/searchhq'
+import { catalog, estimatePricing, planCards } from '../../resources/data/pricing'
 
-describe('pricing calculator (flat SearchHQ plan + direct cloud bill)', () => {
-  it('fits small projects on the $0 Free shared pool tier with zero cloud bill', () => {
-    const est = estimatePricing({
-      plan: 'free',
-      provider: 'aws',
-      documents: 50_000,
-      monthlySearches: 80_000,
-      vectorDims: 0,
-      clusters: 1,
-      replicas: 0,
-    })
-    expect(est.isFreePool).toBe(true)
-    expect(est.planId).toBe('free')
-    expect(est.searchhqMonthlyUsd).toBe(0)
-    expect(est.cloudComputeMonthlyUsd).toBe(0)
-    expect(est.totalMonthlyUsd).toBe(0)
+/**
+ * The pricing estimator charges what billing charges (app/Billing/billing.ts):
+ * the cheapest pool plan that holds the workload plus overage in started
+ * blocks of 100,000 searches, or, for a dedicated cluster, the cheapest plan
+ * that includes clusters plus each node's hourly fee for the month. The cloud
+ * bill is the provider's own.
+ */
+describe('pricing estimator', () => {
+  const tiers = searchhq.pool.tiers
+
+  it('keeps a small workload on Free, at no charge', () => {
+    const est = estimatePricing({ hosting: 'pool', documents: 40_000, monthlySearches: 40_000, vectorDims: 0 })
+    expect(est.fits).toBe(true)
+    expect(est.tier.id).toBe('free')
+    expect(est.searchhqCents).toBe(0)
+    expect(est.totalUsd).toBe(0)
   })
 
-  it('charges a flat SearchHQ plan fee ($19 Hobby / $29 Pro) plus 0% markup direct cloud bill', () => {
-    const hetznerPro = estimatePricing({
-      plan: 'pro',
-      provider: 'hetzner',
-      documents: 15_500_000,
-      monthlySearches: 10_000_000,
-      vectorDims: 0,
-      clusters: 1,
-      replicas: 1,
-    })
-    expect(hetznerPro.planId).toBe('pro')
-    expect(hetznerPro.recommendedSize.id).toBe('medium')
-    expect(hetznerPro.totalNodes).toBe(2)
-    expect(hetznerPro.searchhqMonthlyUsd).toBe(29)
-    expect(hetznerPro.cloudComputeMonthlyUsd).toBe(34) // 2 × $17 cpx31
-    expect(hetznerPro.totalMonthlyUsd).toBe(63)
-    expect(hetznerPro.estimatedRamGb).toBeLessThan(hetznerPro.inMemoryComparableRamGb)
-
-    const awsPro = estimatePricing({
-      plan: 'pro',
-      provider: 'aws',
-      documents: 15_500_000,
-      monthlySearches: 10_000_000,
-      vectorDims: 0,
-      clusters: 1,
-      replicas: 1,
-    })
-    expect(awsPro.searchhqMonthlyUsd).toBe(29)
-    expect(awsPro.cloudComputeMonthlyUsd).toBe(144) // 2 × $72 m7g.large + 160 GB gp3
-    expect(awsPro.totalMonthlyUsd).toBe(173)
+  it('moves to a paid plan when Free\'s hard limits would refuse the workload', () => {
+    const est = estimatePricing({ hosting: 'pool', documents: 40_000, monthlySearches: tiers.free.includedSearches + 1, vectorDims: 0 })
+    expect(est.tier.id).toBe('starter')
+    expect(est.planCents).toBe(tiers.starter.monthlyCents)
+    expect(est.overageCents).toBe(0)
   })
 
-  it('auto-upgrades Hobby to Pro when cluster count exceeds Hobby limit and keeps fee flat across clusters', () => {
-    const multiCluster = estimatePricing({
-      plan: 'hobby',
-      provider: 'hetzner',
-      documents: 2_000_000,
-      monthlySearches: 5_000_000,
-      vectorDims: 0,
-      clusters: 3,
-      replicas: 1,
-    })
-    expect(multiCluster.planId).toBe('pro')
-    expect(multiCluster.searchhqMonthlyUsd).toBe(29) // flat $29 for all 3 clusters + replicas!
-    expect(multiCluster.totalNodes).toBe(6)
-    expect(multiCluster.cloudComputeMonthlyUsd).toBe(54) // 6 × $9 cpx21
-    expect(multiCluster.totalMonthlyUsd).toBe(83)
+  it('bills overage in started blocks of 100,000, as billing does', () => {
+    const est = estimatePricing({ hosting: 'pool', documents: 500_000, monthlySearches: tiers.starter.includedSearches + 150_000, vectorDims: 0 })
+    expect(est.tier.id).toBe('starter')
+    expect(est.overageSearches).toBe(150_000)
+    expect(est.overageCents).toBe(2 * tiers.starter.overageCentsPer100k)
+    expect(est.searchhqCents).toBe(tiers.starter.monthlyCents + 2 * tiers.starter.overageCentsPer100k)
   })
 
-  it('scales node sizing when high-dimensional vectors are enabled', () => {
-    const lexicalOnly = estimatePricing({
-      plan: 'hobby',
-      provider: 'aws',
-      documents: 5_000_000,
-      monthlySearches: 2_000_000,
-      vectorDims: 0,
-      clusters: 1,
-      replicas: 0,
-    })
-    const withVectors = estimatePricing({
-      plan: 'hobby',
-      provider: 'aws',
-      documents: 5_000_000,
-      monthlySearches: 2_000_000,
-      vectorDims: 1536,
-      clusters: 1,
-      replicas: 0,
-    })
-    expect(withVectors.estimatedDiskGb).toBeGreaterThan(lexicalOnly.estimatedDiskGb)
-    expect(withVectors.cloudComputeMonthlyUsd).toBeGreaterThan(lexicalOnly.cloudComputeMonthlyUsd)
-    expect(withVectors.searchhqMonthlyUsd).toBe(19)
+  it('picks whichever plan is cheaper once overage is counted', () => {
+    // 10M searches: Starter is $29 + 90 blocks at $1.50 = $164; Growth is $99 + 50 at $1.00 = $149.
+    const est = estimatePricing({ hosting: 'pool', documents: 500_000, monthlySearches: 10_000_000, vectorDims: 0 })
+    expect(est.tier.id).toBe('growth')
+    expect(est.searchhqCents).toBe(14_900)
+  })
+
+  it('says when the shared pool cannot hold the documents', () => {
+    const est = estimatePricing({ hosting: 'pool', documents: tiers.scale.maxDocuments + 1, monthlySearches: 1_000_000, vectorDims: 0 })
+    expect(est.fits).toBe(false)
+    expect(est.notes.join(' ')).toContain('dedicated cluster')
+  })
+
+  it('prices a dedicated cluster as the plan plus each node-hour, with the cloud bill apart', () => {
+    const est = estimatePricing({ hosting: 'dedicated', provider: 'hetzner', documents: 15_500_000, monthlySearches: 10_000_000, vectorDims: 0, consensus: 'single-writer', replicas: 1, clusters: 1 })
+    const medium = searchhq.clusters.sizes.find(size => size.id === 'm-4vcpu-8gb')!
+    const hetzner = searchhq.clusters.providers.find(provider => provider.id === 'hetzner')!
+    expect(est.tier.id).toBe('starter')
+    expect(est.size?.id).toBe('m-4vcpu-8gb')
+    expect(est.totalNodes).toBe(2)
+    expect(est.clusterFeeCents).toBe(medium.hourlyCents * 2 * 730)
+    expect(est.cloudUsd).toBe(hetzner.instances['m-4vcpu-8gb'].monthlyUsd * 2)
+    expect(est.searchhqCents).toBe(tiers.starter.monthlyCents + est.clusterFeeCents)
+    expect(est.totalUsd).toBe(est.searchhqCents / 100 + est.cloudUsd)
+    expect(est.ramGb).toBeLessThan(est.inMemoryRamGb)
+  })
+
+  it('needs the plan with Raft for a Raft quorum, and counts its voters', () => {
+    const three = estimatePricing({ hosting: 'dedicated', provider: 'aws', documents: 2_000_000, monthlySearches: 5_000_000, vectorDims: 0, consensus: 'raft', replicas: 2, clusters: 1 })
+    expect(three.tier.id).toBe('growth')
+    expect(three.nodesPerCluster).toBe(3)
+    const five = estimatePricing({ hosting: 'dedicated', provider: 'aws', documents: 2_000_000, monthlySearches: 5_000_000, vectorDims: 0, consensus: 'raft', replicas: 4, clusters: 2 })
+    expect(five.totalNodes).toBe(10)
+  })
+
+  it('sizes up for vectors', () => {
+    const lexical = estimatePricing({ hosting: 'dedicated', documents: 5_000_000, monthlySearches: 1_000_000, vectorDims: 0 })
+    const vectors = estimatePricing({ hosting: 'dedicated', documents: 5_000_000, monthlySearches: 1_000_000, vectorDims: 1536 })
+    expect(vectors.diskGb).toBeGreaterThan(lexical.diskGb)
+    expect(catalog.sizes.findIndex(s => s.id === vectors.size?.id)).toBeGreaterThan(catalog.sizes.findIndex(s => s.id === lexical.size?.id))
+  })
+})
+
+describe('plan cards', () => {
+  it('show every pool tier, at the price billing charges', () => {
+    const tiers = Object.values(searchhq.pool.tiers)
+    expect(planCards.map(card => card.id)).toEqual(tiers.map(tier => tier.id))
+    expect(planCards.map(card => card.price)).toEqual(tiers.map(tier => `$${tier.monthlyCents / 100}`))
+    for (const card of planCards)
+      expect(card.includes.length, card.id).toBeGreaterThan(0)
+  })
+
+  it('mark paid plans as coming soon while they cannot be bought', () => {
+    for (const card of planCards.slice(1))
+      expect(card.badge, card.id).toBe(searchhq.pool.paidTiersEnabled ? null : 'Coming soon')
   })
 })

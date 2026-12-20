@@ -9,6 +9,8 @@
  */
 import { benchmarkRun } from '~/resources/data/benchmarks'
 import { featureFamilies } from '~/resources/data/features'
+import { catalog } from '~/resources/data/pricing'
+import { formatCents } from '~/resources/data/pricing-estimate'
 
 const pageTitle = 'Fast on-disk search in your own cloud or ours'
 const pageDescription = 'Full-text, stemming, vector and hybrid search on open-source zig-search. Keep your Typesense or Meilisearch client, start on the free shared pool, or provision multi-AZ Raft clusters straight into your own AWS, Hetzner, GCP or DigitalOcean account.'
@@ -42,27 +44,33 @@ const apis = [
   },
 ]
 
+// Prices come from config/searchhq.ts through resources/data/pricing.ts, as on /pricing.
+const freeTier = catalog.tiers[0]!
+const firstPaidTier = catalog.tiers.find(tier => tier.monthlyCents > 0)!
+const cheapestNode = catalog.sizes[0]!
+const freeAllowance = `${freeTier.maxDocuments.toLocaleString('en-US')} documents and ${freeTier.includedSearches.toLocaleString('en-US')} searches a month`
+
 const hostingModes = [
   {
     href: '/register',
     icon: 'i-hugeicons-cloud',
     badge: '$0 forever',
     title: 'Free shared pool',
-    body: 'Sign up and get an isolated namespace on our shared pool immediately (100k docs, 100k searches/mo). No cloud account or credit card required.',
-  },
-  {
-    href: '/pricing#calculator',
-    icon: 'i-hugeicons-server-stack-01',
-    badge: '$19 or $29 / mo',
-    title: 'Your cloud, zero markup',
-    body: 'Connect your AWS, Hetzner, Google Cloud or DigitalOcean account. SearchHQ provisions and tunes NVMe, mmap, TLS, Raft and snapshots while you pay your cloud bill directly.',
+    body: `Sign up and get an isolated namespace on our shared pool at once, with ${freeAllowance}. No cloud account or credit card required.`,
   },
   {
     href: '/pricing',
-    icon: 'i-hugeicons-shield-01',
-    badge: '$99 / mo · Business',
-    title: 'Unlimited clusters & VPC peering',
-    body: 'Built for engineering teams that need unlimited clusters and seats, private VPC peering, custom IAM boundaries, scheduled restore drills and priority support.',
+    icon: 'i-hugeicons-chart-increase',
+    badge: `From ${formatCents(firstPaidTier.monthlyCents)} / mo`,
+    title: 'Pay as you grow',
+    body: `Paid plans raise the allowance to ${firstPaidTier.includedSearches.toLocaleString('en-US')} searches a month and more, bill each 100,000 searches past it, and let you set a monthly spend cap.`,
+  },
+  {
+    href: '/pricing#clusters',
+    icon: 'i-hugeicons-server-stack-01',
+    badge: `From ${formatCents(cheapestNode.hourlyCents)} / node-hour`,
+    title: 'Dedicated clusters in your cloud',
+    body: 'On paid plans, SearchHQ provisions and tunes NVMe, mmap, TLS, Raft and snapshots in your AWS, Hetzner, Google Cloud or DigitalOcean account. Your provider bills you for the servers, with no markup.',
   },
 ]
 
@@ -133,7 +141,7 @@ const homeFaqs = [
         </a>
       </div>
       <p class="mt-3 text-fg-soft text-xs">
-        No credit card required · 100k docs and 100k searches/mo free · MIT open-source engine · <a href="/demo" class="text-link underline underline-offset-2 hover:text-link-hover">Try the full demo</a>
+        No credit card required · {{ freeAllowance }} free · MIT open-source engine · <a href="/demo" class="text-link underline underline-offset-2 hover:text-link-hover">Try the full demo</a>
       </p>
 
       <dl class="grid gap-4 grid-cols-2 sm:grid-cols-4 mt-8 pt-6 border-line border-t">
@@ -324,7 +332,7 @@ const homeFaqs = [
     <div class="flex flex-wrap gap-4 items-end justify-between">
       <div class="max-w-2xl">
         <h2 id="byoc-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Choose your cloud. We provision and tune it in your account.</h2>
-        <p class="mt-3 text-fg-muted text-lg">Start free on our shared pool, or pay a flat $19 or $29/month subscription (like Laravel Forge) and connect your own AWS, Hetzner, Google Cloud or DigitalOcean account with 0% compute markup.</p>
+        <p class="mt-3 text-fg-muted text-lg">On a paid plan, connect your own AWS, Hetzner, Google Cloud or DigitalOcean account. SearchHQ bills a fee per node-hour, and your provider bills you for the servers directly with no markup.</p>
       </div>
       <a href="/pricing#calculator" class="inline-flex gap-2 items-center px-4 py-2.5 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">
         Estimate my cloud bill
