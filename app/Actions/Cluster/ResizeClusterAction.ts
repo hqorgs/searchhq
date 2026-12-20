@@ -3,6 +3,7 @@ import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
 import Cluster from '../../Models/Cluster'
 import { auditCluster } from '../../Support/audit'
+import { requireTeamFeature } from '../../Support/plan-features'
 import { buildClusterPlan, findClusterSize, findTeamCluster, parseClusterPlan, presentCluster, validateConsensusMode, validateReplicas } from '../../Support/clusters'
 
 export default new Action({
@@ -22,6 +23,9 @@ export default new Action({
       ? validateConsensusMode(request.get('consensus'))
       : (prevPlan?.consensus?.mode ?? 'single-writer')
     const replicas = request.get('replicas') !== undefined ? validateReplicas(request.get('replicas')) : Number(cluster.replicas ?? 0)
+    // Changing a Raft cluster, or turning one into Raft, needs the plan feature.
+    if (consensus === 'raft')
+      await requireTeamFeature(Number(cluster.team_id), 'raft_quorum')
 
     const plan = buildClusterPlan({
       action: 'resize',

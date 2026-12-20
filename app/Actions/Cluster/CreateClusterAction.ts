@@ -3,6 +3,7 @@ import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import Cluster from '../../Models/Cluster'
 import { auditCluster } from '../../Support/audit'
+import { requireTeamFeature } from '../../Support/plan-features'
 import { buildClusterPlan, clusterHostname, findClusterProvider, findClusterRegion, findClusterSize, presentCluster, uniqueClusterSlug, validateClusterVersion, validateConsensusMode, validateProxyEngine, validateReplicas } from '../../Support/clusters'
 import { requireTeamId } from '../../Support/projects'
 
@@ -29,6 +30,9 @@ export default new Action({
     const providerSpec = findClusterProvider(providerParam, regionSpec.id)
     const proxyEngine = validateProxyEngine(request.get('proxy_engine'))
     const consensus = validateConsensusMode(request.get('consensus'))
+    // A Raft quorum is a plan feature of its own, above `byoc_clusters` (routes/api.ts).
+    if (consensus === 'raft')
+      await requireTeamFeature(teamId, 'raft_quorum')
     const replicas = validateReplicas(request.get('replicas') ?? (consensus === 'raft' ? 2 : 0))
     const version = validateClusterVersion(request.get('version') ?? '0.1.1')
     const slug = await uniqueClusterSlug(teamId, name)

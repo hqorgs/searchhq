@@ -22,7 +22,43 @@ describe('S3 dedicated clusters & S5 billing', () => {
     alice = a.user
     bob = b.user
     aliceTeam = a.teamId
+    // Dedicated clusters and Raft are plan features (routes/api.ts): Growth has both.
+    await changeTeamPlan(aliceTeam, 'growth')
   }, 60_000)
+
+  it('keeps clusters and spend caps off plans that do not include them', async () => {
+    // Bob's team is on Free.
+    const refused = await actingAs(bob).post('/api/clusters', { name: 'Free Cluster', size: 's-2vcpu-4gb', region: 'fsn1' })
+    expect(refused.status).toBe(402)
+    const body = await refused.json<any>()
+    expect(String(body.message ?? body.error)).toContain('Pool Starter')
+    // Seeing clusters is not a plan feature.
+    expect((await actingAs(bob).get('/api/clusters')).status).toBe(200)
+    expect((await actingAs(bob).patch('/api/billing/spend-cap', { spend_cap_cents: 5000 })).status).toBe(402)
+
+    // The dashboard reads the plan to show the gate instead of a form that fails.
+    const ctx = (await (await actingAs(bob).get('/api/team')).json<any>()).data
+    expect(ctx.plan.tier).toBe('free')
+    expect(ctx.plan.features).toContain('audit_log')
+    expect(ctx.plan.features).not.toContain('byoc_clusters')
+    expect((await actingAs(bob).get('/api/audit-log')).status).toBe(200)
+  })
+
+  it('needs Growth for a Raft quorum', async () => {
+    const carol = await owner('ClusterCarol')
+    await changeTeamPlan(carol.teamId, 'starter')
+    const raft = await actingAs(carol.user).post('/api/clusters', { name: 'Raft On Starter', size: 'm-4vcpu-8gb', region: 'us-east-1', consensus: 'raft' })
+    expect(raft.status).toBe(402)
+    const single = await actingAs(carol.user).post('/api/clusters', { name: 'Single On Starter', size: 's-2vcpu-4gb', region: 'fsn1' })
+    expect(single.status).toBe(201)
+    const { data: cluster } = await single.json<any>()
+    expect((await actingAs(carol.user).post(`/api/clusters/${cluster.id}/resize`, { consensus: 'raft', replicas: 2 })).status).toBe(402)
+
+    // A team that moves down a plan can still remove what it has.
+    await changeTeamPlan(carol.teamId, 'free')
+    expect((await actingAs(carol.user).post(`/api/clusters/${cluster.id}/resize`, { size: 'm-4vcpu-8gb' })).status).toBe(402)
+    expect((await actingAs(carol.user).delete(`/api/clusters/${cluster.id}`)).status).toBe(200)
+  })
 
   it('provisions, resizes, replaces, exposes status page, and destroys a dedicated cluster', async () => {
     const created = await actingAs(alice).post('/api/clusters', {
@@ -165,6 +201,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
   })
 
   it('marks paid subscription tiers as coming soon on API while billing engine syncs quotas, spend cap and ops alert', async () => {
+    await changeTeamPlan(aliceTeam, 'free')
     const proj = await (await actingAs(alice).post('/api/projects', { name: 'Billing Demo' })).json<any>()
     const nsBefore = await PoolNamespace.where('project_id', Number(proj.data.id)).first()
     expect(nsBefore?.planTier).toBe('free')

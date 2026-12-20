@@ -49,5 +49,7 @@ export default defineMiddleware({
   'verified': 'EnsureEmailIsVerified',
   'csrf': 'Csrf',
   'compress': 'Compress',
+  // `plan:<feature>`: the current team's plan includes it (app/Middleware/Plan.ts).
+  'plan': 'Plan',
   // Add more middleware aliases here
 })

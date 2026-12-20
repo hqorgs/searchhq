@@ -61,13 +61,16 @@ route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
 })
 
 // Dedicated zig-search clusters (ts-cloud lifecycle: create, resize, replace,
-// destroy, and per-cluster health status).
+// destroy, and per-cluster health status). Creating and changing one needs a
+// plan with `byoc_clusters` (402 otherwise); listing, status and destroying
+// do not, so a team that moved to a smaller plan can still see and remove
+// what it has.
 route.group({ prefix: '/clusters', middleware: ['auth', 'team'] }, () => {
   route.get('/', 'Actions/Cluster/ListClustersAction').middleware(teamCan('keys.view'))
-  route.post('/', 'Actions/Cluster/CreateClusterAction').middleware(teamCan('clusters.manage'))
+  route.post('/', 'Actions/Cluster/CreateClusterAction').middleware([teamCan('clusters.manage'), 'plan:byoc_clusters'])
   route.get('/{cluster}', 'Actions/Cluster/GetClusterAction').middleware(teamCan('keys.view'))
-  route.post('/{cluster}/resize', 'Actions/Cluster/ResizeClusterAction').middleware(teamCan('clusters.manage'))
-  route.post('/{cluster}/replace', 'Actions/Cluster/ReplaceClusterAction').middleware(teamCan('clusters.manage'))
+  route.post('/{cluster}/resize', 'Actions/Cluster/ResizeClusterAction').middleware([teamCan('clusters.manage'), 'plan:byoc_clusters'])
+  route.post('/{cluster}/replace', 'Actions/Cluster/ReplaceClusterAction').middleware([teamCan('clusters.manage'), 'plan:byoc_clusters'])
   route.delete('/{cluster}', 'Actions/Cluster/DestroyClusterAction').middleware(teamCan('clusters.manage'))
   route.get('/{cluster}/status', 'Actions/Cluster/ClusterStatusAction').middleware(teamCan('keys.view'))
 })
@@ -86,7 +89,7 @@ route.get('/openapi.json', 'Actions/OpenApiAction')
 route.group({ prefix: '/billing', middleware: ['auth', 'team'] }, () => {
   route.get('/', 'Actions/Billing/BillingSummaryAction')
   route.post('/plan', 'Actions/Billing/UpdatePlanAction').middleware(teamCan('billing.manage'))
-  route.patch('/spend-cap', 'Actions/Billing/UpdateSpendCapAction').middleware(teamCan('billing.manage'))
+  route.patch('/spend-cap', 'Actions/Billing/UpdateSpendCapAction').middleware([teamCan('billing.manage'), 'plan:spend_caps'])
   route.get('/invoices', 'Actions/Billing/ListInvoicesAction')
 })
 
