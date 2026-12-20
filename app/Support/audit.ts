@@ -77,6 +77,25 @@ export async function auditCluster(
   })
 }
 
+/**
+ * File a post-deploy index sync in its project's team log. The key that
+ * reported it is named by its hint only.
+ */
+export async function auditIndexSync(
+  project: { id: unknown, uuid: unknown, slug?: unknown, team_id?: unknown, teamId?: unknown },
+  key: Pick<ApiKeyRecord, 'id' | 'uuid' | 'hint'>,
+  sync: { id: string, deploymentId: string | null, commitSha: string | null },
+): Promise<void> {
+  await logActivity({
+    type: 'project.index_synced',
+    description: 'A deploy reported an index sync',
+    subject: { type: 'Project', id: Number(project.id) },
+    teamId: Number(project.team_id ?? project.teamId),
+    properties: { sync: sync.id, project: project.uuid, slug: project.slug ?? null, deployment: sync.deploymentId, commit: sync.commitSha, key: key.uuid, hint: key.hint },
+    changes: null,
+  })
+}
+
 /** File a billing plan or spend-cap change in its team's audit log. */
 export async function auditBilling(
   event: BillingEvent,

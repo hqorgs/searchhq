@@ -1,0 +1,156 @@
+<script server>
+/**
+ * The approve page for `buddy hq:connect searchhq`, on the marketing layout.
+ * Never indexed: it only means something with a live code in its URL.
+ */
+const pageTitle = 'Connect an app'
+const pageDescription = 'Approve a SearchHQ connection request from your terminal.'
+const canonicalPath = '/cli/connect'
+const noindex = true
+</script>
+
+<script client>
+import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
+import { withConnectReturn } from '@stacksjs/hq/connect-return'
+
+/**
+ * The approve page for `buddy hq:connect searchhq` (routes/hq.ts). The CLI
+ * opens it with the code it was issued; a signed-in person types the
+ * confirmation code their terminal shows, and the CLI collects the project's
+ * keys on its next poll. Loading the page creates nothing: only the button
+ * does.
+ *
+ * The confirmation code is deliberately not shown here. A page that displayed
+ * it could be agreed with by somebody who was sent the link and has no
+ * terminal at all.
+ */
+const code = new URLSearchParams(useRoute().query).get('code') || ''
+const status = state('loading') // loading | signed-out | invalid | ready | connected
+const appName = state('')
+const connected = state('')
+const confirm = state('')
+const error = state('')
+const busy = state(false)
+
+// Signing in comes straight back here, where the confirmation code is asked
+// for. A sign-in that ended on the dashboard would read as the connect having
+// worked, and the terminal would be left waiting.
+const signInHref = withConnectReturn('/login', code)
+const registerHref = withConnectReturn('/register', code)
+
+async function describe(): Promise<void> {
+  if (!code) {
+    status.set('invalid')
+    return
+  }
+  try {
+    const res = await fetch(`/api/cli/connect/${encodeURIComponent(code)}/describe`, { credentials: 'same-origin' })
+    if (res.status === 401) {
+      status.set('signed-out')
+      return
+    }
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok || !data.app) {
+      status.set('invalid')
+      return
+    }
+    appName.set(String(data.app))
+    status.set('ready')
+  }
+  catch {
+    status.set('invalid')
+  }
+}
+
+// Somebody who signs in elsewhere (another tab, a password manager's window)
+// comes back to a page still asking them to sign in, and nothing on it says a
+// refresh would move it on. Coming back to the tab asks again. The tab becoming
+// visible, not the window gaining focus: focus also fires on the mouse-down of
+// a click that arrives from another app.
+useEventListener('visibilitychange', (event: Event) => {
+  if ((event.target as Document | null)?.visibilityState === 'visible' && status() === 'signed-out')
+    describe()
+})
+
+async function approve(event: Event): Promise<void> {
+  event.preventDefault()
+  if (busy())
+    return
+  const typed = confirm().trim()
+  if (!typed) {
+    error.set('Enter the confirmation code your terminal is showing.')
+    return
+  }
+  busy.set(true)
+  error.set('')
+  try {
+    const res = await fetch(`/api/cli/connect/${encodeURIComponent(code)}/approve`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: withCsrfHeader({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ confirm: typed }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.status === 401) {
+      status.set('signed-out')
+      return
+    }
+    if (!res.ok) {
+      error.set(data.error || 'Could not approve the connection.')
+      return
+    }
+    connected.set(data.project?.name || appName())
+    status.set('connected')
+  }
+  catch {
+    error.set('Something went wrong. Please try again.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+describe()
+</script>
+
+@extends('default')
+@section('content')
+  <main class="flex items-center justify-center px-6 py-16 min-h-[70dvh]">
+    <div class="max-w-md w-full">
+      <p :if="status() === 'loading'" class="text-center text-fg-muted text-sm">Checking the connection request…</p>
+
+      <div :if="status() === 'signed-out'" class="text-center">
+        <h1 class="font-semibold text-2xl text-fg tracking-tight">Sign in to connect your app</h1>
+        <p class="mt-3 text-fg-muted text-sm">Your terminal is waiting for you to approve this connection. Sign in and you will come straight back here to enter the confirmation code it is showing.</p>
+        <div class="flex flex-col gap-3 mt-6">
+          <a :href="signInHref" class="block py-2.5 w-full font-semibold text-accent-ink text-center text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Sign in</a>
+          <a :href="registerHref" class="block py-2.5 w-full font-medium text-center text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Create an account</a>
+        </div>
+      </div>
+
+      <div :if="status() === 'invalid'" class="text-center">
+        <h1 class="font-semibold text-2xl text-fg tracking-tight">This link is no longer valid</h1>
+        <p class="mt-3 text-fg-muted text-sm">A connection request lasts ten minutes and can be approved once. Run the connect command again to get a new one.</p>
+      </div>
+
+      <div :if="status() === 'connected'" class="text-center" role="status">
+        <h1 class="font-semibold text-2xl text-fg tracking-tight">Connected</h1>
+        <p class="mt-3 text-fg-muted text-sm">{{ connected() }} is connected to SearchHQ. You can close this tab and return to your terminal.</p>
+      </div>
+
+      <div :if="status() === 'ready'">
+        <div class="mb-6 text-center">
+          <h1 class="font-semibold text-2xl text-fg tracking-tight">Connect {{ appName() }} to SearchHQ?</h1>
+          <p class="mt-3 text-fg-muted text-sm">This creates a project called {{ appName() }} in your current team, or reuses the one it already has, and sends a new ingest key and read key for it to the terminal that asked. You can revoke them on the project's API keys page.</p>
+        </div>
+        <div :if="error()" role="alert" class="mb-4 px-3 py-2 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-control">{{ error() }}</div>
+        <form @submit="approve">
+          <label for="connect-confirm" class="block mb-1.5 font-medium text-fg-muted text-xs">Confirmation code from your terminal</label>
+          <input id="connect-confirm" name="confirm" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABC-DEF" :model="confirm" class="mb-4 px-3.5 py-2.5 w-full font-mono text-center text-fg text-sm tracking-[0.2em] uppercase bg-surface border border-border rounded-control" aria-describedby="connect-confirm-help">
+          <button type="submit" :disabled="busy()" class="py-2.5 w-full font-semibold text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">{{ busy() ? 'Connecting…' : 'Approve connection' }}</button>
+        </form>
+        <p id="connect-confirm-help" class="mt-4 text-center text-fg-muted text-xs">The command you ran printed this code. If you did not just run a connect command yourself, or you were sent this link, close this page.</p>
+      </div>
+    </div>
+  </main>
+@endsection
