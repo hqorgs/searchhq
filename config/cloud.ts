@@ -132,6 +132,10 @@ export const tsCloud: TsCloudConfig = {
       preStart: [
         'bun install --frozen-lockfile',
         'bun node_modules/@stacksjs/buddy/dist/cli.js migrate',
+        // `migrate` succeeds with nothing to apply, so check it built what the
+        // models need (app/Commands/MigrateVerify.ts); a failure here keeps
+        // the previous release live.
+        'bun node_modules/@stacksjs/buddy/dist/cli.js migrate:verify',
       ],
       env: {
         APP_ENV: 'production',
