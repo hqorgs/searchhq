@@ -12,7 +12,7 @@ const root = join(import.meta.dir, '../..')
 describe('migration corpus', () => {
   it('reads each model table, following re-exported framework models', () => {
     const tables = modelTables(root)
-    for (const table of ['users', 'errors', 'activities', 'hq_connect_codes', 'teams', 'projects', 'team_billings'])
+    for (const table of ['users', 'errors', 'activities', 'hq_connect_codes', 'teams', 'projects', 'team_billings', 'subscriptions'])
       expect(tables, table).toContain(table)
   })
 
