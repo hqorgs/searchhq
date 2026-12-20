@@ -3,7 +3,7 @@
   Props: `title` and `body`, each with a default. --}}
 <script server>
 export const title = $props.title || 'Deploy fast on-disk search in minutes'
-export const body = $props.body || 'Start on the free shared pool with no credit card required, or pay a flat $19 or $29/mo subscription and let SearchHQ provision tuned zig-search clusters inside your own AWS, Hetzner, GCP or DigitalOcean account.'
+export const body = $props.body || 'Start on the free shared pool with no credit card required. When you outgrow it, paid plans add more searches and dedicated zig-search clusters inside your own AWS, Hetzner, GCP or DigitalOcean account.'
 </script>
 
 <section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="cta-title">

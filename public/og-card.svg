@@ -49,7 +49,7 @@
 
   <!-- Subcopy -->
   <text x="80" y="408" fill="#a1a1aa" font-size="23" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">Drop-in Typesense &amp; Meilisearch APIs · Quantized HNSW vectors · Free shared pool</text>
-  <text x="80" y="442" fill="#a1a1aa" font-size="23" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">or flat $19/$29/mo BYOC provisioning into AWS, Hetzner, GCP &amp; DigitalOcean.</text>
+  <text x="80" y="442" fill="#a1a1aa" font-size="23" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif">or dedicated clusters in your own AWS, Hetzner, GCP &amp; DigitalOcean account.</text>
 
   <!-- Bottom feature chips -->
   <g transform="translate(80, 498)" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="15" font-weight="600">

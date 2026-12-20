@@ -17,8 +17,13 @@
 - Meilisearch-compatible API (`/indexes/*`, `/multi-search`, all 15 `/settings/*` endpoints including `localized-attributes`, `_formatted` highlights, async `/tasks/*`, HS256 JWT tenant tokens)
 
 ## Pricing & Hosting
-- **Free ($0/mo)**: Managed shared multi-tenant pool (100k docs, 100k searches/mo, 10 req/s).
-- **Hobby ($19/mo) · Pro ($29/mo) · Business ($99/mo)** (or 20% off billed annually): Flat Forge/Vapor-style subscription; SearchHQ provisions kernel-tuned clusters directly into your own AWS (Graviton ARM64), Hetzner, GCP, or DigitalOcean account with 0% compute markup.
+Current prices: https://searchhq.org/pricing (the figures below follow config/searchhq.ts).
+- **Free ($0/mo)**: Shared multi-tenant pool. 50,000 documents in 5 collections, 50,000 searches/mo, 10 searches/s. Hard limits, never billed.
+- **Pool Starter ($29/mo)**: 1M searches/mo included, then $1.50 per 100k. 1M documents, 25 collections. Adds spend caps and dedicated clusters.
+- **Pool Growth ($99/mo)**: 5M searches/mo included, then $1.00 per 100k. 10M documents, 100 collections. Adds multi-writer Raft clusters.
+- **Pool Scale ($299/mo)**: 25M searches/mo included, then $0.60 per 100k. 50M documents, 500 collections. Adds priority support.
+- **Dedicated clusters** (paid plans): SearchHQ provisions tuned zig-search clusters in your own AWS (Graviton ARM64), Hetzner, GCP or DigitalOcean account, billed per node-hour from $0.10. Your provider bills you for the servers directly with no markup.
+- Paid plans are coming soon; Free is live today.
 
 ## Key Links
 - Home: https://searchhq.org/
