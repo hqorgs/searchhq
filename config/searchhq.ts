@@ -3,6 +3,24 @@
  * dedicated cluster sizes/regions, and what each team role may do.
  * Read as `config.searchhq`.
  */
+/**
+ * What a plan unlocks, cumulatively: each tier has every feature of the tiers
+ * below it. `config/saas.ts` lists these on each plan, and the `plan:<feature>`
+ * route middleware (app/Middleware/Plan.ts) enforces them.
+ *
+ * - `byoc_clusters`: create, resize and replace dedicated clusters.
+ * - `spend_caps`: set a monthly spend cap (only a plan with overage can spend).
+ * - `raft_quorum`: multi-writer Raft clusters.
+ * - `audit_log`: the team audit log, on every plan.
+ */
+const FREE_FEATURES = ['shared_pool', 'native_api', 'typesense_api', 'meilisearch_api', 'vectors', 'stemming', 'audit_log'] as const
+const STARTER_FEATURES = [...FREE_FEATURES, 'byoc_clusters', 'spend_caps'] as const
+const GROWTH_FEATURES = [...STARTER_FEATURES, 'raft_quorum'] as const
+const SCALE_FEATURES = [...GROWTH_FEATURES, 'priority_support'] as const
+
+/** Every feature a plan can include. */
+export type PlanFeature = typeof SCALE_FEATURES[number]
+
 const searchhq = {
   keys: {
     /** The overlap a rotation gets when it names none. */
@@ -48,6 +66,7 @@ const searchhq = {
         includedSearches: 50_000,
         overageCentsPer100k: 0,
         allowOverage: false,
+        features: FREE_FEATURES as readonly PlanFeature[],
       },
       starter: {
         id: 'starter',
@@ -60,6 +79,7 @@ const searchhq = {
         includedSearches: 1_000_000,
         overageCentsPer100k: 150,
         allowOverage: true,
+        features: STARTER_FEATURES as readonly PlanFeature[],
       },
       growth: {
         id: 'growth',
@@ -72,6 +92,7 @@ const searchhq = {
         includedSearches: 5_000_000,
         overageCentsPer100k: 100,
         allowOverage: true,
+        features: GROWTH_FEATURES as readonly PlanFeature[],
       },
       scale: {
         id: 'scale',
@@ -84,6 +105,7 @@ const searchhq = {
         includedSearches: 25_000_000,
         overageCentsPer100k: 60,
         allowOverage: true,
+        features: SCALE_FEATURES as readonly PlanFeature[],
       },
     },
   },
