@@ -8,7 +8,7 @@ import { clearOpsAlerts, listRecentOpsAlerts, sendOpsAlert } from '../../app/Sup
 import desktopConfig from '../../config/desktop'
 import mobileConfig from '../../config/mobile'
 import searchhqConfig from '../../config/searchhq'
-import { benchmarkRun } from '../../resources/data/benchmarks'
+import { benchmarkRun, mapshqRun } from '../../resources/data/benchmarks'
 import { docPages } from '../../resources/data/docs'
 
 async function renderView(view: string, params: Record<string, string> = {}) {
@@ -24,6 +24,17 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
     expect(html).toContain(benchmarkRun.command)
     expect(html).toContain('One-letter last word')
     expect(html).toContain('Vector ANN benchmark')
+  })
+
+  it('renders the MapsHQ release run beside the gates it is measured against', async () => {
+    const { status, html } = await renderView('benchmarks.stx')
+    expect(status).toBe(200)
+    expect(html).toContain(`data-dataset="${mapshqRun.dataset.name}"`)
+    expect(html).toContain(`${mapshqRun.dataset.documents.toLocaleString()} real streets`)
+    expect(html).toContain('Typesense 30.2')
+    expect(html).toContain(`zig-search measured (${mapshqRun.release})`)
+    expect(html).toContain(`${mapshqRun.engines[0].importDocsPerSec.toLocaleString()} docs/s`)
+    expect(mapshqRun.engines.map(e => e.engine)).toEqual(['zig-search', 'zig-search (Typesense API)', 'Typesense'])
   })
 
   it('renders /demo and answers live prefix, typo and faceted queries via /api/demo/search', async () => {
