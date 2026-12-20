@@ -1,0 +1,13 @@
+-- The table the HQ service needs (`buddy make:hq-service`).
+--
+-- hq_connect_codes: pending and approved `buddy hq:connect` attempts, from
+--   `connectCodesMigrationSql()` in `@stacksjs/hq/service`. No secret is at
+--   rest: `code_hash` is the SHA-256 of the code the CLI holds and
+--   `sealed_grant` is the keys encrypted under a key derived from it.
+--
+-- The scaffold's `hq_projects` and `usage_counters` are left out: a connect
+-- lands on the team's own `projects` row, and usage comes from
+-- `team_billings` and the pool namespace (app/Hq/service.ts). The keys
+-- themselves are rows of `api_keys`, which `buddy migrate` creates with the
+-- other auth tables.
+CREATE TABLE IF NOT EXISTS hq_connect_codes (code_hash CHAR(64) NOT NULL,app VARCHAR(64) NOT NULL,status VARCHAR(16) NOT NULL,sealed_grant TEXT,claim CHAR(36),failed_attempts INTEGER NOT NULL DEFAULT 0,expires_at BIGINT NOT NULL,PRIMARY KEY (code_hash));
