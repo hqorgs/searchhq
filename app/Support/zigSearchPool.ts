@@ -618,11 +618,24 @@ async function engineFetch(path: string, init: RequestInit & { apiKey: string })
   catch {
     parsed = { raw: text }
   }
-  if (!res.ok) {
-    const msg = parsed?.message || parsed?.error || `zig-search returned HTTP ${res.status}`
-    throw new HttpError(res.status >= 400 && res.status < 600 ? res.status : 502, String(msg))
-  }
+  if (!res.ok)
+    throw engineError(res.status, parsed?.message || parsed?.error || `zig-search returned HTTP ${res.status}`)
   return parsed
+}
+
+/**
+ * An engine failure as the API's caller should see it. A 401 or 403 means the
+ * control plane's own engine key was refused, never that the caller's session
+ * ended, so it is a 502 (a dashboard would otherwise sign the user out) with
+ * none of the engine's wording. Engine 5xx are 502 too; other 4xx keep their
+ * meaning (404, 409, 422, 429).
+ */
+export function engineError(status: number, message: string): HttpError {
+  if (status === 401 || status === 403)
+    return new HttpError(502, 'The search engine refused the request. Try again shortly.')
+  if (status >= 400 && status < 500)
+    return new HttpError(status, message)
+  return new HttpError(502, message)
 }
 
 function isLivePool(): boolean {
@@ -984,7 +997,7 @@ export async function listDocuments(
       signal: AbortSignal.timeout(ENGINE_FETCH_TIMEOUT_MS),
     })
     if (!res.ok)
-      throw new HttpError(res.status, `Could not list documents from "${collection}".`)
+      throw engineError(res.status, `Could not list documents from "${collection}".`)
     const text = await res.text()
     const documents = text.split('\n').map(l => l.trim()).filter(Boolean).map(l => JSON.parse(l))
     const next = res.headers.get('x-next') ?? undefined
