@@ -98,6 +98,13 @@ describe('restrictions', () => {
       expect(refusal({ type: 'search', allowedOrigins: [bad] })).toContain('rigin')
   })
 
+  it('refuses a wildcard over a public suffix, where anyone can register a subdomain', () => {
+    for (const bad of ['https://*.co.uk', 'https://*.com.au', 'https://*.github.io', 'https://*.vercel.app', 'https://*.pages.dev'])
+      expect(refusal({ type: 'search', allowedOrigins: [bad] })).toContain('public suffix')
+    for (const good of ['https://*.shop.co.uk', 'https://*.acme.github.io', 'https://*.example.com'])
+      expect(checkKeyRules(rules({ type: 'search', allowedOrigins: [good] })).allowedOrigins).toEqual([good])
+  })
+
   it('refuses addresses that are not addresses', () => {
     for (const bad of ['not-an-ip', '300.1.1.1', '203.0.113.0/33', '2001:db8::/129'])
       expect(refusal({ type: 'admin', allowedIps: [bad] })).toContain('not a valid IPv4/IPv6')

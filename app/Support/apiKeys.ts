@@ -148,6 +148,34 @@ function isValidIpv6(addr: string): boolean {
   return groups.length === 8 && groups.every(group => IPV6_HEXTET_RE.test(group))
 }
 
+/**
+ * Second-level labels that registries sell under a country code, as in
+ * example.co.uk or example.com.au: `*.co.uk` names every company in the UK.
+ */
+const COUNTRY_SECOND_LEVELS = new Set(['ac', 'co', 'com', 'edu', 'gen', 'go', 'gob', 'gov', 'ltd', 'me', 'mil', 'ne', 'net', 'nhs', 'nic', 'or', 'org', 'plc', 'sch'])
+
+/**
+ * Hosting suffixes where anyone can claim a subdomain: `*.github.io` would let
+ * every GitHub Pages site use the key. Not the whole Public Suffix List, the
+ * ones a customer is likely to type.
+ */
+const SHARED_HOSTING_SUFFIXES = new Set([
+  'amplifyapp.com', 'appspot.com', 'azurestaticapps.net', 'azurewebsites.net', 'blogspot.com', 'cloudfront.net',
+  'firebaseapp.com', 'fly.dev', 'github.io', 'gitlab.io', 'glitch.me', 'herokuapp.com', 'myshopify.com',
+  'netlify.app', 'ngrok-free.app', 'ngrok.io', 'onrender.com', 'pages.dev', 'repl.co', 's3.amazonaws.com',
+  'surge.sh', 'vercel.app', 'web.app', 'workers.dev', 'wordpress.com',
+])
+
+/** Whether `domain` is a suffix many unrelated owners register under. */
+function isPublicSuffix(domain: string): boolean {
+  const labels = domain.toLowerCase().split('.')
+  if (labels.length < 2)
+    return true
+  if (SHARED_HOSTING_SUFFIXES.has(domain.toLowerCase()))
+    return true
+  return labels.length === 2 && labels[1]!.length === 2 && COUNTRY_SECOND_LEVELS.has(labels[0]!)
+}
+
 function validateOrigin(origin: string): void {
   if (origin === '*' || origin === 'null')
     throw new HttpError(422, `Allowed origin "${origin}" is too broad; leave the list empty to allow any origin, or name a scheme and host such as https://app.example.com.`)
@@ -164,8 +192,8 @@ function validateOrigin(origin: string): void {
     throw new HttpError(422, `Allowed origin "${origin}" must use http:// or https://.`)
   if (parsed.username || parsed.password || parsed.search || parsed.hash || (parsed.pathname !== '/' && parsed.pathname !== ''))
     throw new HttpError(422, `Allowed origin "${origin}" must be an origin without path, query, or credentials.`)
-  if (origin.includes('*.') && parsed.hostname.split('.').length < 3)
-    throw new HttpError(422, `Wildcard origin "${origin}" must include a domain under the wildcard (e.g. https://*.example.com).`)
+  if (origin.includes('*.') && (parsed.hostname.split('.').length < 3 || isPublicSuffix(parsed.hostname.slice('sub.'.length))))
+    throw new HttpError(422, `Wildcard origin "${origin}" must include a domain you own under the wildcard (e.g. https://*.example.com), not a public suffix.`)
 }
 
 function validateIpOrCidr(entry: string): void {
