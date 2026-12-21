@@ -36,6 +36,9 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     expect(res.status).toBe(200)
     const { data } = await res.json<any>()
     expect(data.tier).toBe('free')
+    // The internal engine address is never shown to a team.
+    expect(data).not.toHaveProperty('endpoint')
+    expect(data.mode).toBe('in-process')
     expect(data.quotas.maxCollections).toBeGreaterThan(0)
     expect(data.quotas.maxDocuments).toBeGreaterThan(0)
     expect(data.quotas.searchesPerSecond).toBeGreaterThan(0)

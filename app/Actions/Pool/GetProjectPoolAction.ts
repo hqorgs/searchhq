@@ -19,7 +19,9 @@ export default new Action({
         namespace: record.namespace,
         tier: record.planTier,
         status: record.status,
-        endpoint: runtime.url || 'in-process://pool',
+        // Whether a live engine serves the project. Never its address: that is
+        // the internal pool URL, and customers reach search through this API.
+        mode: runtime.url ? 'live' : 'in-process',
         quotas: {
           maxCollections: usage.max_collections,
           maxDocuments: usage.max_documents,
