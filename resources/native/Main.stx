@@ -1,5 +1,23 @@
 <script client>
 // Craft native shell for macOS (AppKit + menu-bar status item) and iOS/Android.
+import {
+  desktopScheme,
+  onDesktopCommand,
+  onDesktopMessage,
+  onDesktopScheme,
+  openNativeSettingsWindow,
+  setNativeAppMenus,
+} from './desktop-sync'
+import { desktopTheme, selectedTheme } from './desktop/appearance'
+
+const scheme = state(desktopScheme())
+const lightThemeId = state(selectedTheme('light'))
+const darkThemeId = state(selectedTheme('dark'))
+const theme = derived(() => {
+  const s = scheme()
+  return desktopTheme(s, s === 'dark' ? darkThemeId() : lightThemeId())
+})
+
 const tab = state<'status' | 'usage' | 'alerts'>('status')
 const summary = state('Checking SearchHQ clusters...')
 const menuLabel = state('SearchHQ')
@@ -32,42 +50,141 @@ async function refresh(): Promise<void> {
   }
 }
 
-onMount(refresh)
+onMount(() => {
+  setNativeAppMenus([
+    {
+      title: 'Go',
+      items: [
+        { id: 'nav-status', label: 'Cluster Status', shortcut: 'cmd+1', icon: 'magnifyingglass.circle.fill' },
+        { id: 'nav-usage', label: 'Search Usage', shortcut: 'cmd+2', icon: 'chart.bar.fill' },
+        { id: 'nav-alerts', label: 'Alerts', shortcut: 'cmd+3', icon: 'bell.badge.fill' },
+        { separator: true },
+        { id: 'refresh', label: 'Refresh Telemetry', shortcut: 'cmd+r', icon: 'arrow.clockwise' },
+      ],
+    },
+  ])
+  const stopScheme = onDesktopScheme((next) => {
+    scheme.set(next)
+    lightThemeId.set(selectedTheme('light'))
+    darkThemeId.set(selectedTheme('dark'))
+  })
+  const stopCmd = onDesktopCommand((id) => {
+    if (id === 'settings')
+      openNativeSettingsWindow('general')
+    else if (id === 'refresh')
+      void refresh()
+    else if (id === 'nav-status')
+      tab.set('status')
+    else if (id === 'nav-usage')
+      tab.set('usage')
+    else if (id === 'nav-alerts')
+      tab.set('alerts')
+  })
+  const stopMsg = onDesktopMessage((msg) => {
+    if (msg.type === 'searchhq:theme') {
+      lightThemeId.set(selectedTheme('light'))
+      darkThemeId.set(selectedTheme('dark'))
+    }
+  })
+  void refresh()
+  return () => {
+    stopScheme()
+    stopCmd()
+    stopMsg()
+  }
+})
 </script>
 
-<View class="flex-1 flex-col gap-4 p-6" testID="main">
-  <View class="flex-row items-center justify-between">
-    <Text class="font-semibold text-[22px]" :text="'SearchHQ'" />
-    <Text class="text-[12px]" style="color: secondaryLabel" :text="menuLabel()" testID="menubar-label" />
-  </View>
-  <Text class="text-[13px]" style="color: secondaryLabel" :text="summary()" testID="main-status" />
+<DesktopWindow testID="main">
+  <DesktopLayout :style="theme().canvas">
+    <DesktopSidebar class="w-[220px] justify-between pt-[46px] pb-[14px] px-[12px]">
+      <View class="flex-col">
+        <View class="flex-row items-center justify-between mb-[12px] px-[8px]">
+          <View class="flex-row items-center gap-[8px]">
+            <Icon symbol="magnifyingglass.circle.fill" class="w-[15px] h-[15px]" :style="theme().link" />
+            <Text class="font-bold text-[15px]" :style="theme().text" :text="'SearchHQ'" />
+          </View>
+          <Text class="text-[10px]" :style="theme().caption" :text="menuLabel()" testID="menubar-label" />
+        </View>
 
-  <View class="flex-row gap-2">
-    <Button title="Status" @press="tab.set('status')" />
-    <Button title="Usage" @press="tab.set('usage')" />
-    <Button title="Alerts" @press="tab.set('alerts')" />
-    <Button title="Refresh" @press="refresh()" />
-  </View>
+        <DesktopSidebarList>
+          <DesktopSidebarItem class="h-[34px]" :style="tab() === 'status' ? theme().selection : theme().plain" @click="tab.set('status')">
+            <Image testID="sidebar-icon-status" source="bundle://sidebar/status.svg" class="shrink-0 h-[17px] w-[20px] rounded-[5px]" :style="theme().sidebarIcon" :accessibilityHidden="true" />
+            <DesktopSidebarLabel :style="tab() === 'status' ? theme().text : theme().sidebarText" :text="'Status'" />
+            <Text class="text-[10px]" :style="theme().caption" :text="'⌘1'" />
+          </DesktopSidebarItem>
 
-  <View :if="tab() === 'status'" class="flex-col gap-2" testID="panel-status">
-    <Text :if="clusters().length === 0" class="text-[13px]" style="color: secondaryLabel" :text="'No dedicated clusters provisioned. Shared pool active.'" />
-    <View :for="c in clusters()" class="flex-col p-3 rounded-lg" style="backgroundColor: controlBackground">
-      <Text class="font-semibold text-[14px]" :text="`${c.name} (${c.status})`" />
-      <Text class="text-[12px]" style="color: secondaryLabel" :text="`${c.region} · ${c.hostname}`" />
-    </View>
-  </View>
+          <DesktopSidebarItem class="h-[34px]" :style="tab() === 'usage' ? theme().selection : theme().plain" @click="tab.set('usage')">
+            <Image testID="sidebar-icon-usage" source="bundle://sidebar/usage.svg" class="shrink-0 h-[17px] w-[20px] rounded-[5px]" :style="theme().sidebarIcon" :accessibilityHidden="true" />
+            <DesktopSidebarLabel :style="tab() === 'usage' ? theme().text : theme().sidebarText" :text="'Usage'" />
+            <Text class="text-[10px]" :style="theme().caption" :text="'⌘2'" />
+          </DesktopSidebarItem>
 
-  <View :if="tab() === 'usage'" class="flex-col gap-2" testID="panel-usage">
-    <Text class="text-[14px]" :text="`Monthly searches: ${usage().monthlySearches.toLocaleString()}`" />
-    <Text class="text-[14px]" :text="`Active dedicated clusters: ${usage().activeClusters}`" />
-    <Text class="text-[14px]" :text="`Dedicated compute rate: $${(usage().dedicatedHourlyCents / 100).toFixed(2)}/hr`" />
-  </View>
+          <DesktopSidebarItem class="h-[34px]" :style="tab() === 'alerts' ? theme().selection : theme().plain" @click="tab.set('alerts')">
+            <Image testID="sidebar-icon-alerts" source="bundle://sidebar/alerts.svg" class="shrink-0 h-[17px] w-[20px] rounded-[5px]" :style="theme().sidebarIcon" :accessibilityHidden="true" />
+            <DesktopSidebarLabel :style="tab() === 'alerts' ? theme().text : theme().sidebarText" :text="'Alerts'" />
+            <View :if="alerts().length > 0" class="min-w-[18px] h-[18px] px-[5px] rounded-full items-center justify-center" :style="theme().primary">
+              <Text class="text-[10px] font-bold" :style="theme().onPrimary" :text="String(alerts().length)" />
+            </View>
+            <Text :if="alerts().length === 0" class="text-[10px]" :style="theme().caption" :text="'⌘3'" />
+          </DesktopSidebarItem>
+        </DesktopSidebarList>
+      </View>
 
-  <View :if="tab() === 'alerts'" class="flex-col gap-2" testID="panel-alerts">
-    <Text :if="alerts().length === 0" class="text-[13px]" style="color: secondaryLabel" :text="'No active alerts.'" />
-    <View :for="a in alerts()" class="flex-col p-3 rounded-lg" style="backgroundColor: controlBackground">
-      <Text class="font-semibold text-[13px]" :text="`[${a.severity}] ${a.subject}`" />
-      <Text class="text-[12px]" style="color: secondaryLabel" :text="a.message" />
-    </View>
-  </View>
-</View>
+      <View class="flex-col gap-[8px]">
+        <DesktopSidebarItem class="h-[32px]" :style="theme().plain" @click="openNativeSettingsWindow('general')">
+          <Icon symbol="gearshape.fill" class="w-[14px] h-[14px]" :style="theme().sidebarText" />
+          <DesktopSidebarLabel :style="theme().sidebarText" :text="'Settings'" />
+          <Text class="text-[10px]" :style="theme().caption" :text="'⌘,'" />
+        </DesktopSidebarItem>
+      </View>
+    </DesktopSidebar>
+
+    <DesktopPane testID="workspace" :style="theme().pane">
+      <View class="h-[48px] px-[24px] flex-row items-center justify-between border-b shrink-0" :style="{ borderColor: theme().hairline }">
+        <Text class="font-semibold text-[13px]" :style="theme().text" :text="tab() === 'status' ? 'Cluster Status' : (tab() === 'usage' ? 'Search Usage' : 'Alerts')" />
+        <Pressable class="flex-row items-center gap-[6px] h-[28px] px-[12px] rounded-full border" :style="theme().button" @click="refresh()">
+          <Icon symbol="arrow.clockwise" class="w-[12px] h-[12px]" :style="theme().text" />
+          <Text class="text-[12px] font-medium" :style="theme().text" :text="'Refresh'" />
+        </Pressable>
+      </View>
+
+      <ScrollView class="flex-1">
+        <View class="flex-col gap-[16px] p-[24px]">
+          <Text class="text-[13px]" :style="theme().secondary" :text="summary()" testID="main-status" />
+
+          <View :if="tab() === 'status'" class="flex-col gap-[10px]" testID="panel-status">
+            <Text :if="clusters().length === 0" class="text-[13px]" :style="theme().secondary" :text="'No dedicated clusters provisioned. Shared pool active.'" />
+            <View :for="c in clusters()" :key="c.name" class="flex-col gap-[3px] p-[14px] rounded-[12px] border" :style="theme().card">
+              <Text class="font-semibold text-[14px]" :style="theme().text" :text="`${c.name} (${c.status})`" />
+              <Text class="text-[12px]" :style="theme().secondary" :text="`${c.region} · ${c.hostname}`" />
+            </View>
+          </View>
+
+          <View :if="tab() === 'usage'" class="flex-row gap-[12px]" testID="panel-usage">
+            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
+              <Text class="text-[11px]" :style="theme().secondary" :text="'MONTHLY SEARCHES'" />
+              <Text class="font-bold text-[22px]" :style="theme().text" :text="usage().monthlySearches.toLocaleString()" />
+            </View>
+            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
+              <Text class="text-[11px]" :style="theme().secondary" :text="'ACTIVE CLUSTERS'" />
+              <Text class="font-bold text-[22px]" :style="theme().link" :text="String(usage().activeClusters)" />
+            </View>
+            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
+              <Text class="text-[11px]" :style="theme().secondary" :text="'DEDICATED COMPUTE'" />
+              <Text class="font-bold text-[22px]" :style="theme().good" :text="`$${(usage().dedicatedHourlyCents / 100).toFixed(2)}/hr`" />
+            </View>
+          </View>
+
+          <View :if="tab() === 'alerts'" class="flex-col gap-[10px]" testID="panel-alerts">
+            <Text :if="alerts().length === 0" class="text-[13px]" :style="theme().secondary" :text="'No active alerts.'" />
+            <View :for="a in alerts()" :key="a.id" class="flex-col gap-[3px] p-[14px] rounded-[12px] border" :style="theme().card">
+              <Text class="font-semibold text-[13px]" :style="theme().text" :text="`[${a.severity}] ${a.subject}`" />
+              <Text class="text-[12px]" :style="theme().secondary" :text="a.message" />
+            </View>
+          </View>
+        </View>
+      </ScrollView>
+    </DesktopPane>
+  </DesktopLayout>
+</DesktopWindow>

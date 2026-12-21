@@ -10,7 +10,15 @@ export default {
     appName: 'SearchHQ',
     bundleId: 'org.searchhq.desktop',
     agent: true,
-    nativeScreens: ['Main', 'Status', 'Usage', 'Alerts'],
-    window: { width: 1100, height: 720, minWidth: 720, minHeight: 480 },
+    nativeScreens: ['Main', 'Settings', 'Status', 'Usage', 'Alerts'],
+    assets: { sidebar: 'resources/desktop/sidebar' },
+    window: {
+      width: 1100,
+      height: 720,
+      minWidth: 720,
+      minHeight: 480,
+      titlebarStyle: 'transparent',
+      trafficLights: [16, 16],
+    },
   },
 } satisfies DesktopConfig

@@ -1,0 +1,116 @@
+<script client>
+import {
+  desktopScheme,
+  getAppVersionLabel,
+  getInitialWindowParam,
+  getLaunchAtLogin,
+  onDesktopMessage,
+  onDesktopScheme,
+  setLaunchAtLogin,
+} from './desktop-sync'
+import { desktopTheme, selectedTheme, selectTheme, themeOptions } from './desktop/appearance'
+
+const currentPane = state(getInitialWindowParam('pane') || 'general')
+const scheme = state(desktopScheme())
+const lightThemeId = state(selectedTheme('light'))
+const darkThemeId = state(selectedTheme('dark'))
+const lightThemes = themeOptions('light')
+const darkThemes = themeOptions('dark')
+const launchAtLogin = state(false)
+const appVersion = getAppVersionLabel()
+
+const theme = derived(() => {
+  const s = scheme()
+  return desktopTheme(s, s === 'dark' ? darkThemeId() : lightThemeId())
+})
+
+function pickTheme(mode: 'light' | 'dark', event: unknown): void {
+  const raw = (event && typeof event === 'object' && 'value' in event)
+    ? String((event as { value?: unknown }).value ?? '')
+    : String(event ?? '')
+  if (!raw)
+    return
+  selectTheme(mode, raw)
+  if (mode === 'dark')
+    darkThemeId.set(selectedTheme('dark'))
+  else
+    lightThemeId.set(selectedTheme('light'))
+}
+
+async function toggleLaunchAtLogin(nextVal: boolean): Promise<void> {
+  launchAtLogin.set(await setLaunchAtLogin(nextVal))
+}
+
+onMount(() => {
+  void getLaunchAtLogin().then(v => launchAtLogin.set(v))
+  const stopScheme = onDesktopScheme((next) => {
+    scheme.set(next)
+    lightThemeId.set(selectedTheme('light'))
+    darkThemeId.set(selectedTheme('dark'))
+  })
+  const stopMessages = onDesktopMessage((msg) => {
+    if (msg.type === 'searchhq:settings-pane' && typeof msg.pane === 'string' && msg.pane)
+      currentPane.set(msg.pane)
+    if (msg.type === 'searchhq:theme') {
+      lightThemeId.set(selectedTheme('light'))
+      darkThemeId.set(selectedTheme('dark'))
+    }
+  })
+  return () => {
+    stopScheme()
+    stopMessages()
+  }
+})
+</script>
+
+<SettingsWindow title="SearchHQ Settings" :pane="currentPane()" initialPane="general" storageKey="searchhq-settings" :theme="theme()">
+  <template #sidebar>
+    <SettingsSidebarGroup>
+      <SettingsSidebarItem id="general" label="General" symbol="gearshape.fill" tone="purple" keywords="appearance theme light dark login startup version" />
+      <SettingsSidebarItem id="clusters" label="Clusters & Shortcuts" symbol="magnifyingglass.circle.fill" tone="indigo" keywords="clusters pool shortcuts agent" />
+    </SettingsSidebarGroup>
+  </template>
+
+  <SettingsPane id="general" title="General" :active="true" keywords="appearance theme light dark login startup version">
+    <SettingsPaneHeader
+      symbol="magnifyingglass.circle.fill"
+      tone="purple"
+      title="SearchHQ Preferences"
+      description="Customize light and dark Rex themes and macOS startup behavior."
+    />
+
+    <SettingsGroup header="Appearance" footer="Applies immediately across all SearchHQ windows and follows macOS Light and Dark Mode.">
+      <SettingsRow label="Light theme" description="Used when macOS is in Light Mode." symbol="sun.max.fill" tone="orange" setting="light-theme" keywords="theme light appearance rex">
+        <Picker testID="light-theme" :options="lightThemes" :value="lightThemeId()" @change="pickTheme('light', $event)" />
+      </SettingsRow>
+      <SettingsRow label="Dark theme" description="Used when macOS is in Dark Mode." symbol="moon.fill" tone="indigo" setting="dark-theme" keywords="theme dark appearance rex">
+        <Picker testID="dark-theme" :options="darkThemes" :value="darkThemeId()" @change="pickTheme('dark', $event)" />
+      </SettingsRow>
+    </SettingsGroup>
+
+    <SettingsGroup header="Startup & About">
+      <SettingsRow label="Launch SearchHQ at login" description="Start SearchHQ automatically when you sign in to macOS." setting="launch-at-login" keywords="login startup">
+        <Switch variant="mac" :checked="launchAtLogin()" @change="toggleLaunchAtLogin($event)" />
+      </SettingsRow>
+      <SettingsRow label="Version" :description="appVersion" setting="version" keywords="version build" />
+    </SettingsGroup>
+  </SettingsPane>
+
+  <SettingsPane id="clusters" title="Clusters & Shortcuts" keywords="clusters shortcuts">
+    <SettingsPaneHeader
+      symbol="server.rack"
+      tone="indigo"
+      title="Cluster Telemetry & Shortcuts"
+      description="Keyboard navigation for dedicated clusters, monthly search usage, and alerts."
+    />
+
+    <SettingsGroup header="Keyboard Shortcuts">
+      <SettingsRow label="Switch sections" description="Jump directly between Status, Usage, and Alerts." setting="shortcut-sections">
+        <Text class="text-[12px] font-semibold" style="color: secondaryLabel" :text="'⌘1 - ⌘3'" />
+      </SettingsRow>
+      <SettingsRow label="Refresh clusters" description="Fetch latest cluster health, search counts, and alerts." setting="shortcut-refresh">
+        <Text class="text-[12px] font-semibold" style="color: secondaryLabel" :text="'⌘R'" />
+      </SettingsRow>
+    </SettingsGroup>
+  </SettingsPane>
+</SettingsWindow>
