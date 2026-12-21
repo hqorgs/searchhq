@@ -41,7 +41,10 @@ export const tsCloud: TsCloudConfig = {
 
   ssh: {
     hosts: [{ host: '184.197.11.148', user: 'ubuntu' }],
-    hostKey: 'accept-new',
+    // Strict: the keys are committed in storage/cloud/ssh/known_hosts, so a
+    // deploy refuses a host that presents any other key. A rebuilt server needs
+    // that file updated (ssh-keyscan, checked against the provider console).
+    hostKey: 'pin',
     // The deploy user is not root: remote scripts run through `sudo -n`.
     sudo: true,
   },

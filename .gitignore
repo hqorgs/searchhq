@@ -91,7 +91,12 @@ storage/framework/defaults/views/dashboard/.discovered-models.json
 # the holding page, and taking it back off is a `git rm` rather than a command.
 storage/framework/down
 storage/framework/coming-soon
-storage/cloud/
+storage/cloud/*
+# Except the production host's pinned SSH keys (config/cloud.ts `hostKey: 'pin'`):
+# committed so a fresh CI checkout refuses any other key instead of trusting it.
+!storage/cloud/ssh/
+storage/cloud/ssh/*
+!storage/cloud/ssh/known_hosts
 
 # Database dumps from `buddy db:backup`, which writes here by default. A dump is
 # every row the database holds, so committing one publishes the application's
