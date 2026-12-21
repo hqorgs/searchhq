@@ -2,6 +2,20 @@ import type { RealtimeConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
 
 /**
+ * Where the socket accepts browsers from. APP_URL may be a bare host
+ * (`searchhq.org`), so it gets a scheme; and production never falls back to a
+ * localhost origin, only to the app's own domain.
+ */
+function socketCorsOrigin(): string {
+  const configured = String(env.BROADCAST_CORS_ORIGIN || env.APP_URL || '').trim()
+  if (configured)
+    return /^https?:\/\//.test(configured) ? configured : `https://${configured}`
+  return env.APP_ENV === 'production'
+    ? `https://${env.APP_DOMAIN || 'searchhq.org'}`
+    : 'http://localhost:3000'
+}
+
+/**
  * **Realtime Configuration**
  *
  * This configuration defines all of your realtime options. Because Stacks is fully-typed,
@@ -114,7 +128,7 @@ export default {
     port: Number(env.BROADCAST_PORT || 6001),
     host: String(env.BROADCAST_HOST || 'localhost'),
     cors: {
-      origin: String(env.BROADCAST_CORS_ORIGIN || env.APP_URL || 'http://localhost:3000'),
+      origin: socketCorsOrigin(),
       methods: ['GET', 'POST'],
     },
   },
