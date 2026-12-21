@@ -25,6 +25,21 @@ The top findings in each section were checked by hand against the code.
 > - One estimator (`resources/data/pricing-estimate.ts`) serves the page and the tests. It charges what `app/Billing/billing.ts` does.
 > - The annual toggle is gone. Still open from 81: `register.stx` drops `?plan=`; every CTA links to `/register` for now.
 > - The home page, `CallToAction`, `public/llms.txt` and `public/og-card.svg` no longer quote the old plans. `llms.txt` is static, so it lists the tiers by hand and links `/pricing`.
+>
+> **Done 2026-12-20:** items 13-19 and 21-27, and item 20 in part.
+> - 13: `/api/status/{cluster}` and `/status/{cluster}` find a cluster by uuid only, never a deleted one, and show a redacted payload (`publicClusterStatus`: no hostname, provider, region, zones, version or peers). The status page is `noindex`.
+> - 14: snapshot buckets, GCP role ids and cluster labels use `<slug>-t<team>` (the hostname's first label), cut to each provider's limit with a hash.
+> - 15-17: archiving revokes the namespace's engine key (`DELETE /v1/keys/{id}`) instead of writing quotas of 0, which the engine reads as unlimited. Customer keys are revoked first, engine failures throw, and a suspended namespace refuses work until restored. `engine_admin_key` is encrypted at rest (`encrypted: true`); old plaintext rows still read and are encrypted on their next write.
+> - 18: `/api/desktop/*` needs sign-in and answers for the caller's team only. Platform alerts (backup drills) are never shown to a team. Production does not mount these routes.
+> - 19: engine 401/403 become a 502 with a generic message, and engine 5xx become 502 (`engineError`).
+> - 20 (partial): the page CSP is on in report-only mode. Enforcing it needs stx's reactive expressions precompiled, because they run through `new Function`, and each page checked in a browser.
+> - 21: cache, queue, failed-job, batch and realtime prefixes are `searchhq:*`, and `CACHE_PREFIX` is read.
+> - 22: `hostKey: 'pin'`, with the host's keys committed in `storage/cloud/ssh/known_hosts`.
+> - 23: security events are on in production (SQLite locks up with them locally). The password policy is 12 characters, a history of 5, and the breach check in production. `apiKeys.maxLifetime` stays off on purpose: a forced expiry would break customer integrations.
+> - 24: wildcard origins over a public suffix (`*.co.uk`, `*.github.io`, `*.vercel.app`, ...) are refused.
+> - 25: the pool response shows `mode` instead of the internal engine URL.
+> - 26: log redaction covers `key`, `ingestKey`, `readKey`, `confirmCode`, `sealedGrant` and the `X-SearchHQ-Key` header.
+> - 27: realtime CORS falls back to the app's own domain in production, never localhost.
 
 1. **H/S** `routes/hq.ts:113-123`: `POST /api/v1/indexes/sync` only checks that the header starts with `bearer `, so any token is accepted. Fix: verify the key with `verifyApiKey` and take the project from the key, not from the request body.
 2. **H/S** `routes/hq.ts:94-111`: CLI-connect approval is open to CSRF.
