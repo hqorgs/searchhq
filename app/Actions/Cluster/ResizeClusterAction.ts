@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
+import { repriceClusterSegment } from '../../Billing/billing'
 import Cluster from '../../Models/Cluster'
 import { auditCluster } from '../../Support/audit'
 import { requireTeamFeature } from '../../Support/plan-features'
@@ -48,12 +49,12 @@ export default new Action({
       memoryMb: sizeSpec.memoryMb,
       storageGb: sizeSpec.storageGb,
       hourlyCents: sizeSpec.hourlyCents,
-      status: 'healthy',
       planJson: JSON.stringify(plan),
-      lastHealthCheckAt: new Date().toISOString(),
     })
 
     const updated = await Cluster.find(cluster.id)
+    // Hours from here bill at the new size; the ones before keep the old price.
+    await repriceClusterSegment(updated ?? cluster)
     await auditCluster('resized', Number(cluster.team_id), updated ?? cluster, {
       properties: {
         replicas: plan.replicas,

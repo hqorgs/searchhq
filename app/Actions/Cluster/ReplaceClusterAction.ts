@@ -32,9 +32,7 @@ export default new Action({
 
     await cluster.update({
       version,
-      status: 'healthy',
       planJson: JSON.stringify(plan),
-      lastHealthCheckAt: new Date().toISOString(),
     })
 
     const updated = await Cluster.find(cluster.id)

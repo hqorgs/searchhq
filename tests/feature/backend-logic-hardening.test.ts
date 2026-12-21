@@ -8,7 +8,7 @@ import PoolNamespace from '../../app/Models/PoolNamespace'
 import Project from '../../app/Models/Project'
 import TeamBilling from '../../app/Models/TeamBilling'
 import { checkKeyRules } from '../../app/Support/apiKeys'
-import { buildClusterPlan, clusterHostname, generateClusterIamPolicy, validateClusterVersion } from '../../app/Support/clusters'
+import { buildClusterPlan, clusterHostname, generateClusterIamPolicy, markClusterRunning, validateClusterVersion } from '../../app/Support/clusters'
 import { clearOpsAlerts } from '../../app/Support/opsAlerts'
 import { configurePoolRuntime, createCollection, getNamespaceUsage, resetMemoryPool, searchCollection, upsertDocuments } from '../../app/Support/zigSearchPool'
 import { owner } from '../fixtures/accounts'
@@ -90,11 +90,10 @@ describe('Backend logic hardening', () => {
       expect(created.status).toBe(201)
       const { data: cluster } = await created.json<any>()
 
-      // Backdate cluster created_at to 90 days ago (before current periodStart)
+      // Running since 90 days ago, well before the current periodStart
       const row = await Cluster.where('uuid', cluster.id).first()
       expect(row).toBeDefined()
-      const ninetyDaysAgo = new Date(new Date(periodStart).getTime() - 90 * 86_400_000).toISOString()
-      await row!.update({ created_at: ninetyDaysAgo, createdAt: ninetyDaysAgo })
+      await markClusterRunning(row, new Date(new Date(periodStart).getTime() - 90 * 86_400_000))
 
       const refreshedBilling = await ensureTeamBilling(aliceTeam)
       const preview = await calculateInvoicePreview(refreshedBilling, aliceTeam)

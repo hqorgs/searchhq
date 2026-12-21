@@ -30,6 +30,7 @@ const permissionLabels: Record<Permission, string> = {
   'clusters.manage': 'Provision, resize, replace and delete dedicated clusters',
   'members.manage': 'Invite people, change roles and remove members',
   'audit.view': 'See the audit log',
+  'billing.view': 'See the plan, usage and invoices',
   'billing.manage': 'Change the plan, spend caps and billing details',
 }
 

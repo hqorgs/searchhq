@@ -10,11 +10,9 @@ import { schedule } from '@stacksjs/scheduler'
  * @see https://docs.stacksjs.com/scheduling
  */
 export default function (): void {
-  // Run a custom action every five minutes
-  // schedule.action('CleanupTempFiles').everyFiveMinutes()
-
-  // Run a shell command daily at midnight
-  // schedule.command('echo "Daily maintenance complete"').daily()
+  // Bill the searches customers' apps ran straight against the shared pool
+  // (app/Billing/usage-sync.ts). Only runs where a scheduler process does.
+  schedule.job('SyncPoolUsage').everyFiveMinutes()
 }
 
 process.on('SIGINT', () => {

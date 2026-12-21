@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
+import { closeClusterSegment } from '../../Billing/billing'
 import Cluster from '../../Models/Cluster'
 import { auditCluster } from '../../Support/audit'
 import { buildClusterPlan, findTeamCluster, parseClusterPlan, presentCluster } from '../../Support/clusters'
@@ -25,11 +26,13 @@ export default new Action({
         proxyEngine: prevPlan?.optimizations?.proxyEngine,
         version: String(cluster.version ?? 'latest'),
       })
+      const deletedAt = new Date()
       await cluster.update({
         status: 'deleted',
-        deletedAt: new Date().toISOString(),
+        deletedAt: deletedAt.toISOString(),
         planJson: JSON.stringify(plan),
       })
+      await closeClusterSegment(Number(cluster.id), deletedAt)
       await auditCluster('destroyed', Number(cluster.team_id), cluster, {
         properties: {
           region: String(cluster.region),

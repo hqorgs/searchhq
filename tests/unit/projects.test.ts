@@ -30,7 +30,7 @@ describe('team permissions', () => {
   })
 
   it('answers every permission for a role', () => {
-    expect(permissionsOf('viewer')).toEqual({ 'keys.view': true, 'keys.manage': false, 'projects.manage': false, 'clusters.manage': false, 'members.manage': false, 'audit.view': false, 'billing.manage': false })
+    expect(permissionsOf('viewer')).toEqual({ 'keys.view': true, 'keys.manage': false, 'projects.manage': false, 'clusters.manage': false, 'members.manage': false, 'audit.view': false, 'billing.view': false, 'billing.manage': false })
     expect(Object.values(permissionsOf('owner')).every(Boolean)).toBe(true)
   })
 })

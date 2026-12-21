@@ -24,6 +24,7 @@ interface BillingSummary {
   }
   availablePlans: PlanSpec[]
 }
+interface ClosedInvoice { id: string, status: string, periodStart: string, totalCents: number, lineItems: Array<{ description: string, quantity: number, unit: string, amountCents: number }> }
 
 const view = state('loading')
 const pageError = state('')
@@ -32,6 +33,8 @@ const actionError = state('')
 const busy = state(false)
 const permissions = state<Record<string, boolean>>({})
 const billing = state<BillingSummary | null>(null)
+const pastInvoices = state<ClosedInvoice[]>([])
+const role = state('')
 const capDollars = state('')
 
 const searchUsagePct = derived(() => {
@@ -43,6 +46,8 @@ const searchUsagePct = derived(() => {
 
 const routeInfo = useRoute()
 const canManage = (): boolean => permissions()['billing.manage'] === true
+// Paid tiers start with checkout (Stripe calls changeTeamPlan), never with a button here.
+const canSwitchTo = (tier: PlanSpec): boolean => tier.monthlyCents === 0
 // A spend cap is a plan feature (`spend_caps`): only a plan with overage can spend.
 const canCap = (): boolean => canManage() && (billing()?.plan.features ?? []).includes('spend_caps')
 
@@ -54,6 +59,19 @@ function money(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`
 }
 
+function monthOf(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? iso.slice(0, 7) : date.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+}
+
+function switchLabel(tier: PlanSpec): string {
+  if (tier.id === billing()?.plan.id)
+    return 'Current plan'
+  if (tier.comingSoon && !billing()?.paidTiersEnabled)
+    return 'Coming soon'
+  return canSwitchTo(tier) ? 'Switch plan' : 'Checkout coming soon'
+}
+
 async function load(): Promise<void> {
   const ctx = await send(settingsApi.teamContext())
   if (ctx.status !== 200) {
@@ -62,6 +80,11 @@ async function load(): Promise<void> {
     return
   }
   permissions.set(ctx.data.data.permissions || {})
+  role.set(String(ctx.data.data.role || ''))
+  if (permissions()['billing.view'] !== true) {
+    view.set('denied')
+    return
+  }
   const res = await send({ method: 'GET', path: '/api/billing' })
   if (res.status !== 200 || !res.data?.data) {
     pageError.set(responseMessage(res.data, 'Could not load billing summary.'))
@@ -70,6 +93,8 @@ async function load(): Promise<void> {
   }
   billing.set(res.data.data)
   capDollars.set(res.data.data.spendCapCents === null ? '' : String(res.data.data.spendCapCents / 100))
+  const invoices = await send({ method: 'GET', path: '/api/billing/invoices' })
+  pastInvoices.set(invoices.status === 200 && Array.isArray(invoices.data?.data) ? invoices.data.data.filter((invoice: ClosedInvoice) => invoice.status === 'closed') : [])
   view.set('ready')
 }
 
@@ -125,6 +150,10 @@ load()
 
 <p :if="view() === 'loading'" class="mt-6 text-fg-muted text-sm">Loading...</p>
 <div :if="view() === 'error'" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
+<div :if="view() === 'denied'" class="mt-6 p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-billing="denied" data-requires="billing.view">
+  <p>Billing is for the team's owners, admins and billing members.</p>
+  <p class="mt-1 text-fg-muted">You are {{ role() === 'admin' || role() === 'owner' ? 'an' : 'a' }} {{ role() }} of this team. <a href="/dashboard/members" class="text-link underline underline-offset-4 hover:text-link-hover">See what each role can do</a>.</p>
+</div>
 
 <div :if="view() === 'ready' && billing()" class="flex flex-col gap-6 mt-6">
   <div :if="actionError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ actionError() }}</div>
@@ -168,8 +197,8 @@ load()
           <p class="mt-1 font-semibold text-fg text-lg">{{ tier.comingSoon && !billing()!.paidTiersEnabled ? 'Coming soon' : `${money(tier.monthlyCents)}/mo` }}</p>
           <p class="mt-2 text-fg-muted text-xs">{{ tier.maxDocuments.toLocaleString() }} docs · {{ tier.searchesPerSecond }} qps</p>
         </div>
-        <button :if="canManage()" type="button" :disabled="busy() || tier.id === billing()!.plan.id || (tier.comingSoon && !billing()!.paidTiersEnabled)" @click="switchPlan(tier.id)" class="mt-4 px-3 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid rounded-control disabled:opacity-50">
-          {{ tier.id === billing()!.plan.id ? 'Current plan' : (tier.comingSoon && !billing()!.paidTiersEnabled ? 'Coming soon' : 'Switch plan') }}
+        <button :if="canManage()" type="button" :disabled="busy() || tier.id === billing()!.plan.id || !canSwitchTo(tier)" @click="switchPlan(tier.id)" class="mt-4 px-3 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid rounded-control disabled:opacity-50">
+          {{ switchLabel(tier) }}
         </button>
       </div>
     </div>
@@ -200,6 +229,24 @@ load()
           <td class="py-2.5 text-fg">{{ line.description }}</td>
           <td class="py-2.5 text-fg-muted text-right">{{ line.quantity }} {{ line.unit }}</td>
           <td class="py-2.5 font-mono text-fg text-right">{{ money(line.amountCents) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section :if="pastInvoices().length > 0" class="p-5 bg-panel border border-line rounded-panel" data-billing="past-invoices">
+    <h2 class="font-semibold text-fg text-sm">Past periods</h2>
+    <table class="mt-3 w-full text-sm">
+      <thead class="text-fg-muted text-left text-xs border-b border-line">
+        <tr>
+          <th class="py-2 font-medium">Month</th>
+          <th class="py-2 font-medium text-right">Total</th>
+        </tr>
+      </thead>
+      <tbody class="divide-line divide-y">
+        <tr :for="invoice in pastInvoices()">
+          <td class="py-2.5 text-fg">{{ monthOf(invoice.periodStart) }}</td>
+          <td class="py-2.5 font-mono text-fg text-right">{{ money(invoice.totalCents) }}</td>
         </tr>
       </tbody>
     </table>

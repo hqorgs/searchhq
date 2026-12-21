@@ -1,6 +1,9 @@
 import { Action } from '@stacksjs/actions/runtime'
+import { config } from '@stacksjs/config'
+import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
+import { calculateInvoicePreview, ensureTeamBilling } from '../../Billing/billing'
 import Cluster from '../../Models/Cluster'
 import { auditCluster } from '../../Support/audit'
 import { requireTeamFeature } from '../../Support/plan-features'
@@ -23,6 +26,16 @@ export default new Action({
     const name = String(request.get('name') ?? '').trim()
     if (!name)
       return response.error('A cluster name of 1 to 100 characters is required.', 422)
+
+    const live = (await Cluster.where('team_id', teamId).get()).filter((c: any) => !c.deletedAt && c.status !== 'deleted')
+    const maxPerTeam = config.searchhq.clusters.maxPerTeam
+    if (live.length >= maxPerTeam)
+      throw new HttpError(409, `A team can have ${maxPerTeam} dedicated clusters. Delete one to create another.`)
+
+    // A team at its spend cap gets no new hourly charges.
+    const billing = await ensureTeamBilling(teamId)
+    if ((await calculateInvoicePreview(billing, teamId)).capReached)
+      throw new HttpError(402, 'Your team has reached its monthly spend cap. Raise it in Billing to create a cluster.')
 
     const sizeSpec = findClusterSize(String(request.get('size')))
     const regionSpec = findClusterRegion(String(request.get('region')))
@@ -51,7 +64,6 @@ export default new Action({
       proxyEngine,
     })
 
-    const now = new Date().toISOString()
     const cluster = await Cluster.create({
       team_id: teamId,
       name,
@@ -65,9 +77,9 @@ export default new Action({
       hourlyCents: sizeSpec.hourlyCents,
       hostname,
       version,
-      status: 'healthy',
+      // Billing starts when a provisioner reports it running (markClusterRunning).
+      status: 'provisioning',
       planJson: JSON.stringify(plan),
-      lastHealthCheckAt: now,
     })
 
     await auditCluster('created', teamId, cluster, {

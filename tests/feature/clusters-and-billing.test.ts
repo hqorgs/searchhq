@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { actingAs, featureTest } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
-import { changeTeamPlan, recordSearchUsage } from '../../app/Billing/billing'
+import { changeTeamPlan, dedicatedCentsSoFar, ensureTeamBilling, recordSearchUsage } from '../../app/Billing/billing'
+import Cluster from '../../app/Models/Cluster'
 import PoolNamespace from '../../app/Models/PoolNamespace'
+import { markClusterRunning } from '../../app/Support/clusters'
 import { clearOpsAlerts, listRecentOpsAlerts } from '../../app/Support/opsAlerts'
 import { configurePoolRuntime, resetMemoryPool } from '../../app/Support/zigSearchPool'
 import { owner } from '../fixtures/accounts'
@@ -74,6 +76,10 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect(cluster.hourlyCents).toBe(20) // 10 cents × 2 nodes
     expect(cluster.plan.action).toBe('create')
     expect(cluster.plan.steps.length).toBeGreaterThanOrEqual(4)
+    // Nothing has brought its nodes up yet, so it is neither healthy nor billed.
+    expect(cluster.status).toBe('provisioning')
+    expect((await (await actingAs(alice).get('/api/billing')).json<any>()).data.upcomingInvoice.lineItems.some((l: any) => l.code === `cluster.${cluster.slug}`)).toBe(false)
+    await markClusterRunning(await Cluster.where('uuid', cluster.id).first())
 
     // Team isolation: Bob gets 404
     expect((await actingAs(bob).get(`/api/clusters/${cluster.id}`)).status).toBe(404)
@@ -229,8 +235,11 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect(nsAfter?.planTier).toBe('starter')
     expect(Number(nsAfter?.searchesPerSecond)).toBe(100)
 
-    // Set spend cap to $31.00 (3100 cents; starter base is 2900 cents, 1 overage block is 150 cents -> 3050 <= 3100)
-    const capRes = await actingAs(alice).patch('/api/billing/spend-cap', { spend_cap_cents: 3100 })
+    // The cap counts the dedicated cluster hours this team ran above, so it is
+    // set to the starter fee (2900) + one overage block (150) + those + 50 cents:
+    // room for one block and not two.
+    const dedicated = await dedicatedCentsSoFar(aliceTeam, await ensureTeamBilling(aliceTeam))
+    const capRes = await actingAs(alice).patch('/api/billing/spend-cap', { spend_cap_cents: 3100 + dedicated })
     expect(capRes.status).toBe(200)
 
     // Recording 1,050,000 searches pushes overage to 150 cents (total 3050 <= 3100 cap) -> allowed and invoiced

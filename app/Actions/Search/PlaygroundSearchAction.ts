@@ -1,7 +1,8 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
-import { recordSearchUsage } from '../../Billing/billing'
+import { recordSearchUsage, releaseSearchUsage } from '../../Billing/billing'
+import { notePlaygroundSearch } from '../../Billing/usage-sync'
 import SearchQueryLog from '../../Models/SearchQueryLog'
 import { findTeamProject } from '../../Support/projects'
 import { searchCollection } from '../../Support/zigSearchPool'
@@ -33,11 +34,23 @@ export default new Action({
     const hybrid = request.get('hybrid') && typeof request.get('hybrid') === 'object' ? request.get('hybrid') : undefined
 
     const mode = hybrid ? 'hybrid' : vector ? 'vector' : 'lexical'
-    const result = await searchCollection(project, collection, { q, fields, filter, sort, facets, limit, offset, typos, vector, hybrid })
 
+    // Counted before it runs, so a team at its limit or spend cap runs nothing,
+    // and given back if the search fails.
     const quota = await recordSearchUsage(teamId, 1)
     if (!quota.allowed)
       throw new HttpError(429, quota.reason || 'Search quota exceeded.')
+
+    let result: Awaited<ReturnType<typeof searchCollection>>
+    try {
+      result = await searchCollection(project, collection, { q, fields, filter, sort, facets, limit, offset, typos, vector, hybrid })
+    }
+    catch (error) {
+      await releaseSearchUsage(teamId, 1)
+      throw error
+    }
+    // The engine counts it too; the usage sync must not bill it again.
+    await notePlaygroundSearch(Number(project.id), 1)
 
     await SearchQueryLog.create({
       team_id: teamId,

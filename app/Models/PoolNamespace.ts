@@ -34,5 +34,10 @@ export default defineModel({
     engineAdminKey: { required: false, fillable: true, encrypted: true, validation: { rule: schema.string().max(256) } },
     status: { required: true, fillable: true, default: 'provisioned', validation: { rule: schema.string().max(32) } },
     lastSyncedAt: { required: false, fillable: true, validation: { rule: schema.string().max(64) } },
+    // The engine's lifetime search counter for this namespace at the last
+    // usage sync, and searches the dashboard playground already billed since
+    // then (app/Billing/usage-sync.ts subtracts them so they bill once).
+    engineSearchesSeen: { type: 'bigint', required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
+    pendingAppSearches: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
   },
 } as const)

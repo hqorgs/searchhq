@@ -5,6 +5,7 @@ import { HttpError } from '@stacksjs/error-handling'
 import { slugify } from '@stacksjs/strings'
 import Cluster from '../Models/Cluster'
 import { requireTeamId } from './projects'
+import { openClusterSegment } from '../Billing/billing'
 
 export type ClusterAction = 'create' | 'resize' | 'replace' | 'destroy'
 export type ClusterProviderId = 'aws' | 'hetzner' | 'gcp' | 'digitalocean'
@@ -691,4 +692,16 @@ export function clusterStatusPayload(cluster: any) {
     },
     checkedAt: cluster.lastHealthCheckAt ?? new Date().toISOString(),
   }
+}
+
+/**
+ * Record that a cluster's nodes are up: it reads as healthy and its hourly
+ * billing starts now. Nothing provisions clusters yet, so nothing calls this
+ * outside the tests; the provisioner will, once its health check passes.
+ */
+export async function markClusterRunning(cluster: any, at = new Date()) {
+  await cluster.update({ status: 'healthy', lastHealthCheckAt: at.toISOString() })
+  const updated = (await Cluster.find(cluster.id)) ?? cluster
+  await openClusterSegment(updated, at)
+  return updated
 }

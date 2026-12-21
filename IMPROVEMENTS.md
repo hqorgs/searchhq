@@ -40,6 +40,21 @@ The top findings in each section were checked by hand against the code.
 > - 25: the pool response shows `mode` instead of the internal engine URL.
 > - 26: log redaction covers `key`, `ingestKey`, `readKey`, `confirmCode`, `sealedGrant` and the `X-SearchHQ-Key` header.
 > - 27: realtime CORS falls back to the app's own domain in production, never localhost.
+>
+> **Done 2026-12-21:** items 28-41 (28 in part).
+> - 28 (partial): `SyncPoolUsage` (`app/Billing/usage-sync.ts`, every five minutes in `app/Scheduler.ts`) reads each namespace's engine search counter and bills what it served since the last sync, minus playground searches already billed. Still open: production runs no scheduler or queue worker (only `searchhq-main` and `searchhq-api`), so the job does not run there yet (item 144), and the engine has no way to stop a namespace's searches, so going over a limit is billed and reported to ops, not refused.
+> - 29: `recordSearchUsage` is one conditional `UPDATE ... SET monthly_searches = monthly_searches + ?` that only applies inside the free limit and the spend cap.
+> - 30, 31: dedicated clusters bill from a per-cluster ledger (`cluster_usage_segments`): opened when a cluster runs, re-priced on resize, closed on destroy. `dedicated_hours` is no longer read.
+> - 32: new clusters are `provisioning`, with no fake health check, and bill nothing until `markClusterRunning` (nothing calls it yet: there is no provisioner). Resize and replace no longer set `healthy`. Create refuses past `clusters.maxPerTeam` (10) and at the spend cap.
+> - 33: the spend cap counts dedicated charges so far.
+> - 34: a rollover stores the period in `billing_periods`, and `/api/billing/invoices` lists them after the upcoming one.
+> - 35: the first billing row is `INSERT ... ON CONFLICT DO NOTHING`, and the rollover re-reads the row under a lock and only writes if it still holds the old period.
+> - 36: `/api/billing/plan` never grants a paid tier (402, checkout first) and refuses leaving one with a live subscription. `changeTeamPlan` updates every namespace before the plan and puts them back if one fails.
+> - 37: the `billing` role is tested: it can read and change billing, an admin can read it only.
+> - 38: ops alerts are emailed (`mail.sendOrFail`, directly, as nothing works the queue in production) and report `delivered`. The spend cap alert is claimed with a conditional UPDATE and given back if it was not delivered.
+> - 39: the playground checks the quota before searching, refunds a failed search, and needs `keys.manage`.
+> - 40: billing audit writes are no longer swallowed.
+> - 41: `billing.view` (owner, admin, billing) guards `GET /api/billing` and `/api/billing/invoices`; the billing page explains the refusal to other roles.
 
 1. **H/S** `routes/hq.ts:113-123`: `POST /api/v1/indexes/sync` only checks that the header starts with `bearer `, so any token is accepted. Fix: verify the key with `verifyApiKey` and take the project from the key, not from the request body.
 2. **H/S** `routes/hq.ts:94-111`: CLI-connect approval is open to CSRF.

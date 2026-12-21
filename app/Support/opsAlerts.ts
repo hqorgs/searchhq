@@ -1,4 +1,5 @@
 import { config } from '@stacksjs/config'
+import { mail } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 
 export type AlertSeverity = 'info' | 'warning' | 'critical'
@@ -13,17 +14,36 @@ export interface OpsAlert {
   teamId?: number
   details?: Record<string, unknown>
   createdAt: string
+  /** Whether the email to `to` was handed to the mail driver. */
+  delivered: boolean
 }
 
 const recentAlerts: OpsAlert[] = []
 const MAX_RECENT_ALERTS = 100
 
+function alertText(alert: OpsAlert): string {
+  const lines = [
+    alert.message,
+    '',
+    `Severity: ${alert.severity}`,
+    `Category: ${alert.category}`,
+  ]
+  if (alert.teamId !== undefined)
+    lines.push(`Team: ${alert.teamId}`)
+  if (alert.details)
+    lines.push('', JSON.stringify(alert.details, null, 2))
+  lines.push('', `Alert ${alert.id}, ${alert.createdAt}`)
+  return lines.join('\n')
+}
+
 /**
- * Dispatch an operational alert to ops@searchhq.org (config.searchhq.ops.alertEmail).
- * Logs immediately and retains a ring buffer for the native macOS/iOS alerts
- * screen and automated test verification.
+ * Email an operational alert to ops@searchhq.org (config.searchhq.ops.alertEmail),
+ * log it, and keep it in a ring buffer for the native alerts screen and tests.
+ * Sent directly rather than queued: production runs no queue worker. A failed
+ * send is logged and reported as `delivered: false`, never thrown, so a caller
+ * that must retry (the spend cap alert) can.
  */
-export async function sendOpsAlert(input: Omit<OpsAlert, 'id' | 'to' | 'createdAt'>): Promise<OpsAlert> {
+export async function sendOpsAlert(input: Omit<OpsAlert, 'id' | 'to' | 'createdAt' | 'delivered'>): Promise<OpsAlert> {
   const alert: OpsAlert = {
     id: crypto.randomUUID(),
     to: config.searchhq.ops.alertEmail,
@@ -34,6 +54,7 @@ export async function sendOpsAlert(input: Omit<OpsAlert, 'id' | 'to' | 'createdA
     teamId: input.teamId,
     details: input.details,
     createdAt: new Date().toISOString(),
+    delivered: false,
   }
 
   recentAlerts.unshift(alert)
@@ -44,6 +65,20 @@ export async function sendOpsAlert(input: Omit<OpsAlert, 'id' | 'to' | 'createdA
     log.error(`[ops-alert -> ${alert.to}] [${alert.category}] ${alert.subject}: ${alert.message}`)
   else
     log.warn(`[ops-alert -> ${alert.to}] [${alert.category}] ${alert.subject}: ${alert.message}`)
+
+  if (alert.to) {
+    try {
+      await mail.sendOrFail({
+        to: alert.to,
+        subject: `[SearchHQ ${alert.severity}] ${alert.subject}`,
+        text: alertText(alert),
+      })
+      alert.delivered = true
+    }
+    catch (error) {
+      log.error(`[ops-alert] could not email ${alert.to}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
 
   return alert
 }

@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
-import { calculateInvoicePreview, ensureTeamBilling, getTierSpec } from '../../Billing/billing'
+import { calculateInvoicePreview, dedicatedHoursSoFar, ensureTeamBilling, getTierSpec } from '../../Billing/billing'
 import { requireTeamId } from '../../Support/projects'
 
 export default new Action({
@@ -21,7 +21,7 @@ export default new Action({
         usage: {
           monthlySearches: Number(billing.monthlySearches ?? 0),
           includedSearches: tier.includedSearches,
-          dedicatedHours: Number(billing.dedicatedHours ?? 0),
+          dedicatedHours: await dedicatedHoursSoFar(teamId, billing),
           overageCents: Number(billing.overageCents ?? 0),
         },
         spendCapCents: billing.spendCapCents ?? null,

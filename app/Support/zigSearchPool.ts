@@ -806,6 +806,27 @@ export async function suspendProjectNamespace(project: { id: unknown, team_id?: 
   return existing
 }
 
+/**
+ * The engine's lifetime search counter for a namespace, read without creating
+ * it. Null when the engine does not have the namespace.
+ */
+export async function namespaceSearchCount(namespace: string): Promise<number | null> {
+  if (isLivePool()) {
+    const { adminKey } = getPoolRuntime()
+    try {
+      const described = await engineFetch(`/v1/namespaces/${encodeURIComponent(namespace)}`, { method: 'GET', apiKey: adminKey })
+      return Number(described?.usage?.searches ?? 0)
+    }
+    catch (error) {
+      if (error instanceof HttpError && error.status === 404)
+        return null
+      throw error
+    }
+  }
+  const ns = memNamespaces.get(namespace)
+  return ns ? ns.searches : null
+}
+
 export async function getNamespaceUsage(project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown }): Promise<NamespaceUsage> {
   const record = await ensureProjectNamespace(project)
   const nsName = String(record.namespace)

@@ -50,7 +50,8 @@ route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
   route.get('/{project}/collections/{collection}/documents', 'Actions/Search/ListDocumentsAction').middleware(teamCan('keys.view'))
   route.post('/{project}/collections/{collection}/documents', 'Actions/Search/UpsertDocumentsAction').middleware(teamCan('projects.manage'))
   route.delete('/{project}/collections/{collection}/documents/{doc}', 'Actions/Search/DeleteDocumentAction').middleware(teamCan('projects.manage'))
-  route.post('/{project}/collections/{collection}/search', 'Actions/Search/PlaygroundSearchAction').middleware(teamCan('keys.view'))
+  // A playground search is billed, so it needs more than read access.
+  route.post('/{project}/collections/{collection}/search', 'Actions/Search/PlaygroundSearchAction').middleware(teamCan('keys.manage'))
   route.get('/{project}/collections/{collection}/synonyms', 'Actions/Search/SynonymsAction').middleware(teamCan('keys.view'))
   route.put('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/SynonymsAction').middleware(teamCan('projects.manage'))
   route.delete('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/SynonymsAction').middleware(teamCan('projects.manage'))
@@ -87,10 +88,10 @@ route.get('/openapi.json', 'Actions/OpenApiAction')
 
 // Billing: shared-pool tiers, dedicated hourly metering, spend caps and invoices.
 route.group({ prefix: '/billing', middleware: ['auth', 'team'] }, () => {
-  route.get('/', 'Actions/Billing/BillingSummaryAction')
+  route.get('/', 'Actions/Billing/BillingSummaryAction').middleware(teamCan('billing.view'))
   route.post('/plan', 'Actions/Billing/UpdatePlanAction').middleware(teamCan('billing.manage'))
   route.patch('/spend-cap', 'Actions/Billing/UpdateSpendCapAction').middleware([teamCan('billing.manage'), 'plan:spend_caps'])
-  route.get('/invoices', 'Actions/Billing/ListInvoicesAction')
+  route.get('/invoices', 'Actions/Billing/ListInvoicesAction').middleware(teamCan('billing.view'))
 })
 
 // The signed-in member's current team, role, permissions and other teams:

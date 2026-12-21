@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
-import { calculateInvoicePreview, ensureTeamBilling } from '../../Billing/billing'
+import { calculateInvoicePreview, ensureTeamBilling, listClosedInvoices } from '../../Billing/billing'
 import { requireTeamId } from '../../Support/projects'
 
 export default new Action({
@@ -12,8 +12,9 @@ export default new Action({
     const teamId = await requireTeamId(request)
     const billing = await ensureTeamBilling(teamId)
     const upcoming = await calculateInvoicePreview(billing, teamId)
+    // The open period first, then the closed ones, newest first.
     return response.json({
-      data: [upcoming],
+      data: [upcoming, ...await listClosedInvoices(teamId)],
     })
   },
 })
