@@ -569,6 +569,54 @@ export function presentCluster(cluster: any) {
   }
 }
 
+/**
+ * The cluster a public status page or `/api/status/{cluster}` may show: found by
+ * its uuid only (slugs are unique per team, so `prod` names many clusters), and
+ * never one that was deleted.
+ */
+export async function findPublicCluster(id: string): Promise<any | null> {
+  const key = id.trim()
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key))
+    return null
+  const cluster: any = await Cluster.where('uuid', key).first()
+  if (!cluster || cluster.deletedAt || cluster.status === 'deleted')
+    return null
+  return cluster
+}
+
+/**
+ * What anyone holding the status link may see: health, node roles and counts.
+ * Hostname, provider, region, zones, engine version and consensus peers stay
+ * on the authenticated dashboard (`clusterStatusPayload`).
+ */
+export function publicClusterStatus(cluster: any) {
+  const full = clusterStatusPayload(cluster)
+  return {
+    id: full.id,
+    name: full.name,
+    status: full.status,
+    operational: full.operational,
+    consensus: {
+      mode: full.consensus.mode,
+      voters: full.consensus.voters,
+      quorumSize: full.consensus.quorumSize,
+      writeForwarding: full.consensus.writeForwarding,
+    },
+    nodes: {
+      primary: { role: full.nodes.primary.role, status: full.nodes.primary.status },
+      replicas: full.nodes.replicas.map(replica => ({
+        id: replica.id,
+        role: replica.role,
+        status: replica.status,
+        replicationLagMs: replica.replicationLagMs,
+      })),
+      total: full.nodes.total,
+    },
+    tls: { enabled: full.tls.enabled, valid: full.tls.valid },
+    checkedAt: full.checkedAt,
+  }
+}
+
 export function clusterStatusPayload(cluster: any) {
   const status = String(cluster.status ?? 'healthy')
   const operational = status === 'healthy'

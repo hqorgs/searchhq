@@ -174,7 +174,7 @@ async function runLiveProbe(): Promise<void> {
   <div class="flex flex-wrap gap-4 items-center justify-between mt-10 p-6 bg-surface border border-line rounded-panel">
     <div>
       <h2 class="font-semibold text-base text-fg">Dedicated BYOC cluster status</h2>
-      <p class="mt-1 text-fg-muted text-sm">Every dedicated single-writer or multi-AZ Raft cluster automatically gets its own live status page at <code class="px-1.5 py-0.5 font-mono text-fg text-xs bg-panel border border-line rounded-md">/status/&lt;cluster-slug&gt;</code>.</p>
+      <p class="mt-1 text-fg-muted text-sm">Every dedicated single-writer or multi-AZ Raft cluster automatically gets its own live status page at <code class="px-1.5 py-0.5 font-mono text-fg text-xs bg-panel border border-line rounded-md">/status/&lt;cluster-id&gt;</code>.</p>
     </div>
     <a href="/dashboard/clusters" class="inline-flex gap-2 items-center shrink-0 px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">
       <span>Open clusters</span>

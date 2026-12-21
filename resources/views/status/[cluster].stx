@@ -1,18 +1,18 @@
 <script server>
-import Cluster from '~/app/Models/Cluster'
-import { clusterStatusPayload } from '~/app/Support/clusters'
+import { findPublicCluster, publicClusterStatus } from '~/app/Support/clusters'
 
-const slug = String(params.cluster ?? '').trim()
-const cluster = slug ? (await Cluster.where('slug', slug).first() || await Cluster.where('uuid', slug).first()) : null
+const cluster = await findPublicCluster(String(params.cluster ?? ''))
 
 if (!cluster)
   notFound()
 
-const status = cluster ? clusterStatusPayload(cluster) : null
+const status = cluster ? publicClusterStatus(cluster) : null
+// Shared by link with whoever the team chooses, not meant for search results.
+const noindex = true
 const isRaft = status?.consensus?.mode === 'raft'
 const pageTitle = status ? `${status.name} status` : 'Cluster not found'
 const pageDescription = status
-  ? `Live operational health, ${isRaft ? 'Raft consensus quorum' : 'replica topology'} and TLS status for dedicated SearchHQ cluster ${status.hostname}.`
+  ? `Live operational health, ${isRaft ? 'Raft consensus quorum' : 'replica topology'} and TLS status for the dedicated SearchHQ cluster ${status.name}.`
   : 'The requested dedicated cluster status page could not be found.'
 </script>
 
@@ -24,7 +24,6 @@ const pageDescription = status
       <div>
         <p class="font-medium font-mono text-accent text-xs uppercase">Dedicated cluster status</p>
         <h1 class="mt-1.5 font-bold text-3xl text-fg tracking-tight sm:text-4xl">{{ status.name }}</h1>
-        <p class="mt-2 font-mono text-fg-muted text-sm">{{ status.hostname }}</p>
       </div>
       <div class="flex flex-wrap gap-2 items-center">
         <Badge size="sm" variant="{{ status.operational ? 'success' : 'warning' }}">{{ status.operational ? 'All systems operational' : status.status }}</Badge>
@@ -37,27 +36,27 @@ const pageDescription = status
     <div class="mt-8 p-6 bg-panel border border-line rounded-panel shadow-sm" data-cluster-status="{{ status.status }}">
       <dl class="grid gap-5 grid-cols-2 sm:grid-cols-4 text-sm">
         <div>
-          <dt class="font-mono text-fg-muted text-xs uppercase">Cloud &amp; Region</dt>
-          <dd class="mt-1 font-semibold text-fg">{{ status.provider.toUpperCase() }} · {{ status.region }}</dd>
-        </div>
-        <div>
           <dt class="font-mono text-fg-muted text-xs uppercase">Consensus</dt>
           <dd class="mt-1 font-semibold text-fg">{{ isRaft ? `Multi-writer Raft (${status.consensus.voters} voters)` : 'Single-writer + replicas' }}</dd>
         </div>
         <div>
-          <dt class="font-mono text-fg-muted text-xs uppercase">Node Size</dt>
-          <dd class="mt-1 font-mono text-fg">{{ status.size }}</dd>
+          <dt class="font-mono text-fg-muted text-xs uppercase">Nodes</dt>
+          <dd class="mt-1 font-semibold text-fg">{{ status.nodes.total }}</dd>
         </div>
         <div>
-          <dt class="font-mono text-fg-muted text-xs uppercase">TLS &amp; Engine</dt>
-          <dd class="mt-1 font-mono text-fg text-xs">{{ status.tls.issuer }} · v{{ status.version }}</dd>
+          <dt class="font-mono text-fg-muted text-xs uppercase">TLS</dt>
+          <dd class="mt-1 font-semibold text-fg">{{ status.tls.valid ? 'Valid certificate' : 'Certificate problem' }}</dd>
+        </div>
+        <div>
+          <dt class="font-mono text-fg-muted text-xs uppercase">State</dt>
+          <dd class="mt-1 font-mono text-fg">{{ status.status }}</dd>
         </div>
       </dl>
     </div>
 
     <div class="mt-6 p-6 bg-panel border border-line rounded-panel">
       <div class="flex flex-wrap gap-2 items-center justify-between">
-        <h2 class="font-semibold text-base text-fg">Multi-AZ Nodes ({{ status.nodes.total }})</h2>
+        <h2 class="font-semibold text-base text-fg">Nodes ({{ status.nodes.total }})</h2>
         <span class="font-mono text-fg-muted text-xs">Checked {{ status.checkedAt }}</span>
       </div>
       <ul class="flex flex-col gap-2.5 mt-4 text-sm">
@@ -66,7 +65,7 @@ const pageDescription = status
             <span class="size-2.5 rounded-full {{ status.operational ? 'bg-success' : 'bg-warning' }}" aria-hidden="true"></span>
             <div>
               <p class="font-semibold text-fg">{{ isRaft ? 'Raft Leader (Node 1)' : 'Primary Writer' }}</p>
-              <p class="font-mono text-fg-muted text-xs">AZ: {{ status.nodes.primary.az }} · role: {{ status.nodes.primary.role }}</p>
+              <p class="font-mono text-fg-muted text-xs">role: {{ status.nodes.primary.role }}</p>
             </div>
           </div>
           <span class="px-2.5 py-0.5 font-mono text-success-soft-ink text-xs bg-success-soft rounded-pill">{{ status.nodes.primary.status }}</span>
@@ -77,7 +76,7 @@ const pageDescription = status
               <span class="size-2.5 rounded-full {{ status.operational ? 'bg-success' : 'bg-warning' }}" aria-hidden="true"></span>
               <div>
                 <p class="font-semibold text-fg">{{ replica.id }} <span class="font-normal text-fg-muted text-xs">({{ isRaft ? 'Raft voter · write forwarding' : 'segment-shipping read replica' }})</span></p>
-                <p class="font-mono text-fg-muted text-xs">AZ: {{ replica.az }} · role: {{ replica.role }}@if(replica.replicationLagMs !== null) · lag: {{ replica.replicationLagMs }} ms@endif</p>
+                <p class="font-mono text-fg-muted text-xs">role: {{ replica.role }}@if(replica.replicationLagMs !== null) · lag: {{ replica.replicationLagMs }} ms@endif</p>
               </div>
             </div>
             <span class="px-2.5 py-0.5 font-mono text-success-soft-ink text-xs bg-success-soft rounded-pill">{{ replica.status }}</span>

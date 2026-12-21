@@ -78,12 +78,17 @@ describe('S3 dedicated clusters & S5 billing', () => {
     // Team isolation: Bob gets 404
     expect((await actingAs(bob).get(`/api/clusters/${cluster.id}`)).status).toBe(404)
 
-    // Public status endpoint works by slug
-    const pubStatus = await featureTest().get(`/api/status/${cluster.slug}`)
+    // Public status endpoint works by uuid only, and is redacted
+    const pubStatus = await featureTest().get(`/api/status/${cluster.id}`)
     expect(pubStatus.status).toBe(200)
     const statusBody = await pubStatus.json<any>()
     expect(statusBody.data.operational).toBe(true)
     expect(statusBody.data.nodes.replicas.length).toBe(1)
+    for (const hidden of ['hostname', 'region', 'provider', 'version', 'slug'])
+      expect(statusBody.data).not.toHaveProperty(hidden)
+    expect(statusBody.data.consensus).not.toHaveProperty('peers')
+    // Slugs are only unique per team, so they never resolve publicly.
+    expect((await featureTest().get(`/api/status/${cluster.slug}`)).status).toBe(404)
 
     // Resize to medium + 2 replicas
     const resized = await actingAs(alice).post(`/api/clusters/${cluster.id}/resize`, {
@@ -115,6 +120,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect(deleted.status).toBe(200)
     expect((await deleted.json<any>()).data.status).toBe('deleted')
     expect((await actingAs(alice).post(`/api/clusters/${cluster.id}/resize`, { size: 's-2vcpu-4gb' })).status).toBe(409)
+    expect((await featureTest().get(`/api/status/${cluster.id}`)).status).toBe(404)
   })
 
   it('provisions an AWS Graviton ARM64 multi-AZ BYOC cluster with kernel/NVMe tuning, idle-IO snapshots, and least-privilege IAM', async () => {
@@ -184,7 +190,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect(c.plan.steps.some((s: string) => s.includes('/v1/raft/*'))).toBe(true)
 
     // Status payload reports Raft leader + followers
-    const statusRes = await featureTest().get(`/api/status/${c.slug}`)
+    const statusRes = await featureTest().get(`/api/status/${c.id}`)
     expect(statusRes.status).toBe(200)
     const statusBody = await statusRes.json<any>()
     expect(statusBody.data.consensus.mode).toBe('raft')

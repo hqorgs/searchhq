@@ -335,7 +335,7 @@ load()
           </p>
         </div>
         <div class="flex flex-wrap gap-2 items-center">
-          <a :href="`/status/${encodeURIComponent(cluster.slug)}`" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Status page</a>
+          <a :href="`/status/${encodeURIComponent(cluster.id)}`" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Status page</a>
           <button :if="cluster.plan?.iamPolicy" type="button" @click="toggleIam(cluster.id)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">{{ expandedIam()[cluster.id] ? 'Hide IAM policy' : 'IAM policy' }}</button>
           <select :if="canProvision()" :value="resizeSize()[cluster.id] || cluster.size" @change="setClusterResizeSize(cluster.id, $event)" class="px-2.5 py-1.5 text-fg text-xs bg-surface border border-border rounded-control">
             @foreach(sizes as spec)

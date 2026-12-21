@@ -1,25 +1,21 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
-import Cluster from '../../Models/Cluster'
-import { clusterStatusPayload } from '../../Support/clusters'
+import { findPublicCluster, publicClusterStatus } from '../../Support/clusters'
 
 /**
- * Per-cluster status payload, usable by both the dashboard and the cluster's
- * status page (`/status/{cluster}`). Accepts UUID or slug.
+ * Public status for one dedicated cluster, the data behind `/status/{cluster}`.
+ * Looked up by uuid only, never slug, and redacted to health and node roles.
  */
 export default new Action({
   name: 'ClusterStatusAction',
-  description: 'Return live health and node status for a dedicated cluster',
+  description: 'Return public health and node status for a dedicated cluster',
   method: 'GET',
 
   async handle(request) {
-    const key = String(request.getParam('cluster') ?? '').trim()
-    if (!key)
-      throw new HttpError(404, 'Cluster not found.')
-    const cluster = await Cluster.where('uuid', key).first() || await Cluster.where('slug', key).first()
+    const cluster = await findPublicCluster(String(request.getParam('cluster') ?? ''))
     if (!cluster)
       throw new HttpError(404, 'Cluster not found.')
-    return response.json({ data: clusterStatusPayload(cluster) })
+    return response.json({ data: publicClusterStatus(cluster) })
   },
 })
