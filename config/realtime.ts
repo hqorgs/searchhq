@@ -40,7 +40,7 @@ export default {
       host: String(env.REDIS_HOST || 'localhost'),
       port: Number(env.REDIS_PORT || 6379),
       password: String(env.REDIS_PASSWORD || ''),
-      prefix: String(env.BROADCAST_REDIS_PREFIX || 'stacks:realtime:'),
+      prefix: String(env.BROADCAST_REDIS_PREFIX || 'searchhq:realtime:'),
     },
 
     // Rate limiting

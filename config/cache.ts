@@ -19,7 +19,8 @@ export default {
   /**
    * Key prefix for cache namespacing
    */
-  prefix: 'stacks:cache',
+  // The Redis is shared with other apps, so keys carry this app's name.
+  prefix: String(env.CACHE_PREFIX || 'searchhq:cache'),
 
   /**
    * Default TTL in seconds (0 = no expiration)

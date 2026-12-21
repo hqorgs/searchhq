@@ -292,6 +292,12 @@ const envSchema = defineEnv({
     default: '/docs',
   },
 
+  // Key prefix on the shared Redis (config/cache.ts); production sets it in config/cloud.ts.
+  CACHE_PREFIX: {
+    validation: schema.string(),
+    default: 'searchhq:cache',
+  },
+
   DB_CONNECTION: {
     validation: schema.enum(['mysql', 'sqlite', 'postgres', 'singlestore', 'vitess', 'turso', 'libsql']),
     default: 'mysql',
