@@ -84,8 +84,12 @@ export default {
    * Record sign-ins, failed sign-ins, sign-outs, password, MFA, role,
    * permission, token and API key changes in the `security_events` table.
    * Left unset, it follows the compliance profile: on with one, off without.
+   * On in production regardless: the dashboard hands out admin keys. Off
+   * elsewhere because on SQLite (local and tests) an event written beside a
+   * registration holds the database's one write lock long enough that the
+   * next write times out ("database is locked"); production is Postgres.
    */
-  // securityEvents: true,
+  securityEvents: env.APP_ENV === 'production',
 
   /**
    * Registration. Every account owner is a team: a new user gets a personal
@@ -159,7 +163,13 @@ export default {
    * each follows the compliance profile: 12 characters, the breach check
    * and a history of 5 with one; 8, no check and no history without.
    */
-  // passwordPolicy: { minLength: 12, breached: true, history: 5 },
+  passwordPolicy: {
+    minLength: 12,
+    // Asks the range service only in production, so tests and local work,
+    // which use well-known passwords, neither call out nor get refused.
+    breached: env.APP_ENV === 'production',
+    history: 5,
+  },
 
   /**
    * The longest an API key may live from when it is made, in milliseconds.
@@ -168,6 +178,10 @@ export default {
    * until they are rotated, and `buddy compliance:check` counts them.
    * `false` for no maximum. Left unset, it follows the compliance profile:
    * 90 days with one, no maximum without.
+   *
+   * Not set for SearchHQ: customers embed search keys in sites and servers,
+   * and a forced expiry would break every integration on a schedule. Keys
+   * can still be given an expiry when made, and rotated (keys.manage).
    */
   // apiKeys: { maxLifetime: 90 * 24 * 60 * 60 * 1000 },
 
