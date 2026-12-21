@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, it } from 'bun:test'
 import { actingAs, featureTest } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { calculateInvoicePreview, changeTeamPlan, ensureTeamBilling, recordSearchUsage, updateTeamSpendCap } from '../../app/Billing/billing'
+import { db } from '@stacksjs/database'
 import Cluster from '../../app/Models/Cluster'
+import PoolNamespace from '../../app/Models/PoolNamespace'
 import Project from '../../app/Models/Project'
 import TeamBilling from '../../app/Models/TeamBilling'
 import { checkKeyRules } from '../../app/Support/apiKeys'
@@ -318,15 +320,30 @@ describe('Backend logic hardening', () => {
       expect(typeof analyticsBody.summary.p99LatencyMs).toBe('number')
       expect(analyticsBody.summary.sampled).toBe(false)
 
+      // The engine admin key is encrypted at rest and read back as plaintext.
+      const project = (await Project.where('uuid', projectUuid).first())!
+      const raw = await db.selectFrom('pool_namespaces').where('project_id', '=', Number(project.id)).select('engine_admin_key').executeTakeFirst()
+      expect(String(raw?.engine_admin_key)).toStartWith('enc:')
+      expect(String((await PoolNamespace.where('project_id', Number(project.id)).first())?.engineAdminKey)).toStartWith('zs_')
+
       // Archive project -> all mutations and searches must return 409
       const arch = await actingAs(alice).post(`/api/projects/${projectUuid}/archive`)
       expect(arch.status).toBe(200)
+      // The namespace's engine key is revoked, not just its quota changed.
+      const suspended = (await PoolNamespace.where('project_id', Number(project.id)).first())!
+      expect(suspended.status).toBe('suspended')
+      expect(suspended.engineAdminKey || '').toBe('')
 
       expect((await actingAs(alice).post(`/api/projects/${projectUuid}/collections/items/search`, { q: 'quantum' })).status).toBe(409)
       expect((await actingAs(alice).delete(`/api/projects/${projectUuid}/collections/items/documents/i1`)).status).toBe(409)
       expect((await actingAs(alice).put(`/api/projects/${projectUuid}/collections/items/synonyms/s1`, { synonyms: ['a', 'b'] })).status).toBe(409)
       expect((await actingAs(alice).put(`/api/projects/${projectUuid}/collections/items/curations/c1`, { query: 'quantum' })).status).toBe(409)
       expect((await actingAs(alice).delete(`/api/projects/${projectUuid}/collections/items`)).status).toBe(409)
+
+      // Restoring issues a fresh engine key, and the data is reachable again.
+      expect((await actingAs(alice).post(`/api/projects/${projectUuid}/restore`)).status).toBe(200)
+      expect((await PoolNamespace.where('project_id', Number(project.id)).first())?.status).toBe('provisioned')
+      expect((await actingAs(alice).post(`/api/projects/${projectUuid}/collections/items/search`, { q: 'quantum' })).status).toBe(200)
     })
 
     it('returns disjunctive category facets and safely caps long queries on /api/demo/search', async () => {

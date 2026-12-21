@@ -8,9 +8,9 @@ import { clearDefaultProject } from '../../Support/team-settings'
 import { suspendProjectNamespace } from '../../Support/zigSearchPool'
 
 /**
- * Archive a project: the row stays; the project stops accepting changes and
- * its API keys are revoked. A project that was the team's default stops
- * being it.
+ * Archive a project: the row stays; the project stops accepting changes, and
+ * both its API keys and its engine admin key are revoked. A project that was
+ * the team's default stops being it.
  */
 export default new Action({
   name: 'ArchiveProjectAction',
@@ -22,13 +22,15 @@ export default new Action({
     if (!project.archivedAt)
       await project.update({ archivedAt: new Date().toISOString() })
     await clearDefaultProject(Number(project.team_id), Number(project.id))
-    await suspendProjectNamespace(project)
+    // Customer keys go first: if the engine call below fails, nothing can still
+    // reach the project, and archiving again retries just the engine step.
     for (const key of await listApiKeys(projectOwner(project.id as number))) {
       if (!key.revokedAt) {
         await revokeApiKey(key.id)
         await auditKey('revoked', project, key, { properties: { reason: 'project_archived' } })
       }
     }
+    await suspendProjectNamespace(project)
     return response.json({ data: project })
   },
 })

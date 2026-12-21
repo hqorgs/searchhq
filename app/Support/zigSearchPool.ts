@@ -762,24 +762,34 @@ export async function ensureProjectNamespace(project: { id: unknown, team_id?: u
   return await provisionProjectNamespace(project)
 }
 
+/**
+ * Lock an archived project out of its namespace by revoking the namespace's
+ * engine admin key, the only key the control plane uses for it. Its quotas are
+ * left alone: on the engine a limit of 0 means unlimited, not none. An engine
+ * failure throws, so the row never says "suspended" while the key still works.
+ */
 export async function suspendProjectNamespace(project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown }) {
   const existing = await PoolNamespace.where('project_id', Number(project.id)).first()
   if (!existing)
     return null
-  const nsName = String(existing.namespace)
-  if (isLivePool()) {
-    const { adminKey } = getPoolRuntime()
-    await engineFetch(`/v1/namespaces/${encodeURIComponent(nsName)}`, {
-      method: 'PUT',
-      apiKey: adminKey,
-      body: JSON.stringify({
-        max_collections: 0,
-        max_documents: 0,
-        searches_per_second: 1,
-      }),
-    }).catch(() => {})
+  const keyId = String(existing.engineKeyId ?? '')
+  if (keyId) {
+    if (isLivePool()) {
+      const { adminKey } = getPoolRuntime()
+      try {
+        await engineFetch(`/v1/keys/${encodeURIComponent(keyId)}`, { method: 'DELETE', apiKey: adminKey })
+      }
+      catch (error) {
+        // Already gone is what we wanted.
+        if (!(error instanceof HttpError && error.status === 404))
+          throw error
+      }
+    }
+    else {
+      memKeys.delete(keyId)
+    }
   }
-  await existing.update({ status: 'suspended', lastSyncedAt: new Date().toISOString() })
+  await existing.update({ status: 'suspended', engineKeyId: '', engineAdminKey: '', lastSyncedAt: new Date().toISOString() })
   return existing
 }
 
@@ -801,6 +811,9 @@ export async function getNamespaceUsage(project: { id: unknown, team_id?: unknow
 // ---------------------------------------------------------------------------
 async function projectEngineKey(project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown }): Promise<{ namespace: string, key: string }> {
   const record = await ensureProjectNamespace(project)
+  // An archived project's key was revoked; only RestoreProjectAction re-issues one.
+  if (record.status === 'suspended')
+    throw new HttpError(409, 'This project is archived. Restore it to use its search data.')
   let key = String(record.engineAdminKey || '')
   if (isLivePool() && (!key || key.startsWith('zs_mem_'))) {
     const provisioned = await provisionProjectNamespace(project)

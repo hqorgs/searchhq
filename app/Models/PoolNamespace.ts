@@ -30,7 +30,8 @@ export default defineModel({
     maxDocuments: { required: true, fillable: true, default: 50_000, validation: { rule: schema.number().min(0) } },
     searchesPerSecond: { required: true, fillable: true, default: 10, validation: { rule: schema.number().min(0) } },
     engineKeyId: { required: false, fillable: true, validation: { rule: schema.string().max(64) } },
-    engineAdminKey: { required: false, fillable: true, validation: { rule: schema.string().max(256) } },
+    // The namespace's engine admin key, AES-256-GCM under APP_KEY at rest.
+    engineAdminKey: { required: false, fillable: true, encrypted: true, validation: { rule: schema.string().max(256) } },
     status: { required: true, fillable: true, default: 'provisioned', validation: { rule: schema.string().max(32) } },
     lastSyncedAt: { required: false, fillable: true, validation: { rule: schema.string().max(64) } },
   },
