@@ -99,7 +99,16 @@ export const loggingConfig = {
    * @default { enabled: true, keys: [] }
    */
   scrub: {
-    keys: [],
+    keys: [
+      // A freshly issued key travels as `key`, `ingestKey` or `readKey`; ids
+      // (`keyId`) and counts stay readable, so these match whole names only.
+      /^(?:key|ingestKey|readKey|adminKey|secret)$/i,
+      // The CLI connect flow's one-time code and its sealed grant.
+      'confirmCode',
+      'sealedGrant',
+      // SearchHQ's own API key header (config/auth.ts `apiKeys.header`).
+      'x-searchhq-key',
+    ],
   },
 } satisfies LoggingConfig
 
