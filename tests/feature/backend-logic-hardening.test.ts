@@ -6,7 +6,7 @@ import Cluster from '../../app/Models/Cluster'
 import Project from '../../app/Models/Project'
 import TeamBilling from '../../app/Models/TeamBilling'
 import { checkKeyRules } from '../../app/Support/apiKeys'
-import { generateClusterIamPolicy, validateClusterVersion } from '../../app/Support/clusters'
+import { buildClusterPlan, clusterHostname, generateClusterIamPolicy, validateClusterVersion } from '../../app/Support/clusters'
 import { clearOpsAlerts } from '../../app/Support/opsAlerts'
 import { configurePoolRuntime, createCollection, getNamespaceUsage, resetMemoryPool, searchCollection, upsertDocuments } from '../../app/Support/zigSearchPool'
 import { owner } from '../fixtures/accounts'
@@ -208,7 +208,7 @@ describe('Backend logic hardening', () => {
 
     it('scopes AWS SSM IAM statement to the cluster region without em-dashes', () => {
       const policy = generateClusterIamPolicy('aws', {
-        slug: 'prod-eu',
+        resourceId: 'prod-eu-t1',
         region: 'eu-central-1',
         backupBucket: 'searchhq-snapshots-prod-eu',
       })
@@ -216,6 +216,28 @@ describe('Backend logic hardening', () => {
       const ssm = statements.find(s => s.Sid === 'ZigSearchSSM')
       expect(ssm?.Condition?.StringEquals?.['aws:RequestedRegion']).toBe('eu-central-1')
       expect(policy.leastPrivilegeNotes.join(' ')).not.toContain('—')
+    })
+
+    it('names buckets and IAM roles per cluster, not per team slug', () => {
+      const plan = (teamId: number, slug: string, provider: string, region: string) => buildClusterPlan({
+        action: 'create',
+        slug,
+        hostname: clusterHostname(teamId, slug),
+        provider,
+        region,
+        size: 's-2vcpu-4gb',
+        replicas: 0,
+      })
+      // Two teams may both call a cluster `prod`; bucket and role names are global.
+      const a = plan(1, 'prod', 'gcp', 'us-central1')
+      const b = plan(2, 'prod', 'gcp', 'us-central1')
+      expect(a.optimizations.backup.bucket).not.toBe(b.optimizations.backup.bucket)
+      expect((a.iamPolicy.document as any).roleId).not.toBe((b.iamPolicy.document as any).roleId)
+
+      const long = plan(123456, 'x'.repeat(48), 'gcp', 'us-central1')
+      expect(long.optimizations.backup.bucket.length).toBeLessThanOrEqual(63)
+      expect((long.iamPolicy.document as any).roleId.length).toBeLessThanOrEqual(64)
+      expect((long.iamPolicy.document as any).roleId).toMatch(/^[\w.]+$/)
     })
   })
 

@@ -1,5 +1,5 @@
 import type { TeamAuthRequest } from '@stacksjs/auth'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import { slugify } from '@stacksjs/strings'
@@ -210,9 +210,34 @@ export function clusterHostname(teamId: number, slug: string): string {
   return `${slug}-t${teamId}.${config.searchhq.clusters.domain}`
 }
 
+/**
+ * A cluster's name in global cloud namespaces (snapshot buckets, IAM roles,
+ * labels). Slugs are only unique per team, so it is the hostname's first label,
+ * `<slug>-t<team>`, which is unique across teams and stable for the cluster's life.
+ */
+export function clusterResourceId(hostname: string): string {
+  return hostname.split('.')[0]!.toLowerCase()
+}
+
+/**
+ * Fit `prefix + id` into a provider's name limit. A name cut short keeps a hash
+ * of the whole id, so two long ids that share a start stay distinct.
+ */
+function boundedName(prefix: string, id: string, max: number): string {
+  if (prefix.length + id.length <= max)
+    return prefix + id
+  const hash = createHash('sha256').update(id).digest('hex').slice(0, 8)
+  return `${prefix}${id.slice(0, max - prefix.length - hash.length - 1)}-${hash}`
+}
+
+/** The snapshot bucket: S3 and GCS bucket names are global, at most 63 characters. */
+export function clusterSnapshotBucket(resourceId: string): string {
+  return boundedName('searchhq-snapshots-', resourceId, 63)
+}
+
 export function generateClusterIamPolicy(
   provider: ClusterProviderId,
-  spec: { slug: string, region: string, backupBucket: string },
+  spec: { resourceId: string, region: string, backupBucket: string },
 ): ClusterIamPolicy {
   if (provider === 'aws') {
     return {
@@ -269,7 +294,8 @@ export function generateClusterIamPolicy(
         `Object access restricted to gs://${spec.backupBucket}`,
       ],
       document: {
-        roleId: `searchhq_${spec.slug.replace(/-/g, '_')}`,
+        // GCP role ids are unique per project, at most 64 characters of [a-zA-Z0-9_.].
+        roleId: boundedName('searchhq_', spec.resourceId, 64).replace(/-/g, '_'),
         includedPermissions: [
           'compute.instances.create',
           'compute.instances.delete',
@@ -297,7 +323,7 @@ export function generateClusterIamPolicy(
     ],
     document: {
       scopes: ['servers:write', 'volumes:write', 'networks:write', 'firewalls:write', 'object_storage:write'],
-      clusterLabel: `searchhq-cluster=${spec.slug}`,
+      clusterLabel: `searchhq-cluster=${spec.resourceId}`,
       snapshotBucket: spec.backupBucket,
     },
   }
@@ -341,7 +367,8 @@ export function buildClusterPlan(input: {
   const proxyEngine = input.proxyEngine ?? 'rpx'
   const consensusMode: ClusterConsensusMode = input.consensus ?? 'single-writer'
   const privateCidr = input.privateCidr ?? '10.42.0.0/16'
-  const backupBucket = `searchhq-snapshots-${input.slug}`
+  const resourceId = clusterResourceId(input.hostname)
+  const backupBucket = clusterSnapshotBucket(resourceId)
   const backupSchedule = input.backupSchedule ?? 'hourly'
 
   const totalRaftVoters = consensusMode === 'raft'
@@ -500,7 +527,7 @@ export function buildClusterPlan(input: {
         ioPriority: 'idle',
       },
     },
-    iamPolicy: generateClusterIamPolicy(providerSpec.id, { slug: input.slug, region: regionSpec.id, backupBucket }),
+    iamPolicy: generateClusterIamPolicy(providerSpec.id, { resourceId, region: regionSpec.id, backupBucket }),
     tls: {
       enabled: true,
       provider: proxyEngine === 'rpx' ? 'rpx-acme' : 'caddy-acme',
