@@ -48,10 +48,14 @@ export async function sendOpsAlert(input: Omit<OpsAlert, 'id' | 'to' | 'createdA
   return alert
 }
 
+/**
+ * Recent alerts, all of them for operators, or one team's own. Platform alerts
+ * (a failed backup drill) carry no team and are never shown to a customer.
+ */
 export function listRecentOpsAlerts(teamId?: number): OpsAlert[] {
   if (teamId === undefined)
     return [...recentAlerts]
-  return recentAlerts.filter(a => a.teamId === undefined || a.teamId === teamId)
+  return recentAlerts.filter(a => a.teamId === teamId)
 }
 
 export function clearOpsAlerts(): void {
