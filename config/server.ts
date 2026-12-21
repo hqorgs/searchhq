@@ -144,5 +144,10 @@ export default {
    */
   security: {
     embeddable: [],
+    // Report-only for now: browsers log what the page policy would block
+    // without blocking it. Enforcing needs stx's reactive expressions
+    // precompiled (they run through `new Function`, which 'self' alone
+    // refuses), checked page by page in a browser first.
+    csp: 'report-only',
   },
 } satisfies ServerConfig
