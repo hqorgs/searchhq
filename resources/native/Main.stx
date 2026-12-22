@@ -23,7 +23,7 @@ const theme = derived(() => {
 
 const tab = state<'status' | 'usage' | 'alerts'>('status')
 const summary = state('Checking SearchHQ clusters...')
-const menuLabel = state('SearchHQ')
+const menuLabel = state('')
 const clusters = state<Array<{ name: string, region: string, status: string, hostname: string }>>([])
 const usage = state({ monthlySearches: 0, activeClusters: 0, dedicatedHourlyCents: 0 })
 const alerts = state<Array<{ id: string, severity: string, subject: string, message: string, createdAt: string }>>([])
@@ -35,10 +35,15 @@ async function refresh(): Promise<void> {
       fetch('/api/desktop/usage'),
       fetch('/api/desktop/alerts'),
     ])
+    if (!stRes.ok || !usRes.ok || !alRes.ok) {
+      summary.set('Sign in via Settings to connect live SearchHQ cluster telemetry.')
+      return
+    }
     const st = await stRes.json()
     const us = await usRes.json()
     const al = await alRes.json()
-    menuLabel.set(String(st.menuBarLabel || 'SearchHQ'))
+    const nextLabel = String(st.menuBarLabel || '')
+    menuLabel.set(nextLabel && nextLabel !== 'SearchHQ' ? nextLabel : '')
     summary.set(st.ok ? `All systems operational · ${st.poolNamespaces} pool namespace(s)` : 'Attention required on dedicated clusters')
     clusters.set(Array.isArray(st.clusters) ? st.clusters : [])
     usage.set({
@@ -110,7 +115,7 @@ onMount(() => {
             <Icon symbol="magnifyingglass.circle.fill" class="w-[15px] h-[15px]" :style="theme().link" />
             <Text class="font-bold text-[15px]" :style="theme().text" :text="'SearchHQ'" />
           </View>
-          <Text class="text-[10px]" :style="theme().caption" :text="menuLabel()" testID="menubar-label" />
+          <Text :if="menuLabel() !== ''" class="text-[10px]" :style="theme().caption" :text="menuLabel()" testID="menubar-label" />
         </View>
 
         <DesktopSidebarList>
