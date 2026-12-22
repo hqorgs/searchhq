@@ -10,7 +10,11 @@ export default {
     appName: 'SearchHQ',
     bundleId: 'org.searchhq.desktop',
     icon: 'resources/assets/images/app-icon.png',
-    agent: { port: 47909 },
+    agent: {
+      entry: 'app/Desktop/Agent.ts',
+      appRoutes: false,
+      port: 47909,
+    },
     nativeScreens: ['Main', 'Settings', 'Status', 'Usage', 'Alerts'],
     assets: { sidebar: 'resources/desktop/sidebar' },
     window: {
