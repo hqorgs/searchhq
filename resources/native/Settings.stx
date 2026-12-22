@@ -106,10 +106,10 @@ onMount(() => {
 
     <SettingsGroup header="Keyboard Shortcuts">
       <SettingsRow label="Switch sections" description="Jump directly between Status, Usage, and Alerts." setting="shortcut-sections">
-        <Text class="text-[12px] font-semibold" style="color: secondaryLabel" :text="'⌘1 - ⌘3'" />
+        <Text class="text-[12px] font-semibold" :style="theme().secondary" :text="'⌘1 - ⌘3'" />
       </SettingsRow>
       <SettingsRow label="Refresh clusters" description="Fetch latest cluster health, search counts, and alerts." setting="shortcut-refresh">
-        <Text class="text-[12px] font-semibold" style="color: secondaryLabel" :text="'⌘R'" />
+        <Text class="text-[12px] font-semibold" :style="theme().secondary" :text="'⌘R'" />
       </SettingsRow>
     </SettingsGroup>
   </SettingsPane>
