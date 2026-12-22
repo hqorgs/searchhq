@@ -53,7 +53,7 @@ async function refresh(): Promise<void> {
 onMount(() => {
   setNativeAppMenus([
     {
-      title: 'Go',
+      label: 'Go',
       items: [
         { id: 'nav-status', label: 'Cluster Status', shortcut: 'cmd+1', icon: 'magnifyingglass.circle.fill' },
         { id: 'nav-usage', label: 'Search Usage', shortcut: 'cmd+2', icon: 'chart.bar.fill' },
