@@ -9,7 +9,8 @@ export default {
   macos: {
     appName: 'SearchHQ',
     bundleId: 'org.searchhq.desktop',
-    agent: true,
+    icon: 'resources/assets/images/app-icon.png',
+    agent: { port: 47909 },
     nativeScreens: ['Main', 'Settings', 'Status', 'Usage', 'Alerts'],
     assets: { sidebar: 'resources/desktop/sidebar' },
     window: {
