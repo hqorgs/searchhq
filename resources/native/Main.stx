@@ -4,6 +4,7 @@ import {
   desktopScheme,
   onDesktopCommand,
   onDesktopMessage,
+  onDesktopCommandKey,
   onDesktopScheme,
   openNativeSettingsWindow,
   setNativeAppMenus,
@@ -11,6 +12,7 @@ import {
 import { desktopTheme, selectedTheme } from './desktop/appearance'
 
 const scheme = state(desktopScheme())
+const commandHeld = state(false)
 const lightThemeId = state(selectedTheme('light'))
 const darkThemeId = state(selectedTheme('dark'))
 const theme = derived(() => {
@@ -63,6 +65,7 @@ onMount(() => {
       ],
     },
   ])
+  const stopModifiers = onDesktopCommandKey(held => commandHeld.set(held))
   const stopScheme = onDesktopScheme((next) => {
     scheme.set(next)
     lightThemeId.set(selectedTheme('light'))
@@ -88,6 +91,7 @@ onMount(() => {
   })
   void refresh()
   return () => {
+    stopModifiers()
     stopScheme()
     stopCmd()
     stopMsg()
@@ -111,13 +115,13 @@ onMount(() => {
           <DesktopSidebarItem class="h-[34px]" :style="tab() === 'status' ? theme().selection : theme().plain" @click="tab.set('status')">
             <Image testID="sidebar-icon-status" source="bundle://sidebar/status.svg" class="shrink-0 h-[17px] w-[20px] rounded-[5px]" :style="theme().sidebarIcon" :accessibilityHidden="true" />
             <DesktopSidebarLabel :style="tab() === 'status' ? theme().text : theme().sidebarText" :text="'Status'" />
-            <Text class="text-[10px]" :style="theme().caption" :text="'⌘1'" />
+            <Text :if="commandHeld()" class="text-[10px]" :style="theme().caption" :text="'⌘1'" />
           </DesktopSidebarItem>
 
           <DesktopSidebarItem class="h-[34px]" :style="tab() === 'usage' ? theme().selection : theme().plain" @click="tab.set('usage')">
             <Image testID="sidebar-icon-usage" source="bundle://sidebar/usage.svg" class="shrink-0 h-[17px] w-[20px] rounded-[5px]" :style="theme().sidebarIcon" :accessibilityHidden="true" />
             <DesktopSidebarLabel :style="tab() === 'usage' ? theme().text : theme().sidebarText" :text="'Usage'" />
-            <Text class="text-[10px]" :style="theme().caption" :text="'⌘2'" />
+            <Text :if="commandHeld()" class="text-[10px]" :style="theme().caption" :text="'⌘2'" />
           </DesktopSidebarItem>
 
           <DesktopSidebarItem class="h-[34px]" :style="tab() === 'alerts' ? theme().selection : theme().plain" @click="tab.set('alerts')">
@@ -126,7 +130,7 @@ onMount(() => {
             <View :if="alerts().length > 0" class="min-w-[18px] h-[18px] px-[5px] rounded-full items-center justify-center" :style="theme().primary">
               <Text class="text-[10px] font-bold" :style="theme().onPrimary" :text="String(alerts().length)" />
             </View>
-            <Text :if="alerts().length === 0" class="text-[10px]" :style="theme().caption" :text="'⌘3'" />
+            <Text :if="commandHeld() && (alerts().length === 0)" class="text-[10px]" :style="theme().caption" :text="'⌘3'" />
           </DesktopSidebarItem>
         </DesktopSidebarList>
       </View>
@@ -135,13 +139,13 @@ onMount(() => {
         <DesktopSidebarItem class="h-[32px]" :style="theme().plain" @click="openNativeSettingsWindow('general')">
           <Icon symbol="gearshape.fill" class="w-[14px] h-[14px]" :style="theme().sidebarText" />
           <DesktopSidebarLabel :style="theme().sidebarText" :text="'Settings'" />
-          <Text class="text-[10px]" :style="theme().caption" :text="'⌘,'" />
+          <Text :if="commandHeld()" class="text-[10px]" :style="theme().caption" :text="'⌘,'" />
         </DesktopSidebarItem>
       </View>
     </DesktopSidebar>
 
     <DesktopPane testID="workspace" :style="theme().pane">
-      <View class="h-[48px] px-[24px] flex-row items-center justify-between border-b shrink-0" :style="{ borderColor: theme().hairline }">
+      <View class="h-[48px] px-[24px] flex-row items-center justify-between border-b shrink-0" :style="{ borderColor: theme().strokeSubtle }">
         <Text class="font-semibold text-[13px]" :style="theme().text" :text="tab() === 'status' ? 'Cluster Status' : (tab() === 'usage' ? 'Search Usage' : 'Alerts')" />
         <Pressable class="flex-row items-center gap-[6px] h-[28px] px-[12px] rounded-full border" :style="theme().button" @click="refresh()">
           <Icon symbol="arrow.clockwise" class="w-[12px] h-[12px]" :style="theme().text" />
