@@ -9,12 +9,13 @@ import {
   openNativeSettingsWindow,
   setNativeAppMenus,
 } from './desktop-sync'
-import { desktopTheme, selectedTheme } from './desktop/appearance'
+import { desktopTheme, selectedSidebarIconMode, selectedTheme, sidebarIcon } from './desktop/appearance'
 
 const scheme = state(desktopScheme())
 const commandHeld = state(false)
 const lightThemeId = state(selectedTheme('light'))
 const darkThemeId = state(selectedTheme('dark'))
+const iconMode = state(selectedSidebarIconMode())
 const theme = derived(() => {
   const s = scheme()
   return desktopTheme(s, s === 'dark' ? darkThemeId() : lightThemeId())
@@ -87,6 +88,7 @@ onMount(() => {
     if (msg.type === 'searchhq:theme') {
       lightThemeId.set(selectedTheme('light'))
       darkThemeId.set(selectedTheme('dark'))
+      iconMode.set(selectedSidebarIconMode())
     }
   })
   void refresh()
@@ -113,19 +115,19 @@ onMount(() => {
 
         <DesktopSidebarList>
           <DesktopSidebarItem class="h-[34px]" :style="tab() === 'status' ? theme().selection : theme().plain" @click="tab.set('status')">
-            <Image testID="sidebar-icon-status" source="bundle://sidebar/status.svg" class="shrink-0 h-[17px] w-[20px] rounded-[5px]" :style="theme().sidebarIcon" :accessibilityHidden="true" />
+            <Image testID="sidebar-icon-status" :source="sidebarIcon(\'status\', scheme(), scheme() === \'dark\' ? darkThemeId() : lightThemeId(), iconMode(), activeSection() === \'status\')" class="shrink-0 h-[17px] w-[20px] rounded-[5px]" :style="theme().sidebarIcon" :accessibilityHidden="true" />
             <DesktopSidebarLabel :style="tab() === 'status' ? theme().text : theme().sidebarText" :text="'Status'" />
             <Text :if="commandHeld()" class="text-[10px]" :style="theme().caption" :text="'⌘1'" />
           </DesktopSidebarItem>
 
           <DesktopSidebarItem class="h-[34px]" :style="tab() === 'usage' ? theme().selection : theme().plain" @click="tab.set('usage')">
-            <Image testID="sidebar-icon-usage" source="bundle://sidebar/usage.svg" class="shrink-0 h-[17px] w-[20px] rounded-[5px]" :style="theme().sidebarIcon" :accessibilityHidden="true" />
+            <Image testID="sidebar-icon-usage" :source="sidebarIcon(\'usage\', scheme(), scheme() === \'dark\' ? darkThemeId() : lightThemeId(), iconMode(), activeSection() === \'usage\')" class="shrink-0 h-[17px] w-[20px] rounded-[5px]" :style="theme().sidebarIcon" :accessibilityHidden="true" />
             <DesktopSidebarLabel :style="tab() === 'usage' ? theme().text : theme().sidebarText" :text="'Usage'" />
             <Text :if="commandHeld()" class="text-[10px]" :style="theme().caption" :text="'⌘2'" />
           </DesktopSidebarItem>
 
           <DesktopSidebarItem class="h-[34px]" :style="tab() === 'alerts' ? theme().selection : theme().plain" @click="tab.set('alerts')">
-            <Image testID="sidebar-icon-alerts" source="bundle://sidebar/alerts.svg" class="shrink-0 h-[17px] w-[20px] rounded-[5px]" :style="theme().sidebarIcon" :accessibilityHidden="true" />
+            <Image testID="sidebar-icon-alerts" :source="sidebarIcon(\'alerts\', scheme(), scheme() === \'dark\' ? darkThemeId() : lightThemeId(), iconMode(), activeSection() === \'alerts\')" class="shrink-0 h-[17px] w-[20px] rounded-[5px]" :style="theme().sidebarIcon" :accessibilityHidden="true" />
             <DesktopSidebarLabel :style="tab() === 'alerts' ? theme().text : theme().sidebarText" :text="'Alerts'" />
             <View :if="alerts().length > 0" class="min-w-[18px] h-[18px] px-[5px] rounded-full items-center justify-center" :style="theme().primary">
               <Text class="text-[10px] font-bold" :style="theme().onPrimary" :text="String(alerts().length)" />
