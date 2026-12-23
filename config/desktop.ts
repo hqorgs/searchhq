@@ -16,7 +16,7 @@ export default {
       port: 47909,
     },
     nativeScreens: ['Main', 'Settings', 'Status', 'Usage', 'Alerts'],
-    assets: { sidebar: 'resources/desktop/sidebar' },
+    assets: { sidebar: 'resources/desktop/sidebar', 'launch-lockup.png': 'resources/desktop/launch-lockup.png' },
     window: {
       width: 1100,
       height: 720,
