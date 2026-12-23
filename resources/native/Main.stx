@@ -159,7 +159,9 @@ onMount(() => {
             <Icon symbol="magnifyingglass.circle.fill" class="w-[15px] h-[15px]" :style="theme().link" />
             <Text class="font-bold text-[15px]" :style="theme().text" :text="'SearchHQ'" />
           </View>
-          <Text :if="menuLabel() !== ''" class="text-[10px]" :style="theme().caption" :text="menuLabel()" testID="menubar-label" />
+          <View class="px-[7px] py-[2px] rounded-full" :style="theme().tint">
+            <Text class="text-[10px] font-semibold" :style="theme().link" :text="alerts().length > 0 ? (alerts().length + ' alert') : 'Ready'" testID="menubar-label" />
+          </View>
         </View>
 
         <DesktopSidebarList>
@@ -224,13 +226,59 @@ onMount(() => {
 
       <ScrollView class="flex-1">
         <View class="flex-col gap-[16px] p-[24px]">
-          <Text class="text-[13px]" :style="theme().secondary" :text="summary()" testID="main-status" />
+          <!-- Hero Status Card -->
+          <View :if="tab() === 'status'" class="flex-col gap-[14px] p-[20px] rounded-[14px] border" :style="theme().card">
+            <View class="flex-row items-center justify-between">
+              <View class="flex-row items-center gap-[10px]">
+                <View class="w-[10px] h-[10px] rounded-full" :style="{ backgroundColor: alerts().length > 0 ? '#f59e0b' : '#22c55e' }" />
+                <Text class="font-bold text-[18px]" :style="theme().text" :text="alerts().length > 0 ? 'Attention Required' : 'All Search Systems Operational'" />
+              </View>
+              <View class="px-[10px] py-[3px] rounded-full" :style="theme().tint">
+                <Text class="text-[11px] font-semibold" :style="theme().link" :text="clusters().length > 0 ? (clusters().length + ' Dedicated') : 'Shared Pool Active'" />
+              </View>
+            </View>
+            <Text class="text-[13px]" :style="theme().secondary" :text="summary()" testID="main-status" />
+            <View class="flex-row items-center gap-[8px]">
+              <Pressable class="items-center justify-center px-[14px] h-[30px] rounded-[8px]" :style="theme().primary" @click="refresh()">
+                <Text class="text-[12px] font-semibold" :style="theme().onPrimary" :text="'Refresh Telemetry'" />
+              </Pressable>
+              <Pressable class="items-center justify-center px-[14px] h-[30px] rounded-[8px] border" :style="theme().button" @click="tab.set('usage')">
+                <Text class="text-[12px] font-medium" :style="theme().text" :text="'View Usage'" />
+              </Pressable>
+              <Pressable class="items-center justify-center px-[14px] h-[30px] rounded-[8px] border" :style="theme().button" @click="openNativeSettingsWindow('general')">
+                <Text class="text-[12px] font-medium" :style="theme().text" :text="'Settings'" />
+              </Pressable>
+            </View>
+          </View>
+
+          <!-- KPI Row -->
+          <View :if="tab() === 'status'" class="flex-row gap-[12px]">
+            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
+              <Text class="text-[11px] font-medium" :style="theme().secondary" :text="'MONTHLY SEARCHES'" />
+              <Text class="font-bold text-[24px]" :style="theme().text" :text="usage().monthlySearches.toLocaleString()" />
+              <Text class="text-[11px]" :style="theme().secondary" :text="'Across all active indexes'" />
+            </View>
+            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
+              <Text class="text-[11px] font-medium" :style="theme().secondary" :text="'DEDICATED CLUSTERS'" />
+              <Text class="font-bold text-[24px]" :style="theme().link" :text="String(usage().activeClusters)" />
+              <Text class="text-[11px]" :style="theme().secondary" :text="usage().activeClusters > 0 ? 'Dedicated compute' : 'Running on shared pool'" />
+            </View>
+            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
+              <Text class="text-[11px] font-medium" :style="theme().secondary" :text="'ACTIVE ALERTS'" />
+              <Text class="font-bold text-[24px]" :style="alerts().length > 0 ? theme().alert : theme().good" :text="String(alerts().length)" />
+              <Text class="text-[11px]" :style="theme().secondary" :text="alerts().length > 0 ? 'Requires inspection' : 'Zero active incidents'" />
+            </View>
+          </View>
 
           <View :if="tab() === 'status'" class="flex-col gap-[10px]" testID="panel-status">
-            <Text :if="clusters().length === 0" class="text-[13px]" :style="theme().secondary" :text="'No dedicated clusters provisioned. Shared pool active.'" />
+            <Text class="font-semibold text-[13px]" :style="theme().text" :text="'Clusters & Compute'" />
+            <View :if="clusters().length === 0" class="flex-col gap-[6px] p-[18px] rounded-[12px] border" :style="theme().card">
+              <Text class="font-semibold text-[13px]" :style="theme().text" :text="'Shared Pool Active'" />
+              <Text class="text-[12px]" :style="theme().secondary" :text="'No dedicated clusters provisioned yet. Queries run on the multi-tenant SearchHQ shared pool with sub-25ms routing.'" />
+            </View>
             <View :for="c in clusters()" :key="c.name" class="flex-col gap-[3px] p-[14px] rounded-[12px] border" :style="theme().card">
-              <Text class="font-semibold text-[14px]" :style="theme().text" :text="`${c.name} (${c.status})`" />
-              <Text class="text-[12px]" :style="theme().secondary" :text="`${c.region} · ${c.hostname}`" />
+              <Text class="font-semibold text-[14px]" :style="theme().text" :text="c.name + ' (' + c.status + ')'" />
+              <Text class="text-[12px]" :style="theme().secondary" :text="c.region + ' · ' + c.hostname" />
             </View>
           </View>
 
@@ -245,14 +293,17 @@ onMount(() => {
             </View>
             <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
               <Text class="text-[11px]" :style="theme().secondary" :text="'DEDICATED COMPUTE'" />
-              <Text class="font-bold text-[22px]" :style="theme().good" :text="`$${(usage().dedicatedHourlyCents / 100).toFixed(2)}/hr`" />
+              <Text class="font-bold text-[22px]" :style="theme().good" :text="'$' + (usage().dedicatedHourlyCents / 100).toFixed(2) + '/hr'" />
             </View>
           </View>
 
           <View :if="tab() === 'alerts'" class="flex-col gap-[10px]" testID="panel-alerts">
-            <Text :if="alerts().length === 0" class="text-[13px]" :style="theme().secondary" :text="'No active alerts.'" />
+            <View :if="alerts().length === 0" class="flex-col gap-[6px] p-[18px] rounded-[12px] border" :style="theme().card">
+              <Text class="font-semibold text-[13px]" :style="theme().text" :text="'All Clear'" />
+              <Text class="text-[12px]" :style="theme().secondary" :text="'No active SearchHQ cluster or quota alerts.'" />
+            </View>
             <View :for="a in alerts()" :key="a.id" class="flex-col gap-[3px] p-[14px] rounded-[12px] border" :style="theme().card">
-              <Text class="font-semibold text-[13px]" :style="theme().text" :text="`[${a.severity}] ${a.subject}`" />
+              <Text class="font-semibold text-[13px]" :style="theme().text" :text="'[' + a.severity + '] ' + a.subject" />
               <Text class="text-[12px]" :style="theme().secondary" :text="a.message" />
             </View>
           </View>
