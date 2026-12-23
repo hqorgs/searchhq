@@ -206,13 +206,16 @@ onMount(() => {
         </DesktopSidebarList>
       </View>
 
-      <View class="flex-col gap-[8px]">
-        <DesktopSidebarItem class="h-[32px]" :style="theme().plain" @click="openNativeSettingsWindow('general')">
-          <Icon symbol="gearshape.fill" class="w-[14px] h-[14px]" :style="theme().sidebarText" />
-          <DesktopSidebarLabel :style="theme().sidebarText" :text="'Settings'" />
-          <Text :if="commandHeld()" class="text-[10px]" :style="theme().caption" :text="'⌘,'" />
-        </DesktopSidebarItem>
-      </View>
+      <DesktopSidebarFooter>
+        <Pressable testID="nav-settings" class="items-center justify-center h-[28px] w-[28px] rounded-[6px]" @click="openNativeSettingsWindow('themes')">
+          <Icon symbol="line.3.horizontal.circle" class="h-[16px] w-[16px]" :style="theme().sidebarText" />
+        </Pressable>
+        <Text :if="commandHeld()" class="text-[10px]" :style="theme().caption" :text="'⌘,'" />
+        <View class="flex-1" />
+        <Pressable testID="sidebar-refresh" class="items-center justify-center h-[28px] w-[28px] rounded-[6px]" @click="refresh()">
+          <Icon symbol="arrow.clockwise" class="h-[15px] w-[15px]" :style="theme().sidebarText" />
+        </Pressable>
+      </DesktopSidebarFooter>
     </DesktopSidebar>
 
     <DesktopPane testID="workspace" :style="theme().pane">
