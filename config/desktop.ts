@@ -11,7 +11,7 @@ export default {
     bundleId: 'org.searchhq.desktop',
     icon: 'resources/assets/images/app-icon.png',
     agent: {
-      entry: 'app/Desktop/Agent.ts',
+      entry: 'app/Desktop/NativeAgent.ts',
       appRoutes: false,
       port: 47909,
     },
