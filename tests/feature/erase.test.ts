@@ -7,9 +7,11 @@ import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { run } from '../../app/Billing/sql'
 import { projectOwner } from '../../app/Support/apiKeys'
-import { purgeNamespaces } from '../../app/Support/erase'
+import { purgeAgain, purgeNamespaces, watchPurges } from '../../app/Support/erase'
+import { clearOpsAlerts, listRecentOpsAlerts } from '../../app/Support/opsAlerts'
 import { memNamespaces } from '../../app/Support/pool/memory'
 import { configurePoolRuntime, provisionProjectNamespace, resetMemoryPool } from '../../app/Support/zigSearchPool'
+import Cluster from '../../app/Models/Cluster'
 import Project from '../../app/Models/Project'
 import { owner, person, TeamMember } from '../fixtures/accounts'
 
@@ -67,7 +69,7 @@ describe('deleting for good', () => {
       const answer = await actingAs(alice.user).delete(`/api/projects/${shop.uuid}`, { name: 'Shop' })
       expect(answer.status).toBe(200)
       expectGone(shop)
-      expect(count('namespace_purges')).toBe(0)
+      expect(count('namespace_purges', 'purged_at IS NULL')).toBe(0)
       expect(count('projects', 'id = ?', [blog.id])).toBe(1)
       expect(memNamespaces.has(blog.namespace)).toBe(true)
       expect(count('activities', 'type = ? AND team_id = ?', ['project.deleted', alice.teamId])).toBe(1)
@@ -93,7 +95,24 @@ describe('deleting for good', () => {
         down = false
         expect(await purgeNamespaces()).toEqual({ purged: 1, failed: 0 })
         expect(asked.at(-1)).toBe(`DELETE /v1/namespaces/${shop.namespace}`)
-        expect(count('namespace_purges')).toBe(0)
+        expect(count('namespace_purges', 'purged_at IS NULL')).toBe(0)
+
+        // Restored from a backup, the engine has it again.
+        expect(purgeAgain(['t1-other'])).toEqual([])
+        expect(purgeAgain(['t1-other', shop.namespace])).toEqual([shop.namespace])
+        expect(await purgeNamespaces()).toEqual({ purged: 1, failed: 0 })
+
+        // One the engine keeps refusing is somebody's to look at.
+        down = true
+        purgeAgain([shop.namespace])
+        expect(await purgeNamespaces()).toEqual({ purged: 0, failed: 1 })
+        clearOpsAlerts()
+        await watchPurges()
+        expect(listRecentOpsAlerts()).toEqual([])
+        await watchPurges(Date.now() + 25 * 3_600_000)
+        expect(listRecentOpsAlerts()[0]).toMatchObject({ subject: 'Deleted projects are still on the search engine', details: { namespaces: [shop.namespace] } })
+        down = false
+        await purgeNamespaces()
       }
       finally {
         engine.stop(true)
@@ -123,10 +142,36 @@ describe('deleting for good', () => {
       ])
       const answer = await remove()
       expect(answer.status).toBe(200)
+      await purgeNamespaces()
       expectGone(shop)
       expect(count('teams', 'id = ?', [alice.teamId])).toBe(0)
       expect(count('billing_periods', 'team_id IS NULL AND total_cents = 2900')).toBe(1)
       expect(count('billing_periods', 'total_cents = 0')).toBe(0)
+    })
+
+    it('leaves a last invoice for the hours of a cluster it had', async () => {
+      await actingAs(alice.user).get('/api/billing')
+      const cluster = await Cluster.create({ team_id: alice.teamId, name: 'Past', slug: 'past', region: 'fsn1', size: 's-2vcpu-4gb', replicas: 0, vcpus: 2, memoryMb: 4096, storageGb: 80, hourlyCents: 11, hostname: `past-t${alice.teamId}.clusters.searchhq.org`, version: '0.1.1', status: 'deleted', planJson: '{}' })
+      run('UPDATE clusters SET deleted_at = ? WHERE id = ?', [new Date().toISOString(), Number(cluster.id)])
+      const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000).toISOString()
+      run('UPDATE team_billings SET period_start = ? WHERE team_id = ?', [at(48), alice.teamId])
+      run('INSERT INTO cluster_usage_segments (cluster_id, team_id, size, nodes, rate_cents, running_since, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [Number(cluster.id), alice.teamId, 'small', 1, 11, at(5), at(5), at(2)])
+      expect((await remove()).status).toBe(200)
+      expect(count('billing_periods', 'team_id IS NULL AND dedicated_cents = 33 AND total_cents = 33')).toBe(1)
+    })
+
+    it('leaves everybody in it with a team', async () => {
+      const guest = await person('Guest')
+      await TeamMember.create({ team_id: alice.teamId, user_id: guest.id, role: 'member', status: 'active' })
+      expect((await remove()).status).toBe(200)
+      expect((await actingAs(guest).get('/api/team')).status).toBe(200)
+
+      const bob = await owner('Bob')
+      const leaver = await person('Leaver')
+      await TeamMember.create({ team_id: bob.teamId, user_id: leaver.id, role: 'member', status: 'active' })
+      expect((await actingAs(leaver).post(`/api/teams/${bob.teamId}/leave`, {})).status).toBe(200)
+      expect(count('team_members', 'user_id = ? AND role = ?', [leaver.id, 'owner'])).toBe(1)
+      expect((await actingAs(leaver).get('/api/projects')).status).toBe(200)
     })
 
     it('stays while a cluster of its runs or a paid plan does', async () => {

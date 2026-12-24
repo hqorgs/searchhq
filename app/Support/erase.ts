@@ -1,10 +1,13 @@
 import { listApiKeys, revokeApiKey } from '@stacksjs/auth'
-import { db } from '@stacksjs/database'
+import { createPersonalTeam } from '@stacksjs/auth/personal-team'
+import { db, sqlDateTime } from '@stacksjs/database'
 import { deleteTeamReferences } from '@stacksjs/defaults/app/Actions/Teams/delete-team-references.ts'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
+import { recordFinalInvoice } from '../Billing/billing'
 import { run } from '../Billing/sql'
 import { projectOwner } from './apiKeys'
+import { watch } from './watch'
 import { dropNamespace, poolMode, resolveTeamPlanTier } from './zigSearchPool'
 
 /**
@@ -20,7 +23,7 @@ export async function eraseProject(projectId: number): Promise<void> {
     if (!key.revokedAt)
       await revokeApiKey(key.id)
   }
-  run('INSERT INTO namespace_purges (namespace) SELECT namespace FROM pool_namespaces WHERE project_id = ? ON CONFLICT (namespace) DO NOTHING', [projectId])
+  run('INSERT INTO namespace_purges (namespace) SELECT namespace FROM pool_namespaces WHERE project_id = ? ON CONFLICT (namespace) DO UPDATE SET purged_at = NULL, attempts = 0', [projectId])
   for (const table of ['search_query_logs', 'project_search_days', 'pool_namespaces'])
     run(`DELETE FROM ${table} WHERE project_id = ?`, [projectId])
   run('DELETE FROM api_keys WHERE owner_type = ? AND owner_id = ?', [projectOwner(projectId).type, String(projectId)])
@@ -38,6 +41,7 @@ async function requireSettledTeam(teamId: number, team: string): Promise<void> {
 
 /** Everything SearchHQ keeps for a team, but not the team or its members. Call it in a transaction. */
 async function eraseTeamData(teamId: number): Promise<void> {
+  await recordFinalInvoice(teamId)
   for (const { id } of run('SELECT id FROM projects WHERE team_id = ?', [teamId]))
     await eraseProject(Number(id))
   for (const table of ['search_query_logs', 'project_search_days', 'cluster_usage_segments', 'clusters', 'team_billings'])
@@ -52,11 +56,27 @@ async function eraseTeamData(teamId: number): Promise<void> {
 }
 
 /**
+ * Everyone needs a team: the dashboard shows nothing without one, and has no
+ * way to make one. Whoever is in no team but `leavingTeamId` gets their own,
+ * as signing up gives them.
+ */
+export async function giveTeamToStranded(userIds: number[], leavingTeamId?: number): Promise<void> {
+  for (const userId of userIds) {
+    if (run('SELECT id FROM team_members WHERE user_id = ? AND status = ? AND team_id <> ? LIMIT 1', [userId, 'active', leavingTeamId ?? 0]).length)
+      continue
+    const [user] = run('SELECT name, email FROM users WHERE id = ? AND disabled_at IS NULL', [userId])
+    if (user)
+      await createPersonalTeam(db as never, userId, user.name as string | null, String(user.email))
+  }
+}
+
+/**
  * `config.auth.teams.beforeDelete`: the framework then deletes the members,
- * the invitations and the team itself.
+ * the invitations and the team itself. The engine is told by the
+ * PurgeNamespaces job: asking it here would leave the team half deleted for as
+ * long as it takes to answer.
  */
 export async function beforeTeamDelete(teamId: number): Promise<void> {
-  // The dashboard shows nothing to a person without a team, and has no way to make one.
   const stranded = run(`SELECT user_id FROM team_members o WHERE o.team_id = ? AND o.role = 'owner'
     AND NOT EXISTS (SELECT 1 FROM team_members m WHERE m.user_id = o.user_id AND m.team_id <> o.team_id AND m.status = 'active')`, [teamId])
   if (stranded.length)
@@ -64,8 +84,9 @@ export async function beforeTeamDelete(teamId: number): Promise<void> {
   await db.transaction(async () => {
     await requireSettledTeam(teamId, 'This team')
     await eraseTeamData(teamId)
+    const members = run('SELECT user_id FROM team_members WHERE team_id = ? AND status = ?', [teamId, 'active'])
+    await giveTeamToStranded(members.map(member => Number(member.user_id)), teamId)
   })
-  await purgeNamespaces()
 }
 
 /**
@@ -90,22 +111,29 @@ export async function beforeUserDelete(userId: number): Promise<void> {
   }
 }
 
+/** Longer than any backup of the engine is kept. */
+const REMEMBER_PURGED_DAYS = 90
+const STUCK_MS = 86_400_000
+
 /**
  * Have the engine erase what deleted projects left on it. Never throws: what
- * it cannot do now, the PurgeNamespaces job does later.
+ * it cannot do now, the PurgeNamespaces job does later, and the operators hear
+ * of what it has refused for a day. A finished one is remembered, so that a
+ * restored backup cannot bring its documents back (`purgeAgain`).
  */
 export async function purgeNamespaces(): Promise<{ purged: number, failed: number }> {
   const result = { purged: 0, failed: 0 }
   if (poolMode() === 'unavailable')
     return result
-  for (const { id, namespace } of run('SELECT id, namespace FROM namespace_purges ORDER BY id LIMIT 100')) {
+  for (const { id, namespace } of run('SELECT id, namespace FROM namespace_purges WHERE purged_at IS NULL ORDER BY attempts, id LIMIT 100')) {
     try {
       await dropNamespace(String(namespace))
-      run('DELETE FROM namespace_purges WHERE id = ?', [id])
+      run('UPDATE namespace_purges SET purged_at = ? WHERE id = ?', [new Date().toISOString(), id])
       result.purged++
     }
     catch (error) {
       result.failed++
+      run('UPDATE namespace_purges SET attempts = attempts + 1 WHERE id = ?', [id])
       log.error(`[erase] the engine still has ${String(namespace)}; it will be asked again`, error)
       // An engine that is down fails for every one of them, slowly.
       if (error instanceof HttpError && error.status === 502)
@@ -113,4 +141,29 @@ export async function purgeNamespaces(): Promise<{ purged: number, failed: numbe
     }
   }
   return result
+}
+
+/** Tell the operators about documents of deleted projects that the engine will not erase, and forget the old ones it did. */
+export async function watchPurges(now = Date.now()): Promise<void> {
+  run('DELETE FROM namespace_purges WHERE purged_at < ?', [new Date(now - REMEMBER_PURGED_DAYS * 86_400_000).toISOString()])
+  const stuck = run('SELECT namespace FROM namespace_purges WHERE purged_at IS NULL AND created_at < ? ORDER BY id LIMIT 20', [sqlDateTime(new Date(now - STUCK_MS))])
+  await watch({
+    name: 'purges',
+    ok: stuck.length === 0,
+    after: 1,
+    category: 'pool',
+    severity: 'critical',
+    subject: 'Deleted projects are still on the search engine',
+    message: 'Their documents should have been erased a day ago and the engine keeps refusing. The log says why ("[erase]").',
+    details: { namespaces: stuck.map(row => String(row.namespace)) },
+  })
+}
+
+/** Erase again what was erased before and is on the engine now: a restored backup had it. */
+export function purgeAgain(onEngine: string[]): string[] {
+  const back = new Set(onEngine)
+  const again = run('SELECT id, namespace FROM namespace_purges WHERE purged_at IS NOT NULL').filter(row => back.has(String(row.namespace)))
+  for (const { id } of again)
+    run('UPDATE namespace_purges SET purged_at = NULL, attempts = 0 WHERE id = ?', [id])
+  return again.map(row => String(row.namespace))
 }

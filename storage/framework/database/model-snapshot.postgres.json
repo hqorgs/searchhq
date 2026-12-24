@@ -2371,6 +2371,24 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "purged_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 32
+          },
+          {
+            "name": "attempts",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
           }
         ],
         "indexes": [
@@ -2568,7 +2586,7 @@
       }
     ]
   },
-  "hash": "1f4141a66ca37b53d23559c16cfcff5252a43b307b530cffe30228d43ab06ebd",
+  "hash": "151298a7a2d9db6a1ddf90971d84a77fe43109a22f53d700ce0a7947000a4d0f",
   "dialect": "postgres",
-  "updatedAt": "2026-12-24T23:47:46.909Z"
+  "updatedAt": "2026-12-24T23:52:34.929Z"
 }

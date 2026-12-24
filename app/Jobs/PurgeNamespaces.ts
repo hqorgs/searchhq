@@ -1,6 +1,6 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-import { purgeNamespaces } from '../Support/erase'
+import { purgeNamespaces, watchPurges } from '../Support/erase'
 import { oneAtATime } from '../Support/oneAtATime'
 
 export default new Job({
@@ -14,6 +14,7 @@ export default new Job({
       const { purged, failed } = await purgeNamespaces()
       if (purged > 0 || failed > 0)
         log.info(`[job] PurgeNamespaces: ${purged} erased, ${failed} failed`)
+      await watchPurges()
     })
   },
 })

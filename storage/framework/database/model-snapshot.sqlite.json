@@ -2369,6 +2369,24 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "purged_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 32
+          },
+          {
+            "name": "attempts",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
           }
         ],
         "indexes": [
@@ -2564,7 +2582,7 @@
       }
     ]
   },
-  "hash": "b7f9758ca4fbc1ce02b1f7883927e5446afc94ed45b3d7a57d731fac4cfcd6f8",
+  "hash": "468145658040e8810bfb266272cd2fd061d9fbe2b8d0df2ef2f9120dadc24d4f",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-24T23:47:46.780Z"
+  "updatedAt": "2026-12-24T23:52:34.723Z"
 }
