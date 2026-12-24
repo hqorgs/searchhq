@@ -18,13 +18,13 @@ export const initials = userName.split(/\s+/).filter(Boolean).slice(0, 2).map((p
 // Every page the sidebar links to is a command; the palette filters them as
 // the query is typed.
 export const commands = dashboardGroups
-  .flatMap(group => group.links.map(link => ({ label: link.label, href: link.href, group: group.label, search: `${link.label} ${group.label}`.toLowerCase() })))
+  .flatMap(group => group.links.map(link => ({ label: link.label, href: link.href, group: group.label, requires: link.requires || '', search: `${link.label} ${group.label}`.toLowerCase() })))
 
 defineClientPayload({ commands })
 </script>
 
 <script client>
-import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
+import { responseMessage, sendSettingsRequest, settingsApi } from './SettingsApi'
 // The composable's own module, not the barrel: a page's module registry
 // serves an imported module whole, and the barrel is every composable.
 import { useHotkey } from '@stacksjs/stx/composables/use-keyboard'
@@ -32,9 +32,17 @@ import { useHotkey } from '@stacksjs/stx/composables/use-keyboard'
 const navOpen = state(false)
 const paletteOpen = state(false)
 const query = state('')
-const matches = derived(() => commands.filter(command => isMatch(command.search)))
+const matches = derived(() => commands.filter(command => isMatch(command.search, command.requires)))
+const permissions = state<Record<string, boolean>>({})
 
-function isMatch(text: string) {
+sendSettingsRequest(settingsApi.teamContext()).then(({ status, data }) => {
+  if (status === 200 && data?.data)
+    permissions.set(data.data.permissions)
+})
+
+function isMatch(text: string, requires: string) {
+  if (permissions()[requires] === false)
+    return false
   const q = query().trim().toLowerCase()
   return q === '' || text.includes(q)
 }
@@ -61,21 +69,21 @@ try {
 }
 catch {}
 
+const toast = useToast()
+
 async function signOut(): Promise<void> {
+  const { status, data } = await sendSettingsRequest(settingsApi.signOut())
+  // 401: the session had already ended. Anything else leaves it open, and the
+  // sign-in page would hide that.
+  if (status !== 401 && (status < 200 || status >= 400)) {
+    toast.error(responseMessage(data, 'You are still signed in: signing out failed. Try again.'))
+    return
+  }
   try {
     localStorage.removeItem(SIGNED_IN_HINT)
   }
   catch {}
-  try {
-    await fetch('/logout', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: withCsrfHeader({ Accept: 'application/json' }),
-    })
-  }
-  finally {
-    navigate('/login')
-  }
+  navigate('/login')
 }
 
 useHotkey(['meta+k', 'ctrl+k'], (event: KeyboardEvent) => {
@@ -149,7 +157,7 @@ useHotkey(['meta+k', 'ctrl+k'], (event: KeyboardEvent) => {
 
   <CommandPalette :open="paletteOpen()" @close="paletteOpen.set(false)" @query="query.set($event)" @select="go($event)">
     @foreach(commands as command)
-      <CommandPaletteItem :value="command.href" :show="isMatch('{{ command.search }}')">
+      <CommandPaletteItem :value="command.href" :show="isMatch('{{ command.search }}', '{{ command.requires }}')">
         <span class="flex-1">{{ command.label }}</span>
         <span class="text-xs opacity-75">{{ command.group }}</span>
       </CommandPaletteItem>

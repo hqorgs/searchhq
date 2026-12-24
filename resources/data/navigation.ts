@@ -10,6 +10,8 @@ export interface NavLink {
   href: string
   icon?: string
   external?: boolean
+  /** The permission the page behind it needs (config/searchhq.ts `teamPermissions`). */
+  requires?: string
 }
 
 export interface NavGroup {
@@ -76,14 +78,14 @@ export const dashboardGroups: NavGroup[] = [
     label: 'Infrastructure',
     links: [
       { label: 'Clusters', href: '/dashboard/clusters', icon: 'i-hugeicons-server-stack-01' },
-      { label: 'Billing', href: '/dashboard/billing', icon: 'i-hugeicons-credit-card' },
+      { label: 'Billing', href: '/dashboard/billing', icon: 'i-hugeicons-credit-card', requires: 'billing.view' },
     ],
   },
   {
     label: 'Team',
     links: [
       { label: 'Members', href: '/dashboard/members', icon: 'i-hugeicons-user-group' },
-      { label: 'Audit log', href: '/dashboard/audit', icon: 'i-hugeicons-file-validation' },
+      { label: 'Audit log', href: '/dashboard/audit', icon: 'i-hugeicons-file-validation', requires: 'audit.view' },
       { label: 'Settings', href: '/dashboard/settings', icon: 'i-hugeicons-settings-02' },
     ],
   },

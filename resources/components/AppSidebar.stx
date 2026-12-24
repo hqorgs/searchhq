@@ -2,7 +2,8 @@
 
   Props: `active` is the href of the current page so its link is marked. The
   layout renders it twice: in a fixed column from 1024 px up, and inside a
-  <Drawer> below that. --}}
+  <Drawer> below that. Links to pages the member's role cannot open are left
+  out once `GET /api/team` answers. --}}
 <script server>
 import { dashboardGroups } from '~/resources/data/navigation'
 
@@ -10,8 +11,21 @@ const active = $props.active || ''
 
 export const groups = dashboardGroups.map(group => ({
   label: group.label,
-  links: group.links.map(link => ({ ...link, icon: link.icon || '', current: link.href === active })),
+  links: group.links.map(link => ({ ...link, icon: link.icon || '', requires: link.requires || '', current: link.href === active })),
 }))
+</script>
+
+<script client>
+import { sendSettingsRequest, settingsApi } from './SettingsApi'
+
+// Links stay until the answer says the role cannot open them, as the pages do.
+const permissions = state<Record<string, boolean>>({})
+const offered = (requires: string): boolean => permissions()[requires] !== false
+
+sendSettingsRequest(settingsApi.teamContext()).then(({ status, data }) => {
+  if (status === 200 && data?.data)
+    permissions.set(data.data.permissions)
+})
 </script>
 
 <nav aria-label="Dashboard navigation" class="flex flex-col gap-6">
@@ -20,7 +34,7 @@ export const groups = dashboardGroups.map(group => ({
       <h2 class="px-3 font-semibold text-fg-soft text-xs tracking-wide uppercase">{{ group.label }}</h2>
       <ul class="flex flex-col gap-0.5 mt-2">
         @foreach(group.links as link)
-          <li>
+          <li @if(link.requires):if="offered('{{ link.requires }}')"@endif>
             <a
               href="{{ link.href }}"
               class="flex gap-3 items-center px-3 py-2 text-sm font-medium rounded-control {{ link.current ? 'bg-accent-soft text-accent-soft-ink' : 'text-fg-muted hover:bg-surface-hover hover:text-fg' }}"
