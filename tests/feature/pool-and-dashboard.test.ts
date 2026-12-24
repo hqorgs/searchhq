@@ -71,24 +71,13 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     const docs = await (await actingAs(alice).get(`/api/projects/${projectUuid}/collections/products/documents`)).json<any>()
     expect(docs.data.length).toBe(3)
 
-    // Rules go on a collection without vectors: a first rule would cost it them.
-    expect((await actingAs(alice).put(`/api/projects/${projectUuid}/collections/products/synonyms/footwear-syn`, { synonyms: ['sneaker', 'trainer'] })).status).toBe(422)
-    expect((await actingAs(alice).post(`/api/projects/${projectUuid}/collections`, { name: 'catalog', fields: ['title', 'description'], columns: [{ name: 'category', type: 'keyword' }] })).status).toBe(201)
-    expect((await actingAs(alice).post(`/api/projects/${projectUuid}/collections/catalog/documents`, {
-      documents: [
-        { id: '1', title: 'Running Sneaker', description: 'Lightweight foam shoe', category: 'footwear' },
-        { id: '2', title: 'Trail Boot', description: 'Waterproof hiking boot', category: 'footwear' },
-        { id: '3', title: 'Merino Socks', description: 'Warm wool socks', category: 'apparel' },
-      ],
-    })).status).toBe(200)
-
     // 4. Add synonym ("trainer" <-> "sneaker") and verify search matches
-    const syn = await actingAs(alice).put(`/api/projects/${projectUuid}/collections/catalog/synonyms/footwear-syn`, {
+    const syn = await actingAs(alice).put(`/api/projects/${projectUuid}/collections/products/synonyms/footwear-syn`, {
       synonyms: ['sneaker', 'trainer'],
     })
     expect(syn.status).toBe(200)
 
-    const synSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/catalog/search`, {
+    const synSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/products/search`, {
       api: 'typesense',
       q: 'trainer',
       facets: ['category'],
@@ -98,7 +87,7 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     expect(synSearch.data.facets.category[0]).toEqual({ value: 'footwear', count: 1 })
 
     // 5. Add curation rule pinning doc 3 for "boot" and excluding doc 2
-    const cur = await actingAs(alice).put(`/api/projects/${projectUuid}/collections/catalog/curations/pin-socks`, {
+    const cur = await actingAs(alice).put(`/api/projects/${projectUuid}/collections/products/curations/pin-socks`, {
       query: 'boot',
       match: 'exact',
       includes: [{ id: '3', position: 1 }],
@@ -106,7 +95,7 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     })
     expect(cur.status).toBe(200)
 
-    const curSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/catalog/search`, {
+    const curSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/products/search`, {
       api: 'typesense',
       q: 'boot',
     })).json<any>()
@@ -130,7 +119,7 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     expect(analytics.data.summary.zeroResultCount).toBe(1)
     expect(analytics.data.noResultQueries[0].query).toBe('nonexistent-xylophone-term')
     expect(analytics.data.modes.hybrid).toBe(1)
-    expect(analytics.data.poolUsage.documents).toBe(6)
+    expect(analytics.data.poolUsage.documents).toBe(3)
   })
 
   it('supports multi-language stemming on collections and matches inflected words', async () => {

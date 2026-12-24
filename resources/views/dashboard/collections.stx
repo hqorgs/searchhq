@@ -387,7 +387,7 @@ load()
       </div>
       <button type="submit" :disabled="busy()" class="flex-1 px-3 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Create</button>
     </div>
-    <p class="text-fg-muted text-xs sm:col-span-2 lg:col-span-3">Synonyms and pinned results need a collection without stemming or a vector field for now. You cannot change either later.</p>
+    <p class="text-fg-muted text-xs sm:col-span-2 lg:col-span-3">You cannot change stemming or the vector field later.</p>
   </form>
 
   <div class="grid gap-6 lg:grid-cols-3">

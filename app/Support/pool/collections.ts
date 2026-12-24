@@ -238,14 +238,9 @@ async function ignoreMissing<T>(request: Promise<T>): Promise<T | null> {
 
 /** The sets of `kind` a collection points at. Throws a 404 when there is no such collection. */
 async function attachedSets(key: string, collection: string, kind: RuleKind): Promise<string[]> {
-  return setsOf(await describeAsTypesense(key, collection), kind)
+  const described = await engineFetch(`/collections/${enginePathPart(collection, 'collection name')}`, { method: 'GET', apiKey: key })
+  return Array.isArray(described[kind]) ? described[kind].map(String) : []
 }
-
-const describeAsTypesense = (key: string, collection: string) =>
-  engineFetch(`/collections/${enginePathPart(collection, 'collection name')}`, { method: 'GET', apiKey: key })
-
-const setsOf = (described: Record<string, unknown>, kind: RuleKind): string[] =>
-  Array.isArray(described[kind]) ? described[kind].map(String) : []
 
 async function listRules<T>(key: string, collection: string, kind: RuleKind): Promise<T[]> {
   if (!(await attachedSets(key, collection, kind)).includes(collection))
@@ -253,42 +248,10 @@ async function listRules<T>(key: string, collection: string, kind: RuleKind): Pr
   return (await ignoreMissing(engineList(`/${kind}/${collection}/items`, { method: 'GET', apiKey: key })) ?? []) as T[]
 }
 
-/** What the engine says of how a collection was made, as `GET /v1/collections/{name}` words it. */
-interface MadeAs {
-  id?: string
-  vectors?: unknown[]
-  text?: { stem?: string, split?: string, separators?: string, symbols?: string, cjk_bigrams?: boolean }
-}
-
-/**
- * Throws a 422 when a first rule would cost the collection something.
- *
- * Pointing a collection at a rule set makes the engine write its declaration
- * as Typesense has it. For one made through the native API, that declaration
- * has no vectors, no stemming, no other id field and no text settings, and the
- * engine then builds the collection again without them. Once a collection has
- * a declaration of its own, attaching a set changes nothing else.
- */
-function refuseLossyFirstRule(made: MadeAs): void {
-  const { stem, split, separators, symbols, cjk_bigrams } = made.text ?? {}
-  const lost = [
-    made.vectors?.length ? 'vector fields' : '',
-    stem && stem !== 'none' ? 'stemming' : '',
-    made.id && made.id !== 'id' ? 'an id field of its own' : '',
-    (split && split !== 'punctuation') || separators || symbols || cjk_bigrams ? 'text settings of its own' : '',
-  ].filter(Boolean)
-  if (lost.length)
-    throw new HttpError(422, `This collection has ${lost.join(' and ')}, which the search engine would drop when its first synonym or curation rule is added. Add rules to a collection without them.`)
-}
-
 async function putRule(key: string, collection: string, kind: RuleKind, rule: { id: string }): Promise<void> {
   const path = `/${kind}/${collection}/items/${enginePathPart(rule.id, 'rule id')}`
   const put = () => engineFetch(path, { method: 'PUT', apiKey: key, body: JSON.stringify(rule) })
-  const described = await describeAsTypesense(key, collection)
-  const attached = setsOf(described, kind)
-  // Made through the Typesense API, or given a rule before: it has its declaration.
-  if (!Number(described.created_at) && !RULE_KINDS.some(each => setsOf(described, each).length))
-    refuseLossyFirstRule(await engineFetch(`/v1/collections/${collection}`, { method: 'GET', apiKey: key }))
+  const attached = await attachedSets(key, collection, kind)
   if (await ignoreMissing(put()) === null) {
     await engineFetch(`/${kind}/${collection}`, { method: 'PUT', apiKey: key, body: JSON.stringify({ items: [] }) })
     await put()
@@ -296,14 +259,6 @@ async function putRule(key: string, collection: string, kind: RuleKind, rule: { 
   // Beside any set the customer attached through the API, never instead of it.
   if (!attached.includes(collection))
     await engineFetch(`/collections/${collection}`, { method: 'PATCH', apiKey: key, body: JSON.stringify({ [kind]: [...attached, collection] }) })
-}
-
-/** An in-memory collection about to be given a rule, refused as the engine would lose by it. */
-function memRules(namespace: string, name: string) {
-  const collection = memCollection(namespace, name)
-  const { id, stem, vectors } = collection.schema
-  refuseLossyFirstRule({ id, vectors, text: { stem } })
-  return collection
 }
 
 async function deleteRule(key: string, collection: string, kind: RuleKind, id: string): Promise<void> {
@@ -328,7 +283,7 @@ export async function upsertSynonym(project: PoolProject, collection: string, ru
   if (isLivePool())
     await putRule(key, collection, 'synonym_sets', rule)
   else
-    memRules(namespace, collection).synonyms.set(rule.id, rule)
+    memCollection(namespace, collection).synonyms.set(rule.id, rule)
   return rule
 }
 
@@ -364,7 +319,7 @@ export async function upsertCuration(project: PoolProject, collection: string, r
   if (isLivePool())
     await putRule(key, collection, 'curation_sets', rule)
   else
-    memRules(namespace, collection).curations.set(rule.id, rule)
+    memCollection(namespace, collection).curations.set(rule.id, rule)
   return rule
 }
 

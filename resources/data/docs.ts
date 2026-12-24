@@ -126,7 +126,7 @@ Authorization: Bearer $ZIG_SEARCH_ADMIN_KEY
     sections: [
       {
         heading: 'Drop-in client configuration',
-        body: 'zig-search implements Typesense collections (including stem and locale field flags), JSONL import, search, multi_search, aliases, API keys, HMAC scoped keys, synonyms, curation overrides and search presets. Attach a synonym or curation set only to a collection created through this API, or to one without vectors, stemming or an id field of its own: for a collection made through the native API, the first set makes the engine rebuild it without them.',
+        body: 'zig-search implements Typesense collections (including stem and locale field flags), JSONL import, search, multi_search, aliases, API keys, HMAC scoped keys, synonyms, curation overrides and search presets.',
         codeLabel: 'TypeScript · Typesense SDK',
         code: `const client = new Typesense.Client({
   nodes: [{ host: 'pool.searchhq.org', port: 443, protocol: 'https' }],

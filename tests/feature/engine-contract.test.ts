@@ -73,7 +73,6 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
       { title: 'No id' },
     ])
     expect(stored).toEqual({ put: 3, failed: 1, refused: 0, errors: [{ line: 4, error: 'NoId' }] })
-    // Without vectors or stemming, so it may have rules.
     await createCollection(project, { name: 'plain', fields: ['title'] })
     await upsertDocuments(project, 'plain', [{ id: '1', title: 'Red sneaker' }, { id: '2', title: 'Blue sneaker' }, { id: '3', title: 'Leather boot' }])
   }, 60_000)
@@ -178,12 +177,26 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
     expect((await plain(boot)).sort()).toEqual(['1', '2'])
   })
 
-  it('refuses a first rule that would cost a collection its vectors or stemming', async () => {
-    expect(await status(upsertSynonym(project, 'shoes', { id: 'x', synonyms: ['a', 'b'] }))).toBe(422)
-    expect(await status(upsertCuration(project, 'shoes', { id: 'x', rule: { query: 'a', match: 'exact' }, excludes: [{ id: '1' }] }))).toBe(422)
-    expect(await listSynonyms(project, 'shoes')).toEqual([])
-    expect((await search({ vector: { field: 'embedding', values: [1, 0] } })).hits[0]!.id).toBe('1')
-    expect(await ids({ q: 'walks' })).toEqual(['2'])
+  // Engines before c444cdf rebuilt a collection without them on its first rule.
+  it('keeps a collection\'s vectors, stemming and id field when it is given rules', async () => {
+    const make = (name: string) => createCollection(project, { name, id: 'sku', fields: ['title'], stem: 'en', vectors: [{ name: 'embedding', dims: 2 }] })
+    const put = (name: string, sku: string) => upsertDocuments(project, name, [{ sku, title: `Walking boot ${sku}`, embedding: [1, 0] }])
+    const rules = {
+      synonym: (name: string) => upsertSynonym(project, name, { id: 'x', synonyms: ['boot', 'wellington'] }),
+      curation: (name: string) => upsertCuration(project, name, { id: 'x', rule: { query: 'boot', match: 'exact' }, excludes: [{ id: 'b' }] }),
+    }
+    for (const [name, addRule] of Object.entries(rules)) {
+      await make(name)
+      await put(name, 'a')
+      await addRule(name)
+      expect(await put(name, 'b')).toMatchObject({ put: 1, failed: 0 })
+      const found = async (query: SearchQueryInput) => (await searchCollection(project, name, query)).hits.map(hit => hit.id).sort()
+      expect(await found({ q: 'walks' })).toEqual(['a', 'b'])
+      expect(await found({ vector: { field: 'embedding', values: [1, 0] } })).toEqual(['a', 'b'])
+      expect((await listCollections(project)).find(collection => collection.name === name)).toMatchObject({ id: 'sku', stem: 'en', documents: 2 })
+      expect(await found(name === 'synonym' ? { api: 'typesense', q: 'wellington', typos: 0 } : { api: 'typesense', q: 'boot' })).toEqual(name === 'synonym' ? ['a', 'b'] : ['a'])
+      await deleteCollection(project, name)
+    }
   })
 
   it('reads the Typesense languages and searches a choice of fields', async () => {
