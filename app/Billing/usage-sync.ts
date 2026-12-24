@@ -1,6 +1,7 @@
 import { config } from '@stacksjs/config'
 import { parseSqlDateTime } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
+import type { NamespaceRow } from '../Support/rows'
 import PoolNamespace from '../Models/PoolNamespace'
 import { sendOpsAlert } from '../Support/opsAlerts'
 import { addSearches } from '../Support/searchDays'
@@ -35,7 +36,7 @@ export interface UsageSyncResult {
  * went down means the engine restarted: everything it counted since is new.
  * Null when the engine does not have the namespace.
  */
-export async function syncNamespaceUsage(ns: any): Promise<number | null> {
+export async function syncNamespaceUsage(ns: NamespaceRow): Promise<number | null> {
   const current = await namespaceSearchCount(String(ns.namespace))
   if (current === null)
     return null
@@ -64,7 +65,7 @@ export async function syncNamespaceUsage(ns: any): Promise<number | null> {
  * Tell ops, once an outage, that searches have gone unmetered for a while.
  * The mark is given back when the alert could not be delivered.
  */
-async function alertUnmetered(failed: any[]): Promise<void> {
+async function alertUnmetered(failed: NamespaceRow[]): Promise<void> {
   const staleBefore = Date.now() - config.searchhq.pool.meteringAlertAfterSeconds * 1000
   const stale = failed.filter(ns => !ns.meteringAlertedAt && (parseSqlDateTime(ns.meteredAt ?? ns.created_at)?.getTime() ?? 0) < staleBefore)
   if (!stale.length)
@@ -85,7 +86,7 @@ async function alertUnmetered(failed: any[]): Promise<void> {
 /** Bill every provisioned namespace's searches since the last sync. */
 export async function syncPoolUsage(): Promise<UsageSyncResult> {
   const result: UsageSyncResult = { namespaces: 0, billedSearches: 0, failed: 0 }
-  const failed: any[] = []
+  const failed: NamespaceRow[] = []
 
   for (const ns of await PoolNamespace.where('status', 'provisioned').get()) {
     try {

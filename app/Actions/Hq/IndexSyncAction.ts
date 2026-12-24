@@ -31,7 +31,7 @@ export default new Action({
     if (verified.key.ownerType !== projectOwner(0).type)
       return response.json({ ok: false, error: 'This key does not belong to a project.' }, 403)
 
-    const project = await Project.find(Number(verified.key.ownerId)) as ({ id: unknown, uuid: unknown, slug: unknown, team_id?: unknown, archivedAt?: unknown } & Record<string, any>) | null
+    const project = await Project.find(Number(verified.key.ownerId))
     if (!project)
       return response.json({ ok: false, error: 'The key\'s project no longer exists.' }, 404)
     if (project.archivedAt)

@@ -30,13 +30,13 @@ export default new Action({
     // Money is for the roles that may open Billing.
     const seesBilling = roleCan(membership?.role, 'billing.view')
     const [team, projects, allClusters, segments, billing] = await Promise.all([
-      Team.find(teamId) as any,
+      Team.find(teamId),
       Project.where('team_id', teamId).whereNull('archived_at').count(),
-      Cluster.where('team_id', teamId).get() as any,
-      ClusterUsageSegment.where('team_id', teamId).whereNull('ended_at').get() as any,
-      ensureTeamBilling(teamId) as any,
+      Cluster.where('team_id', teamId).get(),
+      ClusterUsageSegment.where('team_id', teamId).whereNull('ended_at').get(),
+      ensureTeamBilling(teamId),
     ])
-    const clusters = (allClusters as any[]).filter(cluster => !cluster.deletedAt && cluster.status !== 'deleted')
+    const clusters = allClusters.filter(cluster => !cluster.deletedAt && cluster.status !== 'deleted')
     const tier = getTierSpec(String(billing.planTier ?? 'free'))
     const limit = usageLimit(billing, await dedicatedCentsSoFar(teamId, billing))
 
@@ -74,7 +74,7 @@ export default new Action({
           plan: seesBilling ? tier.name : null,
           limitPercent: limit?.percent ?? null,
           // Only what is being billed now: a planned cluster costs nothing.
-          dedicatedHourlyCents: seesBilling ? (segments as any[]).reduce((sum, segment) => sum + Number(segment.rateCents), 0) : null,
+          dedicatedHourlyCents: seesBilling ? segments.reduce((sum, segment) => sum + Number(segment.rateCents), 0) : null,
         },
         alerts,
       },

@@ -7,7 +7,7 @@ const pageTitle = 'Clusters'
 const navActive = '/dashboard/clusters'
 const providers = searchhq.clusters.providers
 const sizes = searchhq.clusters.sizes
-const regions = searchhq.clusters.regions.filter(region => !('orderable' in region && !region.orderable))
+const regions = searchhq.clusters.regions.filter(region => region.orderable)
 const maxReplicas = searchhq.clusters.maxReplicas
 const consensusModes = searchhq.clusters.consensusModes
 

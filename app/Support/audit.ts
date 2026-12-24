@@ -9,6 +9,7 @@
  * beyond that hint.
  */
 
+import type { ProjectRef } from './rows'
 import type { ApiKeyRecord } from '@stacksjs/auth'
 import { logActivity } from '@stacksjs/orm'
 import { keyType } from './apiKeys'
@@ -39,7 +40,7 @@ const BILLING_DESCRIPTIONS: Record<BillingEvent, string> = {
 /** File a key's lifecycle event in its team's log. */
 export async function auditKey(
   event: KeyEvent,
-  project: { id: unknown, uuid: unknown, team_id?: unknown, teamId?: unknown },
+  project: ProjectRef,
   key: Pick<ApiKeyRecord, 'id' | 'uuid' | 'name' | 'kind' | 'hint' | 'scopes'>,
   extra: { properties?: Record<string, unknown>, changes?: Record<string, { from: unknown, to: unknown }> } = {},
 ): Promise<void> {
@@ -82,7 +83,7 @@ export async function auditCluster(
  * reported it is named by its hint only.
  */
 export async function auditIndexSync(
-  project: { id: unknown, uuid: unknown, slug?: unknown, team_id?: unknown, teamId?: unknown },
+  project: ProjectRef,
   key: Pick<ApiKeyRecord, 'id' | 'uuid' | 'hint'>,
   sync: { id: string, deploymentId: string | null, commitSha: string | null },
 ): Promise<void> {

@@ -58,10 +58,10 @@ export default new Action({
       planJson: JSON.stringify(plan),
     })
 
-    const updated = await Cluster.find(cluster.id)
+    const updated = await Cluster.find(cluster.id) ?? cluster
     // Hours from here bill at the new size; the ones before keep the old price.
-    await repriceClusterSegment(updated ?? cluster)
-    await auditCluster('resized', Number(cluster.team_id), updated ?? cluster, {
+    await repriceClusterSegment(updated)
+    await auditCluster('resized', Number(cluster.team_id), updated, {
       properties: {
         replicas: plan.replicas,
         consensus,

@@ -25,7 +25,7 @@ export type Query = (text: string, params?: unknown[]) => Array<Record<string, u
  */
 export async function atomically<T>(work: (query: Query) => T): Promise<T> {
   const options = getDatabaseDialect() === 'postgres' ? {} : { sqliteMode: 'immediate' }
-  return await db.transaction((tx: any) => work((text, params = []) => tx.unsafe(sql(text), params).execute()), options as any) as T
+  return await db.transaction(tx => work((text, params = []) => tx.unsafe(sql(text), params).execute() as unknown as Array<Record<string, unknown>>), options as never) as T
 }
 
 /** Ends a SELECT inside `atomically` whose rows must not change until it is done. */

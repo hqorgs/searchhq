@@ -1,3 +1,4 @@
+import type { ProjectRow } from '../Support/rows'
 import type { MeterReading } from '@stacksjs/hq/service'
 import type { HqProject, ProjectStore } from './adapter'
 import { verifyApiKeyValue } from '@stacksjs/auth'
@@ -43,11 +44,8 @@ export const USAGE_SCOPE = 'usage:read'
 
 const dialect = getDatabaseDialect() as 'sqlite' | 'mysql' | 'postgres'
 
-/** A project row as the ORM answers it. */
-type ProjectRow = { id: unknown, uuid: unknown, slug: unknown, name: unknown, team_id?: unknown, archivedAt?: unknown } & Record<string, any>
-
 function toHqProject(project: ProjectRow): HqProject {
-  return { id: String(project.uuid), name: String(project.name), ownerId: String(project.team_id ?? project.teamId) }
+  return { id: String(project.uuid), name: String(project.name), ownerId: String(project.team_id) }
 }
 
 /** The team's active project by its public id, or null. */
@@ -58,7 +56,7 @@ async function findActiveProject(ownerId: string, uuid: string): Promise<Project
 
 async function issueKey(project: ProjectRow, name: string, actions: string[]) {
   const rules = checkKeyRules({ type: 'scoped', actions, collections: [], allowedOrigins: [], allowedIps: [] })
-  const { plaintext, key } = await issueProjectKey(project as ProjectRow & { slug: unknown }, { name, rules })
+  const { plaintext, key } = await issueProjectKey(project, { name, rules })
   await auditKey('created', project, key, { properties: { actions: rules.actions, collections: [], via: 'hq:connect' } })
   return plaintext
 }

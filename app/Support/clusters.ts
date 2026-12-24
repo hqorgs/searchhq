@@ -4,6 +4,7 @@ import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import { slugify } from '@stacksjs/strings'
 import Cluster from '../Models/Cluster'
+import type { ClusterRow } from './rows'
 import { requireTeamId } from './projects'
 import { isoTime } from './time'
 import { openClusterSegment } from '../Billing/billing'
@@ -205,7 +206,7 @@ export function validateClusterVersion(raw: unknown, from?: unknown): string {
   return version
 }
 
-export function parseClusterPlan(cluster: any): ClusterLifecyclePlan | null {
+export function parseClusterPlan(cluster: ClusterRow): ClusterLifecyclePlan | null {
   if (!cluster?.planJson)
     return null
   try {
@@ -381,7 +382,7 @@ export function generateClusterIamPolicy(
     summary: `Scoped ${provSpec.name} API token for cluster servers, NVMe volumes, private network, firewall, and snapshots.`,
     leastPrivilegeNotes: [
       'Create a dedicated project-scoped token for SearchHQ only',
-      'Private network (10.42.0.0/16) isolates segment replication and /metrics',
+      `Private network (${config.searchhq.clusters.network.cidr}) isolates segment replication and /metrics`,
     ],
     document: {
       scopes: ['servers:write', 'volumes:write', 'networks:write', 'firewalls:write', 'object_storage:write'],
@@ -411,7 +412,6 @@ export function buildClusterPlan(input: {
   version?: string
   previousSize?: string
   proxyEngine?: ClusterProxyEngine
-  privateCidr?: string
   backupSchedule?: string
 }): ClusterLifecyclePlan {
   const sizeSpec = findClusterSize(input.size)
@@ -430,7 +430,8 @@ export function buildClusterPlan(input: {
   const version = validateClusterVersion(input.version)
   const proxyEngine = input.proxyEngine ?? 'rpx'
   const consensusMode: ClusterConsensusMode = input.consensus ?? 'single-writer'
-  const privateCidr = input.privateCidr ?? '10.42.0.0/16'
+  const { cidr: privateCidr, firstHost, enginePort } = config.searchhq.clusters.network
+  const privateIp = (node: number) => privateCidr.replace(/\.0\/\d+$/, `.${firstHost + node}`)
   const resourceId = clusterResourceId(input.hostname)
   const backupBucket = clusterSnapshotBucket(resourceId)
   const backupSchedule = input.backupSchedule ?? 'hourly'
@@ -446,7 +447,7 @@ export function buildClusterPlan(input: {
         role: 'raft-voter' as const,
         raftNodeId: idx + 1,
         az: azPool[idx % azPool.length]!,
-        privateIpHint: `10.42.0.${10 + idx}`,
+        privateIpHint: privateIp(idx),
         instanceType: inst.type,
         arch: providerSpec.arch,
       }))
@@ -455,7 +456,7 @@ export function buildClusterPlan(input: {
           name: `${input.slug}-primary`,
           role: 'writer',
           az: azPool[0]!,
-          privateIpHint: '10.42.0.10',
+          privateIpHint: privateIp(0),
           instanceType: inst.type,
           arch: providerSpec.arch,
         },
@@ -463,14 +464,14 @@ export function buildClusterPlan(input: {
           name: `${input.slug}-replica-${idx + 1}`,
           role: 'reader' as const,
           az: azPool[(idx + 1) % azPool.length]!,
-          privateIpHint: `10.42.0.${11 + idx}`,
+          privateIpHint: privateIp(idx + 1),
           instanceType: inst.type,
           arch: providerSpec.arch,
         })),
       ]
 
   const raftPeers = consensusMode === 'raft'
-    ? topology.map(node => ({ id: node.raftNodeId!, url: `http://${node.privateIpHint}:8108` }))
+    ? topology.map(node => ({ id: node.raftNodeId!, url: `http://${node.privateIpHint}:${enginePort}` }))
     : []
 
   const storageDesc = inst.iops
@@ -613,7 +614,7 @@ export async function findTeamCluster(request: TeamAuthRequest, uuid: string) {
   return cluster
 }
 
-export function presentCluster(cluster: any) {
+export function presentCluster(cluster: ClusterRow) {
   const plan = parseClusterPlan(cluster)
   const hourlyPerNode = Number(cluster.hourlyCents ?? 0)
   const nodes = 1 + Number(cluster.replicas ?? 0)
@@ -660,11 +661,11 @@ export function presentCluster(cluster: any) {
  * its uuid only (slugs are unique per team, so `prod` names many clusters), and
  * never one that was deleted.
  */
-export async function findPublicCluster(id: string): Promise<any | null> {
+export async function findPublicCluster(id: string): Promise<ClusterRow | null> {
   const key = id.trim()
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(key))
     return null
-  const cluster: any = await Cluster.where('uuid', key).first()
+  const cluster = await Cluster.where('uuid', key).first()
   if (!cluster || cluster.deletedAt || cluster.status === 'deleted')
     return null
   return cluster
@@ -675,7 +676,7 @@ export async function findPublicCluster(id: string): Promise<any | null> {
  * Hostname, provider, region, zones, engine version and consensus peers stay
  * on the authenticated dashboard (`clusterStatusPayload`).
  */
-export function publicClusterStatus(cluster: any) {
+export function publicClusterStatus(cluster: ClusterRow) {
   const full = clusterStatusPayload(cluster)
   return {
     id: full.id,
@@ -703,7 +704,7 @@ export function publicClusterStatus(cluster: any) {
   }
 }
 
-export function clusterStatusPayload(cluster: any) {
+export function clusterStatusPayload(cluster: ClusterRow) {
   const status = String(cluster.status ?? 'healthy')
   const operational = status === 'healthy'
   const nodes = 1 + Number(cluster.replicas ?? 0)
@@ -758,7 +759,7 @@ export function clusterStatusPayload(cluster: any) {
  * billing starts now. Nothing provisions clusters yet, so nothing calls this
  * outside the tests; the provisioner will, once its health check passes.
  */
-export async function markClusterRunning(cluster: any, at = new Date()) {
+export async function markClusterRunning(cluster: ClusterRow, at = new Date()) {
   await cluster.update({ status: 'healthy', lastHealthCheckAt: at.toISOString() })
   const updated = (await Cluster.find(cluster.id)) ?? cluster
   await openClusterSegment(updated, at)

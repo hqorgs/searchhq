@@ -14,7 +14,7 @@ export default new Action({
     const teamId = await requireTeamId(request)
     const includeDeleted = request.get('deleted') === '1'
     const rows = await Cluster.where('team_id', teamId).orderBy('id', 'desc').get()
-    const filtered = includeDeleted ? rows : rows.filter((c: any) => !c.deletedAt && c.status !== 'deleted')
+    const filtered = includeDeleted ? rows : rows.filter(c => !c.deletedAt && c.status !== 'deleted')
     return response.json({
       data: filtered.map(presentCluster),
       catalog: {

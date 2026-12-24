@@ -1,3 +1,4 @@
+import type { NamespaceRow, ProjectRef } from '../rows'
 import type { NamespaceUsage, PoolQuota, PoolTierId } from './types'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
@@ -7,7 +8,7 @@ import PoolNamespace from '../../Models/PoolNamespace'
 import Project from '../../Models/Project'
 import TeamBilling from '../../Models/TeamBilling'
 import { ensureMemNamespace, getMemNamespace, memDescribeNamespace, memKeys, memNamespaces } from './memory'
-import { engineFetch, getPoolRuntime, isLivePool, poolMode } from './runtime'
+import { engineCount, engineFetch, getPoolRuntime, isLivePool, poolMode } from './runtime'
 
 /**
  * A project's namespace on the engine. Built from ids, never from the slug: a
@@ -38,9 +39,7 @@ export async function resolveTeamPlanTier(teamId: number): Promise<PoolTierId> {
 }
 
 /** What provisioning reads of a project. */
-export interface PoolProject { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown }
-
-type NamespaceRow = NonNullable<ReturnType<typeof PoolNamespace.first>>
+export type PoolProject = ProjectRef
 
 function findNamespace(projectId: number) {
   return PoolNamespace.where('project_id', projectId).first()
@@ -127,6 +126,8 @@ async function ensureEngineKey(row: NamespaceRow, quota: PoolQuota): Promise<voi
     }),
   })
   const mintedId = String(minted.id ?? '')
+  if (!mintedId)
+    throw new HttpError(502, 'The search engine did not make a key. Try again shortly.')
   const claimed = run(
     'UPDATE pool_namespaces SET engine_key_id = ? WHERE id = ? AND COALESCE(engine_key_id, \'\') = ? RETURNING id',
     [mintedId, row.id, String(current.engineKeyId ?? '')],
@@ -293,7 +294,7 @@ export async function namespaceSearchCount(namespace: string): Promise<number | 
     const { adminKey } = getPoolRuntime()
     try {
       const described = await engineFetch(`/v1/namespaces/${encodeURIComponent(namespace)}`, { method: 'GET', apiKey: adminKey })
-      return Number(described?.usage?.searches ?? 0)
+      return engineCount((described.usage as { searches?: unknown } | undefined)?.searches)
     }
     catch (error) {
       if (error instanceof HttpError && error.status === 404)
@@ -310,10 +311,8 @@ export async function getNamespaceUsage(project: PoolProject): Promise<Namespace
   const nsName = String(record.namespace)
   if (isLivePool()) {
     const { adminKey } = getPoolRuntime()
-    return await engineFetch(`/v1/namespaces/${encodeURIComponent(nsName)}`, {
-      method: 'GET',
-      apiKey: adminKey,
-    })
+    const described = await engineFetch(`/v1/namespaces/${encodeURIComponent(nsName)}`, { method: 'GET', apiKey: adminKey })
+    return described as unknown as NamespaceUsage
   }
   return memDescribeNamespace(getMemNamespace(nsName))
 }

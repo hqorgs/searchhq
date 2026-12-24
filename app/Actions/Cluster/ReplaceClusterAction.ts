@@ -36,8 +36,8 @@ export default new Action({
       planJson: JSON.stringify(plan),
     })
 
-    const updated = await Cluster.find(cluster.id)
-    await auditCluster('replaced', Number(cluster.team_id), updated ?? cluster, {
+    const updated = await Cluster.find(cluster.id) ?? cluster
+    await auditCluster('replaced', Number(cluster.team_id), updated, {
       changes: {
         version: { from: previousVersion, to: version },
       },

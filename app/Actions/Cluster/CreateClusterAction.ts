@@ -27,7 +27,7 @@ export default new Action({
     if (!name)
       return response.error('A cluster name of 1 to 100 characters is required.', 422)
 
-    const live = (await Cluster.where('team_id', teamId).get()).filter((c: any) => !c.deletedAt && c.status !== 'deleted')
+    const live = (await Cluster.where('team_id', teamId).get()).filter(c => !c.deletedAt && c.status !== 'deleted')
     const maxPerTeam = config.searchhq.clusters.maxPerTeam
     if (live.length >= maxPerTeam)
       throw new HttpError(409, `A team can have ${maxPerTeam} dedicated clusters. Delete one to create another.`)
@@ -39,7 +39,7 @@ export default new Action({
 
     const sizeSpec = findClusterSize(String(request.get('size')))
     const regionSpec = findClusterRegion(String(request.get('region')))
-    if ('orderable' in regionSpec && !regionSpec.orderable)
+    if (!regionSpec.orderable)
       throw new HttpError(422, `${regionSpec.label} has no servers to order for a new cluster. Choose another region.`)
     const providerParam = request.get('provider') ? String(request.get('provider')) : undefined
     const providerSpec = findClusterProvider(providerParam, regionSpec.id)

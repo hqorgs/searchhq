@@ -163,12 +163,12 @@ export async function runBackupRestoreDrill(options: {
       durationMs: Number((performance.now() - started).toFixed(2)),
     }
   }
-  catch (err: any) {
+  catch (err) {
     await sendOpsAlert({
       severity: 'critical',
       category: 'backup',
       subject: `Backup restore drill error for ${collection}`,
-      message: String(err?.message || err),
+      message: err instanceof Error ? err.message : String(err),
     })
     throw err
   }

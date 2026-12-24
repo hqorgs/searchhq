@@ -1,3 +1,4 @@
+import type { BillingRow, ClusterRow, SegmentRow } from '../Support/rows'
 import type { PoolTierId } from '../Support/zigSearchPool'
 import { config } from '@stacksjs/config'
 import { db, parseSqlDateTime } from '@stacksjs/database'
@@ -83,7 +84,7 @@ export async function ensureTeamBilling(teamId: number, now = new Date()) {
       period_end: periodEnd,
       created_at: stamp,
       updated_at: stamp,
-    } as any)
+    } as never)
     row = await TeamBilling.where('team_id', teamId).first()
     if (!row)
       throw new HttpError(500, 'Could not create the team billing record.')
@@ -113,7 +114,7 @@ export async function closeEndedPeriods(now = new Date()): Promise<{ teams: numb
 }
 
 /** The moment after the period: `periodEnd` is its last whole second. */
-function periodUntilMs(billing: any): number {
+function periodUntilMs(billing: BillingRow): number {
   return toMs(billing.periodEnd, Number.POSITIVE_INFINITY) + 1000
 }
 
@@ -125,7 +126,7 @@ function periodUntilMs(billing: any): number {
  * waiting for the period to end takes effect here; ProvisionPendingNamespaces
  * then brings the engine's quotas in line.
  */
-async function closeBillingPeriod(row: any, now: Date): Promise<void> {
+async function closeBillingPeriod(row: BillingRow, now: Date): Promise<void> {
   const teamId = Number(row.team_id)
   const oldStart = String(row.periodStart)
   const oldEnd = String(row.periodEnd)
@@ -193,7 +194,7 @@ function poolLineItems(tier: ReturnType<typeof getTierSpec>, searches: number): 
 // Dedicated clusters: a usage ledger per cluster
 // ---------------------------------------------------------------------------
 
-function clusterRate(cluster: any): { nodes: number, rateCents: number } {
+function clusterRate(cluster: ClusterRow): { nodes: number, rateCents: number } {
   const nodes = 1 + Number(cluster.replicas ?? 0)
   return { nodes, rateCents: Number(cluster.hourlyCents ?? 0) * nodes }
 }
@@ -201,7 +202,7 @@ function clusterRate(cluster: any): { nodes: number, rateCents: number } {
 interface SegmentStart { at: Date, runningSince: string }
 
 /** Insert the cluster's open segment. A second one is refused by the table's unique index. */
-function insertSegment(query: Query, cluster: any, { at, runningSince }: SegmentStart): void {
+function insertSegment(query: Query, cluster: ClusterRow, { at, runningSince }: SegmentStart): void {
   const { nodes, rateCents } = clusterRate(cluster)
   const stamp = sqlNow()
   query(
@@ -211,7 +212,7 @@ function insertSegment(query: Query, cluster: any, { at, runningSince }: Segment
 }
 
 /** Start billing a cluster at its current size: call once it is running. */
-export async function openClusterSegment(cluster: any, at = new Date()) {
+export async function openClusterSegment(cluster: ClusterRow, at = new Date()) {
   insertSegment(run, cluster, { at, runningSince: at.toISOString() })
   return (await ClusterUsageSegment.where('cluster_id', Number(cluster.id)).whereNull('ended_at').first())!
 }
@@ -222,7 +223,7 @@ export async function closeClusterSegment(clusterId: number, at = new Date()): P
 }
 
 /** After a resize: bill at the new price from now on, if the cluster is running. */
-export async function repriceClusterSegment(cluster: any, at = new Date()): Promise<void> {
+export async function repriceClusterSegment(cluster: ClusterRow, at = new Date()): Promise<void> {
   const { nodes, rateCents } = clusterRate(cluster)
   await atomically((query) => {
     const [open] = query(`SELECT id, size, nodes, rate_cents, started_at, running_since FROM cluster_usage_segments WHERE cluster_id = ? AND ended_at IS NULL${forUpdate()}`, [Number(cluster.id)])
@@ -239,7 +240,7 @@ export async function repriceClusterSegment(cluster: any, at = new Date()): Prom
  * billed once, in the period it starts in, at the highest price the cluster
  * had during it: three resizes in ten minutes are one hour, not four.
  */
-function billedHours(segments: any[], fromMs: number, untilMs: number): Map<number, number> {
+function billedHours(segments: SegmentRow[], fromMs: number, untilMs: number): Map<number, number> {
   const spans = segments.map(segment => ({
     id: Number(segment.id),
     startMs: toMs(segment.startedAt, untilMs),
@@ -266,16 +267,16 @@ async function dedicatedLineItems(teamId: number, fromMs: number, untilMs: numbe
   // Times are ISO 8601 in UTC, which sort as text.
   const running = await ClusterUsageSegment.where('team_id', teamId).where('started_at', '<', new Date(untilMs).toISOString()).whereNull('ended_at').get()
   const ended = await ClusterUsageSegment.where('team_id', teamId).where('ended_at', '>', new Date(fromMs).toISOString()).get()
-  const segments = [...ended, ...running].sort((a: any, b: any) => Number(a.id) - Number(b.id))
+  const segments = [...ended, ...running].sort((a, b) => Number(a.id) - Number(b.id))
   if (!segments.length)
     return []
-  const clusters = new Map<number, any>()
+  const clusters = new Map<number, ClusterRow>()
   for (const cluster of await Cluster.where('team_id', teamId).get())
     clusters.set(Number(cluster.id), cluster)
 
   const hours = new Map<number, number>()
-  for (const clusterId of new Set(segments.map((segment: any) => Number(segment.cluster_id)))) {
-    for (const [id, count] of billedHours(segments.filter((segment: any) => Number(segment.cluster_id) === clusterId), fromMs, untilMs))
+  for (const clusterId of new Set(segments.map(segment => Number(segment.cluster_id)))) {
+    for (const [id, count] of billedHours(segments.filter(segment => Number(segment.cluster_id) === clusterId), fromMs, untilMs))
       hours.set(id, count)
   }
 
@@ -302,28 +303,28 @@ async function dedicatedLineItems(teamId: number, fromMs: number, untilMs: numbe
   return items
 }
 
-function periodWindow(billing: any): { fromMs: number, untilMs: number } {
+function periodWindow(billing: BillingRow): { fromMs: number, untilMs: number } {
   const now = Date.now()
   return { fromMs: toMs(billing.periodStart, now), untilMs: Math.min(now, periodUntilMs(billing)) }
 }
 
 /** Dedicated cluster charges so far this period, in cents. */
-export async function dedicatedCentsSoFar(teamId: number, billing: any): Promise<number> {
+export async function dedicatedCentsSoFar(teamId: number, billing: BillingRow): Promise<number> {
   const { fromMs, untilMs } = periodWindow(billing)
   return (await dedicatedLineItems(teamId, fromMs, untilMs)).reduce((sum, item) => sum + item.amountCents, 0)
 }
 
 /** Dedicated cluster hours so far this period, every cluster together. */
-export async function dedicatedHoursSoFar(teamId: number, billing: any): Promise<number> {
+export async function dedicatedHoursSoFar(teamId: number, billing: BillingRow): Promise<number> {
   const { fromMs, untilMs } = periodWindow(billing)
   return (await dedicatedLineItems(teamId, fromMs, untilMs)).reduce((sum, item) => sum + item.quantity, 0)
 }
 
-function spendCapOf(billing: any): number | null {
+function spendCapOf(billing: Pick<BillingRow, 'spendCapCents'>): number | null {
   return billing.spendCapCents === null || billing.spendCapCents === undefined ? null : Number(billing.spendCapCents)
 }
 
-export async function calculateInvoicePreview(billing: any, teamId: number): Promise<InvoicePreview> {
+export async function calculateInvoicePreview(billing: BillingRow, teamId: number): Promise<InvoicePreview> {
   const tier = getTierSpec(String(billing.planTier ?? 'free'))
   const { fromMs, untilMs } = periodWindow(billing)
   const lineItems = [
@@ -357,7 +358,7 @@ export async function calculateInvoicePreview(billing: any, teamId: number): Pro
 /** Closed periods, newest first, shaped like the upcoming invoice. */
 export async function listClosedInvoices(teamId: number, limit = 24): Promise<InvoicePreview[]> {
   const periods = await BillingPeriod.where('team_id', teamId).orderByDesc('period_start').limit(limit).get()
-  return periods.map((period: any) => {
+  return periods.map(period => {
     let lineItems: InvoiceLineItem[] = []
     try {
       lineItems = JSON.parse(String(period.lineItems ?? '[]'))
@@ -418,7 +419,7 @@ export interface UsageLimit {
 }
 
 /** How close the team is to the limit that would stop its searches; null when none can. */
-export function usageLimit(billing: any, dedicatedCents: number): UsageLimit | null {
+export function usageLimit(billing: Pick<BillingRow, 'planTier' | 'spendCapCents' | 'monthlySearches'>, dedicatedCents: number): UsageLimit | null {
   const tier = getTierSpec(String(billing.planTier ?? 'free'))
   const searches = Number(billing.monthlySearches ?? 0)
   const spendCapCents = spendCapOf(billing)
@@ -436,7 +437,7 @@ export function usageLimit(billing: any, dedicatedCents: number): UsageLimit | n
 }
 
 /** Email the team once at 80% and once at 100% of its limit, each period. */
-async function noticeUsage(billing: any, teamId: number, searches: number, dedicatedCents: number, refused = false): Promise<void> {
+async function noticeUsage(billing: BillingRow, teamId: number, searches: number, dedicatedCents: number, refused = false): Promise<void> {
   const limit = usageLimit({ planTier: billing.planTier, spendCapCents: billing.spendCapCents, monthlySearches: searches }, dedicatedCents)
   const percent = refused || limit?.reached ? 100 : limit && limit.percent >= 80 ? 80 : 0
   if (percent > Number(billing.usageNoticePercent ?? 0))
@@ -461,7 +462,7 @@ function syncOverage(billingId: unknown, tierId: PoolTierId, searches: number): 
  * conditional UPDATE so concurrent searches send one alert, and it is given
  * back when the alert could not be delivered, so the next search retries it.
  */
-async function alertSpendCap(billing: any, teamId: number, tier: ReturnType<typeof getTierSpec>, dedicatedCents: number, searches: number): Promise<void> {
+async function alertSpendCap(billing: BillingRow, teamId: number, tier: ReturnType<typeof getTierSpec>, dedicatedCents: number, searches: number): Promise<void> {
   const claimed = run('UPDATE team_billings SET cap_alert_sent_at = ? WHERE id = ? AND cap_alert_sent_at IS NULL RETURNING id', [new Date().toISOString(), billing.id])
   if (!claimed.length)
     return
@@ -601,8 +602,8 @@ export async function changeTeamPlan(teamId: number, tierId: string) {
     return (await TeamBilling.find(billing.id))!
   }
 
-  const projects = (await Project.where('team_id', teamId).get()).filter((p: any) => !p.archivedAt)
-  const synced: any[] = []
+  const projects = (await Project.where('team_id', teamId).get()).filter(p => !p.archivedAt)
+  const synced: typeof projects = []
   try {
     for (const project of projects) {
       await provisionProjectNamespace(project, nextTier)

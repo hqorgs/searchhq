@@ -1,3 +1,4 @@
+import type { ProjectRef } from './rows'
 import type { ApiKeyRecord, CreatedApiKey } from '@stacksjs/auth'
 import type { KeyRules } from './apiKeys'
 import { createApiKey, revokeApiKey, updateApiKey } from '@stacksjs/auth'
@@ -16,8 +17,6 @@ import { dropEngineKey, engineKeyId, listEngineKeys, projectEngineKey, registerE
  * a customer's request reaches.
  */
 
-interface KeyProject { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown }
-
 /**
  * The engine checks a key's actions, collections and expiry but not where a
  * request comes from. A limit nothing enforces is worse than none, so it is
@@ -35,7 +34,7 @@ export interface NewKey { name: string, rules: KeyRules, expiresAt?: Date | null
  * `checkKeyRules`. If the engine does not take the key it is revoked and the
  * call fails, so nobody is handed a key that does not work.
  */
-export async function issueProjectKey(project: KeyProject, { name, rules, expiresAt = null }: NewKey): Promise<CreatedApiKey> {
+export async function issueProjectKey(project: ProjectRef, { name, rules, expiresAt = null }: NewKey): Promise<CreatedApiKey> {
   refuseUnenforcedLimits(rules)
   // First, so that an engine that is missing or down fails before a key exists.
   const { namespace } = await projectEngineKey(project)

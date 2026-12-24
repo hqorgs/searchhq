@@ -40,7 +40,7 @@ export default new Action({
         },
       })
     }
-    const updated = await Cluster.find(cluster.id)
+    const updated = await Cluster.find(cluster.id) ?? cluster
     return response.json({ data: presentCluster(updated) })
   },
 })

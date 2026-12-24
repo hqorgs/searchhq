@@ -13,7 +13,7 @@ export default new Action({
     const teamId = await requireTeamId(request as never)
     const includeArchived = ['1', 'true', 'yes'].includes(String(request.get('archived') ?? '').toLowerCase())
     const all = await Project.where('team_id', teamId).orderByDesc('id').get()
-    const filtered = includeArchived ? all : all.filter((p: any) => !p.archivedAt && !p.archived_at)
+    const filtered = includeArchived ? all : all.filter(p => !p.archivedAt)
     return response.json({ data: filtered })
   },
 })

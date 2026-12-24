@@ -23,6 +23,6 @@ export function addSearches(query: Query, project: { id: number, teamId: number 
 export async function searchDays(projectId: number, days = 30, now = new Date()): Promise<SearchDay[]> {
   const all = Array.from({ length: days }, (_, i) => utcDay(new Date(now.getTime() - (days - 1 - i) * DAY_MS)))
   const rows = await ProjectSearchDay.where('project_id', projectId).where('day', '>=', all[0]!).get()
-  const counts = new Map((rows as any[]).map(row => [String(row.day), Number(row.searches)]))
+  const counts = new Map(rows.map(row => [String(row.day), Number(row.searches)]))
   return all.map(day => ({ day, searches: counts.get(day) ?? 0 }))
 }
