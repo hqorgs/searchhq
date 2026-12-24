@@ -40,7 +40,7 @@ export default {
    */
   proxy: {
     prefixes: ['/elements/'],
-    paths: ['/searchhq-elements.js', '/changelog.xml', '/.well-known/security.txt'],
+    paths: ['/searchhq-elements.js', '/changelog.xml', '/.well-known/security.txt', '/me/sessions'],
   },
 
   /**
@@ -148,6 +148,6 @@ export default {
     // without blocking it. Enforcing needs stx's reactive expressions
     // precompiled (they run through `new Function`, which 'self' alone
     // refuses), checked page by page in a browser first.
-    csp: 'report-only',
+    csp: { reportOnly: true, reportUri: '/api/csp-report' },
   },
 } satisfies ServerConfig

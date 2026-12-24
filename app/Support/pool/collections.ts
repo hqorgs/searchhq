@@ -190,6 +190,17 @@ export async function exportDocuments(project: PoolProject, collection: string):
   return res.body ?? ''
 }
 
+export async function getDocument(project: PoolProject, collection: string, docId: string): Promise<Record<string, unknown>> {
+  const docPart = enginePathPart(docId, 'document id')
+  const { namespace, key } = await projectEngineKey(project)
+  if (isLivePool())
+    return await engineFetch(`/v1/collections/${enginePathPart(collection, 'collection name')}/documents/${docPart}`, { apiKey: key })
+  const document = memCollection(namespace, collection).docs.get(docId)
+  if (!document)
+    throw new HttpError(404, `Document "${docId}" not found.`)
+  return document
+}
+
 export async function deleteDocument(project: PoolProject, collection: string, docId: string): Promise<{ deleted: boolean }> {
   const docPart = enginePathPart(docId, 'document id')
   const { namespace, key } = await projectEngineKey(project)

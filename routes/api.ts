@@ -52,6 +52,7 @@ route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
   route.get('/{project}/collections/{collection}/documents', 'Actions/Search/ListDocumentsAction').middleware(teamCan('projects.view'))
   route.post('/{project}/collections/{collection}/documents', 'Actions/Search/UpsertDocumentsAction').middleware(['verified', teamCan('projects.manage')]).rateLimit(600, 'minute')
   route.get('/{project}/collections/{collection}/export', 'Actions/Search/ExportDocumentsAction').middleware(teamCan('projects.view')).rateLimit(30, 'minute')
+  route.get('/{project}/collections/{collection}/documents/{doc}', 'Actions/Search/GetDocumentAction').middleware(teamCan('projects.view')).rateLimit(600, 'minute')
   route.delete('/{project}/collections/{collection}/documents/{doc}', 'Actions/Search/DeleteDocumentAction').middleware(teamCan('projects.manage')).rateLimit(600, 'minute')
   // A playground search is billed, so it needs more than read access.
   route.post('/{project}/collections/{collection}/search', 'Actions/Search/PlaygroundSearchAction').middleware(teamCan('keys.manage')).rateLimit(300, 'minute')
@@ -89,14 +90,17 @@ route.get('/demo/search', 'Actions/Demo/DemoSearchAction').rateLimit(300, 'minut
 route.get('/site-search', 'Actions/Site/SiteSearchAction').rateLimit(300, 'minute')
 
 // Public operational health and OpenAPI 3.1 specification.
-route.get('/health', 'Actions/HealthAction')
-route.get('/health/history', 'Actions/HealthHistoryAction')
+route.get('/health', 'Actions/HealthAction').rateLimit(300, 'minute')
+route.get('/health/history', 'Actions/HealthHistoryAction').rateLimit(120, 'minute')
+// What browsers say the page policy would have blocked (config/server.ts). They
+// send it by themselves, so it carries no CSRF token.
+route.post('/csp-report', 'Actions/CspReportAction').skipCsrf().rateLimit(60, 'minute')
 route.get('/openapi.json', 'Actions/OpenApiAction')
 
 // Billing: shared-pool tiers, dedicated hourly metering, spend caps and invoices.
 route.group({ prefix: '/billing', middleware: ['auth', 'team'] }, () => {
   route.get('/', 'Actions/Billing/BillingSummaryAction').middleware(teamCan('billing.view'))
-  route.post('/plan', 'Actions/Billing/UpdatePlanAction').middleware(teamCan('billing.manage'))
+  route.post('/plan', 'Actions/Billing/UpdatePlanAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
   route.patch('/spend-cap', 'Actions/Billing/UpdateSpendCapAction').middleware([teamCan('billing.manage'), 'plan:spend_caps'])
   route.get('/invoices', 'Actions/Billing/ListInvoicesAction').middleware(teamCan('billing.view'))
 })
@@ -108,7 +112,7 @@ route.group({ prefix: '/billing', middleware: ['auth', 'team'] }, () => {
 // `/api/teams/{id}/...` routes.
 route.get('/team', 'Actions/Team/TeamContextAction').middleware(['auth', 'team'])
 route.get('/team/settings', 'Actions/Team/TeamSettingsAction').middleware(['auth', 'team'])
-route.patch('/team/settings', 'Actions/Team/UpdateTeamSettingsAction').middleware(['auth', 'team', teamCan('settings.manage')])
+route.patch('/team/settings', 'Actions/Team/UpdateTeamSettingsAction').middleware(['auth', 'team', teamCan('settings.manage')]).rateLimit(60, 'minute')
 
 // The Mac app's one read. Its sign-in has no page to take a CSRF token from, so
 // it asks for one here.
@@ -118,7 +122,7 @@ route.get('/csrf-token', 'Actions/Auth/CsrfTokenAction')
 // The current team's audit log: owners and admins only. Entries are appended
 // by the application; nothing edits one.
 route.get('/audit-log', 'Actions/Audit/ListAuditLogAction').middleware(['auth', 'team', teamCan('audit.view')])
-route.get('/audit-log/export', 'Actions/Audit/ExportAuditLogAction').middleware(['auth', 'team', teamCan('audit.view')])
+route.get('/audit-log/export', 'Actions/Audit/ExportAuditLogAction').middleware(['auth', 'team', teamCan('audit.view')]).rateLimit(20, 'minute')
 route.get('/audit-log/actors', 'Actions/Audit/AuditActorsAction').middleware(['auth', 'team', teamCan('audit.view')])
 route.group({ prefix: '/audit-log/webhooks', middleware: ['auth', 'team', teamCan('audit.view'), teamCan('settings.manage')] }, () => {
   route.get('/', 'Actions/Audit/ListWebhooksAction')

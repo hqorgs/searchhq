@@ -61,6 +61,9 @@ export default new Action({
     // The engine counts it too; the usage sync must not bill it again.
     await notePlaygroundSearch(Number(project.id), 1)
 
+    // The next page of a search is not another search somebody made.
+    if (offset > 0)
+      return response.json({ data: result })
     // Served and billed by now: losing a line of analytics must not fail it.
     try {
       await SearchQueryLog.create({

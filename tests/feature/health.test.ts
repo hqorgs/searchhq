@@ -1,8 +1,10 @@
-import { afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { afterEach, beforeAll, describe, expect, it, spyOn } from 'bun:test'
 import process from 'node:process'
+import { db } from '@stacksjs/database'
 import { actingAs, featureTest } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { resetHealthChecks } from '../../app/Actions/HealthAction'
+import { recordChecks } from '../../app/Support/serviceHealth'
 import { configurePoolRuntime, poolMode } from '../../app/Support/zigSearchPool'
 import type { Person } from '../fixtures/accounts'
 import { owner } from '../fixtures/accounts'
@@ -33,6 +35,30 @@ describe('health and a missing search engine', () => {
     const { status, body } = await health()
     expect(status).toBe(200)
     expect(body).toMatchObject({ ok: true, status: 'operational', checks: { database: 'ok', search: 'in_memory' } })
+  })
+
+  it('says when a background job last ran', async () => {
+    expect((await health()).body).toMatchObject({ jobs_ran_at: null })
+    recordChecks({ database: 'ok', search: 'ok' }, new Date('2026-12-20T10:07:30Z'))
+    expect((await health()).body).toMatchObject({ jobs_ran_at: '2026-12-20T10:07:00.000Z' })
+  })
+
+  it('answers 503 without a database, which is what stops a deploy', async () => {
+    const select = spyOn(db, 'selectFrom').mockImplementation(() => {
+      throw new Error('connection refused')
+    })
+    try {
+      expect(await health()).toMatchObject({ status: 503, body: { ok: false, status: 'down', checks: { database: 'unreachable' } } })
+    }
+    finally {
+      select.mockRestore()
+    }
+  })
+
+  it('takes the reports browsers send about the page policy', async () => {
+    const report = { 'csp-report': { 'document-uri': 'https://searchhq.org/pricing', 'violated-directive': 'script-src', 'blocked-uri': 'https://cdn.example/x.js' } }
+    const res = await featureTest().withHeaders({ 'Content-Type': 'application/csp-report' }).post('/api/csp-report', report)
+    expect(res.status).toBe(204)
   })
 
   it('is readable from any origin and lists what the engine speaks', async () => {

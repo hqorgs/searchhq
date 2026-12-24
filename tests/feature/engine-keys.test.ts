@@ -1,7 +1,11 @@
 import type { EngineNode } from '../fixtures/engine'
 import type { Person } from '../fixtures/accounts'
+import { rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { listApiKeys, revokeApiKey, updateApiKey } from '@stacksjs/auth'
+import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
@@ -252,6 +256,35 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
     expect((await run('orders', { q: 'x', limit: null, typos: null })).status).toBe(200)
     await syncPoolUsage()
     expect(await billed()).toBe(before + 1)
+  })
+
+  it('reads one document by its id', async () => {
+    const at = `/api/projects/${project.uuid}/collections`
+    await actingAs(alice).post(at, { name: 'lookup', fields: ['title'] })
+    await actingAs(alice).post(`${at}/lookup/documents`, { documents: [{ id: 'a b', title: 'Spaced' }] })
+    const found = await actingAs(alice).get(`${at}/lookup/documents/${encodeURIComponent('a b')}`)
+    expect(found.status).toBe(200)
+    expect((await found.json<any>()).data).toMatchObject({ id: 'a b', title: 'Spaced' })
+    expect((await actingAs(alice).get(`${at}/lookup/documents/none`)).status).toBe(404)
+  })
+
+  it('goes on with the new root key once the old one was replaced', async () => {
+    const path = join(tmpdir(), `searchhq-key-${crypto.randomUUID()}`)
+    const pool = config.searchhq.pool as { url: string, adminKey: string, adminKeyFile: string }
+    const before = { ...pool }
+    writeFileSync(path, 'the-old-one')
+    Object.assign(pool, { url: node.url, adminKey: '', adminKeyFile: path })
+    configurePoolRuntime(null)
+    try {
+      expect(await poolHealth()).toBe('refused')
+      writeFileSync(path, node.adminKey)
+      expect(await poolHealth()).toBe('ok')
+    }
+    finally {
+      Object.assign(pool, { url: before.url, adminKey: before.adminKey, adminKeyFile: before.adminKeyFile })
+      configurePoolRuntime(node)
+      rmSync(path)
+    }
   })
 
   it('keeps a trace of what somebody did to the search data', async () => {

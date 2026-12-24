@@ -54,6 +54,15 @@ export function recordChecks(checks: ServiceChecks, at = new Date()): void {
   }
 }
 
+/**
+ * When the check made every minute last ran, to the minute, or null before the
+ * first: whether the scheduler and the queue worker are doing their work.
+ */
+export async function lastCheckAt(): Promise<Date | null> {
+  const newest = await HealthDay.where('service', 'database').orderBy('day', 'desc').limit(1).first()
+  return newest ? new Date(Date.parse(`${String(newest.day)}T00:00:00Z`) + Number(newest.lastMinute) * 60_000) : null
+}
+
 export interface HealthDayReport {
   day: string
   passed: number

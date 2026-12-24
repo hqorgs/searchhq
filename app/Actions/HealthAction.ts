@@ -4,7 +4,7 @@ import process from 'node:process'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import type { ServiceChecks } from '../Support/serviceHealth'
-import { checkServices, searchWorks } from '../Support/serviceHealth'
+import { checkServices, lastCheckAt, searchWorks } from '../Support/serviceHealth'
 
 const STARTED_AT = Date.now()
 
@@ -30,16 +30,16 @@ function readHostedElementsSummary(): { name: string, version: string, revision:
 
 /** One answer serves every monitor for this long, so polling cannot load the database. */
 const CHECK_TTL_MS = 5000
-let latest: { at: number, checks: Promise<ServiceChecks> } | null = null
+let latest: { at: number, checks: Promise<ServiceChecks>, jobsRanAt: Promise<Date | null> } | null = null
 
 export function resetHealthChecks(): void {
   latest = null
 }
 
-function currentChecks(): Promise<ServiceChecks> {
+function current(): NonNullable<typeof latest> {
   if (!latest || Date.now() - latest.at > CHECK_TTL_MS)
-    latest = { at: Date.now(), checks: checkServices() }
-  return latest.checks
+    latest = { at: Date.now(), checks: checkServices(), jobsRanAt: lastCheckAt().catch(() => null) }
+  return latest
 }
 
 /**
@@ -57,13 +57,16 @@ export default new Action({
   method: 'GET',
 
   async handle() {
-    const checks = await currentChecks()
+    const { checks: asked, jobsRanAt } = current()
+    const [checks, ranAt] = await Promise.all([asked, jobsRanAt])
     const status = checks.database !== 'ok' ? 'down' : searchWorks(checks.search) ? 'operational' : 'degraded'
     const payload = {
       ok: status === 'operational',
       service: 'searchhq',
       status,
       checks,
+      // The minute the scheduler and the queue worker last did their work.
+      jobs_ran_at: ranAt?.toISOString() ?? null,
       timestamp: new Date().toISOString(),
       uptime_seconds: Math.max(0, Math.floor((Date.now() - STARTED_AT) / 1000)),
       elements: readHostedElementsSummary(),
