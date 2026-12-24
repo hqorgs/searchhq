@@ -36,7 +36,7 @@ onMount(() => {
 <View class="flex-1 flex-col gap-3 p-6" testID="screen-alerts">
   <Text class="font-semibold text-[20px]" :style="theme().text" :text="'Operational Alerts'" />
   <Text :if="alerts().length === 0" class="text-[13px]" :style="theme().secondary" :text="'No recent alerts.'" />
-  <View :for="a in alerts()" class="flex-col p-3 border rounded-lg" :style="theme().card">
+  <View :for="a in alerts()" :key="a.id" class="flex-col p-3 border rounded-lg" :style="theme().card">
     <Text class="font-semibold text-[13px]" :style="theme().text" :text="`[${a.severity}] ${a.subject}`" />
     <Text class="text-[12px]" :style="theme().secondary" :text="a.message" />
   </View>
