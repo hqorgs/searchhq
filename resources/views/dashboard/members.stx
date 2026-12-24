@@ -232,6 +232,7 @@ async function invite(event: Event): Promise<void> {
   }
   busy.set(true)
   inviteError.set('')
+  actionError.set('')
   notice.set('')
   try {
     const { status, data } = await call(`/api/teams/${teamId()}/invitations`, 'POST', { email, role: inviteRole() })
