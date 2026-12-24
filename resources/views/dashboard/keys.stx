@@ -5,6 +5,8 @@
  * (app/Support/apiKeys.ts): an admin key does everything, a search-only key
  * only searches and may be published, and a scoped key does the actions you
  * choose. A search-only or scoped key can be limited to some collections.
+ * What a key may do is fixed when it is made: rotating gives its successor
+ * other actions or collections.
  *
  * Everything here reads and writes `/api/projects` and
  * `/api/projects/{project}/keys`; the rules a key must meet are the API's and
@@ -18,8 +20,7 @@
  * else, and the page then hides its controls and says why.
  */
 import { config } from '@stacksjs/config'
-import { KEY_ACTIONS } from '~/app/Support/apiKeys'
-import auth from '~/config/auth'
+import { ACTION_NEEDS, KEY_ACTIONS } from '~/app/Support/apiKeys'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -32,7 +33,9 @@ const keyRules = {
   overlapChoices: [...config.searchhq.keys.rotationOverlapChoices] as number[],
   maxPerProject: config.searchhq.keys.maxPerProject,
   maxCollections: config.searchhq.keys.maxCollectionsPerKey,
-  cacheTtlSeconds: auth.apiKeys.cacheTtlSeconds,
+  needs: ACTION_NEEDS as Record<string, string[]>,
+  // Origin and IP limits show once the search engine enforces them.
+  limits: config.searchhq.pool.enforcesKeyLimits as boolean,
 }
 
 /** `86400` as "24 hours": how long the page says a rotation overlaps and a change takes. */
@@ -46,17 +49,15 @@ function duration(seconds: number): string {
   return `${seconds} seconds`
 }
 
-const overlapText = duration(keyRules.overlapSeconds)
 /** The overlaps a rotation offers, worded for the dialog. */
 const overlapOptions = keyRules.overlapChoices.map(seconds => ({ seconds, label: seconds === 0 ? 'None: stop the current key now' : duration(seconds) }))
-const cacheTtlText = duration(keyRules.cacheTtlSeconds)
-const keysDescription = `A revoked key, or a change to a key's rules, takes effect everywhere within ${cacheTtlText}.`
 
-defineClientPayload({ keyRules, overlapText, overlapOptions, cacheTtlText })
+defineClientPayload({ keyRules, overlapOptions })
 </script>
 
 <script client>
 import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
+import { day, moment, parseTime } from '~/resources/functions/time'
 
 interface Project {
   uuid: string
@@ -134,12 +135,12 @@ const newProjectName = state('')
 const projectError = state('')
 
 const formOpen = state(false)
-// '' while creating, else the id of the key being edited.
-const editingId = state('')
+const formMode = state<'create' | 'edit' | 'rotate'>('create')
+// The key being edited or rotated; null while creating.
+const formKey = state<ApiKey | null>(null)
 const form = state<KeyForm>(emptyForm())
 const formError = state('')
 
-const rotating = state<ApiKey | null>(null)
 const rotationOverlap = state<number>(keyRules.overlapSeconds)
 const revoking = state<ApiKey | null>(null)
 
@@ -148,7 +149,7 @@ const issued = state({ open: false, name: '', type: '', hint: '', key: '', previ
 const copiedEmbed = state(false)
 
 function embedSnippet(): string {
-  const key = issued().key || 'shq_pub_...'
+  const key = issued().key || 'searchhq_pk_...'
   return `<script type="module" src="https://searchhq.org/searchhq-elements.js"></scr` + `ipt>\n<searchhq-search endpoint="https://pool.searchhq.org" collection="documents" api-key="${key}"></searchhq-search>`
 }
 
@@ -200,27 +201,13 @@ function refused(code: number, data: any, fallback: string): string {
   return text
 }
 
-function day(value: unknown): string {
-  if (!value)
-    return '-'
-  const date = new Date(String(value))
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-}
-
-function moment(value: unknown): string {
-  if (!value)
-    return '-'
-  const date = new Date(String(value))
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-}
-
 /** active | expiring (rotated, or given an expiry) | expired | revoked */
 function keyState(key: ApiKey): string {
   if (key.revokedAt)
     return 'revoked'
-  if (key.expiresAt) {
-    const at = new Date(key.expiresAt).getTime()
-    if (at <= Date.now())
+  const expires = parseTime(key.expiresAt)
+  if (expires) {
+    if (expires.getTime() <= Date.now())
       return 'expired'
     return 'expiring'
   }
@@ -255,6 +242,8 @@ function restrictionSummary(key: ApiKey): string {
     return key.allowedOrigins.length ? key.allowedOrigins.join(', ') : 'Any origin'
   return key.allowedIps.length ? key.allowedIps.join(', ') : 'Any IP address'
 }
+
+const isLimited = (key: ApiKey): boolean => key.allowedOrigins.length > 0 || key.allowedIps.length > 0
 
 const actionSummary = (key: ApiKey): string[] => key.type === 'admin' ? ['Every action'] : key.actions
 const collectionSummary = (key: ApiKey): string => key.collections.length ? key.collections.join(', ') : 'Every collection'
@@ -340,18 +329,29 @@ async function createProject(event: Event): Promise<void> {
 }
 
 function openCreate(): void {
-  editingId.set('')
-  form.set(emptyForm())
+  openForm('create', null, emptyForm())
+}
+
+const formOf = (key: ApiKey): KeyForm => ({ name: key.name, type: key.type, actions: [...key.actions], collections: key.collections.join('\n'), origins: key.allowedOrigins.join('\n'), ips: key.allowedIps.join('\n'), expires: '' })
+
+function openForm(mode: 'create' | 'edit' | 'rotate', key: ApiKey | null, values: KeyForm): void {
+  formMode.set(mode)
+  formKey.set(key)
+  form.set(values)
   formError.set('')
   formOpen.set(true)
 }
 
-function openEdit(key: ApiKey): void {
-  editingId.set(key.id)
-  form.set({ name: key.name, type: key.type, actions: [...key.actions], collections: key.collections.join('\n'), origins: key.allowedOrigins.join('\n'), ips: key.allowedIps.join('\n'), expires: '' })
-  formError.set('')
-  formOpen.set(true)
+const openEdit = (key: ApiKey): void => openForm('edit', key, formOf(key))
+
+/** Rotating starts from what the key may do now, with the default overlap chosen. */
+function openRotate(key: ApiKey): void {
+  rotationOverlap.set(keyRules.overlapSeconds)
+  openForm('rotate', key, formOf(key))
 }
+
+const FORM_TITLES = { create: 'Create key', edit: 'Edit key', rotate: 'Rotate key' }
+const FORM_BUTTONS = { create: 'Create key', edit: 'Save', rotate: 'Rotate key' }
 
 function closeForm(): void {
   formOpen.set(false)
@@ -363,13 +363,17 @@ function setField(field: keyof KeyForm, event: Event): void {
 }
 
 function setType(type: KeyType): void {
-  form.set({ ...form(), type, actions: type === 'search' ? ['search'] : type === 'scoped' ? ['search', 'documents:read'] : [], collections: type === 'admin' ? '' : form().collections })
+  form.set({ ...form(), type, actions: type === 'search' ? ['search'] : type === 'scoped' ? ['search'] : [], collections: type === 'admin' ? '' : form().collections })
 }
 
+/** Some actions come together: choosing one adds what it needs, and dropping one drops what needs it. */
 function toggleAction(action: string, event: Event): void {
   const on = (event.target as HTMLInputElement).checked
-  const current = form().actions.filter(a => a !== action)
-  form.set({ ...form(), actions: on ? [...current, action] : current })
+  const held = form().actions
+  const actions = on
+    ? keyRules.actions.filter(a => a === action || held.includes(a) || keyRules.needs[action]?.includes(a))
+    : held.filter(a => a !== action && !keyRules.needs[a]?.includes(action))
+  form.set({ ...form(), actions })
 }
 
 const tooManyCollections = () => lines(form().collections).length > keyRules.maxCollections
@@ -395,60 +399,39 @@ async function saveKey(event: Event): Promise<void> {
   formError.set('')
   try {
     // An admin key holds every action and reaches every collection: it sends neither.
-    const rules: Record<string, unknown> = f.type === 'search'
-      ? { collections: lines(f.collections), allowed_origins: lines(f.origins), allowed_ips: [] }
-      : f.type === 'scoped'
-        ? { actions: f.actions, collections: lines(f.collections), allowed_origins: [], allowed_ips: lines(f.ips) }
-        : { allowed_origins: [], allowed_ips: lines(f.ips) }
+    const rules: Record<string, unknown> = {
+      ...(f.type === 'scoped' ? { actions: f.actions } : {}),
+      ...(f.type === 'admin' ? {} : { collections: lines(f.collections) }),
+    }
+    const limits: Record<string, unknown> = !keyRules.limits
+      ? {}
+      : f.type === 'search' ? { allowed_origins: lines(f.origins) } : { allowed_ips: lines(f.ips) }
     const base = `/api/projects/${encodeURIComponent(projectId())}/keys`
-    if (editingId()) {
-      const { status, data } = await call(`${base}/${encodeURIComponent(editingId())}`, 'PATCH', { name: f.name.trim(), ...rules })
+    const target = `${base}/${encodeURIComponent(formKey()?.id ?? '')}`
+    if (formMode() === 'edit') {
+      const { status, data } = await call(target, 'PATCH', { name: f.name.trim(), ...limits })
       if (status !== 200) {
         formError.set(refused(status, data, 'The key could not be changed.'))
         return
       }
       formOpen.set(false)
-      notice.set(`Saved "${data.data.name}". The key itself is unchanged, and the new rules apply within ${cacheTtlText}.`)
+      notice.set(`Saved "${data.data.name}". The key itself is unchanged.`)
     }
     else {
-      const body: Record<string, unknown> = { name: f.name.trim(), type: f.type, ...rules }
-      if (f.expires)
+      const rotate = formMode() === 'rotate'
+      const body: Record<string, unknown> = rotate
+        ? { ...rules, ...limits, overlap_seconds: rotationOverlap() }
+        : { name: f.name.trim(), type: f.type, ...rules, ...limits }
+      if (!rotate && f.expires)
         body.expires_at = new Date(`${f.expires}T23:59:59`).toISOString()
-      const { status, data } = await call(base, 'POST', body)
+      const { status, data } = await call(rotate ? `${target}/rotate` : base, 'POST', body)
       if (status !== 201) {
-        formError.set(refused(status, data, 'The key could not be created.'))
+        formError.set(refused(status, data, `The key could not be ${rotate ? 'rotated' : 'created'}.`))
         return
       }
       formOpen.set(false)
-      issued.set({ open: true, name: data.data.name, type: data.data.type, hint: data.data.hint, key: data.data.key, previousValidUntil: '' })
+      issued.set({ open: true, name: data.data.name, type: data.data.type, hint: data.data.hint, key: data.data.key, previousValidUntil: String(data.data.previousKeyValidUntil || '') })
     }
-    await loadKeys()
-  }
-  finally {
-    busy.set(false)
-  }
-}
-
-/** Open the rotate dialog with the default overlap chosen. */
-function openRotate(key: ApiKey): void {
-  rotationOverlap.set(keyRules.overlapSeconds)
-  rotating.set(key)
-}
-
-async function rotate(): Promise<void> {
-  const key = rotating()
-  if (!key || busy())
-    return
-  busy.set(true)
-  actionError.set('')
-  try {
-    const { status, data } = await call(`/api/projects/${encodeURIComponent(projectId())}/keys/${encodeURIComponent(key.id)}/rotate`, 'POST', { overlap_seconds: rotationOverlap() })
-    rotating.set(null)
-    if (status !== 201) {
-      actionError.set(refused(status, data, 'The key could not be rotated.'))
-      return
-    }
-    issued.set({ open: true, name: data.data.name, type: data.data.type, hint: data.data.hint, key: data.data.key, previousValidUntil: String(data.data.previousKeyValidUntil || '') })
     await loadKeys()
   }
   finally {
@@ -467,19 +450,16 @@ async function revoke(): Promise<void> {
     revoking.set(null)
     if (status !== 200) {
       actionError.set(refused(status, data, 'The key could not be revoked.'))
+      // It can be revoked here while the search engine has yet to hear of it.
+      await loadKeys()
       return
     }
-    notice.set(`Revoked "${key.name}". Requests with it are refused within ${cacheTtlText}.`)
+    notice.set(`Revoked "${key.name}". Requests with it are refused now.`)
     await loadKeys()
   }
   finally {
     busy.set(false)
   }
-}
-
-/** What the key field copies and reveals: the issued key, while its dialog is open. */
-function issuedKey(): string {
-  return issued().key
 }
 
 function closeIssued(): void {
@@ -541,7 +521,7 @@ load()
     </div>
     <p :if="canManage() && atLimit()" class="mt-2 text-warning text-xs">This project has {{ keyRules.maxPerProject }} active keys, the most it can have. Revoke one to create another.</p>
 
-    <Section title="Keys" :description="keysDescription">
+    <Section title="Keys" description="A revoked key is refused at once. To change what a key may do, rotate it and give the new one other actions or collections.">
       <div :if="keysError()" role="alert" class="mb-4 px-3 py-2 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-control">{{ keysError() }}</div>
       <p :if="keysLoading() && keys().length === 0" class="text-fg-muted text-sm">Loading keys...</p>
 
@@ -558,9 +538,8 @@ load()
               <th scope="col" class="px-4 py-3 font-medium">Key</th>
               <th scope="col" class="px-4 py-3 font-medium">Actions</th>
               <th scope="col" class="px-4 py-3 font-medium">Collections</th>
-              <th scope="col" class="px-4 py-3 font-medium">Restricted to</th>
+              <th :if="keyRules.limits || keys().some(isLimited)" scope="col" class="px-4 py-3 font-medium">Restricted to</th>
               <th scope="col" class="px-4 py-3 font-medium">Created</th>
-              <th scope="col" class="px-4 py-3 font-medium">Last used</th>
               <th scope="col" class="px-4 py-3 font-medium">Status</th>
               <th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">Manage</span></th>
             </tr>
@@ -577,10 +556,9 @@ load()
                   <span :for="held in actionSummary(key)" :key="held" class="px-2 py-0.5 font-mono text-fg text-xs bg-surface border border-line rounded-pill">{{ held }}</span>
                 </div>
               </td>
-              <td class="px-4 py-3 max-w-48 text-fg text-xs align-top"><span class="break-all font-mono">{{ collectionSummary(key) }}</span></td>
-              <td class="px-4 py-3 max-w-56 text-fg text-xs align-top"><span class="break-all font-mono">{{ restrictionSummary(key) }}</span></td>
+              <td class="px-4 py-3 max-w-48 text-fg text-xs align-top"><span :class="key.collections.length ? 'break-all font-mono' : ''">{{ collectionSummary(key) }}</span></td>
+              <td :if="keyRules.limits || keys().some(isLimited)" class="px-4 py-3 max-w-56 text-fg text-xs align-top"><span class="break-all font-mono">{{ restrictionSummary(key) }}</span></td>
               <td class="px-4 py-3 text-fg whitespace-nowrap align-top">{{ day(key.createdAt) }}</td>
-              <td class="px-4 py-3 text-fg whitespace-nowrap align-top">{{ key.lastUsedAt ? moment(key.lastUsedAt) : 'Never' }}</td>
               <td class="px-4 py-3 whitespace-nowrap align-top"><Badge size="sm" :variant="stateVariant(key)">{{ stateLabel(key) }}</Badge></td>
               <td class="px-4 py-3 text-right whitespace-nowrap align-top">
                 <div :if="canManage() && !key.revokedAt" class="flex gap-2 justify-end">
@@ -602,16 +580,18 @@ load()
 <Dialog :open="formOpen()" @close="closeForm()">
   <DialogBackdrop />
   <DialogPanel className="max-w-lg w-full">
-    <DialogTitle>{{ editingId() ? 'Edit key' : 'Create key' }}</DialogTitle>
+    <DialogTitle>{{ FORM_TITLES[formMode()] }}</DialogTitle>
     <form @submit="saveKey" class="flex flex-col gap-5 mt-4">
       <div :if="formError()" role="alert" class="px-3 py-2 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-control">{{ formError() }}</div>
 
-      <div>
+      <p :if="formMode() === 'rotate'" class="text-fg text-sm">A new key replaces "{{ form().name }}" and is shown once. The current key, <span class="font-mono">{{ formKey()?.hint }}</span>, keeps working for the overlap you choose so your clients can move without an outage, then stops on its own.</p>
+
+      <div :if="formMode() !== 'rotate'">
         <label for="key-name" class="block mb-1.5 font-medium text-fg-muted text-xs">Name</label>
         <input id="key-name" type="text" required maxlength="100" placeholder="Storefront" :value="form().name" @input="setField('name', $event)" class="px-3.5 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
       </div>
 
-      <fieldset :if="!editingId()">
+      <fieldset :if="formMode() === 'create'">
         <legend class="mb-1.5 font-medium text-fg-muted text-xs">Type</legend>
         <div class="grid gap-3">
           <label class="flex gap-3 items-start p-3 border rounded-control cursor-pointer" :class="form().type === 'search' ? 'border-accent' : 'border-border'">
@@ -628,10 +608,11 @@ load()
           </label>
         </div>
       </fieldset>
-      <p :if="editingId()" class="text-fg-muted text-xs">{{ typeLabel(form().type) }} key. Its type cannot change; create a new key for another type.</p>
+      <p :if="formMode() === 'edit'" class="text-fg-muted text-xs">{{ typeLabel(form().type) }} key. Rotate it to change its actions or collections; create a new key for another type.</p>
 
-      <fieldset :if="form().type === 'scoped'" data-keys="actions">
+      <fieldset :if="form().type === 'scoped' && formMode() !== 'edit'" data-keys="actions">
         <legend class="mb-1.5 font-medium text-fg-muted text-xs">Actions</legend>
+        <p class="mb-2 text-fg-muted text-xs">Some actions come together, such as reading and writing documents. Choosing one adds the others.</p>
         <div class="grid gap-2 sm:grid-cols-2">
           <label :for="choice in keyRules.actions" :key="choice" class="flex gap-2 items-start text-fg text-sm">
             <input type="checkbox" :value="choice" :checked="form().actions.includes(choice)" @change="toggleAction(choice, $event)" class="mt-1">
@@ -640,33 +621,40 @@ load()
         </div>
       </fieldset>
 
-      <div :if="form().type !== 'admin'" data-keys="collections">
+      <div :if="form().type !== 'admin' && formMode() !== 'edit'" data-keys="collections">
         <label for="key-collections" class="block mb-1.5 font-medium text-fg-muted text-xs">Collections, one per line (optional)</label>
         <textarea id="key-collections" rows="2" placeholder="products&#10;docs_*" :value="form().collections" @input="setField('collections', $event)" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-border rounded-control"></textarea>
         <p class="mt-1 text-fg-muted text-xs">A name, or a prefix ending in <code class="font-mono">*</code>. Leave empty for every collection in the project.</p>
         <p :if="tooManyCollections()" role="alert" class="mt-1 text-warning text-xs">A key can be limited to at most {{ keyRules.maxCollections }} collections.</p>
       </div>
 
-      <div :if="form().type === 'search'">
+      <div :if="keyRules.limits && form().type === 'search'">
         <label for="key-origins" class="block mb-1.5 font-medium text-fg-muted text-xs">Allowed origins, one per line (optional)</label>
         <textarea id="key-origins" rows="3" placeholder="https://www.example.com&#10;https://*.example.com" :value="form().origins" @input="setField('origins', $event)" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-border rounded-control"></textarea>
         <p class="mt-1 text-fg-muted text-xs">A scheme and host, without a path. <code class="font-mono">https://*.example.com</code> allows every subdomain of example.com. Leave empty to accept the key from any site.</p>
       </div>
 
-      <div :if="form().type !== 'search'">
+      <div :if="keyRules.limits && form().type !== 'search'">
         <label for="key-ips" class="block mb-1.5 font-medium text-fg-muted text-xs">Allowed IP addresses or ranges, one per line (optional)</label>
         <textarea id="key-ips" rows="3" placeholder="203.0.113.10&#10;198.51.100.0/24" :value="form().ips" @input="setField('ips', $event)" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-border rounded-control"></textarea>
         <p class="mt-1 text-fg-muted text-xs">IPv4 or IPv6, with an optional CIDR range. Leave empty to accept the key from any address.</p>
       </div>
 
-      <div :if="!editingId()">
+      <div :if="formMode() === 'rotate'">
+        <label for="rotation-overlap" class="block mb-1.5 font-medium text-fg-muted text-xs">Keep the current key working for</label>
+        <select id="rotation-overlap" data-keys="overlap" @change="rotationOverlap.set(Number($event.target.value))" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+          <option :for="option in overlapOptions" :key="option.seconds" :value="option.seconds" :selected="rotationOverlap() === option.seconds">{{ option.label }}</option>
+        </select>
+      </div>
+
+      <div :if="formMode() === 'create'">
         <label for="key-expires" class="block mb-1.5 font-medium text-fg-muted text-xs">Expires (optional)</label>
         <input id="key-expires" type="date" :value="form().expires" @input="setField('expires', $event)" class="px-3.5 py-2 text-fg text-sm bg-surface border border-border rounded-control">
       </div>
 
       <div class="flex gap-3 justify-end">
         <button type="button" @click="closeForm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>
-        <button type="submit" :disabled="busy() || tooManyCollections()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">{{ editingId() ? 'Save' : 'Create key' }}</button>
+        <button type="submit" :disabled="busy() || tooManyCollections()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">{{ FORM_BUTTONS[formMode()] }}</button>
       </div>
     </form>
   </DialogPanel>
@@ -677,10 +665,10 @@ load()
   <DialogPanel className="max-w-lg w-full">
     <DialogTitle>{{ issued().previousValidUntil ? 'Key rotated' : 'Key created' }}</DialogTitle>
     <DialogDescription>
-      "{{ issued().name }}", {{ issued().type === 'admin' ? 'an admin' : issued().type === 'search' ? 'a search-only' : 'a scoped' }} key. Copy it now: this is the only time it is shown. Afterwards the dashboard knows it only as <span class="font-mono">{{ issued().hint }}</span>.
+      "{{ issued().name }}", {{ issued().type === 'admin' ? 'an admin' : issued().type === 'search' ? 'a search-only' : 'a scoped' }} key. Afterwards the dashboard knows it only as <span class="font-mono">{{ issued().hint }}</span>.
     </DialogDescription>
     <div class="mt-4">
-      <SecretField label="API key" :resolve="issuedKey" :revealTimeout="0" />
+      <SecretField label="API key" :value="issued().key" once />
     </div>
     <div :if="issued().type === 'search'" class="overflow-hidden mt-4 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-control">
       <div class="flex gap-2 items-center justify-between px-3 py-2 bg-[#18181b] border-b border-white/10">
@@ -698,30 +686,12 @@ load()
   </DialogPanel>
 </Dialog>
 
-<Dialog :open="rotating() !== null" @close="rotating.set(null)">
-  <DialogBackdrop />
-  <DialogPanel className="max-w-md w-full">
-    <DialogTitle>Rotate "{{ rotating()?.name }}"?</DialogTitle>
-    <DialogDescription>
-      A new key with the same actions and restrictions is issued now and shown once. The current key, {{ rotating()?.hint }}, keeps working for the overlap you choose so your clients can move without an outage, then stops on its own.
-    </DialogDescription>
-    <label for="rotation-overlap" class="block mb-1.5 mt-4 font-medium text-fg-muted text-xs">Keep the current key working for</label>
-    <select id="rotation-overlap" data-keys="overlap" @change="rotationOverlap.set(Number($event.target.value))" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
-      <option :for="option in overlapOptions" :key="option.seconds" :value="option.seconds" :selected="rotationOverlap() === option.seconds">{{ option.label }}</option>
-    </select>
-    <div class="flex gap-3 justify-end mt-6">
-      <button type="button" @click="rotating.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>
-      <button type="button" :disabled="busy()" @click="rotate" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Rotate key</button>
-    </div>
-  </DialogPanel>
-</Dialog>
-
 <Dialog :open="revoking() !== null" @close="revoking.set(null)">
   <DialogBackdrop />
   <DialogPanel className="max-w-md w-full">
     <DialogTitle>Revoke "{{ revoking()?.name }}"?</DialogTitle>
     <DialogDescription>
-      Every request with {{ revoking()?.hint }} is refused within {{ cacheTtlText }}, from every client that uses it. This cannot be undone: to restore access, create a new key and deploy it.
+      Every request with {{ revoking()?.hint }} is refused from now on, from every client that uses it. This cannot be undone: to restore access, create a new key and deploy it.
     </DialogDescription>
     <div class="flex gap-3 justify-end mt-6">
       <button type="button" @click="revoking.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Keep it</button>
