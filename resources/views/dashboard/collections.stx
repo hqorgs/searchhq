@@ -11,7 +11,11 @@ defineClientPayload({ stemmingLanguages })
 </script>
 
 <script client>
+import type { DocumentFile } from '~/resources/functions/documentFile'
+import type { ImportProgress } from '../../components/DocumentImport'
+import { readDocumentFile } from '~/resources/functions/documentFile'
 import { newestOnly } from '~/resources/functions/newestOnly'
+import { importDocuments } from '../../components/DocumentImport'
 import { indexOutcome, loadProjectPage, projectPath, rememberProject } from '../../components/ProjectPage'
 import { responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
 
@@ -51,14 +55,100 @@ const newVectorField = state('')
 const newVectorDims = state(128)
 const newDocJson = state('{"id":"1","title":"Fast search in Zig","body":"Memory-mapped segments and SIMD postings","category":"engine","price":0}')
 
+/** A larger file belongs in a script, where a lost connection does not start it over. */
+const MAX_IMPORT_MB = 100
+const SHOWN_PROBLEMS = 50
+const importFile = state<DocumentFile | null>(null)
+const importName = state('')
+const importError = state('')
+const importing = state(false)
+const stopImport = state(false)
+const imported = state<ImportProgress | null>(null)
+const importProblems = derived(() => [...(importFile()?.problems ?? []), ...(imported()?.problems ?? [])].sort((a, b) => a.line - b.line))
+const count = (n: number, one: string): string => `${n.toLocaleString()} ${one}${n === 1 ? '' : 's'}`
+const importTotal = derived(() => importFile()?.documents.length ?? 0)
+const importCounts = derived(() => importFile()?.counts ?? 'line')
+const importSummary = derived(() => {
+  const sent = imported()
+  const total = count(importTotal(), 'document')
+  return sent
+    ? `${importName()}: sent ${sent.sent.toLocaleString()} of ${total}, ${sent.stored.toLocaleString()} indexed.`
+    : `${importName()}: ${total} ready to import.`
+})
+const exportHref = derived(() => projectPath(selectedProject(), 'collections', selectedCollection(), 'export'))
+
 const routeInfo = useRoute()
 
 function send(request: Parameters<typeof sendSettingsRequest>[0]) {
   return sendSettingsRequest(request, { onUnauthorized: toLogin(routeInfo, navigate) })
 }
 
+function clearImport(): void {
+  // One that is still being sent ends after its current batch.
+  stopImport.set(true)
+  importFile.set(null)
+  importName.set('')
+  importError.set('')
+  imported.set(null)
+}
+
+async function chooseFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  const collection = collections().find(c => c.name === selectedCollection())
+  if (!file || !collection)
+    return
+  clearImport()
+  importName.set(file.name)
+  if (file.size > MAX_IMPORT_MB * 1024 * 1024) {
+    importError.set(`This file is larger than ${MAX_IMPORT_MB} MB. Send it with the API in parts instead.`)
+    input.value = ''
+    return
+  }
+  const read = readDocumentFile(file.name, await file.text(), collection)
+  // The same file can be chosen again after it is corrected.
+  input.value = ''
+  if (selectedCollection() !== collection.name)
+    return
+  if (read.documents.length === 0 && read.problems.length === 0)
+    importError.set('This file has no documents.')
+  else
+    importFile.set(read)
+}
+
+async function startImport(): Promise<void> {
+  const file = importFile()
+  const collection = selectedCollection()
+  if (importing() || !file)
+    return
+  const path = projectPath(selectedProject(), 'collections', collection, 'documents')
+  importing.set(true)
+  stopImport.set(false)
+  actionError.set('')
+  notice.set('')
+  try {
+    const result = await importDocuments(file, documents => send({ method: 'POST', path, body: { documents } }), {
+      onProgress: progress => importFile() === file && imported.set(progress),
+      cancelled: () => stopImport(),
+    })
+    const outcome = `Imported ${count(result.stored, 'document')} into "${collection}".`
+    if (result.stopped)
+      actionError.set(`${outcome} The import stopped: ${result.stopped}`)
+    else
+      notice.set(outcome)
+    if (importFile() === file)
+      imported.set(result)
+    await loadCollections()
+  }
+  finally {
+    importing.set(false)
+  }
+}
+
 async function loadDocuments(collection: string, after = ''): Promise<void> {
   const current = documentTurn()
+  if (collection !== selectedCollection())
+    clearImport()
   selectedCollection.set(collection)
   if (!after) {
     documents.set([])
@@ -227,6 +317,7 @@ async function removeDoc(docId: string): Promise<void> {
 function selectProject(event: Event): void {
   selectedProject.set((event.target as HTMLSelectElement).value)
   rememberProject(selectedProject())
+  clearImport()
   actionError.set('')
   notice.set('')
   void loadCollections()
@@ -318,7 +409,10 @@ load()
     </div>
 
     <div class="flex flex-col gap-4 lg:col-span-2 p-4 bg-panel border border-line rounded-panel">
-      <h2 class="font-semibold text-fg text-sm">Document browser <span :if="selectedCollection()" class="font-mono text-fg-muted">· {{ selectedCollection() }}</span></h2>
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <h2 class="font-semibold text-fg text-sm">Document browser <span :if="selectedCollection()" class="font-mono text-fg-muted">· {{ selectedCollection() }}</span></h2>
+        <a :if="selectedCollection()" :href="exportHref()" download class="text-link text-xs underline underline-offset-4 hover:text-link-hover" data-collections="export">Export as NDJSON</a>
+      </div>
       <form :if="selectedCollection() && can('projects.manage')" @submit="indexDoc" class="flex flex-col gap-2">
         <label for="doc-json" class="font-medium text-fg-muted text-xs">Upsert JSON document (or array)</label>
         <textarea id="doc-json" rows="3" :model="newDocJson" class="p-3 font-mono text-fg text-xs bg-surface border border-line-strong rounded-control"></textarea>
@@ -326,6 +420,28 @@ load()
           <button type="submit" :disabled="busy()" class="px-4 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control">Index document(s)</button>
         </div>
       </form>
+
+      <div :if="selectedCollection() && can('projects.manage')" class="flex flex-col gap-2 pt-4 border-t border-line" data-collections="import">
+        <label for="doc-file" class="font-medium text-fg-muted text-xs">Import a file (NDJSON, JSON, CSV or TSV)</label>
+        <input id="doc-file" type="file" accept=".ndjson,.jsonl,.json,.csv,.tsv" :disabled="importing()" @change="chooseFile" aria-describedby="doc-file-help" class="p-2 w-full text-fg text-xs bg-surface border border-line-strong rounded-control">
+        <p id="doc-file-help" class="text-fg-muted text-xs">A CSV needs a first row with field names and an "id" for every document. A document with an id you already have replaces it.</p>
+        <p :if="importError()" role="alert" class="text-danger text-xs">{{ importError() }}</p>
+        <div :if="importFile()" class="flex flex-col gap-3 p-3 bg-surface border border-line rounded-control">
+          <p role="status" class="text-fg text-xs">{{ importSummary() }}</p>
+          <progress :if="importing()" :value="imported()?.sent ?? 0" :max="importTotal()" aria-label="Import progress" class="w-full"></progress>
+          <div :if="importProblems().length > 0">
+            <p class="font-medium text-danger text-xs">{{ count(importProblems().length, importCounts()) }} with a problem{{ importProblems().length > SHOWN_PROBLEMS ? `, the first ${SHOWN_PROBLEMS} shown` : '' }}</p>
+            <ul class="overflow-y-auto flex flex-col gap-1 mt-1 max-h-48 text-fg-muted text-xs">
+              <li :for="problem in importProblems().slice(0, SHOWN_PROBLEMS)" :key="`${problem.line}-${problem.message}`"><span class="font-mono text-fg">{{ importCounts() }} {{ problem.line }}</span> {{ problem.message }}</li>
+            </ul>
+          </div>
+          <div class="flex gap-2">
+            <button :if="!imported() && importTotal() > 0" type="button" :disabled="importing()" @click="startImport" class="px-4 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Import {{ count(importTotal(), 'document') }}</button>
+            <button :if="importing()" type="button" :disabled="stopImport()" @click="stopImport.set(true)" class="px-4 py-1.5 font-medium text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Stop</button>
+            <button :if="!importing()" type="button" @click="clearImport" class="px-4 py-1.5 font-medium text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Clear</button>
+          </div>
+        </div>
+      </div>
 
       <p :if="documents().length === 0 && !loadError()" class="text-fg-muted text-sm">{{ selectedCollection() ? 'No documents in this collection yet.' : 'Create a collection to add documents to it.' }}</p>
       <ul :if="documents().length > 0" class="flex flex-col gap-2">

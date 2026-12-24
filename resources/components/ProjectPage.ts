@@ -72,13 +72,15 @@ const REFUSALS: Record<string, string> = {
   NotAnObject: 'it is not a JSON object',
 }
 
+export const refusalReason = (error: string): string => REFUSALS[error] ?? error
+
 /** What became of a batch of documents, in one or two sentences. */
 export function indexOutcome(result: { put: number, failed: number, refused: number, errors?: Array<{ line: number, error: string }> }, collection: string): { ok: boolean, message: string } {
   const documents = (n: number): string => `${n.toLocaleString()} ${n === 1 ? 'document' : 'documents'}`
   const said = [result.put > 0 ? `Indexed ${documents(result.put)} into "${collection}".` : '']
   if (result.failed > 0) {
     const first = result.errors?.[0]
-    said.push(`${documents(result.failed)} could not be indexed${first ? `. The first, number ${first.line}: ${REFUSALS[first.error] ?? first.error}` : ''}.`)
+    said.push(`${documents(result.failed)} could not be indexed${first ? `. The first, number ${first.line}: ${refusalReason(first.error)}` : ''}.`)
   }
   if (result.refused > 0)
     said.push(`${documents(result.refused)} would go over your plan's document limit.`)
