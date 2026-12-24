@@ -144,10 +144,13 @@ export default {
    */
   security: {
     embeddable: [],
-    // Report-only for now: browsers log what the page policy would block
-    // without blocking it. Enforcing needs stx's reactive expressions
-    // precompiled (they run through `new Function`, which 'self' alone
-    // refuses), checked page by page in a browser first.
-    csp: { reportOnly: true, reportUri: '/api/csp-report' },
+    // Everything a page runs comes from this site. The one inline script is
+    // stx's, which sets the theme before the first paint; tests/http checks
+    // that its hash is still this one, so an stx update that changes it is
+    // caught there. Browsers report what they block.
+    csp: {
+      directives: { 'script-src': ['\'self\'', '\'sha256-SGOL3nW7HMSAv4a2eSmO2HLLmYenZvjPI8gH78NkTjM=\''] },
+      reportUri: '/api/csp-report',
+    },
   },
 } satisfies ServerConfig

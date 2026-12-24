@@ -47,6 +47,18 @@ describe('pages', () => {
       expect((await get(path)).status, path).toBe(200)
   })
 
+  it('only holds inline scripts its content policy lets run', async () => {
+    for (const path of ['/', '/pricing', '/docs', '/demo', '/login', '/nope', ...dashboard]) {
+      const res = await get(path, member)
+      const policy = res.headers.get('content-security-policy') ?? ''
+      expect(policy, path).toContain('script-src \'self\' \'sha256-')
+      expect(policy, path).not.toContain('unsafe-eval')
+      const inline = [...(await res.text()).matchAll(/<script(?![^>]*\bsrc=)(?![^>]*type="(?:application|text)\/(?!javascript))[^>]*>([\s\S]*?)<\/script>/g)]
+      for (const [, code] of inline)
+        expect(policy, `${path}: ${code!.slice(0, 80)}`).toContain(`'sha256-${new Bun.CryptoHasher('sha256').update(code!).digest('base64')}'`)
+    }
+  })
+
   it('answers 404 for a page that does not exist', async () => {
     for (const path of ['/nope', '/docs/nope', '/compare/nope', '/features/nope'])
       expect((await get(path)).status, path).toBe(404)
