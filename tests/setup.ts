@@ -16,8 +16,13 @@ Bun.env.STRIPE_SECRET_KEY = 'sk_test_fake_key_for_testing'
 // evaluated with the key still empty. Whether that mattered depended on load
 // timing: a lone file saw the key, but under `bun test --isolate` (how
 // `buddy test` runs) every file after the first read an empty one.
+const { setDefaultTimeout } = await import('bun:test')
 const { applyRuntimeDirectoryEnv } = await import('@stacksjs/path')
 const { bootTestEnvironment } = await import('@stacksjs/testing')
+
+// The first render of a page compiles its components, which takes longer than
+// Bun's 5 seconds on a cold and busy machine. CI's always is.
+setDefaultTimeout(20_000)
 
 // The suite does not go through the preloader, so point stx and ts-cloud at
 // `storage/` here too. Without it a test that renders a template or touches a
