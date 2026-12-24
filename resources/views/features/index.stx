@@ -13,17 +13,6 @@ const pageDescription = 'Full-text and vector search, stemming, multi-writer Raf
 const canonicalPath = '/features'
 const navActive = '/features'
 const families = featureFamilies
-
-const featureIndex = encodeURIComponent(JSON.stringify(
-  features.map(f => ({
-    id: f.slug,
-    title: f.name,
-    subtitle: f.tagline,
-    category: f.family,
-    href: `/features/${f.slug}`,
-    keywords: `${f.family} ${f.slug} ${f.points.join(' ')}`,
-  })),
-))
 </script>
 
 <section class="border-b border-line site-hero" aria-labelledby="features-title">
@@ -34,15 +23,7 @@ const featureIndex = encodeURIComponent(JSON.stringify(
     <h1 id="features-title" class="mt-5 max-w-3xl font-bold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Everything a search service needs, on an engine built to be light</h1>
     <p class="mt-5 max-w-2xl text-fg-muted text-lg">SearchHQ is hosted zig-search. Open any feature below to inspect its architecture diagram, request shape, and implementation design.</p>
 
-    <div class="mt-6 max-w-xl">
-      <searchhq-search-box
-        placeholder="Jump to any capability: stemming, raft, vector, web component, byoc..."
-        suggestions="stemming,raft,vector,web component,typesense"
-        theme="auto"
-        hide-branding
-        items="{{ featureIndex }}"
-      ></searchhq-search-box>
-    </div>
+    <SiteSearchBox category="Features" placeholder="Search the features..." suggestions="stemming,raft,vector,web component,typesense" />
 
     <nav class="flex flex-wrap gap-2 mt-6" aria-label="Feature families">
       @foreach(families as family)

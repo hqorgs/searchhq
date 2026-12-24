@@ -1,11 +1,14 @@
 import type { SearchItem } from '../components/elements/search-client'
-import { docPages } from './docs'
+import { docPages, docSectionId } from './docs'
 import { engines } from './engines'
 import { features } from './features'
 
 type SiteSearchItem = Pick<SearchItem, 'id' | 'title' | 'subtitle' | 'category' | 'href'> & { keywords: string }
 
-/** Every public page, as the header's search lists it. */
+/** What a section says, without the marks around code, for finding any word of it. */
+const plain = (text: string) => text.replaceAll('`', '').replace(/\s+/g, ' ')
+
+/** Every public page, and every section of the docs, as the site's searches list them. */
 export const siteSearchItems: SiteSearchItem[] = [
   { id: 'home', title: 'Home', subtitle: 'What SearchHQ is', category: 'Pages', href: '/', keywords: 'landing overview zig-search' },
   { id: 'pricing', title: 'Pricing', subtitle: 'Plans, and what your workload would cost', category: 'Pages', href: '/pricing', keywords: 'cost calculator aws hetzner gcp byoc free plan' },
@@ -19,5 +22,13 @@ export const siteSearchItems: SiteSearchItem[] = [
     { id: `migrate-${id}`, title: `Migrate from ${name}`, subtitle: `Keep your ${name} client and move your data`, category: 'Migrate', href: `/migrate/${id}`, keywords: `migration switch ${id} script import` },
   ]),
   ...docPages.map(page => ({ id: `doc-${page.slug}`, title: page.title, subtitle: page.summary, category: 'Docs', href: `/docs/${page.slug}`, keywords: `${page.category.toLowerCase()} ${page.slug}` })),
+  ...docPages.flatMap(page => page.sections.map(section => ({
+    id: `doc-${page.slug}-${docSectionId(section.heading)}`,
+    title: section.heading,
+    subtitle: page.title,
+    category: 'Docs',
+    href: `/docs/${page.slug}#${docSectionId(section.heading)}`,
+    keywords: plain(`${section.body} ${section.codeLabel ?? ''} ${section.code ?? ''}`),
+  }))),
   ...features.map(feature => ({ id: `feat-${feature.slug}`, title: feature.name, subtitle: feature.tagline, category: 'Features', href: `/features/${feature.slug}`, keywords: `${feature.family} ${feature.slug}` })),
 ]

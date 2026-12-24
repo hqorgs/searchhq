@@ -1,0 +1,32 @@
+{{-- A search box in the page over part of the site: `category` is "Docs" or
+  "Features". The widget and the list of pages load once the page is shown.
+  Props: `category`, `placeholder` and `suggestions`, comma-separated. --}}
+<script server>
+export const category = $props.category || 'Docs'
+export const placeholder = $props.placeholder || 'Search...'
+export const suggestions = $props.suggestions || ''
+</script>
+
+<script client>
+import type { SearchWidget } from '~/resources/components/elements/widget'
+import { fillSearchBox } from '~/resources/functions/siteSearch'
+
+const box = useRef('site-search-box')
+
+onMount(() => {
+  fillSearchBox(box.current as unknown as SearchWidget)
+})
+</script>
+
+{{-- Its height is kept free, so nothing below moves when the box appears. --}}
+<div class="mt-6 max-w-xl min-h-[92px]">
+  <searchhq-search-box
+    ref="site-search-box"
+    data-category="{{ category }}"
+    placeholder="{{ placeholder }}"
+    label="{{ placeholder }}"
+    suggestions="{{ suggestions }}"
+    theme="auto"
+    hide-branding
+  ></searchhq-search-box>
+</div>

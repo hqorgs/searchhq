@@ -397,6 +397,11 @@ palette?.addEventListener('searchhq:select', (event) => {
   },
 ]
 
+/** Where a section is on its page: `/docs/<slug>#<this>`. */
+export function docSectionId(heading: string): string {
+  return heading.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+}
+
 export function findDocPage(slug: string): DocPage | undefined {
   return docPages.find(doc => doc.slug === slug)
 }

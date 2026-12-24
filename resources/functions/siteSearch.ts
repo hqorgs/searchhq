@@ -1,4 +1,5 @@
 import type { SearchPalette } from '../components/elements/modal'
+import type { SearchWidget } from '../components/elements/widget'
 
 const BUNDLE = '/searchhq-elements.js'
 
@@ -35,4 +36,11 @@ export async function openSiteSearch(palette: SearchPalette): Promise<void> {
   await Promise.all([loadElements(), siteItems()])
   await fillSiteSearch(palette)
   palette.open()
+}
+
+/** Gives a box in the page the items of its `data-category`. */
+export async function fillSearchBox(box: SearchWidget): Promise<void> {
+  const [listed] = await Promise.all([siteItems(), loadElements()])
+  const items = JSON.parse(listed) as Array<{ category: string }>
+  box.items = JSON.stringify(items.filter(item => item.category === box.dataset.category))
 }

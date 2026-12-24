@@ -13,17 +13,6 @@ const grouped = categories
     pages: docPages.filter(doc => doc.category === category),
   }))
   .filter(group => group.pages.length > 0)
-
-const docsIndex = encodeURIComponent(JSON.stringify(
-  docPages.map(d => ({
-    id: d.slug,
-    title: d.title,
-    subtitle: d.summary,
-    category: d.category,
-    href: `/docs/${d.slug}`,
-    keywords: `${d.category} ${d.slug} ${d.sections.map(s => s.heading).join(' ')}`,
-  })),
-))
 </script>
 
 @extends('default')
@@ -35,15 +24,7 @@ const docsIndex = encodeURIComponent(JSON.stringify(
     <h1 class="font-bold text-4xl text-fg tracking-tight sm:text-5xl">SearchHQ &amp; zig-search docs</h1>
     <p class="mt-4 max-w-2xl text-fg-muted text-lg">Everything you need to index, configure stemming, deploy multi-writer Raft clusters in your own cloud, migrate from Typesense or Meilisearch, or embed zig-search and Web Components directly in your app.</p>
 
-    <div class="mt-6 max-w-xl">
-      <searchhq-search-box
-        placeholder="Search guides: quickstart, raft, stemming, typesense, web component..."
-        suggestions="quickstart,raft,stemming,web component,pantry"
-        theme="auto"
-        hide-branding
-        items="{{ docsIndex }}"
-      ></searchhq-search-box>
-    </div>
+    <SiteSearchBox category="Docs" placeholder="Search the docs..." suggestions="quickstart,filters,snapshot,webhook,scoped key" />
 
     <div class="flex flex-wrap gap-2 mt-6">
       <a href="/docs/quickstart" class="inline-flex gap-2 items-center px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control transition-colors">

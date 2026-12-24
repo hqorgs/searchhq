@@ -114,6 +114,13 @@ export function filterLocalItems(items: SearchItem[], query: string, limit = 8):
       score += 12
     else if (title.includes(q))
       score += 6
+    // A word in the name says more than one somewhere in the text.
+    else if (parts.every(part => title.includes(part)))
+      score += 4
+    else if (parts.some(part => title.includes(part)))
+      score += 2
+    else if (parts.every(part => item.subtitle?.toLowerCase().includes(part)))
+      score += 1
     scored.push({ item, score })
   }
   scored.sort((a, b) => b.score - a.score)
