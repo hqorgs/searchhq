@@ -11,7 +11,9 @@ import type { LibraryConfig } from '@stacksjs/types/library'
  * The `hosted` block on `@searchhq/elements` emits immutable hashed browser
  * revisions under `public/elements/` plus the stable public entrypoint
  * `public/searchhq-elements.js` and `public/elements/manifest.json` (with
- * SHA-384 SRI and CSP style hashes).
+ * SHA-384 SRI and CSP style hashes). Commit each new revision with
+ * `git add -f public/elements/<revision>`; tests/feature/web-component.test.ts
+ * checks.
  */
 export default {
   name: 'searchhq',

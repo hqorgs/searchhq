@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "name": "@searchhq/elements",
+  "version": "0.1.0",
+  "revision": "0.1.0-40f3ea7d29c32b05dad54462c8a6c450",
+  "entrypoint": "/searchhq-elements.js",
+  "immutableEntrypoint": "/elements/0.1.0-40f3ea7d29c32b05dad54462c8a6c450/bundle.js",
+  "files": [
+    {
+      "path": "/elements/0.1.0-40f3ea7d29c32b05dad54462c8a6c450/bundle.js",
+      "bytes": 70620,
+      "gzipBytes": 15779,
+      "sha256": "1949a470e1a99d2f9eba6a01a21ccb89cbe7d4c0d47b13a118153ec899a7c753",
+      "integrity": "sha384-BQAamGsMA9KgscygAhYebOAGb9pumxq7udNFtbOfU7P2tO4X9G4cCfKQl9JNxCqn"
+    },
+    {
+      "path": "/elements/0.1.0-40f3ea7d29c32b05dad54462c8a6c450/custom-elements.json",
+      "bytes": 20430,
+      "gzipBytes": 1224,
+      "sha256": "c71ee19e340a4d2c106f42965892e0851e05cf8f9500907b6d07e729f58cf5dd",
+      "integrity": "sha384-qZ4UXfGSMtiPg5EsIZ6l3+4ojHkYUIhETGqkOB66mdggyvW0RX5m3O8oDB3KTW4C"
+    },
+    {
+      "path": "/searchhq-elements.js",
+      "bytes": 76,
+      "gzipBytes": 95,
+      "sha256": "9e9fe402170e1c41c544a57511e0f5d6a39daf74e33a716bd0649b4a1374d95a",
+      "integrity": "sha384-YU4CFUMiRdM0LGbqjIY8iHKkA/dxh3mKTHnrGN8LlPx6tlqDRnu/hreGmGwBAF6I"
+    }
+  ],
+  "csp": {
+    "styleSrc": [
+      "'sha256-PAyho1FchgsRWtj8mwvJI4ER8tgDBNNfON/9ObPASgU='",
+      "'sha256-aKqmBnN+VonJQylox9YKceAy4dB4d8YG9+f/qHffzFQ='"
+    ]
+  }
+}

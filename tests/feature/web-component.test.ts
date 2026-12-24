@@ -8,7 +8,9 @@ import {
   highlightText,
   isSafeUrl,
   parseItems,
+  queryEndpoint,
   resolveProtocol,
+  searchUrl,
 } from '../../resources/components/elements/search-client'
 
 const ROOT = resolve(import.meta.dir, '../..')
@@ -40,6 +42,35 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
     expect(isSafeUrl('javascript:alert(1)')).toBe(false)
     expect(isSafeUrl('//evil.example/phish')).toBe(false)
     expect(isSafeUrl('data:text/html,<script>alert(1)</script>')).toBe(false)
+    for (const relative of ['docs/intro', './intro', '../pricing', '?page=2'])
+      expect(isSafeUrl(relative), relative).toBe(true)
+    for (const elsewhere of ['/\\\\evil.example', '/\\evil.example', '\\\\evil.example', ' //evil.example', 'mailto:a@b.example', ''])
+      expect(isSafeUrl(elsewhere), elsewhere).toBe(false)
+  })
+
+  it('searches a host through its protocol, and a full search address as it is', () => {
+    expect(searchUrl('https://pool.example/', 'native', 'my docs')).toBe('https://pool.example/v1/collections/my%20docs/search')
+    expect(searchUrl('https://pool.example', 'typesense', 'docs')).toBe('https://pool.example/collections/docs/documents/search')
+    for (const full of ['/v1/collections/docs/search', '/collections/docs/documents/search', '/indexes/docs/search'])
+      expect(searchUrl(`https://pool.example${full}`, resolveProtocol(full), 'other')).toBe(`https://pool.example${full}`)
+  })
+
+  it('treats a failure and an answer without results as errors, never as nothing found', async () => {
+    let answer = () => new Response('<h1>Bad gateway</h1>')
+    const server = Bun.serve({ port: 0, fetch: () => answer() })
+    const ask = () => queryEndpoint({ endpoint: `http://localhost:${server.port}`, collection: 'docs', query: 'raft' })
+    try {
+      await expect(ask()).rejects.toThrow('did not answer with search results')
+      answer = () => Response.json({ ok: true })
+      await expect(ask()).rejects.toThrow('did not answer with search results')
+      answer = () => Response.json({ error: { message: 'unauthorized' } }, { status: 401 })
+      await expect(ask()).rejects.toThrow('unauthorized')
+      answer = () => Response.json({ found: 0, hits: [] })
+      expect(await ask()).toMatchObject({ found: 0, hits: [] })
+    }
+    finally {
+      server.stop(true)
+    }
   })
 
   it('safely highlights matched query tokens while escaping HTML', () => {
@@ -49,6 +80,7 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
     expect(highlightText('<script>alert("raft")</script>', 'raft')).toBe(
       '&lt;script&gt;alert(&quot;<mark class="shq-mark">raft</mark>&quot;)&lt;/script&gt;',
     )
+    expect(highlightText('Tom & Jerry <b>', 'amp lt')).toBe('Tom &amp; Jerry &lt;b&gt;')
   })
 
   it('emits hosted entrypoint, SRI manifest and custom-elements.json via Stacks build', () => {
@@ -74,6 +106,12 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
     )
     expect(tags).toContain('searchhq-search')
     expect(tags).toContain('searchhq-search-box')
+  })
+
+  it('keeps every published bundle in the repository, so a pinned page survives the next release', () => {
+    const { revision } = JSON.parse(readFileSync(resolve(ROOT, 'public/elements/manifest.json'), 'utf8'))
+    const tracked = Bun.spawnSync(['git', 'ls-files', 'public/elements'], { cwd: ROOT }).stdout.toString()
+    expect(tracked, `The widgets changed. Run: git add -f public/elements/${revision}`).toContain(`public/elements/${revision}/bundle.js`)
   })
 
   it('serves hosted Web Component CDN assets with CORS, CORP and immutable caching while blocking traversal', async () => {

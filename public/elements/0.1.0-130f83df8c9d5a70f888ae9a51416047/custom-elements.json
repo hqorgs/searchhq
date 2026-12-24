@@ -1,0 +1,753 @@
+{
+  "schemaVersion": "1.0.0",
+  "modules": [
+    {
+      "kind": "javascript-module",
+      "path": "./searchhq-search.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "SearchPalette",
+          "customElement": true,
+          "tagName": "searchhq-search",
+          "members": [
+            {
+              "kind": "field",
+              "name": "endpoint",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "attribute": "endpoint",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "collection",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"documents\"",
+              "attribute": "collection",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "apiKey",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "attribute": "api-key",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "protocol",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"auto\"",
+              "attribute": "protocol",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "placeholder",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"Search docs, features, or live index...\"",
+              "attribute": "placeholder",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "buttonLabel",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"Search\"",
+              "attribute": "button-label",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "ariaLabel",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"Search site\"",
+              "attribute": "aria-label",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "shortcut",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"k\"",
+              "attribute": "shortcut",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "theme",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"auto\"",
+              "attribute": "theme",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "stem",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"en\"",
+              "attribute": "stem",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "typos",
+              "type": {
+                "text": "number"
+              },
+              "default": "1",
+              "attribute": "typos",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "queryBy",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"title,subtitle\"",
+              "attribute": "query-by",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "titleField",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"title\"",
+              "attribute": "title-field",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "subtitleField",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"subtitle\"",
+              "attribute": "subtitle-field",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "urlField",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"url\"",
+              "attribute": "url-field",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "categoryField",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"category\"",
+              "attribute": "category-field",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "items",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "attribute": "items",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "suggestions",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "attribute": "suggestions",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "fallbackHref",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "attribute": "fallback-href",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "hideBranding",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "attribute": "hide-branding",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "hideTrigger",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "attribute": "hide-trigger",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "opened",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "query",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "activeIdx",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "results",
+              "type": {
+                "text": "unknown[]"
+              },
+              "default": "[]",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "pending",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "tookMs",
+              "type": {
+                "text": "number"
+              },
+              "default": "-1",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "totalFound",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "notice",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "stemEnabled",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "true",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "recent",
+              "type": {
+                "text": "unknown[]"
+              },
+              "default": "[]",
+              "reflects": false
+            }
+          ],
+          "events": [
+            {
+              "name": "searchhq:open",
+              "description": "Fired when the search modal opens",
+              "type": {
+                "text": "CustomEvent<unknown>"
+              }
+            },
+            {
+              "name": "searchhq:close",
+              "description": "Fired when the search modal closes",
+              "type": {
+                "text": "CustomEvent<unknown>"
+              }
+            },
+            {
+              "name": "searchhq:select",
+              "description": "Fired when a user selects a search result",
+              "type": {
+                "text": "CustomEvent<unknown>"
+              }
+            },
+            {
+              "name": "searchhq:results",
+              "description": "Fired when remote search results resolve",
+              "type": {
+                "text": "CustomEvent<unknown>"
+              }
+            },
+            {
+              "name": "searchhq:error",
+              "description": "Fired when a remote search request fails",
+              "type": {
+                "text": "CustomEvent<unknown>"
+              }
+            }
+          ],
+          "slots": [],
+          "cssProperties": [
+            {
+              "name": "--shq-accent"
+            },
+            {
+              "name": "--shq-accent-border"
+            },
+            {
+              "name": "--shq-accent-ink"
+            },
+            {
+              "name": "--shq-accent-soft"
+            },
+            {
+              "name": "--shq-control-radius"
+            },
+            {
+              "name": "--shq-fg"
+            },
+            {
+              "name": "--shq-font-mono"
+            },
+            {
+              "name": "--shq-font-sans"
+            },
+            {
+              "name": "--shq-line"
+            },
+            {
+              "name": "--shq-line-strong"
+            },
+            {
+              "name": "--shq-muted"
+            },
+            {
+              "name": "--shq-panel"
+            },
+            {
+              "name": "--shq-radius"
+            },
+            {
+              "name": "--shq-soft"
+            },
+            {
+              "name": "--shq-success-bg"
+            },
+            {
+              "name": "--shq-success-ink"
+            },
+            {
+              "name": "--shq-surface"
+            },
+            {
+              "name": "--shq-surface-hover"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "SearchPalette",
+          "declaration": {
+            "name": "SearchPalette",
+            "module": "./searchhq-search.js"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "javascript-module",
+      "path": "./searchhq-search-box.js",
+      "declarations": [
+        {
+          "kind": "class",
+          "name": "SearchBox",
+          "customElement": true,
+          "tagName": "searchhq-search-box",
+          "members": [
+            {
+              "kind": "field",
+              "name": "endpoint",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "attribute": "endpoint",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "collection",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"documents\"",
+              "attribute": "collection",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "apiKey",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "attribute": "api-key",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "protocol",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"auto\"",
+              "attribute": "protocol",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "placeholder",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"Search with zig-search...\"",
+              "attribute": "placeholder",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "theme",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"auto\"",
+              "attribute": "theme",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "stem",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"en\"",
+              "attribute": "stem",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "typos",
+              "type": {
+                "text": "number"
+              },
+              "default": "1",
+              "attribute": "typos",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "queryBy",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"title,subtitle\"",
+              "attribute": "query-by",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "titleField",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"title\"",
+              "attribute": "title-field",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "subtitleField",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"subtitle\"",
+              "attribute": "subtitle-field",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "urlField",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"url\"",
+              "attribute": "url-field",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "categoryField",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"category\"",
+              "attribute": "category-field",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "items",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "attribute": "items",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "suggestions",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"hopeman c,connections,raft quorum,typesnse\"",
+              "attribute": "suggestions",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "hideBranding",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "attribute": "hide-branding",
+              "reflects": true
+            },
+            {
+              "kind": "field",
+              "name": "query",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "results",
+              "type": {
+                "text": "unknown[]"
+              },
+              "default": "[]",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "pending",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "false",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "tookMs",
+              "type": {
+                "text": "number"
+              },
+              "default": "-1",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "totalFound",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "notice",
+              "type": {
+                "text": "string"
+              },
+              "default": "\"\"",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "stemEnabled",
+              "type": {
+                "text": "boolean"
+              },
+              "default": "true",
+              "reflects": false
+            },
+            {
+              "kind": "field",
+              "name": "activeIdx",
+              "type": {
+                "text": "number"
+              },
+              "default": "0",
+              "reflects": false
+            }
+          ],
+          "events": [
+            {
+              "name": "searchhq:select",
+              "description": "Fired when a user selects a search result",
+              "type": {
+                "text": "CustomEvent<unknown>"
+              }
+            },
+            {
+              "name": "searchhq:results",
+              "description": "Fired when remote search results resolve",
+              "type": {
+                "text": "CustomEvent<unknown>"
+              }
+            },
+            {
+              "name": "searchhq:error",
+              "description": "Fired when a remote search request fails",
+              "type": {
+                "text": "CustomEvent<unknown>"
+              }
+            }
+          ],
+          "slots": [],
+          "cssProperties": [
+            {
+              "name": "--shq-accent"
+            },
+            {
+              "name": "--shq-accent-border"
+            },
+            {
+              "name": "--shq-accent-ink"
+            },
+            {
+              "name": "--shq-accent-soft"
+            },
+            {
+              "name": "--shq-fg"
+            },
+            {
+              "name": "--shq-font-mono"
+            },
+            {
+              "name": "--shq-font-sans"
+            },
+            {
+              "name": "--shq-line"
+            },
+            {
+              "name": "--shq-line-strong"
+            },
+            {
+              "name": "--shq-muted"
+            },
+            {
+              "name": "--shq-panel"
+            },
+            {
+              "name": "--shq-radius"
+            },
+            {
+              "name": "--shq-soft"
+            },
+            {
+              "name": "--shq-success-bg"
+            },
+            {
+              "name": "--shq-success-ink"
+            },
+            {
+              "name": "--shq-surface"
+            }
+          ]
+        }
+      ],
+      "exports": [
+        {
+          "kind": "js",
+          "name": "SearchBox",
+          "declaration": {
+            "name": "SearchBox",
+            "module": "./searchhq-search-box.js"
+          }
+        }
+      ]
+    }
+  ]
+}

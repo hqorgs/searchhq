@@ -115,17 +115,25 @@ export function resolveProtocol(endpoint: string, protocol?: string): 'native' |
   return 'native'
 }
 
+/**
+ * Whether a result may link here: this site, or any http(s) page written out in
+ * full. Resolved the way a browser does it, so `/\\evil.com` and `//evil.com`,
+ * which look like paths but leave the site, are refused.
+ */
 export function isSafeUrl(url?: string): boolean {
-  if (!url)
-    return false
-  const trimmed = url.trim()
+  const trimmed = url?.trim()
   if (!trimmed)
     return false
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//'))
-    return true
-  if (trimmed.startsWith('#'))
-    return true
-  return /^https?:\/\//i.test(trimmed)
+  const base = globalThis.location?.href ?? 'https://site.invalid/'
+  try {
+    const target = new URL(trimmed, base)
+    if (target.protocol !== 'http:' && target.protocol !== 'https:')
+      return false
+    return /^https?:\/\//i.test(trimmed) || target.origin === new URL(base).origin
+  }
+  catch {
+    return false
+  }
 }
 
 export function escapeHtml(text: string): string {
@@ -142,20 +150,19 @@ export function escapeHtml(text: string): string {
  * Returns escaped HTML safe for `{!! ... !!}` rendering inside Shadow DOM.
  */
 export function highlightText(text: string, query: string): string {
-  const safe = escapeHtml(String(text || ''))
   const tokens = String(query || '')
-    .trim()
     .split(/\s+/)
-    .map(t => t.trim())
-    .filter(t => t.length >= 2)
+    .filter(token => token.length >= 2)
     .slice(0, 5)
-  if (!tokens.length)
-    return safe
-  const escapedTokens = tokens
     .sort((a, b) => b.length - a.length)
-    .map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  const pattern = new RegExp(`(${escapedTokens.join('|')})`, 'gi')
-  return safe.replace(pattern, '<mark class="shq-mark">$1</mark>')
+    .map(token => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  if (!tokens.length)
+    return escapeHtml(String(text || ''))
+  // Split before escaping: "amp" must not match inside an escaped "&amp;".
+  return String(text || '')
+    .split(new RegExp(`(${tokens.join('|')})`, 'gi'))
+    .map((part, at) => at % 2 ? `<mark class="shq-mark">${escapeHtml(part)}</mark>` : escapeHtml(part))
+    .join('')
 }
 
 export function loadRecentQueries(storageKey: string): string[] {
@@ -225,6 +232,19 @@ function readField(doc: Record<string, unknown>, field: string, fallbacks: strin
   return ''
 }
 
+const SEARCH_PATHS = {
+  native: (collection: string) => `/v1/collections/${collection}/search`,
+  typesense: (collection: string) => `/collections/${collection}/documents/search`,
+  meilisearch: (collection: string) => `/indexes/${collection}/search`,
+}
+const FULL_SEARCH_PATH = /\/(?:v1\/collections\/[^/]+\/search|collections\/[^/]+\/documents\/search|indexes\/[^/]+\/search)$/
+
+/** The address to search: a host gets the protocol's path, a full search address is used as it is. */
+export function searchUrl(endpoint: string, protocol: keyof typeof SEARCH_PATHS, collection: string): string {
+  const base = endpoint.trim().replace(/\/+$/, '')
+  return FULL_SEARCH_PATH.test(base) ? base : `${base}${SEARCH_PATHS[protocol](encodeURIComponent(collection))}`
+}
+
 export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQueryResult> {
   const base = opts.endpoint.trim().replace(/\/+$/, '')
   if (!base)
@@ -259,12 +279,12 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
       query_by: opts.queryBy || `${titleField},${subtitleField}`,
       per_page: String(limit),
     })
-    url = `${base}/collections/${encodeURIComponent(collection)}/documents/search?${params.toString()}`
+    url = `${searchUrl(base, proto, collection)}?${params.toString()}`
     if (opts.apiKey)
       headers['X-TYPESENSE-API-KEY'] = opts.apiKey
   }
   else if (proto === 'meilisearch') {
-    url = `${base}/indexes/${encodeURIComponent(collection)}/search`
+    url = searchUrl(base, proto, collection)
     init.method = 'POST'
     headers['Content-Type'] = 'application/json'
     if (opts.apiKey)
@@ -272,7 +292,7 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
     init.body = JSON.stringify({ q: opts.query, limit })
   }
   else {
-    url = `${base}/v1/collections/${encodeURIComponent(collection)}/search`
+    url = searchUrl(base, proto, collection)
     init.method = 'POST'
     headers['Content-Type'] = 'application/json'
     if (opts.apiKey)
@@ -285,7 +305,7 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
   }
 
   const res = await fetch(url, init)
-  const payload = await res.json().catch(() => ({}))
+  const payload = await res.json().catch(() => null)
   if (!res.ok) {
     const msg = payload?.error?.message || payload?.message || `Search request failed (${res.status})`
     throw new Error(String(msg))
@@ -293,25 +313,25 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
 
   const elapsed = Math.max(0.1, Number((performance.now() - started).toFixed(1)))
   const root = isRecord(payload?.data) ? payload.data : isRecord(payload) ? payload : {}
-  const rawHits = Array.isArray(root.hits) ? root.hits : []
+  if (!Array.isArray(root.hits))
+    throw new Error('The endpoint did not answer with search results.')
+  const rawHits: unknown[] = root.hits
   const found = Number(root.found ?? root.estimatedTotalHits ?? rawHits.length)
   const tookMs = Number(root.took_ms ?? root.search_time_ms ?? root.processingTimeMs ?? elapsed)
 
   const hits: SearchItem[] = rawHits.slice(0, limit).map((entry: unknown, idx: number) => {
     const row = isRecord(entry) ? entry : {}
     const doc = isRecord(row.document) ? row.document : row
-    const matchKinds = Array.isArray(row.match_kinds) ? row.match_kinds.map(String) : []
     const title = readField(doc, titleField, ['title', 'name', 'heading', 'id']) || `Result #${idx + 1}`
     const subtitle = readField(doc, subtitleField, ['subtitle', 'description', 'excerpt', 'body', 'city'])
     const href = readField(doc, urlField, ['url', 'href', 'path', 'permalink'])
-    const category = readField(doc, categoryField, ['category', 'type', 'section', 'group']) || 'Live hit'
+    const category = readField(doc, categoryField, ['category', 'type', 'section', 'group'])
     return {
       id: String(row.id ?? doc.id ?? `live-${idx}`),
       title,
       subtitle: subtitle || undefined,
       href: href || undefined,
-      category,
-      badges: matchKinds.length ? matchKinds : undefined,
+      category: category || undefined,
       source: 'live',
     }
   })

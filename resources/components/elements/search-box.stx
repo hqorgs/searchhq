@@ -7,7 +7,7 @@
     "collection": { "type": "string", "default": "documents" },
     "apiKey": { "type": "string", "default": "" },
     "protocol": { "type": "string", "default": "auto" },
-    "placeholder": { "type": "string", "default": "Search with zig-search..." },
+    "placeholder": { "type": "string", "default": "Search..." },
     "theme": { "type": "string", "default": "auto" },
     "stem": { "type": "string", "default": "en" },
     "typos": { "type": "number", "default": 1 },
@@ -17,7 +17,8 @@
     "urlField": { "type": "string", "default": "url" },
     "categoryField": { "type": "string", "default": "category" },
     "items": { "type": "string", "default": "" },
-    "suggestions": { "type": "string", "default": "hopeman c,connections,raft quorum,typesnse" },
+    "suggestions": { "type": "string", "default": "" },
+    "label": { "type": "string", "default": "Search" },
     "hideBranding": { "type": "boolean", "default": false },
     "query": { "type": "string", "default": "", "attribute": false, "reflect": false },
     "results": { "type": "array", "default": [], "attribute": false, "reflect": false },
@@ -36,214 +37,95 @@
 }
 </script>
 <script client>
+import { parseSuggestions, resolveProtocol } from './search-client'
 import {
-  detectHostDarkMode,
-  filterLocalItems,
-  highlightText,
-  isSafeUrl,
-  parseItems,
-  parseSuggestions,
-  queryEndpoint,
-  resolveProtocol,
-} from './search-client'
+  cancelSearch,
+  chooseResult,
+  endComposing,
+  followTheme,
+  isComposing,
+  moveActive,
+  resultAt,
+  resultCount,
+  resultRows,
+  search,
+  startComposing,
+} from './widget'
 
-interface SearchItem {
-  id: string
-  title: string
-  subtitle?: string
-  category?: string
-  href?: string
-  keywords?: string
-  badges?: string[]
-  source?: 'local' | 'live'
-}
-
-interface BoxInternalState {
-  _localItems?: SearchItem[]
-  _itemsRaw?: string
-  _abort?: AbortController
-  _debounce?: ReturnType<typeof setTimeout>
-  _onUpdated?: () => void
-  _themeObserver?: MutationObserver
-  _mediaQuery?: MediaQueryList
-  _onMediaChange?: () => void
-}
-
-function getLocalItems(): SearchItem[] {
-  const raw = String(this.items || '')
-  if (this._itemsRaw !== raw || !this._localItems) {
-    this._itemsRaw = raw
-    this._localItems = parseItems(raw)
-  }
-  return this._localItems
-}
+const stops = new WeakMap<object, () => void>()
 
 function suggestionList(): string[] {
   return parseSuggestions(this.suggestions)
 }
 
-function syncTheme(): void {
-  this.setAttribute('data-resolved-theme', detectHostDarkMode(this.theme))
+function rows() {
+  return resultRows(this)
+}
+
+function count(): string {
+  return resultCount(this)
+}
+
+function activeId(): string {
+  return this.results.length > 0 ? `shq-option-${this.activeIdx}` : ''
 }
 
 function onConnect(): void {
   this.stemEnabled = String(this.stem || 'en').toLowerCase() !== 'none'
-  this.syncTheme()
-  this._onUpdated = () => this.syncTheme()
-  this.addEventListener('stx:updated', this._onUpdated)
-
-  const docEl = globalThis.document?.documentElement
-  if (docEl && typeof globalThis.MutationObserver === 'function') {
-    this._themeObserver = new globalThis.MutationObserver(() => this.syncTheme())
-    this._themeObserver.observe(docEl, { attributes: true, attributeFilter: ['class', 'data-theme'] })
-  }
-  if (typeof globalThis.matchMedia === 'function') {
-    this._mediaQuery = globalThis.matchMedia('(prefers-color-scheme: dark)')
-    this._onMediaChange = () => this.syncTheme()
-    this._mediaQuery.addEventListener?.('change', this._onMediaChange)
-  }
+  stops.set(this, followTheme(this))
 }
 
 function onDisconnect(): void {
-  if (this._onUpdated)
-    this.removeEventListener('stx:updated', this._onUpdated)
-  this._themeObserver?.disconnect()
-  if (this._mediaQuery && this._onMediaChange)
-    this._mediaQuery.removeEventListener?.('change', this._onMediaChange)
-  this._abort?.abort()
-  if (this._debounce)
-    clearTimeout(this._debounce)
+  stops.get(this)?.()
+  cancelSearch(this)
 }
 
 function runSearch(text: string): void {
-  const q = text.trim()
-  this._abort?.abort()
-  if (this._debounce)
-    clearTimeout(this._debounce)
-  if (!q) {
-    this.results = []
-    this.tookMs = -1
-    this.totalFound = 0
-    this.notice = ''
-    this.pending = false
-    return
-  }
-
-  const local = filterLocalItems(this.getLocalItems(), q, 6)
-  this.results = local
-  this.totalFound = local.length
-
-  const endpoint = String(this.endpoint || '').trim()
-  if (!endpoint)
-    return
-
-  this.pending = true
-  this._debounce = setTimeout(async () => {
-    const controller = new AbortController()
-    this._abort = controller
-    try {
-      const res = await queryEndpoint({
-        endpoint,
-        collection: this.collection,
-        apiKey: this.apiKey,
-        protocol: this.protocol,
-        query: q,
-        limit: 6,
-        stem: this.stemEnabled ? (this.stem || 'en') : 'none',
-        typos: Number(this.typos ?? 1),
-        queryBy: this.queryBy,
-        titleField: this.titleField,
-        subtitleField: this.subtitleField,
-        urlField: this.urlField,
-        categoryField: this.categoryField,
-        signal: controller.signal,
-      })
-      if (this._abort !== controller)
-        return
-      this.results = [...local, ...res.hits]
-      this.tookMs = res.tookMs
-      this.totalFound = res.found + local.length
-      this.notice = ''
-      this.emit('searchhq:results', { query: q, hits: res.hits, found: res.found, tookMs: res.tookMs })
-    }
-    catch (error) {
-      if (this._abort !== controller || (error instanceof Error && error.name === 'AbortError'))
-        return
-      const message = error instanceof Error ? error.message : 'Search request failed.'
-      this.notice = message
-      this.emit('searchhq:error', { message, query: q })
-    }
-    finally {
-      if (this._abort === controller)
-        this.pending = false
-    }
-  }, 60)
-}
-
-function highlight(text: string): string {
-  return highlightText(text, this.query)
+  search(this, text, { idleItems: 0 })
 }
 
 function clearQuery(): void {
-  this.query = ''
-  this.activeIdx = 0
   this.runSearch('')
 }
 
-function onInput(event: Event): void {
-  const val = (event.target as HTMLInputElement).value
-  this.query = val
-  this.activeIdx = 0
-  this.runSearch(val)
+function onInput(event: InputEvent): void {
+  if (!event.isComposing)
+    this.runSearch((event.target as HTMLInputElement).value)
+}
+
+function onComposeStart(): void {
+  startComposing(this)
+}
+
+function onComposeEnd(event: Event): void {
+  endComposing(this)
+  this.runSearch((event.target as HTMLInputElement).value)
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  const list = Array.isArray(this.results) ? (this.results as SearchItem[]) : []
+  if (isComposing(event))
+    return
   if (event.key === 'Escape') {
     this.clearQuery()
-    return
   }
-  if (event.key === 'ArrowDown' && list.length > 0) {
+  else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
-    this.activeIdx = (this.activeIdx + 1) % list.length
-    return
+    moveActive(this, event.key === 'ArrowDown' ? 1 : -1)
   }
-  if (event.key === 'ArrowUp' && list.length > 0) {
-    event.preventDefault()
-    this.activeIdx = (this.activeIdx - 1 + list.length) % list.length
-    return
-  }
-  if (event.key === 'Enter' && list.length > 0) {
-    event.preventDefault()
-    const item = list[this.activeIdx]
-    if (!item)
-      return
-    const custom = new CustomEvent('searchhq:select', {
-      detail: { item, query: this.query, source: item.source || 'live' },
-      bubbles: true,
-      composed: true,
-      cancelable: true,
-    })
-    const allowed = this.dispatchEvent(custom)
-    if (allowed && isSafeUrl(item.href) && globalThis.location)
-      globalThis.location.assign(item.href!)
+  else if (event.key === 'Enter') {
+    chooseResult(this, this.activeIdx, event)
   }
 }
 
 function pickSuggestion(event: Event): void {
-  const target = event.target as Element | null
-  const btn = target?.closest?.('[data-suggestion]')
-  const term = btn?.getAttribute('data-suggestion') || ''
-  if (!term)
-    return
-  this.query = term
-  this.runSearch(term)
+  const term = (event.target as Element).closest('[data-suggestion]')?.getAttribute('data-suggestion')
+  if (term)
+    this.runSearch(term)
 }
 
 /** The demo searches with or without stems; a real collection has it set. */
 function canToggleStem(): boolean {
-  const endpoint = String(this.endpoint || '')
-  return endpoint !== '' && resolveProtocol(endpoint, this.protocol) === 'demo'
+  return this.endpoint !== '' && resolveProtocol(this.endpoint, this.protocol) === 'demo'
 }
 
 function toggleStem(): void {
@@ -253,44 +135,41 @@ function toggleStem(): void {
 }
 
 function onSelectItem(event: Event): void {
-  const target = event.target as Element | null
-  const btn = target?.closest?.('[data-idx]')
-  const idx = Number(btn?.getAttribute('data-idx') ?? -1)
-  const list = Array.isArray(this.results) ? (this.results as SearchItem[]) : []
-  const item = list[idx]
-  if (!item)
-    return
-  const custom = new CustomEvent('searchhq:select', {
-    detail: { item, query: this.query, source: item.source || 'live' },
-    bubbles: true,
-    composed: true,
-    cancelable: true,
-  })
-  const allowed = this.dispatchEvent(custom)
-  if (allowed && isSafeUrl(item.href) && globalThis.location)
-    globalThis.location.assign(item.href!)
+  chooseResult(this, resultAt(event), event)
 }
 </script>
 <template>
   <div class="shq-box">
     <div class="shq-bar">
+      {{-- Drawn here because an icon font or stylesheet cannot reach into a shadow DOM. --}}
       <svg class="shq-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
         <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.8" />
         <path d="M13.2 13.2L16.5 16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
       </svg>
       <input
         id="shq-box-input"
-        type="search"
+        type="text"
+        inputmode="search"
+        enterkeyhint="search"
         class="shq-input"
+        role="combobox"
+        aria-label="{{ this.label }}"
+        aria-autocomplete="list"
+        aria-controls="shq-results"
+        aria-expanded="{{ this.results.length > 0 ? 'true' : 'false' }}"
+        aria-activedescendant="{{ this.activeId() }}"
         value="{{ this.query }}"
         placeholder="{{ this.placeholder }}"
         autocomplete="off"
+        autocapitalize="off"
         spellcheck="false"
         @input="onInput"
+        @compositionstart="onComposeStart"
+        @compositionend="onComposeEnd"
         @keydown="onKeydown"
       >
       @if(this.query)
-        <button type="button" class="shq-clear" @click="clearQuery" aria-label="Clear query">&times;</button>
+        <button type="button" class="shq-clear" @click="clearQuery" aria-label="Clear search">&times;</button>
       @endif
       @if(this.tookMs >= 0)
         <span class="shq-metric">{{ this.tookMs }} ms</span>
@@ -299,57 +178,65 @@ function onSelectItem(event: Event): void {
         <button
           type="button"
           class="{{ this.stemEnabled ? 'shq-stem shq-stem-on' : 'shq-stem' }}"
+          aria-pressed="{{ this.stemEnabled ? 'true' : 'false' }}"
           @click="toggleStem"
-        >Stem: {{ this.stemEnabled ? 'ON' : 'OFF' }}</button>
+        >Stemming</button>
       @endif
     </div>
 
     @if(this.suggestionList().length > 0)
-      <div class="shq-chips">
+      <div class="shq-chips" role="group" aria-label="Suggested searches">
         @foreach(this.suggestionList() as term)
           <button type="button" class="shq-chip" data-suggestion="{{ term }}" @click="pickSuggestion">{{ term }}</button>
         @endforeach
       </div>
     @endif
 
+    <p class="shq-sr" role="status">{{ this.count() }}</p>
+
     @if(this.notice)
-      <p class="shq-notice">{{ this.notice }}</p>
+      <p class="shq-notice" role="alert">{{ this.notice }}</p>
     @endif
 
-    @if(this.query && this.results.length === 0 && !this.pending)
+    @if(this.query.trim() && this.results.length === 0 && !this.pending && !this.notice)
       <p class="shq-empty">No matches for "{{ this.query }}".</p>
     @endif
 
     @if(this.results.length > 0)
-      <ul class="shq-results" role="listbox">
-        @foreach(this.results as idx => item)
-          <li role="option" aria-selected="{{ idx === this.activeIdx ? 'true' : 'false' }}">
-            <button type="button" class="{{ idx === this.activeIdx ? 'shq-row shq-row-active' : 'shq-row' }}" data-idx="{{ idx }}" @click="onSelectItem">
-              <div class="shq-row-main">
-                <span class="shq-row-title">{!! this.highlight(item.title) !!}</span>
-                @if(item.subtitle)
-                  <span class="shq-row-sub">{!! this.highlight(item.subtitle) !!}</span>
-                @endif
-              </div>
-              <div class="shq-row-meta">
-                @if(item.badges && item.badges.length > 0)
-                  @foreach(item.badges as kind)
-                    <span class="shq-badge shq-badge-kind">{{ kind }}</span>
-                  @endforeach
-                @endif
-                @if(item.category)
-                  <span class="shq-badge">{{ item.category }}</span>
-                @endif
-              </div>
-            </button>
-          </li>
+      <div id="shq-results" class="shq-results" role="listbox" aria-label="Results">
+        @foreach(this.rows() as row)
+          <a
+            id="{{ row.id }}"
+            role="option"
+            tabindex="-1"
+            aria-selected="{{ row.active ? 'true' : 'false' }}"
+            class="{{ row.active ? 'shq-row shq-row-active' : 'shq-row' }}"
+            data-idx="{{ row.idx }}"
+            :href="row.href"
+            @click="onSelectItem"
+          >
+            <span class="shq-row-main">
+              <span class="shq-row-title">{!! row.titleHtml !!}</span>
+              @if(row.subtitleHtml)
+                <span class="shq-row-sub">{!! row.subtitleHtml !!}</span>
+              @endif
+            </span>
+            <span class="shq-row-meta">
+              @foreach(row.badges as badge)
+                <span class="shq-badge shq-badge-kind">{{ badge }}</span>
+              @endforeach
+              @if(row.category)
+                <span class="shq-badge">{{ row.category }}</span>
+              @endif
+            </span>
+          </a>
         @endforeach
-      </ul>
+      </div>
     @endif
 
     @if(!this.hideBranding)
       <div class="shq-foot">
-        <span>{{ this.totalFound > 0 ? `${this.totalFound} hit${this.totalFound === 1 ? '' : 's'}` : 'Ready' }}</span>
+        <span aria-hidden="true">{{ this.count() }}</span>
         <a href="https://searchhq.org/features/web-component" target="_top">Powered by <strong>SearchHQ</strong></a>
       </div>
     @endif
@@ -383,7 +270,7 @@ function onSelectItem(event: Event): void {
   --shq-surface: #18181d;
   --shq-fg: #f4f4f5;
   --shq-muted: #a1a1aa;
-  --shq-soft: #71717a;
+  --shq-soft: #8f8f99;
   --shq-line: #27272d;
   --shq-line-strong: #3a3a44;
   --shq-accent: #fb923c;
@@ -415,11 +302,23 @@ function onSelectItem(event: Event): void {
   border: 0;
   background: transparent;
   color: var(--shq-fg);
-  font: 400 14px/1.4 var(--shq-font-sans);
+  /* iOS zooms into a field with smaller text. */
+  font: 400 16px/1.4 var(--shq-font-sans);
   outline: none;
 }
 .shq-input::placeholder { color: var(--shq-soft); }
-.shq-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.shq-bar:focus-within { box-shadow: inset 0 0 0 2px var(--shq-accent); }
+.shq-box > .shq-bar:first-child { border-radius: var(--shq-radius) var(--shq-radius) 0 0; }
+:is(button, a):focus-visible { outline: 2px solid var(--shq-accent); outline-offset: 2px; }
+.shq-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .shq-metric {
   padding: 2px 7px;
   font: 600 10.5px/1.4 var(--shq-font-mono);
@@ -475,8 +374,6 @@ function onSelectItem(event: Event): void {
   color: var(--shq-muted);
 }
 .shq-results {
-  list-style: none;
-  margin: 0;
   padding: 6px;
   display: flex;
   flex-direction: column;
@@ -494,6 +391,7 @@ function onSelectItem(event: Event): void {
   border-radius: 9px;
   background: transparent;
   color: var(--shq-fg);
+  text-decoration: none;
   cursor: pointer;
 }
 .shq-row:hover,

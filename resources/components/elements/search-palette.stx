@@ -7,7 +7,7 @@
     "collection": { "type": "string", "default": "documents" },
     "apiKey": { "type": "string", "default": "" },
     "protocol": { "type": "string", "default": "auto" },
-    "placeholder": { "type": "string", "default": "Search docs, features, or live index..." },
+    "placeholder": { "type": "string", "default": "Search..." },
     "buttonLabel": { "type": "string", "default": "Search" },
     "ariaLabel": { "type": "string", "default": "Search site" },
     "shortcut": { "type": "string", "default": "k" },
@@ -23,6 +23,7 @@
     "suggestions": { "type": "string", "default": "" },
     "fallbackHref": { "type": "string", "default": "" },
     "hideBranding": { "type": "boolean", "default": false },
+    "noHistory": { "type": "boolean", "default": false },
     "hideTrigger": { "type": "boolean", "default": false },
     "opened": { "type": "boolean", "default": false, "attribute": false, "reflect": false },
     "query": { "type": "string", "default": "", "attribute": false, "reflect": false },
@@ -45,78 +46,46 @@
 }
 </script>
 <script client>
+import { clearRecentQueries, loadRecentQueries, parseSuggestions, resolveProtocol, saveRecentQuery } from './search-client'
+import { enterModal, isShortcut, leaveModal, rememberCaret, shortcutLabel, syncModal } from './modal'
 import {
-  clearRecentQueries,
-  detectHostDarkMode,
-  filterLocalItems,
-  highlightText,
-  isSafeUrl,
-  loadRecentQueries,
-  parseItems,
-  parseSuggestions,
-  queryEndpoint,
-  saveRecentQuery,
-  resolveProtocol,
-} from './search-client'
+  cancelSearch,
+  chooseResult,
+  endComposing,
+  followTheme,
+  isComposing,
+  moveActive,
+  resultAt,
+  resultCount,
+  resultRows,
+  search,
+  startComposing,
+} from './widget'
 
-interface SearchItem {
-  id: string
-  title: string
-  subtitle?: string
-  category?: string
-  href?: string
-  keywords?: string
-  badges?: string[]
-  source?: 'local' | 'live'
-}
-
-interface PaletteInternalState {
-  _localItems?: SearchItem[]
-  _itemsRaw?: string
-  _abort?: AbortController
-  _debounce?: ReturnType<typeof setTimeout>
-  _onGlobalKey?: (event: KeyboardEvent) => void
-  _onUpdated?: () => void
-  _themeObserver?: MutationObserver
-  _mediaQuery?: MediaQueryList
-  _onMediaChange?: () => void
-  _caret?: number
-  _scrollLocked?: boolean
-  _prevHtmlOverflow?: string
-  _prevBodyOverflow?: string
-  _prevBodyPaddingRight?: string
-  _onScrollBlock?: (event: Event) => void
-}
-
-function getLocalItems(): SearchItem[] {
-  const raw = String(this.items || '')
-  if (this._itemsRaw !== raw || !this._localItems) {
-    this._itemsRaw = raw
-    this._localItems = parseItems(raw)
-  }
-  return this._localItems
-}
+const stops = new WeakMap<object, () => void>()
 
 function suggestionList(): string[] {
   return parseSuggestions(this.suggestions)
 }
 
+function recentList(): string[] {
+  return this.recent as string[]
+}
+
+function rows() {
+  return resultRows(this)
+}
+
+function count(): string {
+  return resultCount(this)
+}
+
+function activeId(): string {
+  return this.results.length > 0 ? `shq-option-${this.activeIdx}` : ''
+}
+
 function shortcutBadge(): string {
-  const key = String(this.shortcut || '').trim()
-  if (!key)
-    return ''
-  if (key === '/')
-    return '/'
-  return `⌘${key.toUpperCase()}`
-}
-
-function syncTheme(): void {
-  const resolved = detectHostDarkMode(this.theme)
-  this.setAttribute('data-resolved-theme', resolved)
-}
-
-function highlight(text: string): string {
-  return highlightText(text, this.query)
+  return shortcutLabel(this)
 }
 
 function recentKey(): string {
@@ -128,176 +97,56 @@ function clearHistory(): void {
   this.recent = []
 }
 
-function syncDialog(): void {
-  const dlg = this.shadowRoot?.querySelector('#shq-dialog') as HTMLDialogElement | null
-  if (!dlg)
-    return
-  if (this.opened) {
-    if (!dlg.open && typeof dlg.showModal === 'function')
-      dlg.showModal()
-    const input = this.shadowRoot?.querySelector('#shq-input') as HTMLInputElement | null
-    if (input) {
-      input.focus()
-      const len = input.value.length
-      const pos = typeof this._caret === 'number' ? Math.min(this._caret, len) : len
-      if (typeof input.setSelectionRange === 'function')
-        input.setSelectionRange(pos, pos)
-    }
-    const activeEl = this.shadowRoot?.querySelector('.shq-item-active') as HTMLElement | null
-    activeEl?.scrollIntoView?.({ block: 'nearest' })
-  }
-  else if (dlg.open && typeof dlg.close === 'function') {
-    dlg.close()
-  }
-}
-
 function onConnect(): void {
   this.stemEnabled = String(this.stem || 'en').toLowerCase() !== 'none'
-  this.syncTheme()
-  this.refreshLocalResults('')
-
-  this._onUpdated = () => {
-    this.syncTheme()
-    this.syncDialog()
-  }
-  this.addEventListener('stx:updated', this._onUpdated)
-
-  this._onGlobalKey = (event: KeyboardEvent) => {
-    const key = String(this.shortcut || '').trim().toLowerCase()
-    if (!key)
+  const stopTheme = followTheme(this)
+  const onUpdated = () => syncModal(this)
+  const onGlobalKey = (event: KeyboardEvent) => {
+    if (!isShortcut(this, event))
       return
-    if (key === '/') {
-      const target = event.target as HTMLElement | null
-      const tag = target?.tagName?.toLowerCase()
-      if (tag === 'input' || tag === 'textarea' || target?.isContentEditable)
-        return
-      if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey) {
-        event.preventDefault()
-        this.open()
-      }
-      return
-    }
-    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === key) {
-      event.preventDefault()
-      if (this.opened)
-        this.close()
-      else
-        this.open()
-    }
-  }
-  globalThis.addEventListener?.('keydown', this._onGlobalKey)
-
-  const docEl = globalThis.document?.documentElement
-  if (docEl && typeof globalThis.MutationObserver === 'function') {
-    this._themeObserver = new globalThis.MutationObserver(() => this.syncTheme())
-    this._themeObserver.observe(docEl, { attributes: true, attributeFilter: ['class', 'data-theme'] })
-  }
-  if (typeof globalThis.matchMedia === 'function') {
-    this._mediaQuery = globalThis.matchMedia('(prefers-color-scheme: dark)')
-    this._onMediaChange = () => this.syncTheme()
-    this._mediaQuery.addEventListener?.('change', this._onMediaChange)
-  }
-}
-
-function lockBodyScroll(): void {
-  if (this._scrollLocked)
-    return
-  const doc = globalThis.document
-  const docEl = doc?.documentElement
-  const body = doc?.body
-  if (!docEl || !body)
-    return
-  this._prevHtmlOverflow = docEl.style.overflow
-  this._prevBodyOverflow = body.style.overflow
-  this._prevBodyPaddingRight = body.style.paddingRight
-  const scrollbarWidth = Math.max(0, (globalThis.innerWidth || 0) - docEl.clientWidth)
-  docEl.style.overflow = 'hidden'
-  body.style.overflow = 'hidden'
-  if (scrollbarWidth > 0) {
-    const computed = typeof globalThis.getComputedStyle === 'function'
-      ? Number.parseFloat(globalThis.getComputedStyle(body).paddingRight || '0') || 0
-      : 0
-    body.style.paddingRight = `${computed + scrollbarWidth}px`
-  }
-  this._onScrollBlock = (event: Event) => {
-    const bodyEl = this.shadowRoot?.querySelector('.shq-body') as HTMLElement | null
-    const path = typeof event.composedPath === 'function' ? event.composedPath() : []
-    if (bodyEl && path.includes(bodyEl) && bodyEl.scrollHeight > bodyEl.clientHeight) {
-      if (event.type === 'wheel') {
-        const dy = (event as WheelEvent).deltaY
-        const atTop = bodyEl.scrollTop <= 0 && dy < 0
-        const atBottom = bodyEl.scrollTop + bodyEl.clientHeight >= bodyEl.scrollHeight - 1 && dy > 0
-        if (!atTop && !atBottom)
-          return
-      }
-      else {
-        return
-      }
-    }
     event.preventDefault()
+    if (this.opened)
+      this.close()
+    else
+      this.open()
   }
-  globalThis.addEventListener?.('wheel', this._onScrollBlock, { passive: false })
-  globalThis.addEventListener?.('touchmove', this._onScrollBlock, { passive: false })
-  this.setAttribute('data-open', 'true')
-  this._scrollLocked = true
-}
-
-function unlockBodyScroll(): void {
-  if (!this._scrollLocked)
-    return
-  if (this._onScrollBlock) {
-    globalThis.removeEventListener?.('wheel', this._onScrollBlock)
-    globalThis.removeEventListener?.('touchmove', this._onScrollBlock)
-    this._onScrollBlock = undefined
-  }
-  const doc = globalThis.document
-  const docEl = doc?.documentElement
-  const body = doc?.body
-  if (docEl)
-    docEl.style.overflow = this._prevHtmlOverflow ?? ''
-  if (body) {
-    body.style.overflow = this._prevBodyOverflow ?? ''
-    body.style.paddingRight = this._prevBodyPaddingRight ?? ''
-  }
-  this.removeAttribute('data-open')
-  this._scrollLocked = false
+  this.addEventListener('stx:updated', onUpdated)
+  globalThis.addEventListener('keydown', onGlobalKey)
+  stops.set(this, () => {
+    stopTheme()
+    this.removeEventListener('stx:updated', onUpdated)
+    globalThis.removeEventListener('keydown', onGlobalKey)
+  })
 }
 
 function onDisconnect(): void {
-  this.unlockBodyScroll()
-  if (this._onUpdated)
-    this.removeEventListener('stx:updated', this._onUpdated)
-  if (this._onGlobalKey)
-    globalThis.removeEventListener?.('keydown', this._onGlobalKey)
-  this._themeObserver?.disconnect()
-  if (this._mediaQuery && this._onMediaChange)
-    this._mediaQuery.removeEventListener?.('change', this._onMediaChange)
-  this._abort?.abort()
-  if (this._debounce)
-    clearTimeout(this._debounce)
+  stops.get(this)?.()
+  cancelSearch(this)
+  this.opened = false
+  leaveModal(this)
+}
+
+function runSearch(text: string): void {
+  search(this, text, { idleItems: 8, fallbackHref: this.fallbackHref })
 }
 
 function open(): void {
-  this._caret = 0
-  this.query = ''
-  this.activeIdx = 0
-  this.tookMs = -1
-  this.notice = ''
-  this.pending = false
-  this.recent = loadRecentQueries(this.recentKey())
-  this.refreshLocalResults('')
-  this.lockBodyScroll()
+  if (this.opened)
+    return
+  this.recent = this.noHistory ? [] : loadRecentQueries(this.recentKey())
+  this.runSearch('')
+  enterModal(this)
   this.opened = true
   this.emit('searchhq:open', { endpoint: this.endpoint, collection: this.collection })
 }
 
 function close(): void {
-  this._abort?.abort()
-  if (this._debounce)
-    clearTimeout(this._debounce)
+  if (!this.opened)
+    return
+  cancelSearch(this)
   this.pending = false
   this.opened = false
-  this.unlockBodyScroll()
+  leaveModal(this)
   this.emit('searchhq:close', {})
 }
 
@@ -307,180 +156,87 @@ function onDialogCancel(event: Event): void {
 }
 
 function onDialogClick(event: Event): void {
-  const dlg = this.shadowRoot?.querySelector('#shq-dialog')
-  if (event.target === dlg)
+  if ((event.target as Element).id === 'shq-dialog')
     this.close()
 }
 
-function refreshLocalResults(text: string): SearchItem[] {
-  const local = filterLocalItems(this.getLocalItems(), text, text.trim() ? 6 : 8)
-  this.results = local
-  this.totalFound = local.length
-  return local
-}
-
-function runRemoteSearch(text: string): void {
-  const endpoint = String(this.endpoint || '').trim()
-  const q = text.trim()
-  this._abort?.abort()
-  if (this._debounce)
-    clearTimeout(this._debounce)
-  if (!endpoint || !q) {
-    this.pending = false
-    this.tookMs = -1
-    this.notice = ''
-    return
-  }
-
-  this.pending = true
-  this._debounce = setTimeout(async () => {
-    const controller = new AbortController()
-    this._abort = controller
-    try {
-      const res = await queryEndpoint({
-        endpoint,
-        collection: this.collection,
-        apiKey: this.apiKey,
-        protocol: this.protocol,
-        query: q,
-        limit: 6,
-        stem: this.stemEnabled ? (this.stem || 'en') : 'none',
-        typos: Number(this.typos ?? 1),
-        queryBy: this.queryBy,
-        titleField: this.titleField,
-        subtitleField: this.subtitleField,
-        urlField: this.urlField,
-        categoryField: this.categoryField,
-        signal: controller.signal,
-      })
-      if (this._abort !== controller)
-        return
-      const local = filterLocalItems(this.getLocalItems(), q, 5)
-      const merged: SearchItem[] = [
-        ...local,
-        ...res.hits.map(hit => ({
-          ...hit,
-          href: hit.href || (this.fallbackHref ? `${this.fallbackHref}${this.fallbackHref.includes('?') ? '&' : '?'}q=${encodeURIComponent(q)}` : undefined),
-        })),
-      ]
-      this.results = merged
-      this.tookMs = res.tookMs
-      this.totalFound = res.found + local.length
-      this.notice = ''
-      if (this.activeIdx >= merged.length)
-        this.activeIdx = 0
-      this.emit('searchhq:results', { query: q, hits: res.hits, found: res.found, tookMs: res.tookMs })
-    }
-    catch (error) {
-      if (this._abort !== controller || (error instanceof Error && error.name === 'AbortError'))
-        return
-      const message = error instanceof Error ? error.message : 'Search request failed.'
-      this.notice = message
-      this.emit('searchhq:error', { message, query: q })
-    }
-    finally {
-      if (this._abort === controller)
-        this.pending = false
-    }
-  }, 65)
-}
-
-function onInput(event: Event): void {
+function onInput(event: InputEvent): void {
   const input = event.target as HTMLInputElement
-  const val = input.value
-  this._caret = input.selectionStart ?? val.length
-  this.query = val
-  this.activeIdx = 0
-  this.refreshLocalResults(val)
-  this.runRemoteSearch(val)
+  if (event.isComposing)
+    return
+  rememberCaret(this, input.selectionStart ?? input.value.length)
+  this.runSearch(input.value)
+}
+
+function onComposeStart(): void {
+  startComposing(this)
+}
+
+function onComposeEnd(event: Event): void {
+  const input = event.target as HTMLInputElement
+  endComposing(this)
+  rememberCaret(this, input.selectionStart ?? input.value.length)
+  this.runSearch(input.value)
 }
 
 function clearQuery(): void {
-  this._caret = 0
-  this.query = ''
-  this.activeIdx = 0
-  this.tookMs = -1
-  this.notice = ''
-  this.refreshLocalResults('')
-  this._abort?.abort()
+  rememberCaret(this, 0)
+  this.runSearch('')
 }
 
 function pickSuggestion(event: Event): void {
-  const target = event.target as Element | null
-  const btn = target?.closest?.('[data-suggestion]')
-  const term = btn?.getAttribute('data-suggestion') || ''
+  const term = (event.target as Element).closest('[data-suggestion]')?.getAttribute('data-suggestion')
   if (!term)
     return
-  this._caret = term.length
-  this.query = term
-  this.activeIdx = 0
-  this.refreshLocalResults(term)
-  this.runRemoteSearch(term)
+  rememberCaret(this, term.length)
+  this.runSearch(term)
 }
 
 /** The demo searches with or without stems; a real collection has it set. */
 function canToggleStem(): boolean {
-  const endpoint = String(this.endpoint || '')
-  return endpoint !== '' && resolveProtocol(endpoint, this.protocol) === 'demo'
+  return this.endpoint !== '' && resolveProtocol(this.endpoint, this.protocol) === 'demo'
 }
 
 function toggleStem(): void {
   this.stemEnabled = !this.stemEnabled
   if (this.query.trim())
-    this.runRemoteSearch(this.query)
+    this.runSearch(this.query)
 }
 
-function selectIndex(idx: number): void {
-  const list = Array.isArray(this.results) ? (this.results as SearchItem[]) : []
-  const item = list[idx]
-  if (!item)
+function choose(idx: number, event: Event): void {
+  if (!this.results[idx])
     return
-  if (this.query.trim().length >= 2)
-    this.recent = saveRecentQuery(this.recentKey(), this.query)
-  const detail = { item, query: this.query, source: item.source || 'local' }
-  const custom = new CustomEvent('searchhq:select', { detail, bubbles: true, composed: true, cancelable: true })
-  const allowed = this.dispatchEvent(custom)
-  this.close()
-  if (allowed && isSafeUrl(item.href) && globalThis.location)
-    globalThis.location.assign(item.href!)
+  if (!this.noHistory && this.query.trim().length >= 2)
+    saveRecentQuery(this.recentKey(), this.query)
+  if (chooseResult(this, idx, event))
+    this.close()
 }
 
 function onSelectItem(event: Event): void {
-  const target = event.target as Element | null
-  const btn = target?.closest?.('[data-idx]')
-  const idx = Number(btn?.getAttribute('data-idx') ?? -1)
-  if (idx >= 0)
-    this.selectIndex(idx)
+  this.choose(resultAt(event), event)
 }
 
 function onHoverItem(event: Event): void {
-  const target = event.target as Element | null
-  const btn = target?.closest?.('[data-idx]')
-  const idx = Number(btn?.getAttribute('data-idx') ?? -1)
+  const idx = resultAt(event)
   if (idx >= 0 && idx !== this.activeIdx)
     this.activeIdx = idx
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  const list = Array.isArray(this.results) ? (this.results as SearchItem[]) : []
+  if (isComposing(event))
+    return
   if (event.key === 'Escape') {
     event.preventDefault()
     this.close()
-    return
   }
-  if (event.key === 'ArrowDown' && list.length > 0) {
+  else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
-    this.activeIdx = (this.activeIdx + 1) % list.length
-    return
+    const input = event.target as HTMLInputElement
+    rememberCaret(this, input.selectionStart ?? input.value.length)
+    moveActive(this, event.key === 'ArrowDown' ? 1 : -1)
   }
-  if (event.key === 'ArrowUp' && list.length > 0) {
-    event.preventDefault()
-    this.activeIdx = (this.activeIdx - 1 + list.length) % list.length
-    return
-  }
-  if (event.key === 'Enter' && list.length > 0) {
-    event.preventDefault()
-    this.selectIndex(this.activeIdx)
+  else if (event.key === 'Enter') {
+    this.choose(this.activeIdx, event)
   }
 }
 </script>
@@ -494,9 +250,10 @@ function onKeydown(event: KeyboardEvent): void {
       aria-haspopup="dialog"
       aria-expanded="{{ this.opened ? 'true' : 'false' }}"
     >
+      {{-- Drawn here because an icon font or stylesheet cannot reach into a shadow DOM. --}}
       <svg class="shq-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.7" />
-        <path d="M13.2 13.2L16.5 16.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.8" />
+        <path d="M13.2 13.2L16.5 16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
       </svg>
       <span class="shq-trigger-label">{{ this.buttonLabel || 'Search' }}</span>
       @if(this.shortcutBadge())
@@ -521,13 +278,24 @@ function onKeydown(event: KeyboardEvent): void {
           </svg>
           <input
             id="shq-input"
-            type="search"
+            type="text"
+            inputmode="search"
+            enterkeyhint="search"
             class="shq-input"
+            role="combobox"
+            aria-label="{{ this.ariaLabel || 'Search' }}"
+            aria-autocomplete="list"
+            aria-controls="shq-results"
+            aria-expanded="{{ this.results.length > 0 ? 'true' : 'false' }}"
+            aria-activedescendant="{{ this.activeId() }}"
             value="{{ this.query }}"
             placeholder="{{ this.placeholder }}"
             autocomplete="off"
+            autocapitalize="off"
             spellcheck="false"
             @input="onInput"
+            @compositionstart="onComposeStart"
+            @compositionend="onComposeEnd"
             @keydown="onKeydown"
           >
           @if(this.pending)
@@ -540,20 +308,20 @@ function onKeydown(event: KeyboardEvent): void {
             <button
               type="button"
               class="{{ this.stemEnabled ? 'shq-stem shq-stem-on' : 'shq-stem' }}"
+              aria-pressed="{{ this.stemEnabled ? 'true' : 'false' }}"
               @click="toggleStem"
-              title="Toggle Porter2 word stemming"
-            >Stem: {{ this.stemEnabled ? 'ON' : 'OFF' }}</button>
+            >Stemming</button>
           @endif
           @if(this.query)
-            <button type="button" class="shq-clear" @click="clearQuery" aria-label="Clear query">&times;</button>
+            <button type="button" class="shq-clear" @click="clearQuery" aria-label="Clear search">&times;</button>
           @endif
-          <button type="button" class="shq-esc" @click="close">ESC</button>
+          <button type="button" class="shq-esc" @click="close" aria-label="Close search">ESC</button>
         </div>
 
-        @if(!this.query && this.recent.length > 0)
-          <div class="shq-chips" aria-label="Recent searches">
+        @if(!this.query && this.recentList().length > 0)
+          <div class="shq-chips" role="group" aria-label="Recent searches">
             <span class="shq-chips-label">Recent:</span>
-            @foreach(this.recent as term)
+            @foreach(this.recentList() as term)
               <button type="button" class="shq-chip" data-suggestion="{{ term }}" @click="pickSuggestion">{{ term }}</button>
             @endforeach
             <button type="button" class="shq-history-clear" @click="clearHistory">Clear</button>
@@ -561,7 +329,7 @@ function onKeydown(event: KeyboardEvent): void {
         @endif
 
         @if(!this.query && this.suggestionList().length > 0)
-          <div class="shq-chips" aria-label="Try sample queries">
+          <div class="shq-chips" role="group" aria-label="Suggested searches">
             <span class="shq-chips-label">Try:</span>
             @foreach(this.suggestionList() as term)
               <button type="button" class="shq-chip" data-suggestion="{{ term }}" @click="pickSuggestion">{{ term }}</button>
@@ -569,57 +337,59 @@ function onKeydown(event: KeyboardEvent): void {
           </div>
         @endif
 
-        <div class="shq-body" role="listbox" aria-live="polite">
+        <p class="shq-sr" role="status">{{ this.count() }}</p>
+
+        <div class="shq-body">
           @if(this.notice)
-            <p class="shq-notice">{{ this.notice }}</p>
+            <p class="shq-notice" role="alert">{{ this.notice }}</p>
           @endif
 
-          @if(this.results.length === 0 && !this.pending)
+          @if(this.query.trim() && this.results.length === 0 && !this.pending && !this.notice)
             <div class="shq-empty">
               <p class="shq-empty-title">No matching results</p>
-              <p class="shq-empty-sub">Try a shorter prefix, a typo, or a different keyword.</p>
+              <p class="shq-empty-sub">Try a shorter or a different word.</p>
             </div>
           @endif
 
           @if(this.results.length > 0)
-            <ul class="shq-list">
-              @foreach(this.results as idx => item)
-                <li role="option" aria-selected="{{ idx === this.activeIdx ? 'true' : 'false' }}">
-                  <button
-                    type="button"
-                    data-idx="{{ idx }}"
-                    class="{{ idx === this.activeIdx ? 'shq-item shq-item-active' : 'shq-item' }}"
-                    @click="onSelectItem"
-                    @mouseenter="onHoverItem"
-                  >
-                    <div class="shq-item-main">
-                      <span class="shq-item-title">{!! this.highlight(item.title) !!}</span>
-                      @if(item.subtitle)
-                        <span class="shq-item-sub">{!! this.highlight(item.subtitle) !!}</span>
-                      @endif
-                    </div>
-                    <div class="shq-item-meta">
-                      @if(item.source === 'live')
-                        <span class="shq-badge shq-badge-live">Live</span>
-                      @endif
-                      @if(item.badges && item.badges.length > 0)
-                        @foreach(item.badges as kind)
-                          <span class="shq-badge shq-badge-kind">{{ kind }}</span>
-                        @endforeach
-                      @endif
-                      @if(item.category)
-                        <span class="shq-badge">{{ item.category }}</span>
-                      @endif
-                    </div>
-                  </button>
-                </li>
+            <div id="shq-results" class="shq-list" role="listbox" aria-label="Results">
+              @foreach(this.rows() as row)
+                <a
+                  id="{{ row.id }}"
+                  role="option"
+                  tabindex="-1"
+                  aria-selected="{{ row.active ? 'true' : 'false' }}"
+                  class="{{ row.active ? 'shq-item shq-item-active' : 'shq-item' }}"
+                  data-idx="{{ row.idx }}"
+                  :href="row.href"
+                  @click="onSelectItem"
+                  @mouseenter="onHoverItem"
+                >
+                  <span class="shq-item-main">
+                    <span class="shq-item-title">{!! row.titleHtml !!}</span>
+                    @if(row.subtitleHtml)
+                      <span class="shq-item-sub">{!! row.subtitleHtml !!}</span>
+                    @endif
+                  </span>
+                  <span class="shq-item-meta">
+                    @if(row.live)
+                      <span class="shq-badge shq-badge-live">Live</span>
+                    @endif
+                    @foreach(row.badges as badge)
+                      <span class="shq-badge shq-badge-kind">{{ badge }}</span>
+                    @endforeach
+                    @if(row.category)
+                      <span class="shq-badge">{{ row.category }}</span>
+                    @endif
+                  </span>
+                </a>
               @endforeach
-            </ul>
+            </div>
           @endif
         </div>
 
         <div class="shq-foot">
-          <span class="shq-hints">&uarr;&darr; navigate &middot; &crarr; open &middot; esc close</span>
+          <span class="shq-hints" aria-hidden="true">&uarr;&darr; navigate &middot; &crarr; open &middot; esc close</span>
           @if(!this.hideBranding)
             <a class="shq-brand" href="https://searchhq.org/features/web-component" target="_top">Powered by <strong>SearchHQ</strong></a>
           @endif
@@ -660,7 +430,7 @@ function onKeydown(event: KeyboardEvent): void {
   --shq-surface-hover: #222228;
   --shq-fg: #f4f4f5;
   --shq-muted: #a1a1aa;
-  --shq-soft: #71717a;
+  --shq-soft: #8f8f99;
   --shq-line: #27272d;
   --shq-line-strong: #3a3a44;
   --shq-accent: #fb923c;
@@ -744,11 +514,22 @@ function onKeydown(event: KeyboardEvent): void {
   border: 0;
   background: transparent;
   color: var(--shq-fg);
-  font: 400 14px/1.4 var(--shq-font-sans);
+  /* iOS zooms into a field with smaller text. */
+  font: 400 16px/1.4 var(--shq-font-sans);
   outline: none;
 }
 .shq-input::placeholder { color: var(--shq-soft); }
-.shq-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+.shq-head:focus-within { box-shadow: inset 0 -2px 0 var(--shq-accent); }
+.shq-dialog :is(button, a):focus-visible { outline: 2px solid var(--shq-accent); outline-offset: 2px; }
+.shq-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .shq-metric {
   flex-shrink: 0;
   padding: 2px 7px;
@@ -837,9 +618,6 @@ function onKeydown(event: KeyboardEvent): void {
   border-radius: 8px;
 }
 .shq-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -858,6 +636,7 @@ function onKeydown(event: KeyboardEvent): void {
   color: var(--shq-fg);
   cursor: pointer;
   transition: background 0.1s ease;
+  text-decoration: none;
 }
 .shq-item:hover { background: var(--shq-surface); }
 .shq-item-active,
@@ -936,6 +715,9 @@ function onKeydown(event: KeyboardEvent): void {
   animation: shq-spin 0.65s linear infinite;
 }
 @keyframes shq-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .shq-spinner { animation: none; }
+}
 .shq-empty {
   padding: 28px 16px;
   text-align: center;

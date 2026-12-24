@@ -246,6 +246,8 @@ docs/erd.md
 
 # Compiled web component library packages and hosted public output
 # (rebuilt cleanly by `buddy build:web-components` / `buddy release:prepare`).
+# Published `public/elements/<revision>` folders are added with `git add -f`:
+# pages pin them by hash, and a deploy serves only what is in the checkout.
 /storage/framework/libs/
 /public/elements/
 /public/searchhq-elements.js
