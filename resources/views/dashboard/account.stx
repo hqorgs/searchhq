@@ -57,7 +57,8 @@ const codeError = state('')
 const codeField = useRef('codeField')
 /** Shown once, then gone. */
 const recoveryCodes = state<string[]>([])
-const confirming = state<'' | 'disable' | 'codes' | 'everywhere'>('')
+const confirming = state<'' | 'disable' | 'codes' | 'everywhere' | 'delete'>('')
+const deleteError = state('')
 const confirmPassword = state('')
 
 const sessions = state<Session[]>([])
@@ -221,7 +222,8 @@ function enableTwoFactor(event: Event): Promise<void> {
   })
 }
 
-function ask(what: 'disable' | 'codes' | 'everywhere'): void {
+function ask(what: 'disable' | 'codes' | 'everywhere' | 'delete'): void {
+  deleteError.set('')
   code.set('')
   codeError.set('')
   confirmPassword.set('')
@@ -288,6 +290,21 @@ function signOutEverywhere(): Promise<void> {
       return
     }
     navigate('/login')
+  })
+}
+
+function deleteAccount(event: Event): Promise<void> {
+  event.preventDefault()
+  return during('delete', async () => {
+    deleteError.set('')
+    const { status, data } = await send(accountApi.deleteAccount(confirmPassword()))
+    confirmPassword.set('')
+    if (status !== 200) {
+      deleteError.set(responseMessage(data, 'Your account could not be deleted.'))
+      return
+    }
+    // A full load: nothing of the account may stay on screen.
+    location.assign('/')
   })
 }
 
@@ -413,6 +430,12 @@ load()
       <p class="mt-1 text-fg-muted text-sm">Everything SearchHQ keeps about you, as a JSON file. Up to three downloads an hour.</p>
       <a href="/me/data-export" download class="inline-block mt-4 px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Download your data</a>
     </section>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" data-account="delete" aria-labelledby="delete-title">
+      <h2 id="delete-title" class="font-semibold text-base text-fg">Delete your account</h2>
+      <p class="mt-1 text-fg-muted text-sm">Erases your account, and every team only you are in with its projects, documents and API keys. If you own a team with other people in it, hand it over or delete it in <a href="/dashboard/settings" class="text-link underline underline-offset-4 hover:text-link-hover">Settings</a> first.</p>
+      <button type="button" :disabled="busy() !== ''" @click="ask('delete')" class="mt-4 px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Delete account</button>
+    </section>
   </div>
 </div>
 
@@ -463,6 +486,25 @@ load()
       <div class="flex gap-3 justify-end">
         <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
         <button type="submit" :disabled="busy() !== ''" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Make new codes</button>
+      </div>
+    </form>
+  </DialogPanel>
+</Dialog>
+
+<Dialog :open="confirming() === 'delete'" @close="closeConfirm()">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Delete your account for good?</DialogTitle>
+    <DialogDescription>Searches with the API keys of teams only you are in stop, and their documents are erased. Nobody can bring them back, us included.</DialogDescription>
+    <form @submit="deleteAccount" class="flex flex-col gap-4 mt-4">
+      <div>
+        <label for="delete-password" class="block mb-1.5 font-medium text-fg-muted text-xs">Your password</label>
+        <input id="delete-password" type="password" required autocomplete="current-password" :model="confirmPassword" class="px-3.5 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+      </div>
+      <p :if="deleteError()" role="alert" class="text-danger text-sm">{{ deleteError() }}</p>
+      <div class="flex gap-3 justify-end">
+        <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Keep my account</button>
+        <button type="submit" :disabled="busy() !== '' || !confirmPassword()" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Delete for good</button>
       </div>
     </form>
   </DialogPanel>

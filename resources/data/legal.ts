@@ -56,7 +56,7 @@ export const privacySections: LegalSection[] = [
     heading: 'Changing or removing it',
     body: [
       'You can revoke keys and delete documents and collections at any time. Deleting a collection removes its documents from the engine.',
-      'You can change your name and email address, and download your account data, in the dashboard under Account. It cannot delete an account yet: ask us, and we will do it by hand. Backups made before that keep a copy until they are replaced.',
+      'You can change your name and email address, download your account data and delete your account in the dashboard under Account. Deleting it also erases every team only you are in, with its projects, documents and keys. We keep that you agreed to our terms, and invoices that asked for money without your name on them. Backups made before that keep a copy until they are replaced.',
     ],
   },
 ]

@@ -45,6 +45,8 @@ export const settingsApi = {
   leaveTeam: (teamId: number): SettingsRequest => ({ method: 'POST', path: `/api/teams/${segment(teamId)}/leave`, body: {} }),
   /** Make another active member the owner. The owner confirms with their password. */
   transferOwnership: (teamId: number, userId: number, password: string): SettingsRequest => ({ method: 'POST', path: `/api/teams/${segment(teamId)}/transfer-ownership`, body: { user_id: userId, password } }),
+  /** For good, with every project in it. The owner types its name and confirms with their password. */
+  deleteTeam: (teamId: number, name: string, password: string): SettingsRequest => ({ method: 'DELETE', path: `/api/teams/${segment(teamId)}`, body: { name, password } }),
   switchTeam: (teamId: number): SettingsRequest => ({ method: 'POST', path: `/api/teams/${segment(teamId)}/switch`, body: {} }),
 
   /** Sign this browser out (the session making the request). */
@@ -71,6 +73,8 @@ export const accountApi = {
   enableTwoFactor: (code: string): SettingsRequest => ({ method: 'POST', path: '/enable-two-factor', body: { code } }),
   /** A wrong password answers 401, as a session that has ended does. */
   disableTwoFactor: (password: string): SettingsRequest => ({ method: 'POST', path: '/disable-two-factor', body: { password } }),
+  /** For good, with the teams nobody else is in. */
+  deleteAccount: (password: string): SettingsRequest => ({ method: 'DELETE', path: '/api/me', body: { password } }),
   newRecoveryCodes: (code: string): SettingsRequest => ({ method: 'POST', path: '/two-factor/recovery-codes', body: { code } }),
 }
 

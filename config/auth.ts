@@ -13,6 +13,12 @@ const tokenExpiry = env.AUTH_TOKEN_EXPIRY || 60 * 60 * 1000
  */
 export default {
   /**
+   * What goes with an account or a team that is deleted (app/Support/erase.ts).
+   * Imported when it runs: that file reads the config this one is part of.
+   */
+  beforeUserDelete: async userId => (await import('../app/Support/erase')).beforeUserDelete(userId),
+
+  /**
    * Whether the framework's account models load (Team, Referral, Subscriber,
    * Subscription, Site, ...). The auth routes are chosen separately, by
    * `STACKS_DEFAULT_ROUTES` - `false` here does not take `/login` down.
@@ -145,6 +151,7 @@ export default {
   teams: {
     roles: ['owner', 'admin', 'billing', 'member', 'viewer'],
     managers: ['owner', 'admin'],
+    beforeDelete: async teamId => (await import('../app/Support/erase')).beforeTeamDelete(teamId),
   },
 
   /** Require built-in identity writes to commit with their model audit. */

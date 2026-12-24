@@ -40,7 +40,7 @@ const settings = state<TeamSettings>({ id: 0, name: '', default_project: null, p
 
 const notice = state('')
 const actionError = state('')
-// '' | 'name' | 'project' | 'transfer' | 'leave': which write is in flight.
+// '' | 'name' | 'project' | 'transfer' | 'leave' | 'delete': which write is in flight.
 const busy = state('')
 const nameValue = state('')
 const nameError = state('')
@@ -51,7 +51,9 @@ const successorsError = state('')
 const newOwner = state('')
 const password = state('')
 const transferError = state('')
-const confirming = state<'' | 'transfer' | 'leave'>('')
+const confirming = state<'' | 'transfer' | 'leave' | 'delete'>('')
+const typedName = state('')
+const deleteError = state('')
 const chosenOwner = (): Successor | undefined => successors().find(person => String(person.userId) === newOwner())
 const isOwner = (): boolean => context().role === 'owner'
 
@@ -99,6 +101,8 @@ function closeConfirm(): void {
   confirming.set('')
   password.set('')
   transferError.set('')
+  typedName.set('')
+  deleteError.set('')
 }
 
 async function transfer(event: Event): Promise<void> {
@@ -143,6 +147,28 @@ async function leave(): Promise<void> {
     location.assign('/dashboard')
   }
   finally {
+    busy.set('')
+  }
+}
+
+async function deleteTeam(event: Event): Promise<void> {
+  event.preventDefault()
+  if (busy())
+    return
+  busy.set('delete')
+  deleteError.set('')
+  notice.set('')
+  try {
+    const { status, data } = await send(settingsApi.deleteTeam(context().team.id, typedName(), password()))
+    if (status !== 200) {
+      deleteError.set(responseMessage(data, 'The team could not be deleted.'))
+      return
+    }
+    // A full load: every part of the page showed the team just deleted.
+    location.assign('/dashboard')
+  }
+  finally {
+    password.set('')
     busy.set('')
   }
 }
@@ -274,6 +300,12 @@ load()
       <p :if="!isOwner()" class="mt-1 text-fg-muted text-sm">You lose access to its projects at once. API keys you made keep working. Only a new invitation brings you back.</p>
       <button :if="!isOwner()" type="button" :disabled="busy() !== ''" @click="confirming.set('leave')" class="mt-4 px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Leave team</button>
     </section>
+
+    <section :if="isOwner()" class="p-6 bg-panel border border-line rounded-panel" data-settings="delete" aria-labelledby="delete-title">
+      <h2 id="delete-title" class="font-semibold text-base text-fg">Delete team</h2>
+      <p class="mt-1 text-fg-muted text-sm">Erases every project of the team with its documents and keys, for everyone on it. Delete its dedicated clusters and end a paid plan first.</p>
+      <button type="button" :disabled="busy() !== ''" @click="confirming.set('delete')" class="mt-4 px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Delete team</button>
+    </section>
   </div>
 </div>
 
@@ -291,6 +323,29 @@ load()
       <div class="flex gap-3 justify-end">
         <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
         <button type="submit" :disabled="busy() !== '' || !password()" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Transfer ownership</button>
+      </div>
+    </form>
+  </DialogPanel>
+</Dialog>
+
+<Dialog :open="confirming() === 'delete'" @close="closeConfirm()">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Delete {{ context().team.name }} for good?</DialogTitle>
+    <DialogDescription>Every project, document and API key of the team is erased, and searches with those keys stop. Nobody can bring them back, us included.</DialogDescription>
+    <form @submit="deleteTeam" class="flex flex-col gap-4 mt-4">
+      <div>
+        <label for="delete-team-name" class="block mb-1.5 font-medium text-fg-muted text-xs">Type the team's name to confirm</label>
+        <input id="delete-team-name" type="text" required autocomplete="off" :model="typedName" class="px-3.5 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+      </div>
+      <div>
+        <label for="delete-team-password" class="block mb-1.5 font-medium text-fg-muted text-xs">Your password</label>
+        <input id="delete-team-password" type="password" required autocomplete="current-password" :model="password" class="px-3.5 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+      </div>
+      <p :if="deleteError()" role="alert" class="text-danger text-sm">{{ deleteError() }}</p>
+      <div class="flex gap-3 justify-end">
+        <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Keep it</button>
+        <button type="submit" :disabled="busy() !== '' || !password() || typedName().trim() !== context().team.name" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Delete for good</button>
       </div>
     </form>
   </DialogPanel>
