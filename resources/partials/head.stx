@@ -4,20 +4,26 @@
 
     pageTitle        the page's name; the document title becomes "Name · SearchHQ"
     pageDescription  one or two sentences for search results and link previews
-    canonicalPath    the path search engines should index, when it differs from "/"
+    canonicalPath    the path search engines should index; without one the page
+                     names no canonical address
     noindex          true for pages that must not be indexed (the dashboard)
+    structuredData   JSON-LD items (resources/data/structuredData.ts)
 
   A page that declares none of them describes the site. Stylesheets, fonts,
   favicons and the colour-mode boot script come from config/ui.ts `app`, which
   stx injects into every document. --}}
 <script server>
+import type { StructuredData } from '~/resources/data/structuredData'
 import { config } from '@stacksjs/config'
+import { jsonLdDocument } from '~/resources/data/structuredData'
+import { THEME_COLORS } from '~/resources/functions/themeColor'
 
 interface InheritedContext {
   pageTitle?: string
   pageDescription?: string
   canonicalPath?: string
   noindex?: boolean
+  structuredData?: Array<StructuredData | ((siteUrl: string) => StructuredData)>
 }
 
 const appName = config.app.name || 'SearchHQ'
@@ -29,34 +35,23 @@ const siteUrl = rawUrl && !/^https?:\/\//.test(rawUrl) ? `https://${rawUrl}` : r
 
 const headTitle = typeof pageTitle !== 'undefined' && pageTitle ? `${pageTitle} · ${appName}` : `${appName}: hosted search on zig-search`
 const headDescription = typeof pageDescription !== 'undefined' && pageDescription ? pageDescription : config.app.description
-const headPath = typeof canonicalPath !== 'undefined' && canonicalPath ? canonicalPath : '/'
-const canonicalUrl = siteUrl ? `${siteUrl}${headPath}` : ''
-const ogImageUrl = siteUrl ? `${siteUrl}/og-card.svg` : '/og-card.svg'
+const headPath = typeof canonicalPath !== 'undefined' && canonicalPath ? canonicalPath : ''
+const canonicalUrl = siteUrl && headPath ? `${siteUrl}${headPath}` : ''
+// Drawn from public/og-card.svg, which no social network renders. After editing
+// that: `sips -s format png public/og-card.svg --out public/og-card.png`.
+const ogImageUrl = `${siteUrl}/og-card.png`
 const isNoIndex = typeof noindex !== 'undefined' && Boolean(noindex)
 const robots = isNoIndex ? 'noindex, nofollow' : 'index, follow'
-const jsonLd = !isNoIndex && headPath === '/'
-  ? JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'SoftwareApplication',
-      'name': appName,
-      'applicationCategory': 'DeveloperApplication',
-      'operatingSystem': 'Linux, macOS, Cloud',
-      'url': siteUrl || 'https://searchhq.org',
-      'description': headDescription,
-      'offers': {
-        '@type': 'AggregateOffer',
-        'priceCurrency': 'USD',
-        'lowPrice': '0',
-        'highPrice': '99',
-      },
-    })
+const pageData = typeof structuredData !== 'undefined' && structuredData ? structuredData : []
+const jsonLd = !isNoIndex && pageData.length > 0
+  ? jsonLdDocument(pageData.map(item => typeof item === 'function' ? item(siteUrl) : item))
   : ''
 </script>
 <title>{{ headTitle }}</title>
 <meta name="description" content="{{ headDescription }}">
 <meta name="robots" content="{{ robots }}">
-<meta name="theme-color" content="#f8f8f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="{{ THEME_COLORS.light }}" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="{{ THEME_COLORS.dark }}" media="(prefers-color-scheme: dark)">
 @if(canonicalUrl)
   <link rel="canonical" href="{{ canonicalUrl }}">
   <meta property="og:url" content="{{ canonicalUrl }}">
@@ -66,6 +61,8 @@ const jsonLd = !isNoIndex && headPath === '/'
 <meta property="og:title" content="{{ headTitle }}">
 <meta property="og:description" content="{{ headDescription }}">
 <meta property="og:image" content="{{ ogImageUrl }}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:alt" content="SearchHQ: search that keeps its index on disk, not in RAM.">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">

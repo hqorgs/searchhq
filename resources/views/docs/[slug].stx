@@ -1,4 +1,5 @@
 <script server>
+import { breadcrumbs } from '~/resources/data/structuredData'
 import { docPages, findDocPage } from '~/resources/data/docs'
 
 const slug = String(params.slug ?? '')
@@ -9,15 +10,8 @@ if (!doc)
 const pageTitle = doc ? `${doc.title} · Docs` : 'Doc not found'
 const pageDescription = doc ? doc.summary : 'The requested documentation page does not exist.'
 const canonicalPath = doc ? `/docs/${doc.slug}` : '/docs'
+const structuredData = doc ? [breadcrumbs([['Docs', '/docs'], [doc.title, canonicalPath]])] : []
 const navActive = '/docs'
-
-const categories = ['Getting Started', 'APIs', 'Engine', 'Cloud & HA', 'SDKs'] as const
-const sidebarGroups = categories
-  .map(category => ({
-    category,
-    pages: docPages.filter(item => item.category === category),
-  }))
-  .filter(group => group.pages.length > 0)
 
 function slugify(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
@@ -58,26 +52,13 @@ const nextDoc = currentIdx >= 0 && currentIdx < docPages.length - 1 ? docPages[c
 @section('content')
 <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
   <div class="grid gap-10 items-start lg:grid-cols-4">
-    <aside class="lg:sticky lg:top-24 lg:col-span-1 space-y-5">
-      @foreach(sidebarGroups as group)
-        <div>
-          <p class="px-3 font-mono font-semibold text-[11px] text-fg-soft tracking-[0.12em] uppercase">{{ group.category }}</p>
-          <ul class="flex flex-col gap-0.5 mt-2 text-sm">
-            @foreach(group.pages as item)
-              <li>
-                <a
-                  href="/docs/{{ item.slug }}"
-                  class="block px-3 py-1.5 rounded-control transition-colors {{ item.slug === slug ? 'bg-accent-soft text-accent-soft-ink font-medium border border-accent/25' : 'text-fg-muted hover:text-fg hover:bg-surface' }}"
-                  @if(item.slug === slug)aria-current="page"@endif
-                >
-                  {{ item.title }}
-                </a>
-              </li>
-            @endforeach
-          </ul>
-        </div>
-      @endforeach
+    <aside class="hidden lg:block lg:sticky lg:top-24 lg:col-span-1">
+      <DocsNav :current="slug" />
     </aside>
+    <details class="lg:hidden bg-panel border border-line rounded-panel docs-menu">
+      <summary class="flex gap-2 items-center justify-between px-4 py-3 font-medium text-fg text-sm cursor-pointer">All documentation<span class="size-4 text-fg-muted i-hugeicons-arrow-down-01" aria-hidden="true"></span></summary>
+      <div class="px-1 pb-4"><DocsNav :current="slug" /></div>
+    </details>
 
     <article class="lg:col-span-3 min-w-0">
       @if(doc)

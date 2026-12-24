@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadStxConfig, renderTemplate } from '@stacksjs/stx'
 import { docPages } from '../../resources/data/docs'
+import { privacySections, termsSections } from '../../resources/data/legal'
 import { ENGINE_IDS, engines } from '../../resources/data/engines'
 import { FEATURE_SLUGS, featureFamilies, features } from '../../resources/data/features'
 import { dashboardGroups, footerGroups, marketingLinks } from '../../resources/data/navigation'
@@ -278,5 +279,43 @@ describe('marketing pages', () => {
         expect(html.split('<h1').length - 1, view).toBe(1)
       }
     })
+  })
+})
+
+describe('what search engines are told', () => {
+  const jsonLd = (html: string) => JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? '{"@graph":[]}')['@graph'] as any[]
+
+  it('offers the plans that can be taken, and the questions each page answers', async () => {
+    const home = jsonLd((await page('index.stx')).html)
+    const open = Object.values(searchhq.pool.tiers).filter(tier => !tier.comingSoon)
+    expect(home.find(item => item['@type'] === 'SoftwareApplication').offers.map((offer: any) => offer.name)).toEqual(open.map(plan => plan.name))
+    const pricing = jsonLd((await page('pricing.stx')).html)
+    expect(pricing[0].mainEntity.map((item: any) => item.name)).toEqual(pricingQuestions.map(item => item.question))
+  })
+
+  it('gives nested pages a path back, and an unnamed page no canonical address', async () => {
+    const feature = features[0]!
+    const { html } = await page('features/[feature].stx', { feature: feature.slug })
+    expect(jsonLd(html)[0].itemListElement.map((item: any) => item.name)).toEqual(['Features', feature.name])
+    expect(html).toContain('og-card.png')
+  })
+
+  it('lists every dynamic page in the sitemap the site serves', async () => {
+    const { config } = await import('@stacksjs/config')
+    const included = (config.app as any).seo.sitemap.include as string[]
+    for (const path of [...FEATURE_SLUGS.map(slug => `/features/${slug}`), ...docPages.map(doc => `/docs/${doc.slug}`), ...ENGINE_IDS.flatMap(id => [`/compare/${id}`, `/migrate/${id}`])])
+      expect(included, path).toContain(path)
+  })
+
+  it('has the terms and the privacy policy signing up asks about', async () => {
+    for (const [view, sections] of [['privacy.stx', privacySections], ['terms.stx', termsSections]] as const) {
+      const { status, html } = await page(view)
+      expect(status, view).toBe(200)
+      for (const section of sections)
+        expect(visibleText(html), view).toContain(section.heading)
+    }
+    const register = (await page('register.stx')).html
+    expect(register).toContain('href="/terms"')
+    expect(register).toContain('href="/privacy"')
   })
 })

@@ -7,11 +7,13 @@
  * through resources/data/pricing.ts; the estimator is the same function the
  * server runs (resources/data/pricing-estimate.ts), given the same catalog.
  */
+import { faqPage } from '~/resources/data/structuredData'
 import { catalog, clusterRates, planCards, pricingQuestions, providerList } from '../data/pricing'
 
 const pageTitle = 'Pricing'
 const pageDescription = `Start free with ${catalog.tiers[0]!.includedSearches.toLocaleString('en-US')} searches a month. Paid plans from $${catalog.tiers[1]!.monthlyCents / 100} a month add more searches, spend caps and dedicated clusters in your own cloud.`
 const canonicalPath = '/pricing'
+const structuredData = [faqPage(pricingQuestions)]
 const navActive = '/pricing'
 const providers = providerList()
 

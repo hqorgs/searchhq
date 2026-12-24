@@ -1,7 +1,7 @@
 User-agent: *
 Allow: /
-Disallow: /dashboard/
-Disallow: /admin/
+Disallow: /dashboard
+Disallow: /admin
 Disallow: /api/
 
 Sitemap: https://searchhq.org/sitemap.xml

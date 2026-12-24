@@ -84,13 +84,13 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
 
     const home = await renderView('index.stx')
     expect(home.html).toContain('property="og:image"')
-    expect(home.html).toContain('/og-card.svg')
+    expect(home.html).toContain('/og-card.png')
     expect(home.html).toContain('application/ld+json')
     expect(home.html).toContain('aria-label="Search site"')
 
     expect(existsSync(resolve('public/robots.txt'))).toBe(true)
     expect(existsSync(resolve('public/llms.txt'))).toBe(true)
-    expect(existsSync(resolve('public/og-card.svg'))).toBe(true)
+    expect(existsSync(resolve('public/og-card.png'))).toBe(true)
   })
 })
 

@@ -5,6 +5,7 @@
  * SearchHQ home page (/). Every figure is read from the recorded benchmark run
  * or the price catalog, so none can drift from the page that explains it.
  */
+import { faqPage, softwareApplication } from '~/resources/data/structuredData'
 import { mapshqRun } from '~/resources/data/benchmarks'
 import { featureFamilies } from '~/resources/data/features'
 import { catalog } from '~/resources/data/pricing'
@@ -118,6 +119,11 @@ const homeFaqs = [
     q: 'Does SearchHQ support stemming and multi-writer high availability?',
     a: 'Yes. zig-search ships zero-allocation stemming for English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch, plus 3-node and 5-node multi-AZ Raft consensus with automatic leader election and follower write forwarding.',
   },
+]
+
+const structuredData = [
+  softwareApplication('SearchHQ', pageDescription, 'https://searchhq.org'),
+  faqPage(homeFaqs.map(item => ({ question: item.q, answer: item.a }))),
 ]
 </script>
 
@@ -421,7 +427,7 @@ const homeFaqs = [
           <span class="grid place-items-center size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 {{ family.icon }}"></span></span>
           <span class="mt-4 font-semibold text-fg text-lg">{{ family.title }}</span>
           <span class="mt-2 text-fg-muted text-sm">{{ family.body }}</span>
-          <span class="mt-4 text-fg-subtle text-xs">{{ family.features.map(f => f.name).join(' · ') }}</span>
+          <span class="mt-4 text-fg-soft text-xs">{{ family.features.map(f => f.name).join(' · ') }}</span>
         </a>
       </li>
     @endforeach

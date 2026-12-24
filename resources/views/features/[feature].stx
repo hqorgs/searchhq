@@ -6,6 +6,7 @@
  * visualization, what you get, how it is built, an example request where the
  * API's shape is already fixed, and prev/next + related family navigation.
  */
+import { breadcrumbs } from '~/resources/data/structuredData'
 import { features, findFeature } from '~/resources/data/features'
 
 const slug = String(params.feature ?? '')
@@ -19,6 +20,7 @@ const name = feature?.name ?? ''
 const pageTitle = name || 'Features'
 const pageDescription = feature ? `${name}: ${feature.tagline}` : ''
 const canonicalPath = feature ? `/features/${feature.slug}` : '/features'
+const structuredData = feature ? [breadcrumbs([['Features', '/features'], [feature.name, canonicalPath]])] : []
 const navActive = '/features'
 const related = family ? family.features.filter(f => f.slug !== slug) : []
 const example = feature?.example ?? null
