@@ -102,7 +102,8 @@ route.get('/openapi.json', 'Actions/OpenApiAction')
 route.group({ prefix: '/billing', middleware: ['auth', 'team'] }, () => {
   route.get('/', 'Actions/Billing/BillingSummaryAction').middleware(teamCan('billing.view'))
   route.post('/plan', 'Actions/Billing/UpdatePlanAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
-  route.patch('/spend-cap', 'Actions/Billing/UpdateSpendCapAction').middleware([teamCan('billing.manage'), 'plan:spend_caps'])
+  route.patch('/spend-cap', 'Actions/Billing/UpdateSpendCapAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
+  route.patch('/email', 'Actions/Billing/UpdateBillingEmailAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
   route.get('/invoices', 'Actions/Billing/ListInvoicesAction').middleware(teamCan('billing.view'))
 })
 

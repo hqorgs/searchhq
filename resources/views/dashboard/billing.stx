@@ -54,6 +54,7 @@ const role = state('')
 // which knows no TypeScript: `billing()!` there renders nothing.
 const summary = (): BillingSummary => billing() as BillingSummary
 const capDollars = state('')
+const billingEmail = state('')
 
 const searchUsagePct = derived(() => {
   const u = billing()?.usage
@@ -68,7 +69,8 @@ const canManage = (): boolean => permissions()['billing.manage'] === true
 // Keeping the current plan cancels a change that is waiting for the period to end.
 const canSwitchTo = (tier: PlanSpec): boolean => tier.id === billing()?.plan.id ? billing()?.nextPlan !== null : tier.monthlyCents === 0 && tier.id !== billing()?.nextPlan?.id
 // A spend cap is a plan feature (`spend_caps`): only a plan with overage can spend.
-const canCap = (): boolean => canManage() && (billing()?.plan.features ?? []).includes('spend_caps')
+// One left over from such a plan can still be raised or removed.
+const canCap = (): boolean => canManage() && ((billing()?.plan.features ?? []).includes('spend_caps') || billing()?.spendCapCents != null)
 
 /** A plan's limits, as the pricing page lists them. */
 function planRows(tier: PlanSpec): Array<{ label: string, value: string }> {
@@ -136,6 +138,7 @@ async function load(): Promise<void> {
     return
   }
   billing.set(res.data.data)
+  billingEmail.set(res.data.data.billingEmail ?? '')
   capDollars.set(res.data.data.spendCapCents === null ? '' : String(res.data.data.spendCapCents / 100))
   view.set('ready')
   await Promise.all([loadInvoices(), loadProjectUsage()])
@@ -222,6 +225,28 @@ async function saveSpendCap(event: Event): Promise<void> {
       return
     }
     notice.set(cents === null ? 'Removed monthly spend cap.' : `Saved monthly spend cap of ${money(cents)}.`)
+    await load()
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function saveBillingEmail(event: Event): Promise<void> {
+  event.preventDefault()
+  if (busy())
+    return
+  busy.set(true)
+  actionError.set('')
+  notice.set('')
+  try {
+    const email = billingEmail().trim()
+    const res = await send({ method: 'PATCH', path: '/api/billing/email', body: { email } })
+    if (res.status !== 200) {
+      actionError.set(responseMessage(res.data, 'The billing address could not be saved.'))
+      return
+    }
+    notice.set(email ? `Notices about the bill go to ${email}.` : 'Notices about the bill go to everyone who manages billing.')
     await load()
   }
   finally {
@@ -326,6 +351,14 @@ load()
   </section>
 
   <p :if="canManage() && !canCap()" class="px-4 py-3 text-fg-muted text-sm bg-surface border border-line rounded-panel" data-billing="cap-gate">Spend caps start with Pool Starter, the first plan that bills overage. The {{ summary().plan.name }} plan stops at its search limit instead of charging.</p>
+
+  <form :if="canManage()" @submit="saveBillingEmail" class="flex flex-wrap gap-3 items-end p-5 bg-panel border border-line rounded-panel" data-billing="email">
+    <div>
+      <label for="billing-email" class="block mb-1 font-medium text-fg-muted text-xs">Send notices about the bill to (blank for everyone who manages billing)</label>
+      <input id="billing-email" type="email" maxlength="255" autocomplete="off" placeholder="accounts@example.com" :model="billingEmail" class="px-3 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control">
+    </div>
+    <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save address</button>
+  </form>
 
   <form :if="canCap()" @submit="saveSpendCap" class="flex flex-wrap gap-3 items-end p-5 bg-panel border border-line rounded-panel">
     <div>

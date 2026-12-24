@@ -68,6 +68,7 @@ const routes: Access[] = [
   { route: 'get /billing', who: ['owner', 'admin', 'billing'] },
   { route: 'post /billing/plan', who: PAYERS, body: {} },
   { route: 'patch /billing/spend-cap', who: PAYERS, body: {} },
+  { route: 'patch /billing/email', who: PAYERS, body: {} },
   { route: 'get /billing/invoices', who: ['owner', 'admin', 'billing'] },
   { route: 'get /team', who: EVERYONE },
   { route: 'get /team/settings', who: EVERYONE },
