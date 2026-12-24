@@ -14,6 +14,7 @@ import { activeKeyCount, checkKeyRules, projectOwner } from '../Support/apiKeys'
 import { auditKey } from '../Support/audit'
 import { issueProjectKey, revokeProjectKey } from '../Support/projectKeys'
 import { requireRoomForProject, uniqueSlug } from '../Support/projects'
+import { offerDefaultProject } from '../Support/team-settings'
 import { getNamespaceUsage, requestProjectNamespace } from '../Support/zigSearchPool'
 import { createSearchhqAdapter } from './adapter'
 
@@ -92,6 +93,7 @@ export const sqlProjectStore: ProjectStore = {
       }
     }
     await requireRoomForProject(teamId, Number(project.id))
+    await offerDefaultProject(teamId, Number(project.id))
     await requestProjectNamespace(project)
     return toHqProject(project)
   },
