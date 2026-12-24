@@ -6,7 +6,7 @@
  * There are three types, the ones a search service needs:
  *
  * - **Admin** keys (`searchhq_sk_`) do everything in their project: create
- *   and drop collections, write documents, manage other keys. They stay on
+ *   and drop collections, write documents, change its rules. They stay on
  *   servers and may be limited to IP ranges.
  * - **Search-only** keys (`searchhq_pk_`) can only search. They are safe to
  *   ship in a browser or an app, and may be limited to origins and to some
@@ -70,10 +70,18 @@ const ENGINE_ACTIONS: Record<KeyAction, readonly string[]> = {
   'usage:read': [],
 }
 
+/**
+ * What an admin key may do on the engine besides. Never the engine's `*`: that
+ * takes in making keys no dashboard shows, and snapshots and dumps, which copy
+ * a whole project onto the disk all customers share, count against no limit
+ * and outlive the project.
+ */
+const ENGINE_ADMIN_ACTIONS = ['tasks.*', 'stats.*'] as const
+
 /** The engine actions a key's actions add up to. None for a key that only uses SearchHQ's own API. */
 export function engineActions(actions: readonly string[]): string[] {
   if (actions.includes(ALL_ACTIONS))
-    return [ALL_ACTIONS]
+    return [...new Set([...Object.values(ENGINE_ACTIONS).flat(), ...ENGINE_ADMIN_ACTIONS])]
   return [...new Set(actions.flatMap(action => ENGINE_ACTIONS[action as KeyAction] ?? []))]
 }
 
@@ -333,13 +341,19 @@ export function scopesFor(rules: Pick<KeyRules, 'actions' | 'collections'>): str
   return [...rules.actions, ...rules.collections.map(collection => `${COLLECTION_SCOPE}${collection}`)]
 }
 
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/
+const MAX_KEY_YEARS = 20
+
 /** An `expires_at` from a request body: a date in the future, or null for none. */
 export function expiryDate(raw: unknown): Date | null {
   if (raw === undefined || raw === null || raw === '')
     return null
-  const date = new Date(String(raw))
-  if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now())
-    throw new HttpError(422, 'expires_at must be a date in the future.')
+  const day = typeof raw === 'string' ? ISO_DATE.exec(raw) : null
+  const date = new Date(day ? String(raw) : Number.NaN)
+  // JavaScript reads 31 February as 3 March.
+  const real = day && new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3]))).getUTCDate() === Number(day[3])
+  if (!real || Number.isNaN(date.getTime()) || date.getTime() <= Date.now() || date.getTime() > Date.now() + MAX_KEY_YEARS * 366 * 86_400_000)
+    throw new HttpError(422, `expires_at must be a date in the future, at most ${MAX_KEY_YEARS} years away, such as 2030-01-31 or 2030-01-31T12:00:00Z.`)
   return date
 }
 
