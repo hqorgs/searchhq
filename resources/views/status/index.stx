@@ -1,180 +1,92 @@
+@extends('default')
+@section('content')
 <script server>
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
-
+/** The public status page: what `/api/health` checked just now, and nothing it did not check. */
 const pageTitle = 'System status'
-const pageDescription = 'Live operational health for SearchHQ control plane, shared multi-tenant pool, hosted Web Components CDN and BYOC ts-cloud provisioner.'
+const pageDescription = 'Whether SearchHQ accounts, the dashboard and search on the shared pool are working right now, from a live check of each.'
 const canonicalPath = '/status'
-
-let elementsRevision = '0.1.0'
-let elementsGzipKb = '13.3'
-try {
-  const manifestPath = resolve(process.cwd(), 'public/elements/manifest.json')
-  if (existsSync(manifestPath)) {
-    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-    if (manifest?.revision)
-      elementsRevision = String(manifest.revision).slice(0, 14)
-    const bundle = Array.isArray(manifest?.files) ? manifest.files.find((f: { path?: string }) => String(f.path || '').endsWith('/bundle.js')) : null
-    if (bundle?.gzipBytes)
-      elementsGzipKb = (Number(bundle.gzipBytes) / 1024).toFixed(1)
-  }
-}
-catch {}
-
-const services = [
-  {
-    name: 'SearchHQ Control Plane',
-    endpoint: 'https://searchhq.org',
-    region: 'Global edge + US-East',
-    note: 'Dashboard, API key management, audit log and team RBAC.',
-  },
-  {
-    name: 'Shared Multi-Tenant Pool',
-    endpoint: 'https://pool.searchhq.org',
-    region: 'US-East NVMe',
-    note: 'Isolated per-project namespaces with engine-level QPS and document quotas.',
-  },
-  {
-    name: 'Hosted Web Components CDN',
-    endpoint: '/searchhq-elements.js',
-    region: 'Immutable SHA-384 CDN',
-    note: `@searchhq/elements (${elementsRevision} · ${elementsGzipKb} KB gz) with CSP style hashes.`,
-  },
-  {
-    name: 'Instant-Search Demo API',
-    endpoint: '/api/demo/search',
-    region: 'Live edge worker',
-    note: 'Prefix FST, Porter2 stemming and typo tolerance demo backing searchhq.org.',
-  },
-  {
-    name: 'BYOC ts-cloud Provisioner',
-    endpoint: 'AWS · Hetzner · GCP · DigitalOcean',
-    region: 'Multi-region IaC',
-    note: 'Multi-AZ Raft quorum provisioning, NVMe XFS tuning, HTTP/3 TLS and S3 snapshots.',
-  },
-]
-
-const uptimeBars = Array.from({ length: 30 }, (_, i) => i)
-const checkedIso = new Date().toISOString().replace('T', ' ').slice(0, 19)
 </script>
 
 <script client>
-interface ProbeRow {
-  label: string
-  status: string
-  ok: boolean
-  latencyMs: number
+import type { HealthState, ServiceHealth } from '~/resources/components/ServiceHealth'
+import { HEALTH_LABELS, loadServiceHealth } from '~/resources/components/ServiceHealth'
+
+const REFRESH_MS = 60_000
+const BADGES: Record<HealthState, string> = {
+  operational: 'text-success-soft-ink bg-success-soft',
+  degraded: 'text-warning-soft-ink bg-warning-soft',
+  down: 'text-danger-soft-ink bg-danger-soft',
+  unknown: 'text-fg-muted bg-surface border border-line',
 }
 
-const probing = state(false)
-const probes = state<ProbeRow[]>([])
+const health = state<ServiceHealth | null>(null)
+const checking = state(false)
 
-async function runLiveProbe(): Promise<void> {
-  probing.set(true)
-  const targets = [
-    { label: 'Control Plane Health (/api/health)', url: '/api/health' },
-    { label: 'Instant-Search Demo API (/api/demo/search)', url: '/api/demo/search?q=raft&stem=en&typos=1' },
-    { label: 'Web Components Manifest (/elements/manifest.json)', url: '/elements/manifest.json' },
-  ]
-  const out: ProbeRow[] = []
-  for (const target of targets) {
-    const t0 = performance.now()
-    try {
-      const res = await fetch(target.url, { cache: 'no-store' })
-      const ms = Math.max(1, Math.round(performance.now() - t0))
-      out.push({ label: target.label, status: `${res.status} ${res.ok ? 'OK' : 'ERR'}`, ok: res.ok, latencyMs: ms })
-    }
-    catch {
-      const ms = Math.max(1, Math.round(performance.now() - t0))
-      out.push({ label: target.label, status: 'Network error', ok: false, latencyMs: ms })
-    }
-  }
-  probes.set(out)
-  probing.set(false)
+const headline = derived(() => health()?.headline ?? 'Checking now')
+const overall = derived<HealthState>(() => health()?.overall ?? 'unknown')
+const services = derived(() => health()?.services ?? [])
+const checkedAt = derived(() => {
+  const at = health()?.checkedAt
+  return at ? `Checked ${new Date(at).toLocaleTimeString()}` : health() ? 'The check did not answer' : 'Checking now'
+})
+
+async function check(): Promise<void> {
+  if (checking())
+    return
+  checking.set(true)
+  health.set(await loadServiceHealth())
+  checking.set(false)
 }
+
+useInterval(() => check(), REFRESH_MS)
+onMount(() => check())
 </script>
 
-@extends('default')
-@section('content')
 <section class="border-b border-line site-hero" aria-labelledby="status-title">
   <div class="site-grid" aria-hidden="true"></div>
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-10 pt-12 px-4 sm:pb-14 sm:pt-16 sm:px-6 max-w-5xl">
     <div class="flex flex-wrap gap-4 items-center justify-between">
       <div>
-        <div class="site-pill-live" data-platform-status="operational">
-          <span class="site-pulse-dot" aria-hidden="true"></span>
-          <span>All systems operational</span>
-        </div>
+        <p role="status" :data-platform-status="overall()" :class="`inline-flex px-3.5 py-1.5 font-medium text-sm rounded-pill ${BADGES[overall()]}`">{{ headline() }}</p>
         <h1 id="status-title" class="mt-4 font-bold text-3xl text-fg tracking-tight sm:text-5xl">SearchHQ system status</h1>
-        <p class="mt-3 max-w-2xl text-base text-fg-muted sm:text-lg">Operational health across the SearchHQ control plane, shared pool, hosted Web Components CDN and BYOC provisioner.</p>
+        <p class="mt-3 max-w-2xl text-base text-fg-muted sm:text-lg">Each service is checked when you open this page, and again every minute while it is open.</p>
       </div>
       <button
         type="button"
-        @click="runLiveProbe()"
-        :disabled="probing()"
+        @click="check()"
+        :disabled="checking()"
         class="inline-flex gap-2 items-center px-4 py-2.5 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60 transition-colors"
       >
-        <span class="size-4 i-hugeicons-pulse-01" aria-hidden="true"></span>
-        <span>{{ probing() ? 'Probing...' : 'Run live probe' }}</span>
+        <span class="size-4 i-hugeicons-refresh" aria-hidden="true"></span>
+        <span>{{ checking() ? 'Checking...' : 'Check again' }}</span>
       </button>
-    </div>
-
-    <div :if="probes().length > 0" class="grid gap-3 sm:grid-cols-3 mt-6">
-      <div :for="row in probes()" :key="row.label" class="flex gap-3 items-center justify-between px-4 py-3 bg-panel border border-line rounded-control">
-        <div class="min-w-0">
-          <p class="font-medium text-fg text-xs truncate">{{ row.label }}</p>
-          <p class="mt-0.5 font-mono text-[11px] text-fg-muted">{{ row.status }}</p>
-        </div>
-        <span :class="row.ok ? 'shrink-0 px-2.5 py-0.5 font-mono font-semibold text-xs text-success-soft-ink bg-success-soft rounded-pill' : 'shrink-0 px-2.5 py-0.5 font-mono font-semibold text-xs text-danger-soft-ink bg-danger-soft rounded-pill'">{{ row.latencyMs }} ms</span>
-      </div>
     </div>
   </div>
 </section>
 
 <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-5xl">
   <div class="flex flex-wrap gap-2 items-center justify-between mb-6">
-    <h2 class="font-semibold text-fg text-lg">Core platform services</h2>
-    <span class="font-mono text-fg-soft text-xs">Checked {{ checkedIso }} UTC</span>
+    <h2 class="font-semibold text-fg text-lg">Services</h2>
+    <span class="text-fg-muted text-sm">{{ checkedAt() }}</span>
   </div>
 
   <ul class="flex flex-col gap-4">
-    @foreach(services as svc)
-      <li class="p-5 bg-panel border border-line rounded-panel shadow-xs">
-        <div class="flex flex-wrap gap-3 items-start justify-between">
-          <div class="min-w-0">
-            <div class="flex flex-wrap gap-2 items-center">
-              <h3 class="font-semibold text-base text-fg">{{ svc.name }}</h3>
-              <span class="px-2 py-0.5 font-mono text-[10.5px] text-fg-muted bg-surface border border-line rounded-pill">{{ svc.region }}</span>
-            </div>
-            <p class="mt-1 text-fg-muted text-sm">{{ svc.note }}</p>
-            <p class="mt-1 font-mono text-[11.5px] text-fg-soft">{{ svc.endpoint }}</p>
-          </div>
-          <span class="inline-flex gap-1.5 items-center shrink-0 px-2.5 py-1 font-medium font-mono text-success-soft-ink text-xs bg-success-soft rounded-pill">
-            <span class="size-1.5 bg-success rounded-full" aria-hidden="true"></span>
-            Operational
-          </span>
-        </div>
-
-        <div class="mt-4 pt-3 border-line border-t">
-          <div class="flex gap-1 items-center" aria-label="30-day operational history">
-            @foreach(uptimeBars as idx)
-              <span class="flex-1 h-5 bg-success/75 hover:bg-success rounded-[3px] transition-colors" title="Day {{ 30 - idx }}: Operational"></span>
-            @endforeach
-          </div>
-          <div class="flex justify-between mt-1.5 font-mono text-[10.5px] text-fg-soft">
-            <span>30 days ago</span>
-            <span>Today · Operational</span>
-          </div>
-        </div>
-      </li>
-    @endforeach
+    <li :for="service in services()" :key="service.name" class="flex flex-wrap gap-3 items-start justify-between p-5 bg-panel border border-line rounded-panel shadow-xs">
+      <div class="min-w-0">
+        <h3 class="font-semibold text-base text-fg">{{ service.name }}</h3>
+        <p class="mt-1 text-fg-muted text-sm">{{ service.note }}</p>
+        <p class="mt-1 text-fg-muted text-sm">{{ service.detail }}</p>
+      </div>
+      <span :class="`shrink-0 px-2.5 py-1 font-medium text-xs rounded-pill ${BADGES[service.state]}`">{{ HEALTH_LABELS[service.state] }}</span>
+    </li>
   </ul>
+  <noscript><p class="text-fg-muted text-sm">This page needs JavaScript. The same report is at <a class="underline" href="/api/health">/api/health</a>.</p></noscript>
 
   <div class="flex flex-wrap gap-4 items-center justify-between mt-10 p-6 bg-surface border border-line rounded-panel">
     <div>
-      <h2 class="font-semibold text-base text-fg">Dedicated BYOC cluster status</h2>
-      <p class="mt-1 text-fg-muted text-sm">Every dedicated single-writer or multi-AZ Raft cluster automatically gets its own live status page at <code class="px-1.5 py-0.5 font-mono text-fg text-xs bg-panel border border-line rounded-md">/status/&lt;cluster-id&gt;</code>.</p>
+      <h2 class="font-semibold text-base text-fg">Dedicated clusters</h2>
+      <p class="mt-1 text-fg-muted text-sm">Each dedicated cluster has its own status page, linked from the cluster in your dashboard.</p>
     </div>
     <a href="/dashboard/clusters" class="inline-flex gap-2 items-center shrink-0 px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">
       <span>Open clusters</span>
