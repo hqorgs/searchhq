@@ -137,20 +137,38 @@ export async function auditEntriesAfter(teamId: number, id: number, limit: numbe
     .execute() as Array<Record<string, any>>)
 }
 
+/**
+ * What an entry says. The Project model's own trail says "Project 2 was
+ * updated"; its name and what changed say it better.
+ */
+function describe(row: Record<string, any>, properties: any, changes: any): string {
+  const description = String(row.description ?? '')
+  if (row.subject_type !== 'Project' || description !== `Project ${row.subject_id} was ${String(row.type).replace('project.', '')}` || !properties?.name)
+    return description
+  const name = String(properties.name)
+  if (row.type === 'project.created')
+    return `Created the project ${name}`
+  if (changes?.archived_at)
+    return `${changes.archived_at.to ? 'Archived' : 'Restored'} the project ${name}`
+  if (changes?.name)
+    return `Renamed the project ${changes.name.from} to ${changes.name.to}`
+  return `Changed the project ${name}`
+}
+
 async function toEntries(page: Array<Record<string, any>>): Promise<AuditEntry[]> {
   const userIds = [...new Set(page.map(row => row.user_id).filter(id => id != null).map(Number))]
   const users = userIds.length === 0
     ? []
     : await db.selectFrom('users').select(['id', 'name', 'email']).where('id', 'in', userIds).execute() as Array<{ id: number, name: string | null, email: string | null }>
   const names = new Map(users.map(user => [Number(user.id), String(user.name ?? user.email ?? `User ${user.id}`)]))
-  return page.map(row => ({
+  return page.map(row => ({ row, properties: json(row.properties), changes: json(row.changes) })).map(({ row, properties, changes }) => ({
     id: Number(row.id),
     action: String(row.type),
-    description: String(row.description ?? ''),
+    description: describe(row, properties, changes),
     actor: { user_id: row.user_id == null ? null : Number(row.user_id), name: row.user_id == null ? null : names.get(Number(row.user_id)) ?? null, causer: row.causer ?? null },
     target: { type: row.subject_type || null, id: row.subject_id == null ? null : Number(row.subject_id) },
-    properties: json(row.properties),
-    changes: json(row.changes),
+    properties,
+    changes,
     ip_address: row.ip_address ?? null,
     request_id: row.request_id ?? null,
     created_at: isoTime(row.created_at) ?? '',

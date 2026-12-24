@@ -82,6 +82,31 @@ describe('projects', () => {
     expect((await featureTest().post('/api/projects', { name: 'Anon' })).status).toBe(401)
   })
 
+  it('makes the first project the default, and says in the log what happened to it', async () => {
+    const { user } = await owner('Firsts')
+    const as = () => actingAs(user)
+    const defaultOf = async () => (await (await as().get('/api/team')).json<{ data: any }>()).data.team.default_project
+    const make = async (name: string) => String((await (await as().post('/api/projects', { name })).json<{ data: any }>()).data.uuid)
+
+    const first = await make('Shop')
+    const second = await make('Blog')
+    expect(await defaultOf()).toBe(first)
+    await as().patch(`/api/projects/${first}`, { name: 'Store' })
+    await as().post(`/api/projects/${first}/archive`)
+    expect(await defaultOf()).toBeNull()
+    await as().post(`/api/projects/${first}/restore`)
+
+    const log = await (await as().get('/api/audit-log?action=project.*')).json<{ data: Array<{ description: string }> }>()
+    expect(log.data.map(entry => entry.description)).toEqual([
+      'Restored the project Store',
+      'Archived the project Store',
+      'Renamed the project Shop to Store',
+      'Created the project Blog',
+      'Created the project Shop',
+    ])
+    expect(second).not.toBe(first)
+  })
+
   it('gives a new user a personal team with a default project', async () => {
     const { register } = await import('@stacksjs/auth')
     const { ensureDefaultProject, DEFAULT_PROJECT_NAME } = await import('../../../app/Listeners/Projects/CreateDefaultProject')
