@@ -151,6 +151,10 @@ const config: PickierOptions & LintConfig = {
     '**/.bunpress/**',
     '**/docs/deps/**',
     '**/pantry/**',
+    // Built widget bundles. Each is served under a hash of its bytes, so
+    // reformatting one would break every page that pins it.
+    '**/public/elements/**',
+    '**/public/searchhq-elements.js',
   ],
 
   stx: {

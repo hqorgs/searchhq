@@ -37,3 +37,6 @@
 *.wav  binary
 *.dmg  binary
 *.wasm binary
+
+# Built widget bundles, pinned by an integrity hash: never rewrite their bytes.
+public/elements/** -text
