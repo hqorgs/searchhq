@@ -14,3 +14,5 @@ route.get('/elements/manifest.json', 'Actions/HostedElementsAction')
 route.options('/elements/manifest.json', 'Actions/HostedElementsAction')
 route.get('/elements/{revision}/{file}', 'Actions/HostedElementsAction')
 route.options('/elements/{revision}/{file}', 'Actions/HostedElementsAction')
+
+route.get('/.well-known/security.txt', 'Actions/SecurityTxtAction')
