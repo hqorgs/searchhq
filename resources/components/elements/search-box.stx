@@ -16,6 +16,8 @@
     "subtitleField": { "type": "string", "default": "subtitle" },
     "urlField": { "type": "string", "default": "url" },
     "categoryField": { "type": "string", "default": "category" },
+    "filter": { "type": "string", "default": "" },
+    "facets": { "type": "string", "default": "" },
     "items": { "type": "string", "default": "" },
     "suggestions": { "type": "string", "default": "" },
     "label": { "type": "string", "default": "Search" },
@@ -26,6 +28,8 @@
     "tookMs": { "type": "number", "default": -1, "attribute": false, "reflect": false },
     "totalFound": { "type": "number", "default": 0, "attribute": false, "reflect": false },
     "notice": { "type": "string", "default": "", "attribute": false, "reflect": false },
+    "facetCounts": { "type": "array", "default": [], "attribute": false, "reflect": false },
+    "chosen": { "type": "array", "default": [], "attribute": false, "reflect": false },
     "stemEnabled": { "type": "boolean", "default": true, "attribute": false, "reflect": false },
     "activeIdx": { "type": "number", "default": 0, "attribute": false, "reflect": false }
   },
@@ -42,6 +46,7 @@ import {
   cancelSearch,
   chooseResult,
   endComposing,
+  facetRows,
   followTheme,
   isComposing,
   moveActive,
@@ -50,12 +55,17 @@ import {
   resultRows,
   search,
   startComposing,
+  toggleFacet,
 } from './widget'
 
 const stops = new WeakMap<object, () => void>()
 
 function suggestionList(): string[] {
   return parseSuggestions(this.suggestions)
+}
+
+function facetGroups() {
+  return facetRows(this)
 }
 
 function rows() {
@@ -121,6 +131,11 @@ function pickSuggestion(event: Event): void {
   const term = (event.target as Element).closest('[data-suggestion]')?.getAttribute('data-suggestion')
   if (term)
     this.runSearch(term)
+}
+
+function pickFacet(event: Event): void {
+  if (toggleFacet(this, event))
+    this.runSearch(this.query)
 }
 
 /** The demo searches with or without stems; a real collection has it set. */
@@ -191,6 +206,23 @@ function onSelectItem(event: Event): void {
         @endforeach
       </div>
     @endif
+
+    @foreach(this.facetGroups() as group)
+      <div class="shq-chips" role="group" aria-label="Narrow by {{ group.label }}">
+        <span class="shq-chips-label">{{ group.label }}:</span>
+        @foreach(group.chips as chip)
+          <button
+            type="button"
+            class="{{ chip.class }}"
+            data-key="{{ chip.key }}"
+            data-facet="{{ chip.field }}"
+            data-value="{{ chip.value }}"
+            aria-pressed="{{ chip.on ? 'true' : 'false' }}"
+            @click="pickFacet"
+          >{{ chip.value }} <span class="shq-chip-count">{{ chip.count }}</span></button>
+        @endforeach
+      </div>
+    @endforeach
 
     <p class="shq-sr" role="status">{{ this.count() }}</p>
 
@@ -348,6 +380,7 @@ function onSelectItem(event: Event): void {
   background: var(--shq-surface);
   border-bottom: 1px solid var(--shq-line);
 }
+.shq-chips-label { align-self: center; font-size: 11px; color: var(--shq-muted); }
 .shq-chip {
   padding: 3px 8px;
   font: 500 11px/1.3 var(--shq-font-mono);
@@ -358,6 +391,9 @@ function onSelectItem(event: Event): void {
   cursor: pointer;
 }
 .shq-chip:hover { color: var(--shq-fg); border-color: var(--shq-line-strong); }
+.shq-chip-on,
+.shq-chip-on:hover { color: var(--shq-accent-ink); background: var(--shq-accent-soft); border-color: var(--shq-accent-border); }
+.shq-chip-count { opacity: 0.75; }
 .shq-notice {
   margin: 10px 14px;
   padding: 8px 10px;

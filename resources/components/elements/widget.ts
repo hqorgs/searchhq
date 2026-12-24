@@ -1,5 +1,5 @@
-import type { SearchItem } from './search-client'
-import { detectHostDarkMode, filterLocalItems, highlightText, isSafeUrl, parseItems, queryEndpoint } from './search-client'
+import type { FacetChoice, FacetCount, SearchItem } from './search-client'
+import { detectHostDarkMode, filterLocalItems, highlightText, isSafeUrl, parseItems, parseSuggestions, queryEndpoint } from './search-client'
 
 /**
  * What <searchhq-search> and <searchhq-search-box> share.
@@ -21,6 +21,8 @@ export interface SearchWidget extends HTMLElement {
   subtitleField: string
   urlField: string
   categoryField: string
+  filter: string
+  facets: string
   items: string
   query: string
   results: unknown[]
@@ -28,6 +30,8 @@ export interface SearchWidget extends HTMLElement {
   tookMs: number
   totalFound: number
   notice: string
+  facetCounts: unknown[]
+  chosen: unknown[]
   stemEnabled: boolean
   activeIdx: number
 }
@@ -44,6 +48,13 @@ export interface ResultRow {
   category: string
   badges: string[]
   live: boolean
+}
+
+/** One field to narrow by, as the templates draw it. */
+export interface FacetRow {
+  field: string
+  label: string
+  chips: Array<{ /** Keeps the focus on the chip when the list is drawn again. */ key: string, field: string, value: string, count: number, on: boolean, class: string }>
 }
 
 interface Internals {
@@ -69,6 +80,7 @@ function inside(widget: SearchWidget): Internals {
 
 const NOT_WORKING = 'Search is not working right now. Try again in a moment.'
 const DEBOUNCE_MS = 80
+const FACET_VALUES = 8
 
 export function localItems(widget: SearchWidget): SearchItem[] {
   const own = inside(widget)
@@ -105,8 +117,10 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
   cancelSearch(widget)
   const own = inside(widget)
   const query = text.trim()
-  const local = query ? filterLocalItems(localItems(widget), query, 6) : localItems(widget).slice(0, idleItems)
   const endpoint = String(widget.endpoint || '').trim()
+  const chosen = query ? widget.chosen as FacetChoice[] : []
+  // The page's own items have no such fields, so none of them can match a choice.
+  const local = chosen.length ? [] : query ? filterLocalItems(localItems(widget), query, 6) : localItems(widget).slice(0, idleItems)
 
   widget.query = text
   widget.activeIdx = 0
@@ -114,6 +128,10 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
   widget.totalFound = local.length
   widget.tookMs = -1
   widget.notice = ''
+  if (!query) {
+    widget.chosen = []
+    widget.facetCounts = []
+  }
   widget.pending = Boolean(query && endpoint)
   if (!widget.pending)
     return
@@ -149,6 +167,9 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
         subtitleField: widget.subtitleField,
         urlField: widget.urlField,
         categoryField: widget.categoryField,
+        filter: widget.filter,
+        facets: parseSuggestions(widget.facets),
+        chosen,
         signal: request.signal,
       })
       settle(() => {
@@ -156,7 +177,8 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
         widget.results = [...local, ...answer.hits.map(hit => ({ ...hit, href: hit.href || elsewhere }))]
         widget.tookMs = answer.tookMs
         widget.totalFound = answer.found + local.length
-        notify(widget, 'searchhq:results', { query, hits: answer.hits, found: answer.found, tookMs: answer.tookMs })
+        widget.facetCounts = answer.facets
+        notify(widget, 'searchhq:results', { query, hits: answer.hits, found: answer.found, tookMs: answer.tookMs, facets: answer.facets, chosen })
       })
     }
     catch (error) {
@@ -198,6 +220,36 @@ export function resultRows(widget: SearchWidget): ResultRow[] {
     badges: item.badges ?? [],
     live: item.source === 'live',
   }))
+}
+
+/** The values to narrow by. One that is chosen stays listed, so it can always be taken back. */
+export function facetRows(widget: SearchWidget): FacetRow[] {
+  const chosen = widget.chosen as FacetChoice[]
+  return (widget.facetCounts as FacetCount[]).map(({ field, values }) => {
+    const on = chosen.filter(choice => choice.field === field).map(choice => choice.value)
+    const listed = [
+      ...on.map(value => ({ value, count: values.find(entry => entry.value === value)?.count ?? 0 })),
+      ...values.filter(entry => !on.includes(entry.value)),
+    ].slice(0, Math.max(FACET_VALUES, on.length))
+    return {
+      field,
+      label: field.replace(/[_.]+/g, ' '),
+      chips: listed.map(entry => ({ ...entry, key: `${field}:${entry.value}`, field, on: on.includes(entry.value), class: on.includes(entry.value) ? 'shq-chip shq-chip-on' : 'shq-chip' })),
+    }
+  }).filter(row => row.chips.length > 0)
+}
+
+/** Choose the value an event happened on, or take it back. Returns whether there was one. */
+export function toggleFacet(widget: SearchWidget, event: Event): boolean {
+  const chip = (event.target as Element | null)?.closest?.('[data-facet]')
+  const field = chip?.getAttribute('data-facet')
+  const value = chip?.getAttribute('data-value')
+  if (!field || value === null || value === undefined)
+    return false
+  const chosen = widget.chosen as FacetChoice[]
+  const others = chosen.filter(choice => choice.field !== field || choice.value !== value)
+  widget.chosen = others.length < chosen.length ? others : [...chosen, { field, value }]
+  return true
 }
 
 export function moveActive(widget: SearchWidget, by: 1 | -1): void {

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { docPages } from '../../resources/data/docs'
 import HostedElementsAction, { resolveHostedElementFile } from '../../app/Actions/HostedElementsAction'
 import {
   filterLocalItems,
+  filtersFor,
   highlightText,
   isSafeUrl,
   parseItems,
@@ -11,6 +13,9 @@ import {
   resolveProtocol,
   searchUrl,
 } from '../../resources/components/elements/search-client'
+import { facetRows, toggleFacet } from '../../resources/components/elements/widget'
+import { ENGINE_BIN, startEngine } from '../fixtures/engine'
+import { importSample } from '../fixtures/samples'
 
 const ROOT = resolve(import.meta.dir, '../..')
 
@@ -71,6 +76,83 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
       server.stop(true)
     }
   })
+
+  it('keeps the page\'s own filter whole when a visitor narrows the results', () => {
+    const chosen = [{ field: 'kind', value: 'a "b" \\ c' }]
+    expect(filtersFor('native', ' price < 4 OR sale = true ', chosen)).toEqual(['price < 4 OR sale = true', 'kind = "a \\"b\\" \\\\ c"'])
+    expect(filtersFor('typesense', '', [{ field: 'kind', value: 'foot wear' }])).toEqual(['kind:=`foot wear`'])
+    expect(filtersFor('native')).toEqual([])
+  })
+
+  it('lists a chosen value even when nothing matches it any more, and takes it back', () => {
+    const chip = { closest: () => chip, getAttribute: (name: string) => name === 'data-facet' ? 'main_kind' : 'boots' }
+    const widget = { facetCounts: [{ field: 'main_kind', values: [{ value: 'hats', count: 2 }] }], chosen: [] } as any
+    expect(facetRows(widget)[0]).toMatchObject({ label: 'main kind', chips: [{ value: 'hats', count: 2, on: false }] })
+    expect(toggleFacet(widget, { target: chip } as any)).toBe(true)
+    expect(facetRows(widget)[0]!.chips.map(({ value, count, on }) => [value, count, on])).toEqual([['boots', 0, true], ['hats', 2, false]])
+    toggleFacet(widget, { target: chip } as any)
+    expect(widget.chosen).toEqual([])
+    expect(toggleFacet(widget, { target: null } as any)).toBe(false)
+  })
+
+  it.skipIf(!ENGINE_BIN)('filters and counts through every protocol of a real engine', async () => {
+    const odd = 'it\'s "odd" \\ & more'
+    const node = await startEngine()
+    try {
+      const send = async (method: string, path: string, body: string) => {
+        const res = await fetch(`${node.url}${path}`, { method, headers: { 'Authorization': `Bearer ${node.adminKey}`, 'Content-Type': 'application/json' }, body })
+        expect(res.ok, await res.text()).toBe(true)
+      }
+      await send('PUT', '/v1/collections/shop', JSON.stringify({ fields: ['title'], columns: [{ name: 'kind', type: 'keyword' }, { name: 'price', type: 'float' }] }))
+      await send('POST', '/v1/collections/shop/documents', [
+        { id: '1', title: 'red shoe', kind: 'foot wear', price: 3 },
+        { id: '2', title: 'red boot', kind: 'foot wear', price: 9 },
+        { id: '3', title: 'red hat', kind: odd, price: 3 },
+        { id: '4', title: 'red coat', kind: 'coats', price: 90 },
+      ].map(doc => JSON.stringify(doc)).join('\n'))
+
+      const cheap = { native: 'price < 5 OR price = 9', typesense: 'price:<5 || price:=9', meilisearch: 'price < 5 OR price = 9' }
+      for (const [protocol, filter] of Object.entries(cheap)) {
+        const ask = (value?: string) => queryEndpoint({ endpoint: node.url, apiKey: node.adminKey, collection: 'shop', protocol, query: 'red', queryBy: 'title', filter, facets: ['kind'], chosen: value ? [{ field: 'kind', value }] : [] })
+        const all = await ask()
+        expect(all.found, protocol).toBe(3)
+        expect(all.facets, protocol).toEqual([{ field: 'kind', values: [{ value: 'foot wear', count: 2 }, { value: odd, count: 1 }] }])
+        expect((await ask('foot wear')).hits.map(hit => hit.id).sort(), protocol).toEqual(['1', '2'])
+        expect((await ask(odd)).hits.map(hit => hit.id), protocol).toEqual(['3'])
+        expect((await ask('coats')).found, protocol).toBe(0)
+      }
+    }
+    finally {
+      await node.stop()
+    }
+  }, 40_000)
+
+  it.skipIf(!ENGINE_BIN)('holds a visitor to the filter in a key signed the way the docs show', async () => {
+    const sample = docPages.find(page => page.slug === 'web-component')!.sections.map(section => section.code ?? '').find(code => code.includes('scopedKey'))!
+    const scopedKey = (await importSample(sample)).scopedKey!
+    const node = await startEngine()
+    const parent = 'test-search-only-key'
+    try {
+      const send = async (method: string, path: string, body: string) => {
+        const res = await fetch(`${node.url}${path}`, { method, headers: { 'Authorization': `Bearer ${node.adminKey}`, 'Content-Type': 'application/json', 'X-Namespace': 'scoped' }, body })
+        expect(res.ok, await res.text()).toBe(true)
+      }
+      await send('PUT', '/v1/namespaces/scoped', '{}')
+      await send('POST', '/keys', JSON.stringify({ value: parent, actions: ['documents:search'], collections: ['*'] }))
+      await send('PUT', '/v1/collections/orders', JSON.stringify({ fields: ['title'], columns: [{ name: 'customer_id', type: 'keyword' }] }))
+      await send('POST', '/v1/collections/orders/documents', '{"id":"1","title":"red shoe","customer_id":"42"}\n{"id":"2","title":"red hat","customer_id":"43"}')
+      const ask = (apiKey: string, protocol: string, filter?: string) => queryEndpoint({ endpoint: node.url, apiKey, collection: 'orders', protocol, query: 'red', queryBy: 'title', filter })
+      const key = scopedKey(parent, 'customer_id:=42')
+      expect((await ask(parent, 'typesense')).found).toBe(2)
+      expect((await ask(key, 'typesense')).hits.map(hit => hit.id)).toEqual(['1'])
+      expect((await ask(key, 'typesense', 'customer_id:=43')).found).toBe(0)
+      for (const protocol of ['native', 'meilisearch'])
+        await expect(ask(key, protocol)).rejects.toThrow('key is needed')
+    }
+    finally {
+      await node.stop()
+    }
+  }, 40_000)
 
   it('safely highlights matched query tokens while escaping HTML', () => {
     expect(highlightText('Multi-Writer Raft Quorum', 'raft')).toBe(

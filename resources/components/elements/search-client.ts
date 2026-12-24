@@ -11,6 +11,18 @@ export interface SearchItem {
   source?: 'local' | 'live'
 }
 
+/** A value somebody narrowed the results to. */
+export interface FacetChoice {
+  field: string
+  value: string
+}
+
+/** How many results have each value of a field, the most common first. */
+export interface FacetCount {
+  field: string
+  values: Array<{ value: string, count: number }>
+}
+
 export interface SearchQueryOptions {
   endpoint: string
   collection?: string
@@ -26,6 +38,11 @@ export interface SearchQueryOptions {
   subtitleField?: string
   urlField?: string
   categoryField?: string
+  /** Applied to every search, written the way the protocol writes filters. */
+  filter?: string
+  /** The fields to count values of. */
+  facets?: string[]
+  chosen?: FacetChoice[]
   signal?: AbortSignal
 }
 
@@ -33,6 +50,7 @@ export interface SearchQueryResult {
   hits: SearchItem[]
   found: number
   tookMs: number
+  facets: FacetCount[]
 }
 
 export function parseItems(raw: unknown): SearchItem[] {
@@ -245,10 +263,43 @@ export function searchUrl(endpoint: string, protocol: keyof typeof SEARCH_PATHS,
   return FULL_SEARCH_PATH.test(base) ? base : `${base}${SEARCH_PATHS[protocol](encodeURIComponent(collection))}`
 }
 
+/** The page's own filter and the visitor's choices, all of which must hold. */
+export function filtersFor(protocol: keyof typeof SEARCH_PATHS, filter = '', chosen: FacetChoice[] = []): string[] {
+  const quoted = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
+  const own = filter.trim()
+  return [
+    ...(own ? [own] : []),
+    ...chosen.map(({ field, value }) => protocol === 'typesense' ? `${field}:=\`${value}\`` : `${field} = ${quoted(value)}`),
+  ]
+}
+
+const allOf = (filters: string[], and: string) => filters.length > 1 ? filters.map(filter => `(${filter})`).join(and) : filters[0]
+
+/** The counts of an answer, in the shape its protocol gives them. */
+function readFacets(root: Record<string, unknown>): FacetCount[] {
+  const group = (field: unknown, values: unknown): FacetCount => ({
+    field: String(field ?? ''),
+    values: (Array.isArray(values) ? values : [])
+      .filter(isRecord)
+      .map(entry => ({ value: String(entry.value ?? ''), count: Number(entry.count) || 0 }))
+      .filter(entry => entry.value && entry.count > 0),
+  })
+  const groups = isRecord(root.facetDistribution)
+    ? Object.entries(root.facetDistribution).map(([field, counts]) =>
+        group(field, Object.entries(isRecord(counts) ? counts : {}).map(([value, count]) => ({ value, count }))))
+    : Array.isArray(root.facet_counts)
+      // A backtick cannot be written inside a Typesense filter value.
+      ? root.facet_counts.filter(isRecord).map(facet => group(facet.field_name, facet.counts)).map(facet => ({ ...facet, values: facet.values.filter(({ value }) => !value.includes('`')) }))
+      : (Array.isArray(root.facets) ? root.facets : []).filter(isRecord).map(facet => group(facet.column, facet.values))
+  return groups
+    .filter(facet => facet.field)
+    .map(facet => ({ ...facet, values: facet.values.sort((a, b) => b.count - a.count) }))
+}
+
 export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQueryResult> {
   const base = opts.endpoint.trim().replace(/\/+$/, '')
   if (!base)
-    return { hits: [], found: 0, tookMs: 0 }
+    return { hits: [], found: 0, tookMs: 0, facets: [] }
   if (!base.startsWith('/') && !/^https?:\/\//i.test(base))
     throw new Error('SearchHQ endpoint must be a relative path or HTTP(S) URL.')
 
@@ -259,6 +310,8 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
   const subtitleField = opts.subtitleField || 'subtitle'
   const urlField = opts.urlField || 'url'
   const categoryField = opts.categoryField || 'category'
+  const filters = proto === 'demo' ? [] : filtersFor(proto, opts.filter, opts.chosen)
+  const facets = opts.facets ?? []
   const started = performance.now()
 
   let url = base
@@ -278,6 +331,8 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
       q: opts.query,
       query_by: opts.queryBy || `${titleField},${subtitleField}`,
       per_page: String(limit),
+      ...(filters.length ? { filter_by: allOf(filters, ' && ')! } : {}),
+      ...(facets.length ? { facet_by: facets.join(',') } : {}),
     })
     url = `${searchUrl(base, proto, collection)}?${params.toString()}`
     if (opts.apiKey)
@@ -289,7 +344,12 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
     headers['Content-Type'] = 'application/json'
     if (opts.apiKey)
       headers.Authorization = `Bearer ${opts.apiKey}`
-    init.body = JSON.stringify({ q: opts.query, limit })
+    init.body = JSON.stringify({
+      q: opts.query,
+      limit,
+      ...(filters.length ? { filter: filters } : {}),
+      ...(facets.length ? { facets } : {}),
+    })
   }
   else {
     url = searchUrl(base, proto, collection)
@@ -301,6 +361,8 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
       q: opts.query,
       limit,
       typos: opts.typos ?? 1,
+      ...(filters.length ? { filter: allOf(filters, ' AND ') } : {}),
+      ...(facets.length ? { facets: facets.join(',') } : {}),
     })
   }
 
@@ -336,5 +398,5 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
     }
   })
 
-  return { hits, found, tookMs }
+  return { hits, found, tookMs, facets: readFacets(root) }
 }

@@ -1,7 +1,4 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { db, sqlDateTime } from '@stacksjs/database'
 import { configureWebhooks, deliverWebhook, disableWebhookEndpoint, resetWebhooks } from '@stacksjs/notifications/webhooks'
 import { actingAs } from '@stacksjs/testing'
@@ -10,6 +7,7 @@ import { dispatchAuditWebhooks } from '../../app/Audit/webhooks'
 import { responseMessage } from '../../resources/components/SettingsApi'
 import { docPages } from '../../resources/data/docs'
 import { owner } from '../fixtures/accounts'
+import { importSample } from '../fixtures/samples'
 
 type Owner = Awaited<ReturnType<typeof owner>>
 interface Received { path: string, headers: Headers, raw: string, body: any }
@@ -35,15 +33,7 @@ describe('audit webhooks', () => {
   /** The check the docs tell customers to use. */
   async function documentedCheck(): Promise<(rawBody: string, signature: string, secret: string) => boolean> {
     const code = docPages.find(page => page.slug === 'audit-log')!.sections.map(section => section.code ?? '').find(sample => sample.includes('isFromSearchHQ'))!
-    const folder = mkdtempSync(join(tmpdir(), 'searchhq-docs-'))
-    try {
-      const file = join(folder, 'check.ts')
-      writeFileSync(file, code)
-      return (await import(file)).isFromSearchHQ
-    }
-    finally {
-      rmSync(folder, { recursive: true })
-    }
+    return (await importSample(code)).isFromSearchHQ!
   }
 
   /** An entry old enough to be sent. */

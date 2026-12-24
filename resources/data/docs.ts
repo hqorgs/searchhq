@@ -357,6 +357,33 @@ const { hits } = await search.search('posts', { q: 'zero server' })`,
 ></searchhq-search>`,
       },
       {
+        heading: 'Filter results and let visitors narrow them',
+        body: '`filter` applies to every search, written the way the chosen protocol writes filters: `category = shoes` for native and Meilisearch, `category:=shoes` for Typesense. `facets` lists the columns visitors can narrow by. After a search, the most common values of each appear with their counts, and choosing one narrows the results. Values of different columns must all match.',
+        codeLabel: 'HTML · Filters and facets',
+        code: `<searchhq-search-box
+  endpoint="https://pool.searchhq.org"
+  collection="products"
+  protocol="native"
+  api-key="searchhq_pk_your_search_only_key"
+  filter="in_stock = true AND price < 200"
+  facets="category,brand"
+></searchhq-search-box>`,
+      },
+      {
+        heading: 'Limit what each visitor can find',
+        body: 'A `filter` in the page is a default, not protection: anyone can read the key and search without it. When visitors must only see their own documents, sign a scoped key on your server for each of them and put it in `api-key`. It carries its filter with it, and the engine applies that filter to every search. Scoped keys work with `protocol="typesense"` only. Sign them with a search-only key, because the engine gives a scoped key no more rights than the key that signed it.',
+        codeLabel: 'TypeScript · On your server',
+        code: `import { createHmac } from 'node:crypto'
+
+export function scopedKey(searchKey: string, filter: string): string {
+  const rules = JSON.stringify({ filter_by: filter })
+  const signature = createHmac('sha256', searchKey).update(rules).digest('base64')
+  return Buffer.from(signature + searchKey.slice(0, 4) + rules).toString('base64')
+}
+
+// scopedKey(process.env.SEARCHHQ_SEARCH_KEY, 'customer_id:=42')`,
+      },
+      {
         heading: 'Handle selection events',
         body: 'Both <searchhq-search> and <searchhq-search-box> emit composed searchhq:select, searchhq:results and searchhq:error custom events, support Native, Typesense and Meilisearch protocols, and auto-sync with host dark mode.',
         codeLabel: 'TypeScript · Custom Events + Theming',
