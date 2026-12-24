@@ -13,7 +13,7 @@ defineClientPayload({ stemmingLanguages })
 <script client>
 import { newestOnly } from '~/resources/functions/newestOnly'
 import { indexOutcome, loadProjectPage, projectPath, rememberProject } from '../../components/ProjectPage'
-import { responseMessage, sendSettingsRequest } from '../../components/SettingsApi'
+import { responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
 
 interface ProjectRow { uuid: string, name: string, slug: string }
 /** `id` names the field that identifies a document, which need not be "id". */
@@ -54,7 +54,7 @@ const newDocJson = state('{"id":"1","title":"Fast search in Zig","body":"Memory-
 const routeInfo = useRoute()
 
 function send(request: Parameters<typeof sendSettingsRequest>[0]) {
-  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+  return sendSettingsRequest(request, { onUnauthorized: toLogin(routeInfo, navigate) })
 }
 
 async function loadDocuments(collection: string, after = ''): Promise<void> {
@@ -186,7 +186,8 @@ async function indexDoc(event: Event): Promise<void> {
       path: projectPath(selectedProject(), 'collections', selectedCollection(), 'documents'),
       body: { documents: docs },
     })
-    if (res.status !== 200) {
+    // A 207 or 422 with an outcome says which documents were not stored.
+    if (!res.data?.data) {
       actionError.set(responseMessage(res.data, 'Could not index document.'))
       return
     }

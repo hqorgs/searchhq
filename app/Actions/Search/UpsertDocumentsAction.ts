@@ -1,6 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
-import { response } from '@stacksjs/router'
 import { findTeamProject } from '../../Support/projects'
 import { upsertDocuments } from '../../Support/zigSearchPool'
 
@@ -27,6 +26,9 @@ export default new Action({
         throw new HttpError(422, 'Every item in `documents` must be a JSON object.')
     }
     const result = await upsertDocuments(project, collection, documents as Array<Record<string, unknown>>)
-    return response.json({ data: result }, 200)
+    // Some stored and some not is a 207, none a 422: a script that only looks at
+    // the status must not take either for a success. The body says which and why.
+    const kept = result.failed + result.refused === 0
+    return Response.json({ data: result }, { status: kept ? 200 : result.put > 0 ? 207 : 422 })
   },
 })
