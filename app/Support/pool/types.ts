@@ -47,7 +47,16 @@ export interface CollectionInfo {
   columns: Array<{ name: string, type: string }>
 }
 
+/**
+ * Which of the engine's search APIs answers. Both read the same collection,
+ * but only `typesense` applies synonyms and curations and can search a choice
+ * of `fields`, and only `native` does vector and hybrid search. Each has its
+ * own filter syntax: `city = Paris` and `city:=Paris`.
+ */
+export type SearchApi = 'native' | 'typesense'
+
 export interface SearchQueryInput {
+  api?: SearchApi
   q?: string
   fields?: string[]
   filter?: string
@@ -60,12 +69,32 @@ export interface SearchQueryInput {
   hybrid?: { field: string, values: number[], k?: number, rrf_k?: number }
 }
 
+export interface SearchHit {
+  id: string
+  /** Higher is better. Null for a native text search, which ranks by `ranking`, best first. */
+  score: number | null
+  /** What a native text search compared, in this order; lower is better. */
+  ranking?: Record<string, number>
+  /** A curation put it here. */
+  curated?: boolean
+  document: Record<string, unknown>
+}
+
 export interface SearchResponse {
   found: number
-  hits: Array<{ id: string, score: number, document: Record<string, unknown> }>
+  hits: SearchHit[]
   facets?: Record<string, Array<{ value: string, count: number }>>
   took_ms: number
   partial?: boolean
+}
+
+export interface UpsertResult {
+  put: number
+  /** Not stored because of the document itself, such as a missing id. */
+  failed: number
+  /** Not stored because the project is at its plan's document limit. */
+  refused: number
+  errors: Array<{ line: number, error: string }>
 }
 
 export interface SynonymRule {

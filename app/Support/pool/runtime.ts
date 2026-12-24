@@ -1,6 +1,7 @@
 import process from 'node:process'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
+import { log } from '@stacksjs/logging'
 
 export const ENGINE_FETCH_TIMEOUT_MS = 10_000
 
@@ -24,44 +25,88 @@ export function getPoolRuntime(): PoolRuntimeOverride {
   }
 }
 
-export async function engineFetch(path: string, init: RequestInit & { apiKey: string }): Promise<any> {
-  const { url } = getPoolRuntime()
+interface EngineRequest extends RequestInit {
+  apiKey: string
+  /** Act in this namespace with the pool's own admin key. */
+  namespace?: string
+}
+
+/** A request to the pool. Resolves with a successful response, unread; anything else throws. */
+export async function engineResponse(path: string, { apiKey, namespace, ...init }: EngineRequest): Promise<Response> {
   const headers = new Headers(init.headers)
-  headers.set('Authorization', `Bearer ${init.apiKey}`)
+  headers.set('Authorization', `Bearer ${apiKey}`)
+  if (namespace)
+    headers.set('X-Namespace', namespace)
   if (!headers.has('Content-Type') && init.body !== undefined)
     headers.set('Content-Type', 'application/json')
 
-  const res = await fetch(`${url}${path}`, {
-    ...init,
-    headers,
-    signal: init.signal ?? AbortSignal.timeout(ENGINE_FETCH_TIMEOUT_MS),
-  })
-  const text = await res.text()
-  let parsed: any = null
+  let res: Response
   try {
-    parsed = text ? JSON.parse(text) : {}
+    res = await fetch(`${getPoolRuntime().url}${path}`, { ...init, headers, signal: init.signal ?? AbortSignal.timeout(ENGINE_FETCH_TIMEOUT_MS) })
+  }
+  catch (error) {
+    log.error(`[pool] ${init.method ?? 'GET'} ${path} got no answer`, error)
+    throw new HttpError(502, 'The search engine did not answer. Try again shortly.')
+  }
+  if (res.ok)
+    return res
+  const { code, message } = readEngineError(await res.text())
+  throw engineError(res.status, message || `The search engine answered ${res.status}.`, code)
+}
+
+/** A JSON request to the pool. */
+export async function engineFetch(path: string, init: EngineRequest): Promise<any> {
+  const text = await (await engineResponse(path, init)).text()
+  if (!text)
+    return {}
+  try {
+    return JSON.parse(text)
   }
   catch {
-    parsed = { raw: text }
+    throw new HttpError(502, 'The search engine sent an answer that could not be read.')
   }
-  if (!res.ok)
-    throw engineError(res.status, parsed?.message || parsed?.error || `zig-search returned HTTP ${res.status}`)
-  return parsed
+}
+
+/** The native API answers `{ error: { code, message } }`, the Typesense one `{ message }`. */
+function readEngineError(text: string): { code: string, message: string } {
+  try {
+    const body = JSON.parse(text) as { message?: unknown, error?: { code?: unknown, message?: unknown } }
+    return { code: String(body.error?.code ?? ''), message: String(body.error?.message ?? body.message ?? '') }
+  }
+  catch {
+    return { code: '', message: '' }
+  }
 }
 
 /**
  * An engine failure as the API's caller should see it. A 401 or 403 means the
  * control plane's own engine key was refused, never that the caller's session
  * ended, so it is a 502 (a dashboard would otherwise sign the user out) with
- * none of the engine's wording. Engine 5xx are 502 too; other 4xx keep their
- * meaning (404, 409, 422, 429).
+ * none of the engine's wording. The exception is a namespace at its plan's
+ * limit, which the engine also answers with 403. Engine 5xx are 502 too; other
+ * 4xx keep their meaning (404, 409, 422, 429).
  */
-export function engineError(status: number, message: string): HttpError {
+export function engineError(status: number, message: string, code = ''): HttpError {
+  if (code === 'quota_exceeded')
+    return new HttpError(429, 'This project is at its plan\'s limit of collections or documents.')
   if (status === 401 || status === 403)
     return new HttpError(502, 'The search engine refused the request. Try again shortly.')
+  if (message === 'UnknownColumn')
+    return new HttpError(422, 'Filters, sorting and facets work on columns: one of the names is not a column of this collection.')
   if (status >= 400 && status < 500)
     return new HttpError(status, message)
   return new HttpError(502, message)
+}
+
+/**
+ * One piece of an engine path. `.` and `..` survive URL encoding and are then
+ * resolved away, so a request for the document `..` would reach the collection
+ * itself, and deleting it would drop the collection.
+ */
+export function enginePathPart(value: string, what: string): string {
+  if (!value || value === '.' || value === '..')
+    throw new HttpError(422, `"${value}" is not a valid ${what}.`)
+  return encodeURIComponent(value)
 }
 
 /**

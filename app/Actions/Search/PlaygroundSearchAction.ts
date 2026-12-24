@@ -1,11 +1,13 @@
+import type { SearchApi } from '../../Support/zigSearchPool'
 import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
+import { log } from '@stacksjs/logging'
 import { response } from '@stacksjs/router'
 import { recordSearchUsage, releaseSearchUsage } from '../../Billing/billing'
 import { notePlaygroundSearch } from '../../Billing/usage-sync'
 import SearchQueryLog from '../../Models/SearchQueryLog'
 import { findTeamProject } from '../../Support/projects'
-import { searchCollection } from '../../Support/zigSearchPool'
+import { checkSearch, searchCollection } from '../../Support/zigSearchPool'
 
 export default new Action({
   name: 'PlaygroundSearchAction',
@@ -34,6 +36,9 @@ export default new Action({
     const hybrid = request.get('hybrid') && typeof request.get('hybrid') === 'object' ? request.get('hybrid') : undefined
 
     const mode = hybrid ? 'hybrid' : vector ? 'vector' : 'lexical'
+    const api: SearchApi = request.get('api') === 'typesense' ? 'typesense' : 'native'
+    const search = { api, q, fields, filter, sort, facets, limit, offset, typos, vector, hybrid }
+    checkSearch(search)
 
     // Counted before it runs, so a team at its limit or spend cap runs nothing,
     // and given back if the search fails.
@@ -43,7 +48,7 @@ export default new Action({
 
     let result: Awaited<ReturnType<typeof searchCollection>>
     try {
-      result = await searchCollection(project, collection, { q, fields, filter, sort, facets, limit, offset, typos, vector, hybrid })
+      result = await searchCollection(project, collection, search)
     }
     catch (error) {
       await releaseSearchUsage(teamId, 1)
@@ -52,16 +57,22 @@ export default new Action({
     // The engine counts it too; the usage sync must not bill it again.
     await notePlaygroundSearch(Number(project.id), 1)
 
-    await SearchQueryLog.create({
-      team_id: teamId,
-      project_id: Number(project.id),
-      collection,
-      query: q.slice(0, 500),
-      mode,
-      hitCount: result.found,
-      latencyMs: Math.round(result.took_ms),
-      statusCode: 200,
-    })
+    // Served and billed by now: losing a line of analytics must not fail it.
+    try {
+      await SearchQueryLog.create({
+        team_id: teamId,
+        project_id: Number(project.id),
+        collection,
+        query: q.slice(0, 500),
+        mode,
+        hitCount: result.found,
+        latencyMs: Math.round(result.took_ms),
+        statusCode: 200,
+      })
+    }
+    catch (error) {
+      log.error(`[analytics] could not record a search of project ${String(project.id)}`, error)
+    }
 
     return response.json({ data: result })
   },

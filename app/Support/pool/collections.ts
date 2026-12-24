@@ -1,11 +1,14 @@
 import type { PoolProject } from './namespaces'
-import type { CollectionInfo, CollectionSchemaInput, CurationRule, SearchQueryInput, SearchResponse, SynonymRule } from './types'
-import { Buffer } from 'node:buffer'
+import type { CollectionInfo, CollectionSchemaInput, CurationRule, SearchQueryInput, SearchResponse, SynonymRule, UpsertResult } from './types'
 import { HttpError } from '@stacksjs/error-handling'
-import { getMemNamespace, memSearch } from './memory'
+import { getMemNamespace, memCollection, memPutDocuments, memSearch } from './memory'
 import { projectEngineKey } from './namespaces'
-import { ENGINE_FETCH_TIMEOUT_MS, engineError, engineFetch, getPoolRuntime, isLivePool } from './runtime'
+import { engineFetch, enginePathPart, engineResponse, getPoolRuntime, isLivePool } from './runtime'
+import { searchLive } from './search'
 import { safeParseStemLanguage, validateStemLanguage } from './stemming'
+
+/** The engine's rule for collection, alias and rule set names. */
+export const COLLECTION_NAME = /^[\w-]{1,64}$/
 
 const VALID_COLUMN_TYPES = new Set(['int', 'float', 'keyword', 'geo'])
 const VALID_VECTOR_METRICS = new Set(['cosine', 'dot', 'l2'])
@@ -39,8 +42,8 @@ export async function createCollection(
   project: PoolProject,
   input: CollectionSchemaInput,
 ): Promise<{ name: string }> {
-  if (!/^[\w.-]{1,128}$/.test(input.name))
-    throw new HttpError(422, 'Collection name must contain only letters, digits, "_", "-" or ".".')
+  if (!COLLECTION_NAME.test(input.name))
+    throw new HttpError(422, 'A collection name is 1 to 64 letters, digits, "_" or "-".')
   const normalizedFields = (input.fields ?? []).map(f => String(f ?? '').trim()).filter(Boolean)
   if (!normalizedFields.length)
     throw new HttpError(422, 'A collection needs at least one searchable text field.')
@@ -91,298 +94,209 @@ export async function createCollection(
   return { name: input.name }
 }
 
-export async function deleteCollection(
-  project: PoolProject,
-  name: string,
-): Promise<{ dropped: boolean }> {
+export async function deleteCollection(project: PoolProject, name: string): Promise<{ dropped: boolean }> {
   const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool())
-    return await engineFetch(`/v1/collections/${encodeURIComponent(name)}`, { method: 'DELETE', apiKey: key })
-  const ns = getMemNamespace(namespace)
-  if (!ns.collections.delete(name))
-    throw new HttpError(404, `Collection "${name}" not found.`)
-  return { dropped: true }
+  if (isLivePool()) {
+    const part = enginePathPart(name, 'collection name')
+    const dropped = await engineFetch(`/v1/collections/${part}`, { method: 'DELETE', apiKey: key })
+    // Its rules are sets of their own, which a later collection of the same
+    // name would otherwise take over.
+    for (const kind of RULE_KINDS)
+      await ignoreMissing(engineFetch(`/${kind}/${part}`, { method: 'DELETE', apiKey: key }))
+    return dropped
+  }
+  memCollection(namespace, name)
+  return { dropped: getMemNamespace(namespace).collections.delete(name) }
 }
 
-export async function upsertDocuments(
-  project: PoolProject,
-  collection: string,
-  documents: Array<Record<string, unknown>>,
-): Promise<{ put: number, failed: number }> {
+export async function upsertDocuments(project: PoolProject, collection: string, documents: Array<Record<string, unknown>>): Promise<UpsertResult> {
   if (!documents.length)
-    return { put: 0, failed: 0 }
+    return { put: 0, failed: 0, refused: 0, errors: [] }
+  if (documents.some(doc => doc.id === '.' || doc.id === '..'))
+    throw new HttpError(422, 'A document id cannot be "." or "..": no request could address that document.')
   const { namespace, key } = await projectEngineKey(project)
-  const ndjson = `${documents.map(doc => JSON.stringify(doc)).join('\n')}\n`
-
-  if (isLivePool()) {
-    return await engineFetch(`/v1/collections/${encodeURIComponent(collection)}/documents`, {
-      method: 'POST',
-      apiKey: key,
-      headers: { 'Content-Type': 'application/x-ndjson' },
-      body: ndjson,
-    })
+  if (!isLivePool())
+    return memPutDocuments(namespace, collection, documents)
+  const stored = await engineFetch(`/v1/collections/${enginePathPart(collection, 'collection name')}/documents`, {
+    method: 'POST',
+    apiKey: key,
+    headers: { 'Content-Type': 'application/x-ndjson' },
+    body: `${documents.map(doc => JSON.stringify(doc)).join('\n')}\n`,
+  })
+  return {
+    put: Number(stored.put ?? 0),
+    failed: Number(stored.failed ?? 0),
+    refused: Number(stored.refused ?? 0),
+    errors: Array.isArray(stored.errors) ? stored.errors : [],
   }
-  const ns = getMemNamespace(namespace)
-  const col = ns.collections.get(collection)
-  if (!col)
-    throw new HttpError(404, `Collection "${collection}" not found.`)
-
-  let totalDocs = 0
-  for (const c of ns.collections.values())
-    totalDocs += c.docs.size
-
-  const idField = col.schema.id ?? 'id'
-  let put = 0
-  let failed = 0
-  for (const doc of documents) {
-    const rawId = doc[idField]
-    if (rawId === undefined || rawId === null || String(rawId) === '') {
-      failed++
-      continue
-    }
-    const id = String(rawId)
-    const isNew = !col.docs.has(id)
-    if (isNew && ns.max_documents > 0 && totalDocs >= ns.max_documents) {
-      failed++
-      continue
-    }
-    col.docs.set(id, { ...doc, [idField]: id })
-    if (isNew)
-      totalDocs++
-    put++
-  }
-  ns.documents_put += put
-  ns.bytes_in += Buffer.byteLength(ndjson, 'utf8')
-  return { put, failed }
 }
 
-export async function listDocuments(
-  project: PoolProject,
-  collection: string,
-  limit = 20,
-  after = '',
-): Promise<{ documents: Array<Record<string, unknown>>, next?: string }> {
+export async function listDocuments(project: PoolProject, collection: string, limit = 20, after = ''): Promise<{ documents: Array<Record<string, unknown>>, next?: string }> {
   const { namespace, key } = await projectEngineKey(project)
   if (isLivePool()) {
-    const qs = new URLSearchParams({ limit: String(limit) })
-    if (after)
-      qs.set('after', after)
-    const { url } = getPoolRuntime()
-    const res = await fetch(`${url}/v1/collections/${encodeURIComponent(collection)}/documents?${qs.toString()}`, {
-      headers: { Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(ENGINE_FETCH_TIMEOUT_MS),
-    })
-    if (!res.ok)
-      throw engineError(res.status, `Could not list documents from "${collection}".`)
-    const text = await res.text()
-    const documents = text.split('\n').map(l => l.trim()).filter(Boolean).map(l => JSON.parse(l))
-    const next = res.headers.get('x-next') ?? undefined
-    return { documents, next }
+    const qs = new URLSearchParams({ limit: String(limit), ...(after ? { after } : {}) })
+    const res = await engineResponse(`/v1/collections/${enginePathPart(collection, 'collection name')}/documents?${qs}`, { method: 'GET', apiKey: key })
+    const lines = (await res.text()).split('\n').filter(line => line.trim())
+    try {
+      return { documents: lines.map(line => JSON.parse(line)), next: res.headers.get('x-next') ?? undefined }
+    }
+    catch {
+      throw new HttpError(502, 'The search engine sent documents that could not be read.')
+    }
   }
-  const ns = getMemNamespace(namespace)
-  const col = ns.collections.get(collection)
-  if (!col)
-    throw new HttpError(404, `Collection "${collection}" not found.`)
+  const col = memCollection(namespace, collection)
   const ids = [...col.docs.keys()].sort()
   const start = after ? ids.findIndex(id => id > after) : 0
-  const slice = start < 0 ? [] : ids.slice(start, start + limit)
-  const documents = slice.map(id => col.docs.get(id)!)
-  const next = slice.length === limit && start + limit < ids.length ? slice[slice.length - 1] : undefined
-  return { documents, next }
+  const page = start < 0 ? [] : ids.slice(start, start + limit)
+  return {
+    documents: page.map(id => col.docs.get(id)!),
+    next: page.length === limit && start + limit < ids.length ? page.at(-1) : undefined,
+  }
 }
 
-export async function deleteDocument(
-  project: PoolProject,
-  collection: string,
-  docId: string,
-): Promise<{ deleted: boolean }> {
+export async function deleteDocument(project: PoolProject, collection: string, docId: string): Promise<{ deleted: boolean }> {
+  const docPart = enginePathPart(docId, 'document id')
   const { namespace, key } = await projectEngineKey(project)
   if (isLivePool()) {
-    await engineFetch(`/v1/collections/${encodeURIComponent(collection)}/documents/${encodeURIComponent(docId)}`, {
-      method: 'DELETE',
-      apiKey: key,
-    })
+    await engineFetch(`/v1/collections/${enginePathPart(collection, 'collection name')}/documents/${docPart}`, { method: 'DELETE', apiKey: key })
     return { deleted: true }
   }
-  const ns = getMemNamespace(namespace)
-  const col = ns.collections.get(collection)
-  if (!col)
-    throw new HttpError(404, `Collection "${collection}" not found.`)
-  const deleted = col.docs.delete(docId)
-  if (deleted)
-    ns.documents_deleted++
-  return { deleted }
+  if (!memCollection(namespace, collection).docs.delete(docId))
+    throw new HttpError(404, `Document "${docId}" not found.`)
+  getMemNamespace(namespace).documents_deleted++
+  return { deleted: true }
 }
 
-export async function searchCollection(
-  project: PoolProject,
-  collection: string,
-  query: SearchQueryInput,
-): Promise<SearchResponse> {
+/** Throws a 422 for a search neither API can answer, before it is counted. */
+export function checkSearch(query: SearchQueryInput): void {
+  if (query.api === 'typesense' && (query.vector || query.hybrid))
+    throw new HttpError(422, 'Vector and hybrid search use the native API.')
+  if (query.api !== 'typesense' && query.fields?.length)
+    throw new HttpError(422, 'The native API searches every text field. Choose the Typesense API to search some of them.')
+}
+
+export async function searchCollection(project: PoolProject, collection: string, query: SearchQueryInput): Promise<SearchResponse> {
+  checkSearch(query)
   const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool()) {
-    const started = performance.now()
-    const payload: Record<string, unknown> = {
-      q: query.q ?? '',
-      limit: query.limit ?? 20,
-      offset: query.offset ?? 0,
-    }
-    if (query.fields?.length)
-      payload.fields = query.fields
-    if (query.filter)
-      payload.filter = query.filter
-    if (query.sort)
-      payload.sort = query.sort
-    if (query.facets?.length)
-      payload.facets = query.facets
-    if (query.typos !== undefined)
-      payload.typos = query.typos
-    if (query.vector)
-      payload.vector = query.vector
-    if (query.hybrid)
-      payload.hybrid = query.hybrid
-
-    const res = await engineFetch(`/v1/collections/${encodeURIComponent(collection)}/search`, {
-      method: 'POST',
-      apiKey: key,
-      body: JSON.stringify(payload),
-    })
-    return {
-      found: Number(res.found ?? 0),
-      hits: Array.isArray(res.hits) ? res.hits : [],
-      facets: res.facets,
-      took_ms: Number(res.took_ms ?? (performance.now() - started).toFixed(2)),
-      partial: Boolean(res.partial),
-    }
-  }
-  return memSearch(getMemNamespace(namespace), collection, query)
+  return isLivePool() ? await searchLive(key, collection, query) : memSearch(getMemNamespace(namespace), collection, query)
 }
 
-export async function listSynonyms(
-  project: PoolProject,
-  collection: string,
-): Promise<SynonymRule[]> {
+// ---------------------------------------------------------------------------
+// Synonyms and curations
+//
+// The engine keeps rules in named sets that a collection points at. SearchHQ
+// gives each collection one set of each kind, named after it, made with its
+// first rule. They apply to searches through the Typesense API only.
+// ---------------------------------------------------------------------------
+const RULE_KINDS = ['synonym_sets', 'curation_sets'] as const
+type RuleKind = typeof RULE_KINDS[number]
+
+async function ignoreMissing<T>(request: Promise<T>): Promise<T | null> {
+  try {
+    return await request
+  }
+  catch (error) {
+    if (error instanceof HttpError && error.status === 404)
+      return null
+    throw error
+  }
+}
+
+/** The sets of `kind` a collection points at. Throws a 404 when there is no such collection. */
+async function attachedSets(key: string, collection: string, kind: RuleKind): Promise<string[]> {
+  const described = await engineFetch(`/collections/${enginePathPart(collection, 'collection name')}`, { method: 'GET', apiKey: key })
+  return Array.isArray(described[kind]) ? described[kind].map(String) : []
+}
+
+async function listRules<T>(key: string, collection: string, kind: RuleKind): Promise<T[]> {
+  if (!(await attachedSets(key, collection, kind)).includes(collection))
+    return []
+  return await ignoreMissing(engineFetch(`/${kind}/${collection}/items`, { method: 'GET', apiKey: key })) ?? []
+}
+
+async function putRule(key: string, collection: string, kind: RuleKind, rule: { id: string }): Promise<void> {
+  const path = `/${kind}/${collection}/items/${enginePathPart(rule.id, 'rule id')}`
+  const put = () => engineFetch(path, { method: 'PUT', apiKey: key, body: JSON.stringify(rule) })
+  const attached = await attachedSets(key, collection, kind)
+  if (await ignoreMissing(put()) === null) {
+    await engineFetch(`/${kind}/${collection}`, { method: 'PUT', apiKey: key, body: JSON.stringify({ items: [] }) })
+    await put()
+  }
+  // Beside any set the customer attached through the API, never instead of it.
+  if (!attached.includes(collection))
+    await engineFetch(`/collections/${collection}`, { method: 'PATCH', apiKey: key, body: JSON.stringify({ [kind]: [...attached, collection] }) })
+}
+
+async function deleteRule(key: string, collection: string, kind: RuleKind, id: string): Promise<void> {
+  await engineFetch(`/${kind}/${enginePathPart(collection, 'collection name')}/items/${enginePathPart(id, 'rule id')}`, { method: 'DELETE', apiKey: key })
+}
+
+export async function listSynonyms(project: PoolProject, collection: string): Promise<SynonymRule[]> {
   const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool()) {
-    const res = await engineFetch(`/collections/${encodeURIComponent(collection)}/synonyms`, { method: 'GET', apiKey: key })
-    return Array.isArray(res.synonyms) ? res.synonyms : []
-  }
-  const col = getMemNamespace(namespace).collections.get(collection)
-  if (!col)
-    throw new HttpError(404, `Collection "${collection}" not found.`)
-  return [...col.synonyms.values()]
+  return isLivePool() ? await listRules(key, collection, 'synonym_sets') : [...memCollection(namespace, collection).synonyms.values()]
 }
 
-export async function upsertSynonym(
-  project: PoolProject,
-  collection: string,
-  rule: SynonymRule,
-): Promise<SynonymRule> {
+export async function upsertSynonym(project: PoolProject, collection: string, rule: SynonymRule): Promise<SynonymRule> {
   if (!rule.id || !rule.synonyms?.length)
     throw new HttpError(422, 'A synonym rule requires an id and at least one synonym term.')
+  enginePathPart(rule.id, 'rule id')
   const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool()) {
-    await engineFetch(`/collections/${encodeURIComponent(collection)}/synonyms/${encodeURIComponent(rule.id)}`, {
-      method: 'PUT',
-      apiKey: key,
-      body: JSON.stringify(rule),
-    })
-    return rule
-  }
-  const col = getMemNamespace(namespace).collections.get(collection)
-  if (!col)
-    throw new HttpError(404, `Collection "${collection}" not found.`)
-  col.synonyms.set(rule.id, rule)
+  if (isLivePool())
+    await putRule(key, collection, 'synonym_sets', rule)
+  else
+    memCollection(namespace, collection).synonyms.set(rule.id, rule)
   return rule
 }
 
-export async function deleteSynonym(
-  project: PoolProject,
-  collection: string,
-  id: string,
-): Promise<{ id: string }> {
+export async function deleteSynonym(project: PoolProject, collection: string, id: string): Promise<{ id: string }> {
   const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool()) {
-    await engineFetch(`/collections/${encodeURIComponent(collection)}/synonyms/${encodeURIComponent(id)}`, { method: 'DELETE', apiKey: key })
-    return { id }
-  }
-  const col = getMemNamespace(namespace).collections.get(collection)
-  if (!col)
-    throw new HttpError(404, `Collection "${collection}" not found.`)
-  col.synonyms.delete(id)
+  if (isLivePool())
+    await deleteRule(key, collection, 'synonym_sets', id)
+  else if (!memCollection(namespace, collection).synonyms.delete(id))
+    throw new HttpError(404, `Synonym rule "${id}" not found.`)
   return { id }
 }
 
-export async function listCurations(
-  project: PoolProject,
-  collection: string,
-): Promise<CurationRule[]> {
+export async function listCurations(project: PoolProject, collection: string): Promise<CurationRule[]> {
   const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool()) {
-    const res = await engineFetch(`/collections/${encodeURIComponent(collection)}/overrides`, { method: 'GET', apiKey: key })
-    return Array.isArray(res.overrides) ? res.overrides : []
-  }
-  const col = getMemNamespace(namespace).collections.get(collection)
-  if (!col)
-    throw new HttpError(404, `Collection "${collection}" not found.`)
-  return [...col.curations.values()]
+  return isLivePool() ? await listRules(key, collection, 'curation_sets') : [...memCollection(namespace, collection).curations.values()]
 }
 
-export async function upsertCuration(
-  project: PoolProject,
-  collection: string,
-  rule: CurationRule,
-): Promise<CurationRule> {
+export async function upsertCuration(project: PoolProject, collection: string, rule: CurationRule): Promise<CurationRule> {
   if (!rule.id || !rule.rule?.query)
     throw new HttpError(422, 'A curation rule requires an id and a rule query.')
+  enginePathPart(rule.id, 'rule id')
   const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool()) {
-    await engineFetch(`/collections/${encodeURIComponent(collection)}/overrides/${encodeURIComponent(rule.id)}`, {
-      method: 'PUT',
-      apiKey: key,
-      body: JSON.stringify(rule),
-    })
-    return rule
-  }
-  const col = getMemNamespace(namespace).collections.get(collection)
-  if (!col)
-    throw new HttpError(404, `Collection "${collection}" not found.`)
-  col.curations.set(rule.id, rule)
+  if (isLivePool())
+    await putRule(key, collection, 'curation_sets', rule)
+  else
+    memCollection(namespace, collection).curations.set(rule.id, rule)
   return rule
 }
 
-export async function deleteCuration(
-  project: PoolProject,
-  collection: string,
-  id: string,
-): Promise<{ id: string }> {
+export async function deleteCuration(project: PoolProject, collection: string, id: string): Promise<{ id: string }> {
   const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool()) {
-    await engineFetch(`/collections/${encodeURIComponent(collection)}/overrides/${encodeURIComponent(id)}`, { method: 'DELETE', apiKey: key })
-    return { id }
-  }
-  const col = getMemNamespace(namespace).collections.get(collection)
-  if (!col)
-    throw new HttpError(404, `Collection "${collection}" not found.`)
-  col.curations.delete(id)
+  if (isLivePool())
+    await deleteRule(key, collection, 'curation_sets', id)
+  else if (!memCollection(namespace, collection).curations.delete(id))
+    throw new HttpError(404, `Curation rule "${id}" not found.`)
   return { id }
 }
 
-export async function snapshotCollection(
-  project: PoolProject,
-  collection: string,
-  targetPath: string,
-): Promise<{ path: string, files: Array<{ name: string, size: number, sha256: string }> }> {
-  const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool()) {
-    return await engineFetch(`/v1/collections/${encodeURIComponent(collection)}/snapshot`, {
-      method: 'POST',
-      apiKey: key,
-      body: JSON.stringify({ path: targetPath }),
-    })
-  }
-  const col = getMemNamespace(namespace).collections.get(collection)
-  if (!col)
-    throw new HttpError(404, `Collection "${collection}" not found.`)
-  return { path: targetPath, files: [{ name: 'MANIFEST', size: col.docs.size * 64, sha256: '0'.repeat(64) }] }
+/** A snapshot's name: the engine writes it to `.snapshots/<namespace>/<name>` in its data directory. */
+export const SNAPSHOT_NAME = /^[\w-]{1,64}$/
+
+/** Take a snapshot on the node. Only the pool's own admin key may. */
+export async function snapshotCollection(project: PoolProject, collection: string, name: string): Promise<{ path: string, files: Array<{ name: string, size: number, sha256: string }> }> {
+  if (!SNAPSHOT_NAME.test(name))
+    throw new HttpError(422, 'A snapshot name is 1 to 64 letters, digits, "_" or "-".')
+  const { namespace } = await projectEngineKey(project)
+  if (!isLivePool())
+    throw new HttpError(503, 'Snapshots need a zig-search node.')
+  return await engineFetch(`/v1/collections/${enginePathPart(collection, 'collection name')}/snapshot`, {
+    method: 'POST',
+    apiKey: getPoolRuntime().adminKey,
+    namespace,
+    body: JSON.stringify({ path: name }),
+  })
 }

@@ -1,10 +1,16 @@
-import type { CollectionSchemaInput, CurationRule, NamespaceUsage, PoolQuota, SearchQueryInput, SearchResponse, StemLanguage, SynonymRule } from './types'
+import type { CollectionSchemaInput, CurationRule, NamespaceUsage, PoolQuota, SearchHit, SearchQueryInput, SearchResponse, StemLanguage, SynonymRule, UpsertResult } from './types'
+import { Buffer } from 'node:buffer'
 import { HttpError } from '@stacksjs/error-handling'
+import { nativeFilter, typesenseFilter } from './filters'
 import { stemFallbackToken } from './stemming'
 
 /**
  * The in-process engine: what development and the tests use when
  * ZIG_SEARCH_POOL_URL is unset, never production (`poolMode` in runtime.ts).
+ *
+ * It must refuse what a real node refuses, or a mistake passes every test and
+ * fails for customers. tests/feature/engine-contract.test.ts runs the same
+ * checks against both.
  */
 export interface MemCollection {
   schema: CollectionSchemaInput
@@ -96,306 +102,213 @@ function cosineSim(a: number[], b: number[]): number {
   return denom > 0 ? dot / denom : 0
 }
 
-
-function boundedLevenshtein(a: string, b: string, maxDist: number): number {
-  if (a === b)
-    return 0
-  if (Math.abs(a.length - b.length) > maxDist)
-    return maxDist + 1
-
-  const prev = Array.from({ length: b.length + 1 }, (_, i) => i)
-  const curr = Array.from({ length: b.length + 1 }, () => 0)
-
+/** Edits between two words, at most `max + 1`. Two swapped letters are one edit, as they are to the engine. */
+function boundedLevenshtein(a: string, b: string, max: number): number {
+  if (Math.abs(a.length - b.length) > max)
+    return max + 1
+  let before: number[] = []
+  let previous = Array.from({ length: b.length + 1 }, (_, i) => i)
   for (let i = 1; i <= a.length; i++) {
-    curr[0] = i
-    let rowMin = curr[0]!
+    const current = [i]
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1
-      const val = Math.min(
-        prev[j]! + 1,
-        curr[j - 1]! + 1,
-        prev[j - 1]! + cost,
-      )
-      curr[j] = val
-      if (val < rowMin)
-        rowMin = val
+      let edits = Math.min(previous[j]! + 1, current[j - 1]! + 1, previous[j - 1]! + cost)
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        edits = Math.min(edits, before[j - 2]! + 1)
+      current.push(edits)
     }
-    if (rowMin > maxDist)
-      return maxDist + 1
-    for (let j = 0; j <= b.length; j++)
-      prev[j] = curr[j]!
+    before = previous
+    previous = current
   }
-  return prev[b.length]!
+  return Math.min(previous[b.length]!, max + 1)
 }
 
-function parseFilterLiteral(raw: string): string {
-  const trimmed = raw.trim()
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"'))
-    || (trimmed.startsWith('\'') && trimmed.endsWith('\''))
-  ) {
-    return trimmed.slice(1, -1)
-  }
-  return trimmed
-}
-
-function evaluateFilter(doc: Record<string, unknown>, filterExpr: string): boolean {
-  const clauses = filterExpr
-    .split(/\s+(?:&&|AND)\s+/i)
-    .map(c => c.trim())
-    .filter(Boolean)
-
-  for (const clause of clauses) {
-    const match = clause.match(/^([a-zA-Z_][\w.-]*)\s*(==|!=|>=|<=|>|<|=)\s*(.+)$/)
-    if (!match)
-      continue
-    const field = match[1]!
-    const op = match[2]!
-    const rhsRaw = parseFilterLiteral(match[3]!)
-    const docVal = doc[field]
-
-    if (docVal === undefined || docVal === null) {
-      if (op === '!=')
-        continue
-      return false
-    }
-
-    const docNum = typeof docVal === 'number' ? docVal : Number(docVal)
-    const rhsNum = Number(rhsRaw)
-    const bothNumeric = rhsRaw !== '' && Number.isFinite(docNum) && Number.isFinite(rhsNum)
-
-    if (op === '=' || op === '==') {
-      const matched = bothNumeric
-        ? docNum === rhsNum
-        : String(docVal).toLowerCase() === rhsRaw.toLowerCase()
-      if (!matched)
-        return false
-    }
-    else if (op === '!=') {
-      const matched = bothNumeric
-        ? docNum !== rhsNum
-        : String(docVal).toLowerCase() !== rhsRaw.toLowerCase()
-      if (!matched)
-        return false
-    }
-    else if (bothNumeric) {
-      if (op === '>' && !(docNum > rhsNum))
-        return false
-      if (op === '>=' && !(docNum >= rhsNum))
-        return false
-      if (op === '<' && !(docNum < rhsNum))
-        return false
-      if (op === '<=' && !(docNum <= rhsNum))
-        return false
-    }
-    else {
-      const lhsStr = String(docVal).toLowerCase()
-      const rhsStr = rhsRaw.toLowerCase()
-      if (op === '>' && !(lhsStr > rhsStr))
-        return false
-      if (op === '>=' && !(lhsStr >= rhsStr))
-        return false
-      if (op === '<' && !(lhsStr < rhsStr))
-        return false
-      if (op === '<=' && !(lhsStr <= rhsStr))
-        return false
-    }
-  }
-  return true
-}
-
-function parseSortSpec(sortExpr?: string): Array<{ field: string, dir: 1 | -1 }> {
-  if (!sortExpr || !sortExpr.trim())
-    return []
-  return sortExpr
-    .split(',')
-    .map(part => part.trim())
-    .filter(Boolean)
-    .map((part) => {
-      const [field, rawDir] = part.split(':')
-      const dir: 1 | -1 = rawDir?.trim().toLowerCase() === 'asc' ? 1 : -1
-      return { field: field!.trim(), dir }
-    })
-    .filter(spec => spec.field.length > 0)
-}
-
-function compareSortValues(a: unknown, b: unknown, dir: 1 | -1): number {
-  const aMissing = a === undefined || a === null
-  const bMissing = b === undefined || b === null
-  if (aMissing && bMissing)
-    return 0
-  if (aMissing)
-    return 1
-  if (bMissing)
-    return -1
-
-  const aNum = typeof a === 'number' ? a : Number(a)
-  const bNum = typeof b === 'number' ? b : Number(b)
-  if (Number.isFinite(aNum) && Number.isFinite(bNum) && String(a) !== '' && String(b) !== '') {
-    if (aNum === bNum)
-      return 0
-    return aNum < bNum ? -dir : dir
-  }
-
-  const cmp = String(a).localeCompare(String(b), undefined, { sensitivity: 'base' })
-  return cmp === 0 ? 0 : cmp * dir
-}
-
-export function memSearch(ns: MemNamespace, collectionName: string, query: SearchQueryInput): SearchResponse {
-  const started = performance.now()
-  const col = ns.collections.get(collectionName)
+/** A collection of a namespace, or 404. */
+export function memCollection(namespace: string, name: string): MemCollection {
+  const col = getMemNamespace(namespace).collections.get(name)
   if (!col)
-    throw new HttpError(404, `Collection "${collectionName}" not found.`)
+    throw new HttpError(404, `Collection "${name}" not found.`)
+  return col
+}
+
+export function memPutDocuments(namespace: string, collection: string, documents: Array<Record<string, unknown>>): UpsertResult {
+  const ns = getMemNamespace(namespace)
+  const col = memCollection(namespace, collection)
+  const idField = col.schema.id ?? 'id'
+  let total = [...ns.collections.values()].reduce((sum, c) => sum + c.docs.size, 0)
+  const result: UpsertResult = { put: 0, failed: 0, refused: 0, errors: [] }
+  documents.forEach((doc, index) => {
+    const rawId = doc[idField]
+    if (rawId === undefined || rawId === null || String(rawId) === '') {
+      result.failed++
+      result.errors.push({ line: index + 1, error: 'NoId' })
+      return
+    }
+    const id = String(rawId)
+    if (!col.docs.has(id)) {
+      if (ns.max_documents > 0 && total >= ns.max_documents) {
+        result.refused++
+        return
+      }
+      total++
+    }
+    col.docs.set(id, doc)
+    result.put++
+  })
+  ns.documents_put += result.put
+  ns.bytes_in += Buffer.byteLength(documents.map(doc => JSON.stringify(doc)).join('\n'), 'utf8')
+  return result
+}
+
+const words = (text: string): string[] => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean)
+
+/** How many typos the engine forgives in a word of this length. */
+const typosFor = (word: string, allowed: number): number => Math.min(allowed, word.length >= 8 ? 2 : word.length >= 4 ? 1 : 0)
+
+/** The typos between a query word and the closest of a document's words, or null when none is close. */
+function closest(term: string, isLast: boolean, held: string[], stem: StemLanguage, allowed: number): number | null {
+  if (held.some(word => word === term || (isLast && word.startsWith(term)) || (stem !== 'none' && stemFallbackToken(word, stem) === stemFallbackToken(term, stem))))
+    return 0
+  const max = typosFor(term, allowed)
+  const best = max === 0 ? 1 : Math.min(...held.map(word => boundedLevenshtein(term, word, max)), max + 1)
+  return best <= max ? best : null
+}
+
+/** Each query word with the words that may stand in for it: `root` rules go one way, others both. */
+function withSynonyms(terms: string[], rules: Iterable<SynonymRule>): string[][] {
+  const known = [...rules].map(rule => ({ root: rule.root?.toLowerCase(), synonyms: rule.synonyms.map(word => word.toLowerCase()) }))
+  return terms.map(term => [term, ...known.filter(rule => rule.root ? rule.root === term : rule.synonyms.includes(term)).flatMap(rule => rule.synonyms)])
+}
+
+interface SortSpec { column: string, descending: boolean }
+
+/** `-price,name` for the native API, `price:desc,name:asc` for the Typesense one. */
+function sortSpecs(sort: string | undefined, typesense: boolean, columns: Set<string>): SortSpec[] {
+  return (sort ?? '').split(',').map(part => part.trim()).filter(Boolean).map((part) => {
+    const spec = typesense
+      ? { column: part.split(':')[0]!, descending: part.split(':')[1]?.toLowerCase() === 'desc' }
+      : { column: part.replace(/^-/, ''), descending: part.startsWith('-') }
+    if (!columns.has(spec.column))
+      throw unknownColumn()
+    return spec
+  })
+}
+
+const unknownColumn = () => new HttpError(422, 'Filters, sorting and facets work on columns: one of the names is not a column of this collection.')
+
+/** Documents with no value go last, whichever way the sort runs. */
+function compareValues(a: unknown, b: unknown, descending: boolean): number {
+  if (a === b)
+    return 0
+  if (a === undefined || a === null)
+    return 1
+  if (b === undefined || b === null)
+    return -1
+  return (a < b ? -1 : 1) * (descending ? -1 : 1)
+}
+
+export function memSearch(ns: MemNamespace, collection: string, query: SearchQueryInput): SearchResponse {
+  const started = performance.now()
+  const col = memCollection(ns.name, collection)
   ns.searches++
 
-  const stemLang: StemLanguage = col.schema.stem ?? 'none'
-  const q = String(query.q ?? '').trim().toLowerCase()
-  const rawTerms = q ? q.split(/\s+/).filter(Boolean) : []
-  const expandedTerms = new Set<string>(rawTerms)
-  if (stemLang !== 'none') {
-    for (const t of rawTerms)
-      expandedTerms.add(stemFallbackToken(t, stemLang))
+  const typesense = query.api === 'typesense'
+  const columns = new Set((col.schema.columns ?? []).map(column => column.name))
+  const passes = query.filter?.trim() ? (typesense ? typesenseFilter : nativeFilter)(query.filter, columns) : () => true
+  const sorts = sortSpecs(query.sort, typesense, columns)
+  for (const facet of query.facets ?? []) {
+    if (!columns.has(facet))
+      throw unknownColumn()
   }
-  for (const syn of col.synonyms.values()) {
-    const group = [syn.root, ...syn.synonyms].filter(Boolean).map(s => String(s).toLowerCase())
-    if (group.some(term => expandedTerms.has(term))) {
-      for (const term of group)
-        expandedTerms.add(term)
-    }
-  }
+  const fields = query.fields?.length ? query.fields : col.schema.fields
+  if (fields.some(field => !col.schema.fields.includes(field)))
+    throw new HttpError(404, 'One of the fields to search is not a text field of this collection.')
 
-  const excluded = new Set<string>()
-  const pinned = new Map<string, number>()
-  for (const cur of col.curations.values()) {
-    const target = cur.rule.query.toLowerCase()
-    const matched = cur.rule.match === 'exact' ? q === target : q.includes(target)
-    if (!matched)
-      continue
-    for (const ex of cur.excludes ?? [])
-      excluded.add(ex.id)
-    for (const inc of cur.includes ?? [])
-      pinned.set(inc.id, inc.position)
+  const vector = query.hybrid ?? query.vector
+  if (vector) {
+    const field = col.schema.vectors?.find(v => v.name === vector.field)
+    if (!field || field.dims !== vector.values.length)
+      throw new HttpError(400, field ? `"${vector.field}" has ${field.dims} dimensions.` : `"${vector.field}" is not a vector field of this collection.`)
   }
 
-  const searchFields = query.fields?.length ? query.fields : col.schema.fields
-  const vecReq = query.hybrid ?? query.vector
-  const maxTypos = Math.max(0, Math.min(2, Number.isFinite(query.typos) ? Math.floor(query.typos!) : 0))
-  const filterExpr = query.filter?.trim() || ''
+  const text = query.vector && !query.hybrid ? '' : (query.q ?? '').trim().toLowerCase()
+  const terms = text === '*' ? [] : words(text)
+  const alternatives = typesense ? withSynonyms(terms, col.synonyms.values()) : terms.map(term => [term])
+  const rules = typesense
+    ? [...col.curations.values()].filter(({ rule }) => rule.match === 'exact' ? text === rule.query.toLowerCase() : text.includes(rule.query.toLowerCase()))
+    : []
+  const excluded = new Set(rules.flatMap(rule => (rule.excludes ?? []).map(({ id }) => id)))
+  const pinned = new Map(rules.flatMap(rule => (rule.includes ?? []).map(({ id, position }) => [id, position] as const)))
 
-  const candidates: Array<{
-    id: string
-    lexicalScore: number
-    vectorScore: number
-    document: Record<string, unknown>
-  }> = []
-
-  for (const [id, doc] of col.docs.entries()) {
-    if (excluded.has(id))
-      continue
-    if (filterExpr && !evaluateFilter(doc, filterExpr))
-      continue
-
-    let lexicalScore = 0
-    if (!q || q === '*') {
-      lexicalScore = 1
-    }
-    else {
-      const haystack = searchFields.map(f => String(doc[f] ?? '')).join(' ').toLowerCase()
-      const docTokens = haystack.split(/[^a-z0-9\u00C0-\u024F]+/i).filter(Boolean)
-      const stemmedTokens = stemLang !== 'none'
-        ? new Set(docTokens.map(w => stemFallbackToken(w, stemLang)))
-        : null
-      for (const term of expandedTerms) {
-        if (haystack.includes(term) || (stemmedTokens && stemmedTokens.has(stemFallbackToken(term, stemLang)))) {
-          lexicalScore += 1
-        }
-        else if (maxTypos > 0 && term.length >= 3) {
-          let bestDist = maxTypos + 1
-          for (const token of docTokens) {
-            const dist = boundedLevenshtein(term, token, maxTypos)
-            if (dist < bestDist)
-              bestDist = dist
-            if (bestDist === 1)
-              break
-          }
-          if (bestDist <= maxTypos)
-            lexicalScore += Math.max(0.25, 1 - bestDist * 0.25)
-        }
-      }
-    }
-
-    let vectorScore = 0
-    if (vecReq && Array.isArray(doc[vecReq.field])) {
-      vectorScore = cosineSim(vecReq.values, doc[vecReq.field] as number[])
-    }
-
-    candidates.push({ id, lexicalScore, vectorScore, document: doc })
+  const candidates = [...col.docs].filter(([id, doc]) => !excluded.has(id) && passes(doc))
+  const matches = new Map<string, number>()
+  for (const [id, doc] of candidates) {
+    const held = fields.flatMap(field => words(String(doc[field] ?? '')))
+    const typos = alternatives.map((options, at) => {
+      const found = options.map(term => closest(term, at === terms.length - 1, held, col.schema.stem ?? 'none', query.typos ?? 2)).filter(n => n !== null)
+      return found.length ? Math.min(...found) : null
+    })
+    if (!typos.includes(null))
+      matches.set(id, (typos as number[]).reduce((sum, n) => sum + n, 0))
   }
 
-  const scored: Array<{ id: string, score: number, document: Record<string, unknown> }> = []
+  const near = vector
+    ? candidates.filter(([, doc]) => Array.isArray(doc[vector.field]))
+        .map(([id, doc]) => ({ id, score: Number(cosineSim(vector.values, doc[vector.field] as number[]).toFixed(6)) }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, vector.k ?? query.limit ?? 20)
+    : []
+  const lexical = candidates.filter(([id]) => matches.has(id)).sort(([a], [b]) => matches.get(a)! - matches.get(b)!).map(([id]) => id)
+
+  let hits: SearchHit[]
+  const hit = (id: string, score: number | null, extra: Partial<SearchHit> = {}): SearchHit => ({ id, score, ...extra, document: col.docs.get(id)! })
   if (query.hybrid) {
-    const rrfK = Math.max(1, Number.isFinite(query.hybrid.rrf_k) ? Number(query.hybrid.rrf_k) : 60)
-    const lexRanks = new Map<string, number>()
-    candidates
-      .filter(c => c.lexicalScore > 0)
-      .sort((a, b) => b.lexicalScore - a.lexicalScore)
-      .forEach((c, idx) => lexRanks.set(c.id, idx + 1))
-
-    const vecRanks = new Map<string, number>()
-    candidates
-      .filter(c => c.vectorScore > 0)
-      .sort((a, b) => b.vectorScore - a.vectorScore)
-      .forEach((c, idx) => vecRanks.set(c.id, idx + 1))
-
-    for (const c of candidates) {
-      const lr = lexRanks.get(c.id)
-      const vr = vecRanks.get(c.id)
-      const total = (lr ? 1 / (rrfK + lr) : 0) + (vr ? 1 / (rrfK + vr) : 0)
-      if (pinned.has(c.id) || total > 0)
-        scored.push({ id: c.id, score: Number(total.toFixed(6)), document: c.document })
-    }
+    const rrf = query.hybrid.rrf_k ?? 60
+    const fused = new Map<string, number>()
+    for (const ranked of [lexical, near.map(({ id }) => id)])
+      ranked.forEach((id, at) => fused.set(id, (fused.get(id) ?? 0) + 0.5 / (rrf + at + 1)))
+    hits = [...fused].sort((a, b) => b[1] - a[1]).map(([id, score]) => hit(id, Number(score.toFixed(6))))
+  }
+  else if (vector) {
+    hits = near.map(({ id, score }) => hit(id, score))
+  }
+  else if (typesense) {
+    hits = lexical.map(id => hit(id, 100 - matches.get(id)!))
   }
   else {
-    for (const c of candidates) {
-      const total = query.vector ? c.vectorScore : c.lexicalScore
-      if (pinned.has(c.id) || total > 0 || (!q && !vecReq))
-        scored.push({ id: c.id, score: Number(total.toFixed(4)), document: c.document })
-    }
+    hits = lexical.map(id => hit(id, null, { ranking: { typos: matches.get(id)! } }))
   }
 
-  const sortSpecs = parseSortSpec(query.sort)
-  scored.sort((a, b) => {
-    const pa = pinned.get(a.id) ?? Number.MAX_SAFE_INTEGER
-    const pb = pinned.get(b.id) ?? Number.MAX_SAFE_INTEGER
-    if (pa !== pb)
-      return pa - pb
-    for (const spec of sortSpecs) {
-      const cmp = compareSortValues(a.document[spec.field], b.document[spec.field], spec.dir)
-      if (cmp !== 0)
-        return cmp
-    }
-    return b.score - a.score
-  })
-
-  const offset = Math.max(0, Number.isFinite(query.offset) ? Math.floor(query.offset!) : 0)
-  const limit = Math.max(1, Math.min(100, Number.isFinite(query.limit) ? Math.floor(query.limit!) : 20))
-  const facets: Record<string, Array<{ value: string, count: number }>> = {}
-  for (const facetField of query.facets ?? []) {
-    const counts = new Map<string, number>()
-    for (const hit of scored) {
-      const val = hit.document[facetField]
-      if (val !== undefined && val !== null) {
-        const key = String(val)
-        counts.set(key, (counts.get(key) ?? 0) + 1)
+  if (sorts.length) {
+    hits.sort((a, b) => {
+      for (const { column, descending } of sorts) {
+        const order = compareValues(a.document[column], b.document[column], descending)
+        if (order !== 0)
+          return order
       }
-    }
-    facets[facetField] = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([value, count]) => ({ value, count }))
+      return 0
+    })
   }
+  const pins = [...pinned].filter(([id]) => col.docs.has(id)).sort((a, b) => a[1] - b[1])
+  hits = hits.filter(({ id }) => !pinned.has(id))
+  for (const [id, position] of pins)
+    hits.splice(position - 1, 0, hit(id, null, { curated: true }))
 
+  const facets = Object.fromEntries((query.facets ?? []).map((facet) => {
+    const counts = new Map<string, number>()
+    for (const { document } of hits) {
+      const held = document[facet]
+      for (const value of held === undefined || held === null ? [] : Array.isArray(held) ? held : [held])
+        counts.set(String(value), (counts.get(String(value)) ?? 0) + 1)
+    }
+    return [facet, [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([value, count]) => ({ value, count }))]
+  }))
+
+  const offset = query.offset ?? 0
   return {
-    found: scored.length,
-    hits: scored.slice(offset, offset + limit),
-    facets: Object.keys(facets).length ? facets : undefined,
+    found: hits.length,
+    hits: hits.slice(offset, offset + (query.limit ?? 20)),
+    facets: query.facets?.length ? facets : undefined,
     took_ms: Number((performance.now() - started).toFixed(2)),
   }
 }

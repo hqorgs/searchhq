@@ -1,12 +1,11 @@
+import type { EngineNode } from '../fixtures/engine'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import Project from '../../app/Models/Project'
 import { configurePoolRuntime, resetMemoryPool } from '../../app/Support/zigSearchPool'
 import { owner } from '../fixtures/accounts'
+import { ENGINE_BIN, startEngine } from '../fixtures/engine'
 
 let alice: any
 let bob: any
@@ -79,6 +78,7 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     expect(syn.status).toBe(200)
 
     const synSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/products/search`, {
+      api: 'typesense',
       q: 'trainer',
       facets: ['category'],
     })).json<any>()
@@ -96,6 +96,7 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     expect(cur.status).toBe(200)
 
     const curSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/products/search`, {
+      api: 'typesense',
       q: 'boot',
     })).json<any>()
     expect(curSearch.data.hits.map((h: any) => h.id)).toEqual(['3'])
@@ -158,59 +159,20 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
   })
 })
 
-const ZIG_SEARCH_BIN = '/Users/chris/Code/Libraries/zig-search/zig-out/bin/zig-search'
-
-describe('S2 live zig-search binary E2E (signup -> pool -> index -> search)', () => {
-  let proc: ReturnType<typeof Bun.spawn> | null = null
-  let dataDir = ''
-  const port = 18_400 + Math.floor(Math.random() * 500)
-  const adminKey = 'searchhq-live-e2e-root-key'
+describe.skipIf(!ENGINE_BIN)('S2 live zig-search binary E2E (signup -> pool -> index -> search)', () => {
+  let node: EngineNode
 
   beforeAll(async () => {
-    if (!existsSync(ZIG_SEARCH_BIN))
-      return
-    dataDir = mkdtempSync(join(tmpdir(), 'searchhq-live-pool-'))
-    proc = Bun.spawn([ZIG_SEARCH_BIN, 'serve', dataDir, '--host', '127.0.0.1', '--port', String(port), '--threads', '2', '--no-sync'], {
-      env: { ...process.env, ZIG_SEARCH_ADMIN_KEY: adminKey },
-      stdout: 'pipe',
-      stderr: 'pipe',
-    })
-    const url = `http://127.0.0.1:${port}`
-    let healthy = false
-    for (let i = 0; i < 60; i++) {
-      try {
-        const r = await fetch(`${url}/health`)
-        if (r.ok) {
-          healthy = true
-          break
-        }
-      }
-      catch {}
-      await Bun.sleep(50)
-    }
-    if (!healthy)
-      throw new Error(`zig-search serve did not become healthy on ${url}`)
-    configurePoolRuntime({ url, adminKey })
+    node = await startEngine()
+    configurePoolRuntime(node)
   }, 30_000)
 
   afterAll(async () => {
     configurePoolRuntime(null)
-    if (proc) {
-      try {
-        proc.kill('SIGKILL')
-      }
-      catch {}
-      await proc.exited.catch(() => {})
-      proc = null
-    }
-    if (dataDir)
-      rmSync(dataDir, { recursive: true, force: true })
+    await node.stop()
   })
 
   it('provisions a live namespace on zig-search, indexes documents, and answers search queries', async () => {
-    if (!existsSync(ZIG_SEARCH_BIN))
-      return
-
     const created = await actingAs(alice).post('/api/projects', { name: 'Live Engine App' })
     expect(created.status).toBe(201)
     const { data: project, pool } = await created.json<any>()

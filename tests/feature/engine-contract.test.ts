@@ -1,0 +1,209 @@
+import type { SearchQueryInput } from '../../app/Support/zigSearchPool'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { HttpError } from '@stacksjs/error-handling'
+import { refreshDatabase } from '@stacksjs/testing/database'
+import Project from '../../app/Models/Project'
+import {
+  configurePoolRuntime,
+  createCollection,
+  deleteCollection,
+  deleteCuration,
+  deleteDocument,
+  deleteSynonym,
+  listCollections,
+  listCurations,
+  listDocuments,
+  listSynonyms,
+  provisionProjectNamespace,
+  resetMemoryPool,
+  searchCollection,
+  upsertCuration,
+  upsertDocuments,
+  upsertSynonym,
+} from '../../app/Support/zigSearchPool'
+import { owner } from '../fixtures/accounts'
+import { ENGINE_BIN, startEngine } from '../fixtures/engine'
+
+/**
+ * One set of expectations, run against the in-memory engine and a real
+ * zig-search node. Anything the app relies on the engine for belongs here.
+ */
+describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contract: %s', (engine) => {
+  let project: any
+  let stop = async () => {}
+
+  const search = (query: SearchQueryInput) => searchCollection(project, 'shoes', query)
+  const ids = async (query: SearchQueryInput) => (await search(query)).hits.map(hit => hit.id)
+  const status = async (request: Promise<unknown>): Promise<number> => {
+    try {
+      await request
+      return 200
+    }
+    catch (error) {
+      return error instanceof HttpError ? error.status : 500
+    }
+  }
+
+  beforeAll(async () => {
+    await refreshDatabase()
+    resetMemoryPool()
+    if (engine === 'zig-search') {
+      const node = await startEngine()
+      stop = node.stop
+      configurePoolRuntime(node)
+    }
+    const { teamId } = await owner('Alice')
+    project = await Project.create({ name: 'Contract', slug: 'contract', team_id: teamId })
+    // A real node enforces the free plan's 10 searches a second.
+    await provisionProjectNamespace(project, 'growth')
+    await createCollection(project, {
+      name: 'shoes',
+      fields: ['title', 'body'],
+      stem: 'en',
+      columns: [{ name: 'city', type: 'keyword' }, { name: 'price', type: 'int' }],
+      vectors: [{ name: 'embedding', dims: 2, metric: 'cosine' }],
+    })
+    const stored = await upsertDocuments(project, 'shoes', [
+      { id: '1', title: 'Red sneaker', body: 'for running', city: 'Paris', price: 60, embedding: [1, 0] },
+      { id: '2', title: 'Blue sneaker', body: 'for walking', city: 'Elgin', price: 80, embedding: [0, 1] },
+      { id: '3', title: 'Leather boot', body: 'red laces', city: 'New York', price: 120, embedding: [0.9, 0.1] },
+      { title: 'No id' },
+    ])
+    expect(stored).toEqual({ put: 3, failed: 1, refused: 0, errors: [{ line: 4, error: 'NoId' }] })
+  }, 60_000)
+
+  afterAll(async () => {
+    configurePoolRuntime(null)
+    await stop()
+  })
+
+  it('describes its collections', async () => {
+    expect(await listCollections(project)).toMatchObject([{ name: 'shoes', documents: 3, id: 'id', fields: ['title', 'body'], stem: 'en' }])
+  })
+
+  it('finds words, prefixes, stems and typos', async () => {
+    expect((await ids({ q: 'sneaker' })).sort()).toEqual(['1', '2'])
+    expect((await ids({ q: 'sneak' })).sort()).toEqual(['1', '2'])
+    expect(await ids({ q: 'red sneaker' })).toEqual(['1'])
+    expect(await ids({ q: 'walks' })).toEqual(['2'])
+    expect(await ids({ q: 'laether', typos: 1 })).toEqual(['3'])
+    expect(await ids({ q: 'leathar', typos: 1 })).toEqual(['3'])
+    expect(await ids({ q: 'leathar', typos: 0 })).toEqual([])
+    expect((await ids({ q: '' })).sort()).toEqual(['1', '2', '3'])
+    expect((await ids({ q: '*' })).sort()).toEqual(['1', '2', '3'])
+  })
+
+  it('answers hits, facets and paging in one shape', async () => {
+    const page = await search({ q: 'sneaker', facets: ['city', 'price'], sort: 'price', limit: 1, offset: 1 })
+    expect(page.found).toBe(2)
+    expect(page.hits).toHaveLength(1)
+    expect(page.hits[0]).toMatchObject({ id: '2', score: null, ranking: { typos: 0 }, document: { title: 'Blue sneaker' } })
+    expect(page.facets!.city!.sort((a, b) => a.value < b.value ? -1 : 1)).toEqual([{ value: 'Elgin', count: 1 }, { value: 'Paris', count: 1 }])
+    expect(page.facets!.price!.map(({ value }) => value).sort()).toEqual(['60', '80'])
+    expect(page.took_ms).toBeGreaterThan(0)
+  })
+
+  it('reads the native filter and sort languages', async () => {
+    const filtered = (filter: string) => ids({ q: '', filter, sort: 'price' })
+    expect(await filtered('city = Paris')).toEqual(['1'])
+    expect(await filtered('city = paris')).toEqual([])
+    expect(await filtered('price >= 80 AND NOT city = Elgin')).toEqual(['3'])
+    expect(await filtered('city IN [Paris, "New York"] OR price < 70')).toEqual(['1', '3'])
+    expect(await filtered('(city = Paris OR city = Elgin) AND price > 60')).toEqual(['2'])
+    expect(await filtered('city EXISTS AND city != Paris')).toEqual(['2', '3'])
+    expect(await ids({ q: '', sort: '-price' })).toEqual(['3', '2', '1'])
+  })
+
+  it('refuses what it cannot do', async () => {
+    expect(await status(search({ q: '', filter: 'garbage here' }))).toBeGreaterThanOrEqual(400)
+    expect(await status(search({ q: '', filter: 'nope = 1' }))).toBe(422)
+    expect(await status(search({ q: '', sort: 'price:asc' }))).toBe(422)
+    expect(await status(search({ q: '', facets: ['title'] }))).toBe(422)
+    expect(await status(search({ q: 'x', fields: ['title'] }))).toBe(422)
+    expect(await status(search({ api: 'typesense', q: 'x', vector: { field: 'embedding', values: [1, 0] } }))).toBe(422)
+    expect(await status(search({ vector: { field: 'embedding', values: [1, 0, 0] } }))).toBe(400)
+    expect(await status(searchCollection(project, 'missing', { q: 'x' }))).toBe(404)
+    expect(await status(createCollection(project, { name: 'my.docs', fields: ['title'] }))).toBe(422)
+    expect(await status(createCollection(project, { name: 'a'.repeat(65), fields: ['title'] }))).toBe(422)
+    expect(await status(createCollection(project, { name: 'shoes', fields: ['title'] }))).toBe(409)
+    expect(await status(deleteDocument(project, 'shoes', 'missing'))).toBe(404)
+    expect(await status(deleteCollection(project, 'missing'))).toBe(404)
+  })
+
+  it('never lets a document id reach the collection itself', async () => {
+    expect(await status(deleteDocument(project, 'shoes', '..'))).toBe(422)
+    expect(await status(upsertDocuments(project, 'shoes', [{ id: '..', title: 'x' }]))).toBe(422)
+    expect(await listCollections(project)).toHaveLength(1)
+  })
+
+  it('searches by vector and fuses both rankings', async () => {
+    const near = await search({ q: 'ignored', vector: { field: 'embedding', values: [1, 0] }, limit: 2 })
+    expect(near.hits.map(hit => hit.id)).toEqual(['1', '3'])
+    expect(near.hits[0]!.score).toBeCloseTo(1, 2)
+    const fused = await search({ q: 'boot', hybrid: { field: 'embedding', values: [1, 0], k: 3, rrf_k: 60 } })
+    expect(fused.hits[0]!.id).toBe('3')
+    expect(fused.hits[0]!.score).toBeCloseTo(0.5 / 61 + 0.5 / 62, 4)
+  })
+
+  it('applies synonyms to Typesense searches', async () => {
+    const trainer: SearchQueryInput = { api: 'typesense', q: 'trainer', typos: 0 }
+    expect(await listSynonyms(project, 'shoes')).toEqual([])
+    expect(await ids(trainer)).toEqual([])
+    await upsertSynonym(project, 'shoes', { id: 'footwear', synonyms: ['trainer', 'sneaker'] })
+    await upsertSynonym(project, 'shoes', { id: 'wellies', root: 'wellington', synonyms: ['boot'] })
+    expect((await ids(trainer)).sort()).toEqual(['1', '2'])
+    expect(await ids({ api: 'typesense', q: 'wellington', typos: 0 })).toEqual(['3'])
+    expect((await listSynonyms(project, 'shoes')).map(rule => rule.id).sort()).toEqual(['footwear', 'wellies'])
+    await deleteSynonym(project, 'shoes', 'footwear')
+    expect(await ids(trainer)).toEqual([])
+    expect(await status(deleteSynonym(project, 'shoes', 'footwear'))).toBe(404)
+    expect(await status(listSynonyms(project, 'missing'))).toBe(404)
+    expect(await status(upsertSynonym(project, 'missing', { id: 'x', synonyms: ['a', 'b'] }))).toBe(404)
+  })
+
+  it('pins and hides documents in Typesense searches', async () => {
+    const boot: SearchQueryInput = { api: 'typesense', q: 'sneaker' }
+    await upsertCuration(project, 'shoes', { id: 'promo', rule: { query: 'sneaker', match: 'exact' }, includes: [{ id: '3', position: 1 }], excludes: [{ id: '1' }] })
+    const curated = await search(boot)
+    expect(curated.hits.map(hit => hit.id)).toEqual(['3', '2'])
+    expect(curated.hits[0]!.curated).toBe(true)
+    expect(await listCurations(project, 'shoes')).toMatchObject([{ id: 'promo', rule: { query: 'sneaker', match: 'exact' } }])
+    await deleteCuration(project, 'shoes', 'promo')
+    expect((await ids(boot)).sort()).toEqual(['1', '2'])
+  })
+
+  it('reads the Typesense languages and searches a choice of fields', async () => {
+    expect(await ids({ api: 'typesense', q: 'red', fields: ['title'] })).toEqual(['1'])
+    expect((await ids({ api: 'typesense', q: 'red' })).sort()).toEqual(['1', '3'])
+    const page = await search({ api: 'typesense', q: '', filter: 'city:=[Paris, Elgin] && price:>60', sort: 'price:desc', facets: ['city'] })
+    expect(page.hits.map(hit => hit.id)).toEqual(['2'])
+    expect(page.facets).toEqual({ city: [{ value: 'Elgin', count: 1 }] })
+  })
+
+  it('keeps a dropped collection\'s rules out of the next one of that name', async () => {
+    const make = () => createCollection(project, { name: 'reused', fields: ['title'] })
+    await make()
+    await upsertSynonym(project, 'reused', { id: 'old', synonyms: ['a', 'b'] })
+    await deleteCollection(project, 'reused')
+    await make()
+    await upsertSynonym(project, 'reused', { id: 'new', synonyms: ['c', 'd'] })
+    expect((await listSynonyms(project, 'reused')).map(rule => rule.id)).toEqual(['new'])
+    await deleteCollection(project, 'reused')
+  })
+
+  it('pages and deletes documents', async () => {
+    const first = await listDocuments(project, 'shoes', 2)
+    expect(first.documents).toHaveLength(2)
+    const rest = await listDocuments(project, 'shoes', 2, first.next)
+    expect([...first.documents, ...rest.documents].map(doc => doc.id).sort()).toEqual(['1', '2', '3'])
+    expect(await deleteDocument(project, 'shoes', '1')).toEqual({ deleted: true })
+    expect((await listDocuments(project, 'shoes')).documents).toHaveLength(2)
+  })
+
+  it('says a full plan is a limit, not an outage', async () => {
+    await provisionProjectNamespace(project, 'free')
+    for (let n = (await listCollections(project)).length; n < 5; n++)
+      await createCollection(project, { name: `filler-${n}`, fields: ['title'] })
+    expect(await status(createCollection(project, { name: 'one-too-many', fields: ['title'] }))).toBe(429)
+  })
+})

@@ -157,7 +157,7 @@ describe('Backend logic hardening', () => {
       const filtered = await searchCollection(project, 'catalog', {
         q: '*',
         filter: 'country = GB AND price >= 60',
-        sort: 'price:asc',
+        sort: 'price',
       })
       expect(filtered.found).toBe(2)
       expect(filtered.hits.map(h => h.id)).toEqual(['4', '2'])
@@ -166,7 +166,7 @@ describe('Backend logic hardening', () => {
       const excludedCountry = await searchCollection(project, 'catalog', {
         q: '*',
         filter: 'country != CH',
-        sort: 'price:desc',
+        sort: '-price',
       })
       expect(excludedCountry.found).toBe(3)
       expect(excludedCountry.hits[0]?.id).toBe('1')
@@ -177,14 +177,14 @@ describe('Backend logic hardening', () => {
       const typoHit = await searchCollection(project, 'catalog', { q: 'runer', typos: 1 })
       expect(typoHit.found).toBe(2)
 
-      // True RRF hybrid fusion: doc 1 matches both 'runner' and vector [1,0,0], so it wins with score <= 2/(60+1)
+      // True RRF hybrid fusion: doc 1 matches both 'runner' and vector [1,0,0], so it wins with half of 1/(60+1) from each
       const hybrid = await searchCollection(project, 'catalog', {
         q: 'runner',
         hybrid: { field: 'emb', values: [1, 0, 0], k: 4, rrf_k: 60 },
       })
       expect(hybrid.hits[0]?.id).toBe('1')
-      expect(hybrid.hits[0]!.score).toBeLessThanOrEqual(2 / 61 + 0.0001)
-      expect(hybrid.hits[0]!.score).toBeGreaterThan(1 / 61)
+      expect(hybrid.hits[0]!.score).toBeLessThanOrEqual(1 / 61 + 0.0001)
+      expect(hybrid.hits[0]!.score).toBeGreaterThan(0.5 / 61)
     })
   })
 
