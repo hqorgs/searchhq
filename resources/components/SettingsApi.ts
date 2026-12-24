@@ -25,6 +25,8 @@ export interface SettingsRequest {
 export interface SettingsResponse {
   status: number
   data: any
+  /** Seconds the server asked to wait before trying again. */
+  retryAfter?: number
 }
 
 /** An id in a path segment. */
@@ -47,6 +49,29 @@ export const settingsApi = {
 
   /** Sign this browser out (the session making the request). */
   signOut: (): SettingsRequest => ({ method: 'POST', path: '/logout', body: {} }),
+}
+
+/**
+ * The signed-in person's own account. These are the framework's routes in
+ * defaults/routes/auth.ts, which are not under `/api`.
+ */
+export const accountApi = {
+  /** Name, address, and when the address was confirmed. */
+  me: (): SettingsRequest => ({ method: 'GET', path: '/me' }),
+  rename: (name: string): SettingsRequest => ({ method: 'PATCH', path: '/me', body: { name } }),
+  /** Signs every other browser out. */
+  changePassword: (current: string, password: string, confirmation: string): SettingsRequest => ({ method: 'PUT', path: '/me/password', body: { current_password: current, password, password_confirmation: confirmation } }),
+  /** Sends a link to the new address; the account keeps the old one until it is followed. */
+  changeEmail: (email: string, password: string): SettingsRequest => ({ method: 'POST', path: '/me/email', body: { email, password } }),
+  sessions: (): SettingsRequest => ({ method: 'GET', path: '/me/sessions' }),
+  endSession: (id: string): SettingsRequest => ({ method: 'DELETE', path: `/me/sessions/${segment(id)}` }),
+  signOutEverywhere: (): SettingsRequest => ({ method: 'POST', path: '/logout-all', body: {} }),
+  twoFactor: (): SettingsRequest => ({ method: 'GET', path: '/two-factor' }),
+  startTwoFactor: (): SettingsRequest => ({ method: 'POST', path: '/generate-two-factor-secret', body: {} }),
+  enableTwoFactor: (code: string): SettingsRequest => ({ method: 'POST', path: '/enable-two-factor', body: { code } }),
+  /** A wrong password answers 401, as a session that has ended does. */
+  disableTwoFactor: (password: string): SettingsRequest => ({ method: 'POST', path: '/disable-two-factor', body: { password } }),
+  newRecoveryCodes: (code: string): SettingsRequest => ({ method: 'POST', path: '/two-factor/recovery-codes', body: { code } }),
 }
 
 // The team this page shows, from its last `teamContext` answer.
@@ -87,7 +112,8 @@ async function deliver(request: SettingsRequest): Promise<SettingsResponse> {
     const data = await res.json().catch(() => ({}))
     if (request.path === settingsApi.teamContext().path && res.ok)
       pageTeamId = Number(data?.data?.team?.id) || null
-    return { status: res.status, data }
+    const retryAfter = Number(res.headers.get('Retry-After'))
+    return { status: res.status, data, ...(retryAfter > 0 && { retryAfter }) }
   }
   catch {
     return { status: 0, data: { message: 'Network error. Please check your connection and try again.' } }
@@ -103,6 +129,15 @@ export function toLogin(route: { fullPath: string }, go: (href: string) => void)
 export function apiCaller(onUnauthorized: () => void) {
   return (path: string, method: SettingsMethod = 'GET', body?: Record<string, unknown>): Promise<SettingsResponse> =>
     sendSettingsRequest({ method, path, body }, { onUnauthorized })
+}
+
+/**
+ * Whether the person has yet to verify their email address: creating a
+ * project or a key and adding documents wait for it.
+ */
+export async function emailUnverified(send: (request: SettingsRequest) => Promise<SettingsResponse>): Promise<boolean> {
+  const { status, data } = await send(accountApi.me())
+  return status === 200 && !data?.email_verified_at
 }
 
 /**
@@ -132,4 +167,25 @@ const ROLE_LABELS: Record<string, string> = {
 export function roleLabel(role: string | null | undefined): string {
   const key = String(role ?? '')
   return ROLE_LABELS[key] ?? (key ? key[0]!.toUpperCase() + key.slice(1) : '')
+}
+
+/** "an owner", "a billing member": a role in a sentence. */
+export function roleSentence(role: string | null | undefined): string {
+  const words = role === 'billing' ? 'billing member' : roleLabel(role).toLowerCase()
+  return `${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words}`
+}
+
+const nameListeners = new Set<(name: string) => void>()
+
+/** Hear the current team's new name when it is changed on this page. Returns how to stop. */
+export function onTeamRenamed(listener: (name: string) => void): () => void {
+  nameListeners.add(listener)
+  return () => {
+    nameListeners.delete(listener)
+  }
+}
+
+/** Tell the rest of the page the current team's new name. */
+export function teamRenamed(name: string): void {
+  nameListeners.forEach(listener => listener(name))
 }

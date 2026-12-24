@@ -1,0 +1,12 @@
+{{-- Asks for a verified email address where the API will refuse without one.
+
+  Prop: `reason`, what verifying lets the person do ("create a project"). The
+  page shows it while `emailUnverified` (SettingsApi.ts) says so. --}}
+<script server>
+export const reason = $props.reason || ''
+</script>
+
+<div role="status" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel" data-notice="unverified">
+  <p>Verify your email address to {{ reason }}.</p>
+  <p class="mt-1 text-fg-muted">Open the link we sent when you signed up. <a href="/email/verify" class="text-link underline underline-offset-4 hover:text-link-hover">Send it again</a></p>
+</div>

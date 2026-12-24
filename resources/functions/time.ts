@@ -17,3 +17,19 @@ export function day(value: unknown): string {
 export function moment(value: unknown): string {
   return parseTime(value)?.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) ?? '-'
 }
+
+/** A day in the reader's own zone, as a date field holds it: `2026-12-24`. */
+export function dateField(date: Date): string {
+  return [String(date.getFullYear()).padStart(4, '0'), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-')
+}
+
+/** The first or last moment of a date field's day in the reader's own zone, as the API reads it. Empty when it is no date. */
+export function dayEdge(field: string, edge: 'start' | 'end'): string {
+  const date = new Date(`${field}T${edge === 'start' ? '00:00:00.000' : '23:59:59.999'}`)
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString()
+}
+
+/** The reader's own zone: `Europe/Paris`. */
+export function timeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}

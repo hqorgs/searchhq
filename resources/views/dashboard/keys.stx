@@ -6,7 +6,7 @@
  * only searches and may be published, and a scoped key does the actions you
  * choose. A search-only or scoped key can be limited to some collections.
  * What a key may do is fixed when it is made: rotating gives its successor
- * other actions or collections.
+ * other actions, collections or another expiry.
  *
  * Everything here reads and writes `/api/projects` and
  * `/api/projects/{project}/keys`; the rules a key must meet are the API's and
@@ -20,7 +20,7 @@
  * else, and the page then hides its controls and says why.
  */
 import { config } from '@stacksjs/config'
-import { ACTION_NEEDS, KEY_ACTIONS } from '~/app/Support/apiKeys'
+import { KEY_ACTIONS } from '~/app/Support/apiKeys'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -33,7 +33,6 @@ const keyRules = {
   overlapChoices: [...config.searchhq.keys.rotationOverlapChoices] as number[],
   maxPerProject: config.searchhq.keys.maxPerProject,
   maxCollections: config.searchhq.keys.maxCollectionsPerKey,
-  needs: ACTION_NEEDS as Record<string, string[]>,
   // Origin and IP limits show once the search engine enforces them.
   limits: config.searchhq.pool.enforcesKeyLimits as boolean,
 }
@@ -60,9 +59,9 @@ import type { CopyState } from '~/resources/functions/copyText'
 import { copyLabel, copyText } from '~/resources/functions/copyText'
 import { POOL_URL } from '~/resources/functions/searchCurl'
 import { loadProjectPage, projectPath, rememberProject } from '../../components/ProjectPage'
-import { apiCaller, responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
+import { apiCaller, emailUnverified, responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
 import { newestOnly } from '~/resources/functions/newestOnly'
-import { day, moment, parseTime } from '~/resources/functions/time'
+import { dateField, day, dayEdge, moment, parseTime, timeZone } from '~/resources/functions/time'
 
 interface Project {
   uuid: string
@@ -82,7 +81,8 @@ interface ApiKey {
   allowedOrigins: string[]
   allowedIps: string[]
   expiresAt: string | null
-  lastUsedAt: string | null
+  /** Rotated: it works until its overlap ends, and only its successor can be rotated. */
+  replaced: boolean
   revokedAt: string | null
   createdAt: string | null
 }
@@ -102,14 +102,13 @@ const typeLabel = (type: KeyType): string => TYPE_LABELS[type]
 
 const ACTION_LABELS: Record<string, string> = {
   'search': 'Search',
-  'documents:read': 'Read documents',
+  'documents:read': 'Read and export documents',
   'documents:write': 'Add, change and delete documents',
-  'collections:read': 'Read collections and their schemas',
-  'collections:write': 'Create, change and delete collections',
+  'collections:read': 'List and describe collections',
+  'collections:write': 'Create, change and delete collections and their settings',
   'aliases:write': 'Change aliases',
   'synonyms:write': 'Change synonyms',
   'curation:write': 'Change curation rules',
-  'keys:manage': 'Manage keys through the API',
   'usage:read': 'Read usage',
 }
 
@@ -134,7 +133,8 @@ const busy = state(false)
 // Set once the API refuses a change for the member's role (`keys.manage`).
 const manageRefused = state('')
 // The signed-in person has not verified their email address: keys can
-// be seen, changed and revoked, but creating and rotating one wait for it.
+// be seen, changed and revoked, but creating a project, and creating and
+// rotating keys, wait for it.
 const unverified = state(false)
 
 const newProjectName = state('')
@@ -153,10 +153,30 @@ const revoking = state<ApiKey | null>(null)
 // The full key from a create or rotate response, until its dialog closes.
 const issued = state({ open: false, name: '', type: '', hint: '', key: '', previousValidUntil: '', overlap: 0 })
 const copiedEmbed = state<CopyState>('idle')
+/** The collections the new key can search, and the one its snippet names. */
+const embedChoices = state<string[]>([])
+const embedCollection = state('')
+
+/** What a new search key can search: the names it is limited to, or the project's collections it matches. */
+async function loadEmbedChoices(limits: string[]): Promise<void> {
+  embedChoices.set([])
+  embedCollection.set('')
+  const key = issued().key
+  let names = limits
+  if (!limits.length || limits.some(limit => limit.endsWith('*'))) {
+    const { status, data } = await call(projectPath(projectId(), 'collections'))
+    if (issued().key !== key)
+      return
+    const all: string[] = status === 200 && Array.isArray(data?.data) ? data.data.map((row: any) => String(row.name)) : []
+    names = [...limits.filter(limit => !limit.endsWith('*')), ...all.filter(name => !limits.length || limits.some(limit => limit.endsWith('*') && name.startsWith(limit.slice(0, -1))))]
+  }
+  embedChoices.set([...new Set(names)])
+  embedCollection.set(embedChoices()[0] ?? '')
+}
 
 function embedSnippet(): string {
   const key = issued().key || 'searchhq_pk_...'
-  return `<script type="module" src="https://searchhq.org/searchhq-elements.js"></scr` + `ipt>\n<searchhq-search endpoint="${POOL_URL}" collection="documents" api-key="${key}"></searchhq-search>`
+  return `<script type="module" src="https://searchhq.org/searchhq-elements.js"></scr` + `ipt>\n<searchhq-search endpoint="${POOL_URL}" collection="${embedCollection() || 'YOUR_COLLECTION'}" api-key="${key}"></searchhq-search>`
 }
 
 function copyEmbedSnippet(): void {
@@ -176,17 +196,19 @@ function refused(code: number, data: any, fallback: string): string {
   return text
 }
 
-/** active | expiring (rotated, or given an expiry) | expired | revoked */
+/** A key that stops this soon is marked, so its clients can be moved in time. */
+const SOON_MS = 14 * 24 * 60 * 60 * 1000
+
+/** active | expiring (it stops soon) | replaced (rotated) | expired | revoked */
 function keyState(key: ApiKey): string {
   if (key.revokedAt)
     return 'revoked'
-  const expires = parseTime(key.expiresAt)
-  if (expires) {
-    if (expires.getTime() <= Date.now())
-      return 'expired'
-    return 'expiring'
-  }
-  return 'active'
+  const left = (parseTime(key.expiresAt)?.getTime() ?? Infinity) - Date.now()
+  if (left <= 0)
+    return 'expired'
+  if (key.replaced)
+    return 'replaced'
+  return left <= SOON_MS ? 'expiring' : 'active'
 }
 
 function stateLabel(key: ApiKey): string {
@@ -195,17 +217,18 @@ function stateLabel(key: ApiKey): string {
     return `Revoked ${day(key.revokedAt)}`
   if (s === 'expired')
     return `Expired ${day(key.expiresAt)}`
-  if (s === 'expiring')
-    return `Valid until ${moment(key.expiresAt)}`
-  return 'Active'
+  if (s === 'replaced')
+    return `Rotated, valid until ${moment(key.expiresAt)}`
+  return key.expiresAt ? `Valid until ${moment(key.expiresAt)}` : 'Active'
 }
 
 function stateVariant(key: ApiKey): string {
   const s = keyState(key)
-  return s === 'active' ? 'success' : s === 'expiring' ? 'warning' : s === 'revoked' ? 'danger' : 'default'
+  return s === 'active' ? 'success' : s === 'expiring' || s === 'replaced' ? 'warning' : s === 'revoked' ? 'danger' : 'default'
 }
 
-const isActive = (key: ApiKey) => keyState(key) === 'active' || keyState(key) === 'expiring'
+const isActive = (key: ApiKey) => keyState(key) !== 'revoked' && keyState(key) !== 'expired'
+const canRotate = (key: ApiKey): boolean => isActive(key) && !key.replaced && !unverified()
 const activeKeys = () => keys().filter(isActive)
 const shownKeys = () => showInactive() ? keys() : activeKeys()
 const inactiveCount = () => keys().length - activeKeys().length
@@ -229,11 +252,9 @@ function lines(text: string): string[] {
 
 async function load(): Promise<void> {
   const wanted = new URLSearchParams(routeInfo.query).get('project') || ''
-  const [page, me] = await Promise.all([
-    loadProjectPage(request => sendSettingsRequest(request, { onUnauthorized: loginRedirect }), wanted),
-    call('/me'),
-  ])
-  unverified.set(me.status === 200 && !me.data?.email_verified_at)
+  const send = (request: Parameters<typeof sendSettingsRequest>[0]) => sendSettingsRequest(request, { onUnauthorized: loginRedirect })
+  const [page, waiting] = await Promise.all([loadProjectPage(send, wanted), emailUnverified(send)])
+  unverified.set(waiting)
   if (page.forbidden) {
     // A role without `keys.view`: the API says so.
     forbidden.set({ message: page.error })
@@ -317,7 +338,13 @@ function openCreate(): void {
   openForm('create', null, emptyForm())
 }
 
-const formOf = (key: ApiKey): KeyForm => ({ name: key.name, type: key.type, actions: [...key.actions], collections: key.collections.join('\n'), origins: key.allowedOrigins.join('\n'), ips: key.allowedIps.join('\n'), expires: '' })
+/** The last day of a key with an expiry, as the date field holds it. */
+function expiryField(key: ApiKey | null): string {
+  const expires = parseTime(key?.expiresAt)
+  return expires ? dateField(expires) : ''
+}
+
+const formOf = (key: ApiKey): KeyForm => ({ name: key.name, type: key.type, actions: [...key.actions], collections: key.collections.join('\n'), origins: key.allowedOrigins.join('\n'), ips: key.allowedIps.join('\n'), expires: expiryField(key) })
 
 function openForm(mode: 'create' | 'edit' | 'rotate', key: ApiKey | null, values: KeyForm): void {
   formMode.set(mode)
@@ -351,14 +378,10 @@ function setType(type: KeyType): void {
   form.set({ ...form(), type, actions: type === 'search' ? ['search'] : type === 'scoped' ? ['search'] : [], collections: type === 'admin' ? '' : form().collections })
 }
 
-/** Some actions come together: choosing one adds what it needs, and dropping one drops what needs it. */
 function toggleAction(action: string, event: Event): void {
   const on = (event.target as HTMLInputElement).checked
   const held = form().actions
-  const actions = on
-    ? keyRules.actions.filter(a => a === action || held.includes(a) || keyRules.needs[action]?.includes(a))
-    : held.filter(a => a !== action && !keyRules.needs[a]?.includes(action))
-  form.set({ ...form(), actions })
+  form.set({ ...form(), actions: keyRules.actions.filter(a => a === action ? on : held.includes(a)) })
 }
 
 const tooManyCollections = () => lines(form().collections).length > keyRules.maxCollections
@@ -407,8 +430,9 @@ async function saveKey(event: Event): Promise<void> {
       const body: Record<string, unknown> = rotate
         ? { ...rules, ...limits, overlap_seconds: rotationOverlap() }
         : { name: f.name.trim(), type: f.type, ...rules, ...limits }
-      if (!rotate && f.expires)
-        body.expires_at = new Date(`${f.expires}T23:59:59`).toISOString()
+      // A rotation left as it is keeps the exact moment the current key stops.
+      if (f.expires !== (rotate ? expiryField(formKey()) : ''))
+        body.expires_at = dayEdge(f.expires, 'end') || null
       const { status, data } = await call(rotate ? `${target}/rotate` : base, 'POST', body)
       if (status !== 201) {
         formError.set(refused(status, data, `The key could not be ${rotate ? 'rotated' : 'created'}.`))
@@ -416,6 +440,8 @@ async function saveKey(event: Event): Promise<void> {
       }
       formOpen.set(false)
       issued.set({ open: true, name: data.data.name, type: data.data.type, hint: data.data.hint, key: data.data.key, previousValidUntil: String(data.data.previousKeyValidUntil || ''), overlap: rotate ? rotationOverlap() : 0 })
+      if (data.data.type === 'search')
+        void loadEmbedChoices(data.data.collections ?? [])
     }
     await loadKeys()
   }
@@ -473,9 +499,8 @@ load()
     <p class="mt-1 text-fg-muted">You can see this team's keys. Owners, admins and members create, change, rotate and revoke them.</p>
   </div>
 
-  <div :if="canManage() && unverified()" role="status" class="mb-6 px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel" data-keys="unverified">
-    <p>Verify your email address to create or rotate keys.</p>
-    <p class="mt-1 text-fg-muted">Open the link we sent when you signed up. <a href="/email/verify" class="text-link underline underline-offset-4 hover:text-link-hover">Send it again</a></p>
+  <div :if="canManage() && unverified()" class="mb-6" data-keys="unverified">
+    <VerifyEmailNotice reason="create a project, or create and rotate keys" />
   </div>
 
   <div :if="projects().length === 0" data-keys="no-projects">
@@ -485,7 +510,7 @@ load()
           <label for="new-project-name" class="block mb-1.5 font-medium text-fg-muted text-xs">Project name</label>
           <input id="new-project-name" type="text" required maxlength="100" placeholder="Checkout" :model="newProjectName" class="px-3.5 py-2 w-64 text-fg text-sm bg-surface border border-line-strong rounded-control">
         </div>
-        <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Create project</button>
+        <button type="submit" :disabled="busy() || unverified()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Create project</button>
       </form>
       <p :if="projectError()" role="alert" class="text-danger text-sm">{{ projectError() }}</p>
     </EmptyState>
@@ -548,7 +573,7 @@ load()
               <td class="px-4 py-3 text-right whitespace-nowrap align-top">
                 <div :if="canManage() && !key.revokedAt" class="flex gap-2 justify-end">
                   <button type="button" @click="openEdit(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Edit</button>
-                  <button :if="keyState(key) === 'active' && !unverified()" type="button" :disabled="atLimit()" @click="openRotate(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Rotate</button>
+                  <button :if="canRotate(key)" type="button" :disabled="atLimit()" @click="openRotate(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Rotate</button>
                   <button type="button" @click="revoking.set(key)" class="px-3 py-1.5 text-danger text-xs hover:bg-danger-soft border border-danger-line rounded-control">Revoke</button>
                 </div>
               </td>
@@ -597,7 +622,7 @@ load()
 
       <fieldset :if="form().type === 'scoped' && formMode() !== 'edit'" data-keys="actions">
         <legend class="mb-1.5 font-medium text-fg-muted text-xs">Actions</legend>
-        <p class="mb-2 text-fg-muted text-xs">Some actions come together, such as reading and writing documents. Choosing one adds the others.</p>
+        <p class="mb-2 text-fg-muted text-xs">The key does exactly what you choose here, and nothing else.</p>
         <div class="grid gap-2 sm:grid-cols-2">
           <label :for="choice in keyRules.actions" :key="choice" class="flex gap-2 items-start text-fg text-sm">
             <input type="checkbox" :value="choice" :checked="form().actions.includes(choice)" @change="toggleAction(choice, $event)" class="mt-1">
@@ -632,9 +657,10 @@ load()
         </select>
       </div>
 
-      <div :if="formMode() === 'create'">
-        <label for="key-expires" class="block mb-1.5 font-medium text-fg-muted text-xs">Expires (optional)</label>
-        <input id="key-expires" type="date" :value="form().expires" @input="setField('expires', $event)" class="px-3.5 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
+      <div :if="formMode() === 'create' || (formMode() === 'rotate' && formKey()?.expiresAt)" data-keys="expires">
+        <label for="key-expires" class="block mb-1.5 font-medium text-fg-muted text-xs">{{ formMode() === 'rotate' ? 'The new key expires' : 'Expires (optional)' }}</label>
+        <input id="key-expires" type="date" :min="dateField(new Date())" :value="form().expires" @input="setField('expires', $event)" aria-describedby="key-expires-help" class="px-3.5 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
+        <p id="key-expires-help" class="mt-1 text-fg-muted text-xs">{{ form().expires ? `It stops working at the end of this day, ${timeZone()} time.` : 'Without a date it works until you revoke it.' }}</p>
       </div>
 
       <div class="flex gap-3 justify-end">
@@ -655,6 +681,13 @@ load()
     <div class="mt-4">
       <SecretField label="API key" :value="issued().key" once />
     </div>
+    <div :if="issued().type === 'search' && embedChoices().length > 1" class="mt-4">
+      <label for="embed-collection" class="block mb-1.5 font-medium text-fg-muted text-xs">Collection to search</label>
+      <select id="embed-collection" @change="embedCollection.set($event.target.value)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control" data-keys="embed-collection">
+        <option :for="name in embedChoices()" :key="name" :value="name" :selected="name === embedCollection()">{{ name }}</option>
+      </select>
+    </div>
+    <p :if="issued().type === 'search' && !embedCollection()" class="mt-4 text-fg-muted text-xs">Replace YOUR_COLLECTION with the name of a collection this key can search.</p>
     <div :if="issued().type === 'search'" class="overflow-hidden mt-4 text-code-fg bg-code-panel border border-code-edge rounded-control">
       <div class="flex gap-2 items-center justify-between px-3 py-2 bg-code-bar border-b border-code-line">
         <span class="font-mono text-[11px] text-code-soft">Drop-in &lt;searchhq-search&gt; Web Component</span>
