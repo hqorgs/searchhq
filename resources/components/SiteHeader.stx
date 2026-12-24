@@ -12,7 +12,7 @@ import { marketingLinks } from '~/resources/data/navigation'
 
 export const label = $props.label || ''
 export const active = $props.active || ''
-export const links = marketingLinks.map(link => ({ ...link, current: active !== '' && link.href === active }))
+export const links = marketingLinks.map(link => ({ ...link, current: active !== '' && (link.section ?? link.href) === active }))
 export const featuresCurrent = active === '/features'
 export const featureFamilies = families
 </script>

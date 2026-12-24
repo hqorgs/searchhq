@@ -8,6 +8,8 @@ export interface NavLink {
   /** Shown in the header's bar only from 1280 px; narrower, it is behind the menu button. */
   wide?: boolean
   href: string
+  /** The pages that mark this link as current, when they are more than its own. */
+  section?: string
   icon?: string
   external?: boolean
   /** The permission the page behind it needs (config/searchhq.ts `teamPermissions`). */
@@ -24,7 +26,7 @@ export const marketingLinks: NavLink[] = [
   { label: 'Benchmarks', href: '/benchmarks' },
   { label: 'Demo', href: '/demo' },
   { label: 'Docs', href: '/docs' },
-  { label: 'Compare', href: '/compare/typesense', wide: true },
+  { label: 'Compare', href: '/compare/typesense', section: '/compare', wide: true },
   { label: 'Migrate', href: '/migrate', wide: true },
 ]
 
@@ -55,7 +57,7 @@ export const footerGroups: NavGroup[] = [
       { label: 'Migration guides', href: '/migrate' },
       { label: 'From Typesense', href: '/migrate/typesense' },
       { label: 'From Meilisearch', href: '/migrate/meilisearch' },
-      { label: 'BYOC cloud provisioning', href: '/docs/byoc-cloud-provisioning' },
+      { label: 'Clusters in your cloud', href: '/docs/byoc-cloud-provisioning' },
       { label: 'Run it yourself', href: '/docs/pantry-and-cli' },
     ],
   },

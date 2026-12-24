@@ -7,6 +7,7 @@
  * detailed design comparison, honest trade-offs, and link to reproducible
  * head-to-head benchmarks.
  */
+import { benchmarkRun } from '~/resources/data/benchmarks'
 import { engines, findEngine } from '~/resources/data/engines'
 
 const engine = findEngine(String(params.engine ?? ''))
@@ -47,7 +48,7 @@ const allEngines = engines
       <h1 id="compare-title" class="font-bold text-4xl text-fg tracking-tight sm:text-5xl site-balance">SearchHQ vs {{ name }}</h1>
       <p class="mt-4 max-w-2xl font-medium text-fg text-xl site-balance">{{ comparison.tagline }}</p>
       <p class="mt-3 max-w-2xl leading-relaxed text-fg-muted text-lg">{{ comparison.body }}</p>
-      <div class="mt-6"><StatusNote text="Available now · Drop-in {{ name }}-compatible API on open-source zig-search + BYOC cloud clusters." /></div>
+      <div class="mt-6"><StatusNote text="The {{ name }}-compatible API is available now, on the free shared pool or your own zig-search." /></div>
       <div class="flex flex-wrap gap-3 mt-7">
         <a href="/migrate/{{ engine.id }}" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 shadow-sm transition-colors active:translate-y-px">
           <span>Migrate from {{ name }}</span>
@@ -113,7 +114,7 @@ const allEngines = engines
                   Multi-writer Raft quorum and in-place multi-language stemming
                 </li>
                 <li class="p-3 text-zinc-300 bg-white/5 border border-white/10 rounded-control">
-                  Drop-in {{ name }} API · Bun FFI embedded mode · BYOC cloud with no markup
+                  {{ name }}-compatible API, an embeddable library, and clusters in your own cloud
                 </li>
               </ul>
             </div>
@@ -215,8 +216,8 @@ const allEngines = engines
   <section class="mx-auto pt-12 px-4 sm:pt-16 sm:px-6 max-w-6xl" aria-labelledby="numbers-title">
     <div class="grid gap-6 items-center lg:grid-cols-12 p-6 sm:p-8 bg-panel border border-line rounded-panel" data-benchmarks="reproducible">
       <div class="lg:col-span-7">
-        <h2 id="numbers-title" class="font-semibold text-2xl text-fg tracking-tight">Inspect the live benchmarks yourself</h2>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">We keep unverified marketing numbers off comparison tables. Our open-source head-to-head harness loads the exact same corpus into {{ name }} and zig-search and publishes resident memory, import throughput, disk usage and query latency on our benchmarks page.</p>
+        <h2 id="numbers-title" class="font-semibold text-2xl text-fg tracking-tight">Run the benchmark yourself</h2>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">This page compares designs, not numbers. The recorded run on our benchmarks page compares zig-search with Typesense on the same data and machine{{ engine.id === 'meilisearch' ? '; Meilisearch is not in that run yet' : '' }}. The harness is open source, so you can repeat it on your own data.</p>
         <div class="flex flex-wrap gap-3 mt-5">
           <a href="/benchmarks" class="inline-flex gap-2 items-center px-4 py-2.5 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control transition-colors">
             <span>View benchmarks</span>
@@ -226,7 +227,7 @@ const allEngines = engines
         </div>
       </div>
       <div class="lg:col-span-5 min-w-0">
-        <CodeSample label="Run locally" code="bun run scripts/bench-head-to-head.ts --engines zig-search,typesense,meilisearch" />
+        <CodeSample label="In a zig-search checkout" :code="benchmarkRun.command" />
       </div>
     </div>
   </section>

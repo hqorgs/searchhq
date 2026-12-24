@@ -182,7 +182,7 @@ export const engines: Engine[] = [
         {
           topic: 'Hosting and pricing model',
           theirs: 'Self-hosted or managed Typesense Cloud billed per node RAM and bandwidth.',
-          ours: 'Free shared pool for small apps, or flat Forge-style monthly subscription provisioning tuned clusters directly into your own AWS, Hetzner, GCP or DigitalOcean account with zero compute markup.',
+          ours: 'Free shared pool for small apps, then a monthly plan. Dedicated clusters run in your own AWS, Hetzner, Google Cloud or DigitalOcean account: SearchHQ charges a fee per node-hour, and your provider bills you for the servers.',
         },
       ],
       ahead: [
@@ -194,7 +194,7 @@ export const engines: Engine[] = [
       reasons: [
         { title: 'Your index has outgrown the RAM you want to pay for', body: 'An in-memory index dictates the size of every node. An on-disk memory-mapped index lets the OS page cache hold only what is hot.' },
         { title: 'You publish full dataset releases beside live traffic', body: 'Immutable disk segments let you build the next version alongside the live collection and swap the alias atomically without doubling RAM.' },
-        { title: 'You want your own cloud bill with zero markup', body: 'SearchHQ provisions kernel-tuned clusters directly into your AWS, Hetzner, GCP or DigitalOcean account via ts-cloud while keeping your existing Typesense SDK.' },
+        { title: 'You want search in your own cloud account', body: 'SearchHQ plans a tuned cluster for AWS, Hetzner, Google Cloud or DigitalOcean. You run it, your provider bills you for it, and your Typesense client stays.' },
       ],
     },
     migration: {
@@ -233,7 +233,7 @@ export const engines: Engine[] = [
       differences: [
         'Vectors must be sent by the client. Fields that Typesense auto-embeds need their vectors computed before import.',
         'Built-in stemming covers English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch; other locales fall back to case and accent folding.',
-        'Dedicated clusters support both multi-writer Raft quorum (three or five voters) and single-writer segment-shipping read replicas provisioned via ts-cloud.',
+        'The shared pool is one service we run. For your own replicas or a Raft quorum (three or five voters), run zig-search yourself or on a dedicated cluster.',
         'Endpoints outside the covered list above are not implemented in the compatibility layer yet.',
       ],
     },
@@ -356,7 +356,7 @@ const client = new Meilisearch({
         {
           topic: 'Hosting and pricing model',
           theirs: 'Self-hosted or Meilisearch Cloud billed by document and search tiers.',
-          ours: 'Free shared pool for small apps, or flat Forge-style monthly subscription provisioning tuned clusters directly into your own AWS, Hetzner, GCP or DigitalOcean account with zero compute markup.',
+          ours: 'Free shared pool for small apps, then a monthly plan. Dedicated clusters run in your own AWS, Hetzner, Google Cloud or DigitalOcean account: SearchHQ charges a fee per node-hour, and your provider bills you for the servers.',
         },
       ],
       ahead: [
@@ -367,8 +367,8 @@ const client = new Meilisearch({
       ],
       reasons: [
         { title: 'You rebuild large indexes or write concurrently', body: 'Immutable segments and per-collection WALs avoid global serial write queues, and whole-index swaps happen atomically on disk.' },
-        { title: 'You need built-in multi-AZ Raft high availability', body: 'Provision three- or five-node Raft quorum clusters directly into your own AWS, Hetzner, GCP or DigitalOcean account with automatic leader election and write forwarding.' },
-        { title: 'You want embedded search or zero cloud markup', body: 'Run zig-search in-process via Bun FFI with no daemon at all, or deploy tuned BYOC clusters under a flat monthly SearchHQ subscription.' },
+        { title: 'You need high availability built in', body: 'Three or five nodes form a Raft quorum with automatic leader election, and any of them accepts writes. It is part of the open-source engine.' },
+        { title: 'You want search inside your own process', body: 'zig-search is also a library: run it from Zig, C or Bun with no server at all, on the same index format the server uses.' },
       ],
     },
     migration: {
