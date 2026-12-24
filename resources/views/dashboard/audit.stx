@@ -33,6 +33,7 @@ defineClientPayload({ families, pageSize, auditors })
 </script>
 
 <script client>
+import { newestOnly } from '~/resources/functions/newestOnly'
 interface TeamContext {
   team: { id: number, name: string }
   role: string
@@ -74,6 +75,7 @@ const actors = state<Actor[]>([])
 const entries = state<Entry[]>([])
 const nextBefore = state<number | null>(null)
 const listBusy = state(false)
+const turn = newestOnly()
 const listError = state('')
 
 const routeInfo = useRoute()
@@ -206,8 +208,10 @@ function refuse(data: any): void {
 }
 
 async function loadEntries(more: boolean): Promise<void> {
-  if (listBusy())
+  // Asking for more while a list loads would add to one about to be replaced.
+  if (more && listBusy())
     return
+  const current = turn()
   listBusy.set(true)
   listError.set('')
   try {
@@ -215,6 +219,8 @@ async function loadEntries(more: boolean): Promise<void> {
     if (more && nextBefore() !== null)
       extra.before = String(nextBefore())
     const { status, data } = await call(`/api/audit-log?${query(extra)}`)
+    if (!current())
+      return
     if (status === 403) {
       refuse(data)
       return
@@ -230,7 +236,8 @@ async function loadEntries(more: boolean): Promise<void> {
     nextBefore.set(data.next_before ?? null)
   }
   finally {
-    listBusy.set(false)
+    if (current())
+      listBusy.set(false)
   }
 }
 

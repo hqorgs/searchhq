@@ -67,7 +67,7 @@ function json(value: unknown): any {
 /**
  * A page of the team's log, newest first.
  *
- * - `actor`: a user id, or `system` for jobs
+ * - `actor`: a user id, or `system` for what no person did: jobs, and what sign-up set up
  * - `action`: `api_key.rotated`, or `api_key.*` for every key action
  * - `target`: `ApiKey` or `ApiKey:42`
  * - `from` / `to`: dates, inclusive
@@ -82,7 +82,7 @@ export async function listAuditLog(teamId: number, filters: AuditFilters): Promi
 
   if (present(filters.actor)) {
     query = String(filters.actor) === 'system'
-      ? query.where('causer', '=', 'system')
+      ? query.where('user_id', 'is', null)
       : query.where('user_id', '=', positiveInt(filters.actor, 'actor'))
   }
   if (present(filters.action)) {
