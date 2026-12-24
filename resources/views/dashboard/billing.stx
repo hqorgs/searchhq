@@ -6,10 +6,13 @@ const navActive = '/dashboard/billing'
 </script>
 
 <script client>
+import type { Invoice } from '~/resources/functions/invoiceCsv'
+import { invoiceCsvHref } from '~/resources/functions/invoiceCsv'
 import { day } from '~/resources/functions/time'
-import { responseMessage, sendSettingsRequest, settingsApi, toLogin } from '../../components/SettingsApi'
+import { projectPath } from '../../components/ProjectPage'
+import { responseMessage, roleSentence, sendSettingsRequest, settingsApi, toLogin } from '../../components/SettingsApi'
 
-interface PlanSpec { id: string, name: string, comingSoon?: boolean, monthlyCents: number, maxCollections: number, maxDocuments: number, searchesPerSecond: number, includedSearches: number, allowOverage: boolean, features?: string[] }
+interface PlanSpec { id: string, name: string, comingSoon?: boolean, monthlyCents: number, maxProjects?: number, maxCollections: number, maxDocuments: number, searchesPerSecond: number, includedSearches: number, allowOverage: boolean, overageCentsPer100k?: number, features?: string[] }
 interface BillingSummary {
   plan: PlanSpec
   nextPlan: PlanSpec | null
@@ -27,7 +30,8 @@ interface BillingSummary {
   }
   availablePlans: PlanSpec[]
 }
-interface ClosedInvoice { id: string, status: string, periodStart: string, totalCents: number, lineItems: Array<{ description: string, quantity: number, unit: string, amountCents: number }> }
+interface ClosedInvoice extends Invoice { status: string }
+interface ProjectUsage { uuid: string, name: string, documents: number, maxDocuments: number, collections: number, maxCollections: number }
 
 const view = state('loading')
 const pageError = state('')
@@ -38,6 +42,13 @@ const switching = state<PlanSpec | null>(null)
 const permissions = state<Record<string, boolean>>({})
 const billing = state<BillingSummary | null>(null)
 const pastInvoices = state<ClosedInvoice[]>([])
+const invoicesError = state('')
+/** The past period whose items are shown. */
+const openInvoice = state('')
+/** How full each project is, for a role that may see projects. The plan's limits are for each of them. */
+const MOST_PROJECTS = 10
+const projectUsage = state<ProjectUsage[]>([])
+const projectTotal = state(0)
 const role = state('')
 // For the markup shown once it is loaded. A template is read by the browser,
 // which knows no TypeScript: `billing()!` there renders nothing.
@@ -58,6 +69,18 @@ const canManage = (): boolean => permissions()['billing.manage'] === true
 const canSwitchTo = (tier: PlanSpec): boolean => tier.id === billing()?.plan.id ? billing()?.nextPlan !== null : tier.monthlyCents === 0 && tier.id !== billing()?.nextPlan?.id
 // A spend cap is a plan feature (`spend_caps`): only a plan with overage can spend.
 const canCap = (): boolean => canManage() && (billing()?.plan.features ?? []).includes('spend_caps')
+
+/** A plan's limits, as the pricing page lists them. */
+function planRows(tier: PlanSpec): Array<{ label: string, value: string }> {
+  return [
+    { label: 'Searches a month', value: tier.includedSearches.toLocaleString() },
+    { label: 'Past them', value: tier.allowOverage && tier.overageCentsPer100k ? `${money(tier.overageCentsPer100k)} per 100k` : 'Never billed' },
+    ...(tier.maxProjects ? [{ label: 'Projects', value: tier.maxProjects.toLocaleString() }] : []),
+    { label: 'Documents, each project', value: tier.maxDocuments.toLocaleString() },
+    { label: 'Collections, each project', value: tier.maxCollections.toLocaleString() },
+    { label: 'Searches a second', value: tier.searchesPerSecond.toLocaleString() },
+  ]
+}
 
 function send(request: Parameters<typeof sendSettingsRequest>[0]) {
   return sendSettingsRequest(request, { onUnauthorized: toLogin(routeInfo, navigate) })
@@ -114,9 +137,35 @@ async function load(): Promise<void> {
   }
   billing.set(res.data.data)
   capDollars.set(res.data.data.spendCapCents === null ? '' : String(res.data.data.spendCapCents / 100))
-  const invoices = await send({ method: 'GET', path: '/api/billing/invoices' })
-  pastInvoices.set(invoices.status === 200 && Array.isArray(invoices.data?.data) ? invoices.data.data.filter((invoice: ClosedInvoice) => invoice.status === 'closed') : [])
   view.set('ready')
+  await Promise.all([loadInvoices(), loadProjectUsage()])
+}
+
+async function loadInvoices(): Promise<void> {
+  invoicesError.set('')
+  const { status, data } = await send({ method: 'GET', path: '/api/billing/invoices' })
+  if (status !== 200 || !Array.isArray(data?.data)) {
+    invoicesError.set(responseMessage(data, 'Your past invoices could not be loaded.'))
+    return
+  }
+  pastInvoices.set(data.data.filter((invoice: ClosedInvoice) => invoice.status === 'closed'))
+}
+
+/** A project whose numbers cannot be read is left out: Analytics says why. */
+async function loadProjectUsage(): Promise<void> {
+  if (permissions()['projects.view'] !== true)
+    return
+  const { status, data } = await send({ method: 'GET', path: '/api/projects' })
+  if (status !== 200 || !Array.isArray(data?.data))
+    return
+  projectTotal.set(data.data.length)
+  const rows = await Promise.all(data.data.slice(0, MOST_PROJECTS).map(async (project: { uuid: string, name: string }) => {
+    const pool = (await send({ method: 'GET', path: projectPath(project.uuid, 'pool') })).data?.data
+    return pool?.counts && pool?.quotas
+      ? [{ uuid: project.uuid, name: project.name, documents: Number(pool.counts.documents), maxDocuments: Number(pool.quotas.maxDocuments), collections: Number(pool.counts.collections), maxCollections: Number(pool.quotas.maxCollections) }]
+      : []
+  }))
+  projectUsage.set(rows.flat())
 }
 
 /** What the switch being asked about does, before anybody agrees to it. */
@@ -191,7 +240,7 @@ load()
 <div :if="view() === 'error'" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
 <div :if="view() === 'denied'" class="mt-6 p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-billing="denied" data-requires="billing.view">
   <p>Billing is for the team's owners, admins and billing members.</p>
-  <p class="mt-1 text-fg-muted">You are {{ role() === 'admin' || role() === 'owner' ? 'an' : 'a' }} {{ role() }} of this team. <a href="/dashboard/members" class="text-link underline underline-offset-4 hover:text-link-hover">See what each role can do</a>.</p>
+  <p class="mt-1 text-fg-muted">You are {{ roleSentence(role()) }} of this team. <a href="/dashboard/members" class="text-link underline underline-offset-4 hover:text-link-hover">See what each role can do</a>.</p>
 </div>
 
 <div :if="view() === 'ready' && billing()" class="flex flex-col gap-6 mt-6">
@@ -240,13 +289,40 @@ load()
             <span :if="tier.comingSoon && !summary().paidTiersEnabled" data-tier-status="coming-soon"><Badge size="sm" variant="warning">Coming soon</Badge></span>
           </div>
           <p class="mt-1 font-semibold text-fg text-lg">{{ tier.comingSoon && !summary().paidTiersEnabled ? 'Coming soon' : `${money(tier.monthlyCents)}/mo` }}</p>
-          <p class="mt-2 text-fg-muted text-xs">{{ tier.maxDocuments.toLocaleString() }} docs · {{ tier.searchesPerSecond }} qps</p>
+          <dl class="flex flex-col gap-1 mt-3 text-xs">
+            <div :for="row in planRows(tier)" :key="row.label" class="flex gap-2 justify-between">
+              <dt class="text-fg-muted">{{ row.label }}</dt>
+              <dd class="text-fg text-right">{{ row.value }}</dd>
+            </div>
+          </dl>
         </div>
         <button :if="canManage()" type="button" :disabled="busy() || !canSwitchTo(tier)" @click="switching.set(tier)" class="mt-4 px-3 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid rounded-control disabled:opacity-50">
           {{ switchLabel(tier) }}
         </button>
       </div>
     </div>
+  </section>
+
+  <section :if="projectUsage().length > 0" class="p-5 bg-panel border border-line rounded-panel" data-billing="projects">
+    <h2 class="font-semibold text-fg text-sm">What your projects hold</h2>
+    <p class="mt-1 text-fg-muted text-xs">The plan's documents and collections are for each project.</p>
+    <table class="mt-3 w-full text-sm">
+      <thead class="text-fg-muted text-left text-xs border-b border-line">
+        <tr>
+          <th scope="col" class="py-2 font-medium">Project</th>
+          <th scope="col" class="py-2 font-medium text-right">Documents</th>
+          <th scope="col" class="py-2 font-medium text-right">Collections</th>
+        </tr>
+      </thead>
+      <tbody class="divide-line divide-y">
+        <tr :for="project in projectUsage()" :key="project.uuid">
+          <td class="py-2.5 text-fg">{{ project.name }}</td>
+          <td class="py-2.5 text-fg text-right tabular-nums">{{ project.documents.toLocaleString() }} <span class="text-fg-muted">of {{ project.maxDocuments.toLocaleString() }}</span></td>
+          <td class="py-2.5 text-fg text-right tabular-nums">{{ project.collections.toLocaleString() }} <span class="text-fg-muted">of {{ project.maxCollections.toLocaleString() }}</span></td>
+        </tr>
+      </tbody>
+    </table>
+    <p :if="projectTotal() > MOST_PROJECTS" class="mt-3 text-fg-muted text-xs">Your {{ MOST_PROJECTS }} newest projects. <a href="/dashboard/analytics" class="text-link underline underline-offset-4 hover:text-link-hover">Analytics</a> shows the others.</p>
   </section>
 
   <p :if="canManage() && !canCap()" class="px-4 py-3 text-fg-muted text-sm bg-surface border border-line rounded-panel" data-billing="cap-gate">Spend caps start with Pool Starter, the first plan that bills overage. The {{ summary().plan.name }} plan stops at its search limit instead of charging.</p>
@@ -264,9 +340,9 @@ load()
     <table class="mt-3 w-full text-sm">
       <thead class="text-fg-muted text-left text-xs border-b border-line">
         <tr>
-          <th class="py-2 font-medium">Item</th>
-          <th class="py-2 font-medium text-right">Qty</th>
-          <th class="py-2 font-medium text-right">Amount</th>
+          <th scope="col" class="py-2 font-medium">Item</th>
+          <th scope="col" class="py-2 font-medium text-right">Qty</th>
+          <th scope="col" class="py-2 font-medium text-right">Amount</th>
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
@@ -279,22 +355,43 @@ load()
     </table>
   </section>
 
-  <section :if="pastInvoices().length > 0" class="p-5 bg-panel border border-line rounded-panel" data-billing="past-invoices">
+  <section :if="pastInvoices().length > 0 || invoicesError()" class="p-5 bg-panel border border-line rounded-panel" data-billing="past-invoices">
     <h2 class="font-semibold text-fg text-sm">Past periods</h2>
-    <table class="mt-3 w-full text-sm">
-      <thead class="text-fg-muted text-left text-xs border-b border-line">
-        <tr>
-          <th class="py-2 font-medium">Month</th>
-          <th class="py-2 font-medium text-right">Total</th>
-        </tr>
-      </thead>
-      <tbody class="divide-line divide-y">
-        <tr :for="invoice in pastInvoices()" :key="invoice.id">
-          <td class="py-2.5 text-fg">{{ monthOf(invoice.periodStart) }}</td>
-          <td class="py-2.5 font-mono text-fg text-right">{{ money(invoice.totalCents) }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <div :if="invoicesError()" class="mt-3 text-sm">
+      <p role="alert" class="text-danger">{{ invoicesError() }}</p>
+      <button type="button" @click="loadInvoices()" class="mt-1 text-link underline underline-offset-4 hover:text-link-hover">Try again</button>
+    </div>
+    <ul :if="pastInvoices().length > 0" class="mt-3 divide-line divide-y">
+      <li :for="invoice in pastInvoices()" :key="invoice.id" class="py-2.5 text-sm">
+        <div class="flex flex-wrap gap-3 items-center justify-between">
+          <span class="text-fg">{{ monthOf(invoice.periodStart) }}</span>
+          <span class="flex gap-4 items-center">
+            <span class="font-mono text-fg">{{ money(invoice.totalCents) }}</span>
+            <button type="button" @click="openInvoice.set(openInvoice() === invoice.id ? '' : invoice.id)" :aria-expanded="openInvoice() === invoice.id" :aria-controls="`invoice-${invoice.id}`" :aria-label="`Items of ${monthOf(invoice.periodStart)}`" class="text-link text-xs underline underline-offset-4 hover:text-link-hover">{{ openInvoice() === invoice.id ? 'Hide items' : 'Show items' }}</button>
+            <a :href="invoiceCsvHref(invoice)" :download="`searchhq-${invoice.periodStart.slice(0, 7)}.csv`" :aria-label="`Download ${monthOf(invoice.periodStart)} as CSV`" class="text-link text-xs underline underline-offset-4 hover:text-link-hover">CSV</a>
+          </span>
+        </div>
+        <div :id="`invoice-${invoice.id}`" :show="openInvoice() === invoice.id" class="mt-2">
+          <p :if="invoice.lineItems.length === 0" class="text-fg-muted text-xs">Nothing was billed.</p>
+          <table :if="invoice.lineItems.length > 0" class="w-full text-xs">
+            <thead class="text-fg-muted text-left">
+              <tr>
+                <th scope="col" class="py-1 font-medium">Item</th>
+                <th scope="col" class="py-1 font-medium text-right">Qty</th>
+                <th scope="col" class="py-1 font-medium text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for="(line, index) in invoice.lineItems" :key="index">
+                <td class="py-1 text-fg">{{ line.description }}</td>
+                <td class="py-1 text-fg-muted text-right">{{ line.quantity.toLocaleString() }} {{ line.unit }}</td>
+                <td class="py-1 font-mono text-fg text-right">{{ money(line.amountCents) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </li>
+    </ul>
   </section>
 </div>
 

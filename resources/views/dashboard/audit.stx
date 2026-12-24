@@ -35,8 +35,10 @@ defineClientPayload({ families, pageSize, auditors })
 </script>
 
 <script client>
-import { apiCaller, responseMessage, toLogin } from '../../components/SettingsApi'
+import { apiCaller, responseMessage, roleSentence, toLogin } from '../../components/SettingsApi'
 import { newestOnly } from '~/resources/functions/newestOnly'
+import { dateField, dayEdge, timeZone } from '~/resources/functions/time'
+
 interface TeamContext {
   team: { id: number, name: string }
   role: string
@@ -61,6 +63,7 @@ interface Actor {
   email: string | null
 }
 
+/** `from` and `to` are days where the reader is, as the address keeps them. */
 interface Filters {
   actor: string
   action: string
@@ -102,6 +105,12 @@ function query(extra: Record<string, string> = {}): string {
       params.set(key, value)
   }
   return params.toString()
+}
+
+/** The same filters as the API reads them: the first and last moment of the reader's days, not of UTC's. */
+function apiQuery(extra: Record<string, string> = {}): string {
+  const { from, to } = filters()
+  return query({ ...(from && { from: dayEdge(from, 'start') || from }), ...(to && { to: dayEdge(to, 'end') || to }), ...extra })
 }
 
 const filtered = (): boolean => Object.values(filters()).some(Boolean)
@@ -201,7 +210,7 @@ async function loadEntries(more: boolean): Promise<void> {
     const extra: Record<string, string> = { limit: String(pageSize) }
     if (more && nextBefore() !== null)
       extra.before = String(nextBefore())
-    const { status, data } = await call(`/api/audit-log?${query(extra)}`)
+    const { status, data } = await call(`/api/audit-log?${apiQuery(extra)}`)
     if (!current())
       return
     if (status === 403) {
@@ -238,16 +247,11 @@ function setFilter(field: keyof Filters, event: Event): void {
   applyFilters()
 }
 
-function localDay(value: Date | string): string {
-  const date = new Date(value)
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-}
-
 function pickRange(detail: { start: Date | string | null, end: Date | string | null } | null): void {
   if (!detail || !detail.start || !detail.end)
     filters.set({ ...filters(), from: '', to: '' })
   else
-    filters.set({ ...filters(), from: localDay(detail.start), to: localDay(detail.end) })
+    filters.set({ ...filters(), from: dateField(new Date(detail.start)), to: dateField(new Date(detail.end)) })
   applyFilters()
 }
 
@@ -267,7 +271,7 @@ load()
 <div :if="view() === 'error'" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
 <div :if="view() === 'denied'" class="p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-audit="denied" data-requires="audit.view">
   <p>Only the team's {{ auditors }} see the audit log.</p>
-  <p class="mt-1 text-fg-muted">You are {{ context()?.role === 'admin' || context()?.role === 'owner' ? 'an' : 'a' }} {{ context()?.role }} of {{ context()?.team.name }}. <a href="/dashboard/members" class="text-link underline underline-offset-4 hover:text-link-hover">See what each role can do</a>.</p>
+  <p class="mt-1 text-fg-muted">You are {{ roleSentence(context()?.role) }} of {{ context()?.team.name }}. <a href="/dashboard/members" class="text-link underline underline-offset-4 hover:text-link-hover">See what each role can do</a>.</p>
 </div>
 <div :if="view() === 'forbidden'" class="p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-audit="forbidden">
   <p>{{ forbidden().message }}</p>
@@ -292,7 +296,7 @@ load()
         </select>
       </div>
       <div>
-        <span class="block mb-1.5 font-medium text-fg-muted text-xs">Dates (UTC)</span>
+        <span class="block mb-1.5 font-medium text-fg-muted text-xs">Dates ({{ timeZone() }})</span>
         <div class="flex gap-2 items-center" data-audit="date-filter">
           <DateRangePicker placeholder="Any date" @change="pickRange($event)" />
           <span :if="filters().from && filters().to" class="text-fg-muted text-xs">{{ filters().from }} to {{ filters().to }}</span>
@@ -300,7 +304,7 @@ load()
       </div>
       <button :if="filtered()" type="button" @click="clearFilters()" class="px-3 py-2 text-link text-sm underline underline-offset-4 hover:text-link-hover">Clear filters</button>
     </div>
-    <a :href="`/api/audit-log/export?${query()}`" download class="px-3 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control" data-audit="export">{{ filtered() ? 'Export these entries' : 'Export CSV' }}</a>
+    <a :href="`/api/audit-log/export?${apiQuery()}`" download class="px-3 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control" data-audit="export">{{ filtered() ? 'Export these entries' : 'Export CSV' }}</a>
   </div>
   <p class="mt-2 text-fg-muted text-xs">Nobody can change or delete an entry.</p>
 
@@ -316,7 +320,7 @@ load()
       <table class="w-full text-sm">
         <thead class="text-fg-muted text-left text-xs">
           <tr class="border-b border-line">
-            <th scope="col" class="px-4 py-3 font-medium">When</th>
+            <th scope="col" class="px-4 py-3 font-medium">When ({{ timeZone() }})</th>
             <th scope="col" class="px-4 py-3 font-medium">Actor</th>
             <th scope="col" class="px-4 py-3 font-medium">Action</th>
             <th scope="col" class="px-4 py-3 font-medium">Target</th>

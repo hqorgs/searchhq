@@ -3,7 +3,10 @@
  * The dashboard overview: the team, its projects and their active keys, and
  * the clusters it has planned.
  *
- * It reads `/api/team`, `/api/projects` and `/api/clusters` (routes/api.ts). A role without `projects.view` sees the team alone.
+ * It reads `/api/team`, `/api/projects`, `/api/clusters` and the usage in
+ * `/api/desktop/overview` (routes/api.ts). A role without `projects.view` sees
+ * the team and its usage alone. Until a first search has been made, it lists
+ * the steps to it, from what the team already has.
  */
 import searchhq from '~/config/searchhq'
 
@@ -17,7 +20,8 @@ defineClientPayload({ maxKeys })
 </script>
 
 <script client>
-import { responseMessage, roleLabel, sendSettingsRequest, settingsApi, toLogin } from '../../components/SettingsApi'
+import { projectPath } from '../../components/ProjectPage'
+import { emailUnverified, responseMessage, roleSentence, sendSettingsRequest, settingsApi, toLogin } from '../../components/SettingsApi'
 
 interface TeamContext {
   team: { id: number, name: string, default_project: string | null }
@@ -42,6 +46,17 @@ const projects = state<ProjectRow[]>([])
 // null: not known, because the request failed.
 const clusterSummary = state<{ total: number, raft: number } | null>(null)
 const projectsError = state('')
+const usage = state<{ searches: number, includedSearches: number } | null>(null)
+const alerts = state<Array<{ id: string, severity: 'warning' | 'critical', subject: string, message: string }>>([])
+const usagePercent = derived(() => {
+  const now = usage()
+  return now?.includedSearches ? Math.min(100, Math.round((now.searches / now.includedSearches) * 100)) : 0
+})
+const unverified = state(false)
+/** What the project the steps are about holds. Null while it is not known. */
+const holds = state<{ collections: number, documents: number } | null>(null)
+/** Whether it was searched lately. Null while it is not known. */
+const searched = state<boolean | null>(null)
 
 const routeInfo = useRoute()
 
@@ -56,6 +71,35 @@ const projectCount = (): string => projectsError() ? 'Unknown' : String(projects
 const allKeys = (): string => projectsError() ? 'Unknown' : String(projects().reduce((sum, row) => sum + keyTotal(row), 0))
 const canPlanClusters = (): boolean => can('clusters.manage') && context().plan.features.includes('byoc_clusters')
 
+/** The project the steps are about: the team's default, or its first. */
+const firstProject = (): ProjectRow | undefined => projects().find(row => row.uuid === context().team.default_project) ?? projects()[0]
+
+interface Step { label: string, href: string, done: boolean }
+/** The way to a first search. Shown to those who can walk it, until it is done. */
+const steps = derived<Step[]>(() => {
+  const project = firstProject()
+  if (!can('projects.manage') || projectsError() || (project && (!holds() || searched() === null)))
+    return []
+  const list: Step[] = [
+    { label: 'Verify your email address', href: '/email/verify', done: !unverified() },
+    { label: 'Create a project', href: '/dashboard/projects', done: project !== undefined },
+    { label: 'Create a collection', href: '/dashboard/collections', done: (holds()?.collections ?? 0) > 0 },
+    { label: 'Add documents', href: '/dashboard/collections', done: (holds()?.documents ?? 0) > 0 },
+    { label: 'Create an API key', href: `/dashboard/keys${project ? `?project=${encodeURIComponent(project.uuid)}` : ''}`, done: project?.keys !== undefined && keyTotal(project) > 0 },
+    { label: 'Run a search', href: '/dashboard/playground', done: searched() === true },
+  ]
+  return list.every(step => step.done) ? [] : list
+})
+const nextStep = derived(() => steps().find(step => !step.done))
+
+async function loadUsage(): Promise<void> {
+  const { status, data } = await send({ method: 'GET', path: '/api/desktop/overview' })
+  if (status !== 200 || !data?.data)
+    return
+  usage.set(data.data.usage)
+  alerts.set(data.data.alerts)
+}
+
 async function load(): Promise<void> {
   const team = await send(settingsApi.teamContext())
   if (team.status === 403) {
@@ -69,6 +113,7 @@ async function load(): Promise<void> {
     return
   }
   context.set(team.data.data)
+  const more = Promise.all([loadUsage(), emailUnverified(send).then(waiting => unverified.set(waiting))])
   if (can('projects.view')) {
     const [list, clist] = await Promise.all([
       send({ method: 'GET', path: '/api/projects' }),
@@ -88,7 +133,19 @@ async function load(): Promise<void> {
         raft: active.filter((c: any) => c.consensus?.mode === 'raft').length,
       })
     }
+    const project = firstProject()
+    if (project && can('projects.manage')) {
+      const [pool, traffic] = await Promise.all([
+        send({ method: 'GET', path: projectPath(project.uuid, 'pool') }),
+        send({ method: 'GET', path: `${projectPath(project.uuid, 'analytics')}?days=90` }),
+      ])
+      if (pool.status === 200 && pool.data?.data?.counts)
+        holds.set(pool.data.data.counts)
+      if (traffic.status === 200 && traffic.data?.data?.traffic)
+        searched.set(traffic.data.data.traffic.total > 0 || traffic.data.data.summary.totalSearches > 0)
+    }
   }
+  await more
   view.set('ready')
 }
 
@@ -104,7 +161,23 @@ load()
 <div :if="view() === 'forbidden'" class="mt-6 p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-overview="forbidden">{{ pageError() }}</div>
 
 <div :if="view() === 'ready'" class="flex flex-col">
-  <div class="flex flex-wrap gap-3 items-center justify-between mt-6 px-4 py-3 text-accent-soft-ink text-sm bg-accent-soft border border-line rounded-panel" role="note" data-status="ready" :if="can('projects.view')">
+  <div :for="alert in alerts()" :key="alert.id" :role="alert.severity === 'critical' ? 'alert' : 'status'" class="mt-6 px-4 py-3 text-sm border rounded-panel" :class="alert.severity === 'critical' ? 'text-danger-soft-ink bg-danger-soft border-danger-line' : 'text-warning-soft-ink bg-warning-soft border-warning'" data-overview="alert"><strong class="font-semibold">{{ alert.subject }}.</strong> {{ alert.message }}</div>
+  <div :if="unverified() && steps().length === 0 && can('projects.manage')" class="mt-6">
+    <VerifyEmailNotice reason="create projects and API keys, and add documents" />
+  </div>
+
+  <section :if="steps().length > 0" class="mt-6 p-5 bg-panel border border-line rounded-panel" data-overview="steps" aria-labelledby="steps-title">
+    <h2 id="steps-title" class="font-semibold text-base text-fg">Get to your first search</h2>
+    <ol class="flex flex-col gap-2 mt-3 text-sm">
+      <li :for="step in steps()" :key="step.label" class="flex gap-2.5 items-center">
+        <span class="shrink-0 size-4" :class="step.done ? 'text-success i-hugeicons-checkmark-circle-02' : 'text-fg-soft i-hugeicons-circle'" aria-hidden="true"></span>
+        <span :if="step.done" class="text-fg-muted">{{ step.label }}<span class="sr-only"> (done)</span></span>
+        <a :if="!step.done" :href="step.href" class="text-link underline underline-offset-4 hover:text-link-hover" :class="step.label === nextStep()?.label ? 'font-medium' : ''">{{ step.label }}</a>
+      </li>
+    </ol>
+  </section>
+
+  <div class="flex flex-wrap gap-3 items-center justify-between mt-6 px-4 py-3 text-accent-soft-ink text-sm bg-accent-soft border border-line rounded-panel" role="note" data-status="ready" :if="can('projects.view') && steps().length === 0">
     <p>Every project has its own namespace on the shared pool. Create a collection and try searches in the playground.<span :if="canPlanClusters()"> Your plan also includes <a href="/dashboard/clusters" class="underline underline-offset-4">planning dedicated clusters</a>.</span></p>
     <div class="flex gap-2">
       <a href="/dashboard/collections" class="px-3 py-1 font-medium text-fg text-xs bg-surface border border-line rounded-control">Collections</a>
@@ -116,7 +189,7 @@ load()
     <div class="p-5 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-sm">Team</dt>
       <dd class="mt-1 font-semibold text-fg text-xl truncate">{{ context().team.name }}</dd>
-      <dd class="mt-1 text-fg-muted text-xs">You are {{ roleLabel(context().role).toLowerCase() }}</dd>
+      <dd class="mt-1 text-fg-muted text-xs">You are {{ roleSentence(context().role) }}</dd>
     </div>
     <div :if="can('projects.view')" class="p-5 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-sm">Active projects</dt>
@@ -134,6 +207,17 @@ load()
       <dd class="mt-1 text-xs"><a href="/dashboard/clusters" class="text-link underline underline-offset-4 hover:text-link-hover">Manage clusters</a></dd>
     </div>
   </dl>
+
+  <div :if="usage()" class="mt-3 p-5 bg-panel border border-line rounded-panel" data-overview="usage">
+    <div class="flex flex-wrap gap-3 items-baseline justify-between text-sm">
+      <p class="text-fg-muted">Searches this month</p>
+      <p class="text-fg"><span class="font-semibold">{{ (usage()?.searches ?? 0).toLocaleString() }}</span> <span class="text-fg-muted">of {{ (usage()?.includedSearches ?? 0).toLocaleString() }} included ({{ usagePercent() }}%)</span></p>
+    </div>
+    <div class="overflow-hidden mt-2 h-1.5 w-full bg-surface rounded-pill" aria-hidden="true">
+      <div class="h-full rounded-pill" :class="usagePercent() >= 80 ? 'bg-warning' : 'bg-accent-solid'" :style="`width: ${usagePercent()}%`"></div>
+    </div>
+    <p :if="can('billing.view')" class="mt-2 text-xs"><a href="/dashboard/billing" class="text-link underline underline-offset-4 hover:text-link-hover">Plan and billing</a></p>
+  </div>
 
   <Section title="Projects" description="One per app or environment. Each has its own keys.">
     <div :if="!can('projects.view')" class="p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-requires="projects.view">Your role does not see the team's projects and keys.</div>

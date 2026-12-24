@@ -19,6 +19,12 @@ const notice = state('')
 const secret = state('')
 const removing = state<Webhook | null>(null)
 
+// A test is sent by the queue: ask for its result until it is there.
+const TEST_POLL_MS = 3000
+const TEST_WAIT_MS = 90_000
+let testTimer: ReturnType<typeof setTimeout> | undefined
+onDestroy(() => clearTimeout(testTimer))
+
 async function load(): Promise<void> {
   const { status, data } = await call(API)
   // Another role: the page itself says who may see the log.
@@ -53,6 +59,32 @@ async function change(path: string, method: 'POST' | 'DELETE', done: string, bod
   }
 }
 
+const finished = (id: string): Delivery[] => (webhooks().find(webhook => webhook.id === id)?.deliveries ?? []).filter(delivery => delivery.status === 'succeeded' || delivery.status === 'failed')
+
+async function sendTest(webhook: Webhook): Promise<void> {
+  clearTimeout(testTimer)
+  const before = new Set(finished(webhook.id).map(delivery => delivery.id))
+  if (!await change(`/${webhook.id}/test`, 'POST', 'Test queued. Its result shows here once it is sent.'))
+    return
+  const until = Date.now() + TEST_WAIT_MS
+  const check = async (): Promise<void> => {
+    const result = finished(webhook.id).find(delivery => !before.has(delivery.id))
+    if (result) {
+      notice.set(`Test to ${webhook.url} ${deliveryOutcome(result)}.`)
+      return
+    }
+    if (Date.now() > until) {
+      notice.set('The test has not been sent yet. Reload this page in a few minutes to see its result.')
+      return
+    }
+    testTimer = setTimeout(async () => {
+      await load()
+      await check()
+    }, TEST_POLL_MS)
+  }
+  await check()
+}
+
 async function add(event: Event): Promise<void> {
   event.preventDefault()
   const added = await change('', 'POST', 'Webhook added. New entries go there within about a minute.', { url: url().trim() })
@@ -77,10 +109,14 @@ async function remove(): Promise<void> {
 
 const OUTCOMES: Record<string, string> = { succeeded: 'delivered', failed: 'failed', pending: 'waiting', delivering: 'being sent' }
 
-function deliveryLine(delivery: Delivery): string {
+function deliveryOutcome(delivery: Delivery): string {
   const answer = delivery.status_code === null ? '' : `, answered ${delivery.status_code}`
+  return `${OUTCOMES[delivery.status] ?? delivery.status}${answer}`
+}
+
+function deliveryLine(delivery: Delivery): string {
   const attempt = delivery.attempt > 1 ? `, attempt ${delivery.attempt}` : ''
-  return `${delivery.event} ${OUTCOMES[delivery.status] ?? delivery.status}${answer}${attempt} · ${new Date(delivery.at).toLocaleString()}`
+  return `${delivery.event} ${deliveryOutcome(delivery)}${attempt} · ${new Date(delivery.at).toLocaleString()}`
 }
 
 load()
@@ -102,7 +138,7 @@ load()
         </div>
         <div class="flex flex-wrap gap-3 text-xs">
           <button :if="webhook.status === 'disabled'" type="button" :disabled="busy()" :aria-label="`Switch on ${webhook.url}`" @click="change(`/${webhook.id}/resume`, 'POST', 'Switched on again.')" class="text-link hover:text-link-hover">Switch on</button>
-          <button type="button" :disabled="busy()" :aria-label="`Send a test to ${webhook.url}`" @click="change(`/${webhook.id}/test`, 'POST', 'Test queued. Its result shows here once it is sent.')" class="text-link hover:text-link-hover">Send test</button>
+          <button type="button" :disabled="busy()" :aria-label="`Send a test to ${webhook.url}`" @click="sendTest(webhook)" class="text-link hover:text-link-hover">Send test</button>
           <button type="button" :disabled="busy()" :aria-label="`Rotate the secret of ${webhook.url}`" @click="rotate(webhook)" class="text-link hover:text-link-hover">Rotate secret</button>
           <button type="button" :disabled="busy()" :aria-label="`Delete ${webhook.url}`" @click="removing.set(webhook)" class="text-danger">Delete</button>
         </div>

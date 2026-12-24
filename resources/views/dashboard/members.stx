@@ -24,14 +24,14 @@ type Permission = keyof typeof searchhq.teamPermissions
 
 /** Each permission in plain words. Every key of `teamPermissions` needs one. */
 const permissionLabels: Record<Permission, string> = {
-  'projects.view': 'See projects, collections, analytics and clusters',
+  'projects.view': 'See projects, collections, documents, relevance rules, analytics and clusters',
   'keys.view': 'See API keys, by their hint (never the full key)',
-  'keys.manage': 'Create, change, rotate and revoke API keys',
-  'projects.manage': 'Create, rename, archive and restore projects',
+  'keys.manage': 'Create, change, rotate and revoke API keys, and search in the playground',
+  'projects.manage': 'Create, rename, archive and restore projects, and change everything in them: collections, documents, imports, synonyms and curations',
   'clusters.manage': 'Plan, resize, replace and delete dedicated clusters',
   'members.manage': 'Invite people, change roles and remove members',
-  'settings.manage': 'Rename the team and change its settings',
-  'audit.view': 'See the audit log',
+  'settings.manage': 'Rename the team, change its settings, and send its audit log to webhooks',
+  'audit.view': 'See and export the audit log',
   'billing.view': 'See the plan, usage and invoices',
   'billing.manage': 'Change the plan, spend caps and billing details',
 }
@@ -64,7 +64,7 @@ defineClientPayload({ roles, assignableRoles, roleAbilities, managersText })
 </script>
 
 <script client>
-import { apiCaller, responseMessage, toLogin } from '../../components/SettingsApi'
+import { apiCaller, responseMessage, roleSentence, toLogin } from '../../components/SettingsApi'
 import { day } from '~/resources/functions/time'
 
 interface TeamContext {
@@ -357,7 +357,7 @@ load()
 
   <div :if="peopleView() === 'refused'" class="mt-6 p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-members="view-only" data-requires="members.manage">
     <p>{{ peopleError() }}</p>
-    <p class="mt-1 text-fg-muted">You are {{ context()?.role === 'admin' || context()?.role === 'owner' ? 'an' : 'a' }} {{ context()?.role }} of {{ teamName() }}. The table below shows what each role can do.</p>
+    <p class="mt-1 text-fg-muted">You are {{ roleSentence(context()?.role) }} of {{ teamName() }}. The table below shows what each role can do.</p>
   </div>
 
   <div :if="can('members.manage') && peopleView() !== 'refused'" class="flex flex-col" data-requires="members.manage">
