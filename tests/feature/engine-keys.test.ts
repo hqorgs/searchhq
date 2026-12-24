@@ -1,15 +1,17 @@
 import type { EngineNode } from '../fixtures/engine'
 import type { Person } from '../fixtures/accounts'
-import { rmSync, writeFileSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { listApiKeys, revokeApiKey, updateApiKey } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
-import { db } from '@stacksjs/database'
+import { db, sqlDateTime } from '@stacksjs/database'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
+import PoolNamespace from '../../app/Models/PoolNamespace'
 import Project from '../../app/Models/Project'
+import { run } from '../../app/Billing/sql'
 import { syncPoolUsage } from '../../app/Billing/usage-sync'
 import { KEY_ACTIONS, projectOwner } from '../../app/Support/apiKeys'
 import { clearOpsAlerts, listRecentOpsAlerts } from '../../app/Support/opsAlerts'
@@ -101,6 +103,45 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
     expect(await search(other.key)).toBe(200)
   })
 
+  it('gives an admin key every collection task, and no way to copy the project or make keys', async () => {
+    const admin = (await make({ type: 'admin' })).key
+    const post = (path: string, body: unknown = {}) => call(admin, path, { method: 'POST', body: JSON.stringify(body) })
+    for (const path of ['/snapshots', '/dumps', '/operations/snapshot?snapshot_path=x', '/v1/collections/products/snapshot'])
+      expect([path, [401, 403, 404, 405].includes(await post(path))]).toEqual([path, true])
+    expect(existsSync(join(node.dataDir, '.snapshots'))).toBe(false)
+    expect(await call(admin, '/keys')).toBe(403)
+    expect(await post('/keys', { actions: ['*'], collections: ['*'] })).toBe(403)
+    for (const path of ['/tasks', '/stats', '/indexes', '/collections', '/aliases', '/synonym_sets', '/curation_sets', '/presets', '/stopwords', '/v1/collections'])
+      expect([path, await call(admin, path)]).toEqual([path, 200])
+  })
+
+  it('makes one successor of two rotations at once', async () => {
+    const { id } = await make({ type: 'search' })
+    const rotate = () => actingAs(alice).post(`${keysUrl()}/${id}/rotate`, {})
+    expect((await Promise.all([rotate(), rotate()])).map(res => res.status).sort()).toEqual([201, 409])
+  })
+
+  it('renews the life of a rotated key', async () => {
+    const day = 86_400_000
+    const { id } = await make({ type: 'search', expires_at: new Date(Date.now() + 30 * day).toISOString() })
+    run('UPDATE api_keys SET created_at = ?, expires_at = ? WHERE uuid = ?', [sqlDateTime(new Date(Date.now() - 88 * day)), sqlDateTime(new Date(Date.now() + 2 * day)), id])
+    const { data } = await (await actingAs(alice).post(`${keysUrl()}/${id}/rotate`, {})).json<any>()
+    expect(Math.round((Date.parse(data.expiresAt) - Date.now()) / day)).toBe(90)
+  })
+
+  it('refuses what it would otherwise ignore', async () => {
+    const status = async (body: Record<string, unknown>) => (await actingAs(alice).post(keysUrl(), { name: 'Key', type: 'search', ...body })).status
+    expect(await status({ collection: ['products'] })).toBe(422)
+    expect(await status({ expiresAt: '2030-01-01' })).toBe(422)
+    for (const expires_at of ['2031-02-31', ['2030-01-01'], '+275000-01-01', 'tomorrow', '2020-01-01'])
+      expect([expires_at, await status({ expires_at })]).toEqual([expires_at, 422])
+    expect(await status({ name: '\u200B' })).toBe(422)
+    expect(await status({ name: 'a\u0000b' })).toBe(422)
+    const { id } = await make({ type: 'search' })
+    expect((await actingAs(alice).patch(`${keysUrl()}/${id}`, { expires_at: '2030-01-01' })).status).toBe(409)
+    expect((await actingAs(alice).patch(`${keysUrl()}/${id}`, { name: 'Renamed', expires_at: null })).status).toBe(200)
+  })
+
   it('limits a key to its collections, by name or prefix', async () => {
     const named = (await make({ type: 'search', collections: ['products'] })).key
     expect([await search(named), await search(named, 'orders')]).toEqual([200, 403])
@@ -153,16 +194,18 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
     const kept = await make({ type: 'search' })
     const revoked = await make({ type: 'search' })
     const expired = await make({ type: 'search' })
-    const admin = await make({ type: 'admin' })
     const rows = await listApiKeys(projectOwner(Number(project.id)))
     const row = (uuid: string) => rows.find(key => key.uuid === uuid)!.id
     await revokeApiKey(row(revoked.id))
     await updateApiKey(row(expired.id), { expiresAt: new Date(Date.now() - 60_000) })
-    const minted = await fetch(`${node.url}/keys`, { method: 'POST', headers: { Authorization: `Bearer ${admin.key}` }, body: '{"value":"made-elsewhere","actions":["*"],"collections":["*"]}' })
-    expect(minted.status).toBe(201)
+    // One nobody made here, as a restored backup may hold.
+    const { namespace } = await PoolNamespace.where('project_id', Number(project.id)).first() as { namespace: string }
+    const made = await fetch(`${node.url}/v1/keys`, { method: 'POST', headers: { Authorization: `Bearer ${node.adminKey}` }, body: JSON.stringify({ namespace, role: 'admin' }) })
+    expect(made.status).toBe(201)
+    const elsewhere = (await made.json() as { key: string }).key
 
     expect(await reconcileEngineKeys(0)).toEqual({ dropped: 3, lost: 0, failed: 0 })
-    expect([await search(kept.key), await search(revoked.key), await search(expired.key), await search('made-elsewhere')]).toEqual([200, 401, 401, 401])
+    expect([await search(kept.key), await search(revoked.key), await search(expired.key), await search(elsewhere)]).toEqual([200, 401, 401, 401])
     expect(await reconcileEngineKeys(0)).toEqual({ dropped: 0, lost: 0, failed: 0 })
     // The namespace's own key still works.
     expect((await actingAs(alice).get(`/api/projects/${project.uuid}/collections`)).status).toBe(200)

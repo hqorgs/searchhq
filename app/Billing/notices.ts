@@ -107,7 +107,7 @@ export async function sendKeyExpiryNotice(to: string[], notice: { team: string, 
   await deliverNotice(to, {
     subject: keys.length === 1 ? `${team}: the API key ${first!.name} expires soon` : `${team}: ${keys.length} API keys of ${project} expire soon`,
     level: 'warning',
-    message: `${keys.map(key => `${key.name} stops working on ${when(key.expiresAt)}.`).join(' ')} Whatever uses ${keys.length === 1 ? 'it' : 'them'} to reach ${project} is refused from then on. Rotate ${keys.length === 1 ? 'the key' : 'the keys'}, or choose a later date, before that.`,
+    message: `${keys.map(key => `${key.name} stops working on ${when(key.expiresAt)}.`).join(' ')} Whatever uses ${keys.length === 1 ? 'it' : 'them'} to reach ${project} is refused from then on. Rotate ${keys.length === 1 ? 'the key' : 'the keys'} before that. The new one lasts as long as the old one did, unless you choose another date.`,
     actionUrl: siteUrl(`/dashboard/keys?project=${notice.projectUuid}`),
     actionLabel: 'Open API keys',
     footerNote: 'Sent to the people who manage this team\'s API keys.',

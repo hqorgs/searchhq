@@ -344,6 +344,13 @@ function expiryField(key: ApiKey | null): string {
   return expires ? dateField(expires) : ''
 }
 
+/** The day a rotated key ends unless another is chosen: it lives as long as the old one was made to. */
+function renewedField(key: ApiKey | null): string {
+  const expires = parseTime(key?.expiresAt)
+  const created = parseTime(key?.createdAt)
+  return expires && created ? dateField(new Date(Date.now() + expires.getTime() - created.getTime())) : expiryField(key)
+}
+
 const formOf = (key: ApiKey): KeyForm => ({ name: key.name, type: key.type, actions: [...key.actions], collections: key.collections.join('\n'), origins: key.allowedOrigins.join('\n'), ips: key.allowedIps.join('\n'), expires: expiryField(key) })
 
 function openForm(mode: 'create' | 'edit' | 'rotate', key: ApiKey | null, values: KeyForm): void {
@@ -359,7 +366,7 @@ const openEdit = (key: ApiKey): void => openForm('edit', key, formOf(key))
 /** Rotating starts from what the key may do now, with the default overlap chosen. */
 function openRotate(key: ApiKey): void {
   rotationOverlap.set(keyRules.overlapSeconds)
-  openForm('rotate', key, formOf(key))
+  openForm('rotate', key, { ...formOf(key), expires: renewedField(key) })
 }
 
 const FORM_TITLES = { create: 'Create key', edit: 'Edit key', rotate: 'Rotate key' }
@@ -430,8 +437,8 @@ async function saveKey(event: Event): Promise<void> {
       const body: Record<string, unknown> = rotate
         ? { ...rules, ...limits, overlap_seconds: rotationOverlap() }
         : { name: f.name.trim(), type: f.type, ...rules, ...limits }
-      // A rotation left as it is keeps the exact moment the current key stops.
-      if (f.expires !== (rotate ? expiryField(formKey()) : ''))
+      // A rotation left as it is gets the server's own choice, which is this one to the second.
+      if (f.expires !== (rotate ? renewedField(formKey()) : ''))
         body.expires_at = dayEdge(f.expires, 'end') || null
       const { status, data } = await call(rotate ? `${target}/rotate` : base, 'POST', body)
       if (status !== 201) {
