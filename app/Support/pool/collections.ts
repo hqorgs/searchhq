@@ -155,6 +155,19 @@ export async function listDocuments(project: PoolProject, collection: string, li
   }
 }
 
+/** An export is as large as its collection, so it may take minutes to send. */
+const EXPORT_TIMEOUT_MS = 5 * 60_000
+
+/** Every document, one JSON object a line: all of them, or an error. */
+export async function exportDocuments(project: PoolProject, collection: string): Promise<BodyInit> {
+  const { namespace, key } = await projectEngineKey(project)
+  if (!isLivePool())
+    return [...memCollection(namespace, collection).docs.values()].map(doc => JSON.stringify(doc)).join('\n')
+  // Not page by page: the engine ends a listing when the collection changes under it.
+  const res = await engineResponse(`/collections/${enginePathPart(collection, 'collection name')}/documents/export`, { method: 'GET', apiKey: key, signal: AbortSignal.timeout(EXPORT_TIMEOUT_MS) })
+  return res.body ?? ''
+}
+
 export async function deleteDocument(project: PoolProject, collection: string, docId: string): Promise<{ deleted: boolean }> {
   const docPart = enginePathPart(docId, 'document id')
   const { namespace, key } = await projectEngineKey(project)

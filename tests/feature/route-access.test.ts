@@ -38,6 +38,7 @@ const routes: Access[] = [
   { route: `delete ${collection}`, who: WRITERS },
   { route: `get ${collection}/documents`, who: READERS },
   { route: `post ${collection}/documents`, who: WRITERS, body: { documents: [{ id: 'planted', title: 'Planted' }] } },
+  { route: `get ${collection}/export`, who: READERS },
   { route: `delete ${collection}/documents/{doc}`, who: WRITERS },
   { route: `post ${collection}/search`, who: WRITERS, body: { q: 'red' } },
   { route: `get ${collection}/synonyms`, who: READERS },

@@ -10,6 +10,7 @@ import {
   deleteCuration,
   deleteDocument,
   deleteSynonym,
+  exportDocuments,
   listCollections,
   listCurations,
   listDocuments,
@@ -215,6 +216,26 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
     expect([...first.documents, ...rest.documents].map(doc => doc.id).sort()).toEqual(['1', '2', '3'])
     expect(await deleteDocument(own, 'pages', '1')).toEqual({ deleted: true })
     expect((await listDocuments(own, 'pages')).documents).toHaveLength(2)
+  })
+
+  it('exports every document as it was indexed', async () => {
+    const own = await Project.create({ name: 'Export', slug: 'export', team_id: teamId })
+    await provisionProjectNamespace(own, 'growth')
+    await createCollection(own, { name: 'all', fields: ['title'], columns: [{ name: 'place', type: 'geo' }], vectors: [{ name: 'emb', dims: 2 }] })
+    const read = async () => await new Response(await exportDocuments(own, 'all')).text()
+    expect(await read()).toBe('')
+    const documents = Array.from({ length: 1200 }, (_, index) => ({ id: String(index), title: `Größe ${index}`, place: [48.85, 2.35], emb: [0.5, 1], extra: { kept: true } }))
+    await upsertDocuments(own, 'all', documents)
+    const exported = (await read()).split('\n').map(line => JSON.parse(line))
+    expect(exported.sort((a, b) => Number(a.id) - Number(b.id))).toEqual(documents)
+    expect(await status(exportDocuments(own, 'missing'))).toBe(404)
+  })
+
+  it('says which documents of a batch it refused, by their place in it', async () => {
+    const own = await Project.create({ name: 'Rows', slug: 'rows', team_id: teamId })
+    await provisionProjectNamespace(own, 'growth')
+    await createCollection(own, { name: 'rows', fields: ['title'] })
+    expect(await upsertDocuments(own, 'rows', [{ id: '1', title: 'a' }, { title: 'no id' }, { id: '3', title: 'c' }])).toMatchObject({ put: 2, failed: 1, errors: [{ line: 2, error: 'NoId' }] })
   })
 
   it('says a full plan is a limit, not an outage', async () => {

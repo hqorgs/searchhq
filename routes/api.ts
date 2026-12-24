@@ -49,6 +49,7 @@ route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
   route.delete('/{project}/collections/{collection}', 'Actions/Search/DeleteCollectionAction').middleware(teamCan('projects.manage'))
   route.get('/{project}/collections/{collection}/documents', 'Actions/Search/ListDocumentsAction').middleware(teamCan('projects.view'))
   route.post('/{project}/collections/{collection}/documents', 'Actions/Search/UpsertDocumentsAction').middleware(teamCan('projects.manage'))
+  route.get('/{project}/collections/{collection}/export', 'Actions/Search/ExportDocumentsAction').middleware(teamCan('projects.view'))
   route.delete('/{project}/collections/{collection}/documents/{doc}', 'Actions/Search/DeleteDocumentAction').middleware(teamCan('projects.manage'))
   // A playground search is billed, so it needs more than read access.
   route.post('/{project}/collections/{collection}/search', 'Actions/Search/PlaygroundSearchAction').middleware(teamCan('keys.manage'))
