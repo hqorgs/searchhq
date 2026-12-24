@@ -1,6 +1,7 @@
 import type { Person } from '../../fixtures/accounts'
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { db } from '@stacksjs/database'
+import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
 import { actingAs, featureTest } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import Project from '../../../app/Models/Project'
@@ -103,7 +104,12 @@ describe('projects', () => {
     const switched = await actingAs(alice).post(`/api/teams/${bobTeam.team_id}/switch`)
     expect(switched.status).toBe(200)
     const cookie = switched.headers.get('set-cookie') ?? ''
-    const created = await actingAs(alice).withHeaders({ cookie: cookie.split(';')[0]! }).post('/api/projects', { name: 'Shared' })
+    // A write that carries cookies needs the CSRF token too, sent the way the
+    // dashboard sends it: read from its cookie into the matching header.
+    const seeded = (await featureTest().get('/api/health')).headers.getSetCookie().find(c => c.startsWith('X-CSRF-Token='))
+    const cookies = [cookie, seeded!].map(c => c.split(';')[0]!).join('; ')
+    expect((await actingAs(alice).withHeaders({ cookie: cookie.split(';')[0]! }).post('/api/projects', { name: 'No token' })).status).toBe(403)
+    const created = await actingAs(alice).withHeaders(withCsrfHeader({ cookie: cookies }, cookies)).post('/api/projects', { name: 'Shared' })
     expect(created.status).toBe(201)
     expect((await Project.where('slug', 'shared').first())?.team_id).toBe(bobTeam.team_id)
     // A team she is not in cannot be switched to.
