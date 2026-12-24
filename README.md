@@ -1,4 +1,4 @@
-# Searchhq
+# SearchHQ
 
 A [Stacks](https://stacksjs.com) application.
 

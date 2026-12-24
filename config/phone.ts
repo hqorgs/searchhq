@@ -39,7 +39,7 @@ export default {
     enabled: false,
     transcription: false,
     maxDurationSeconds: 120,
-    greeting: `Thank you for calling ${env.APP_NAME || 'Searchhq'}. Please leave a message after the tone and we will get back to you as soon as possible.`,
+    greeting: `Thank you for calling ${env.APP_NAME || 'SearchHQ'}. Please leave a message after the tone and we will get back to you as soon as possible.`,
   },
 
   forwarding: {

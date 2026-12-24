@@ -1,1 +1,1 @@
-# Searchhq Changelog
+# SearchHQ Changelog

@@ -8,9 +8,9 @@ import type { BinaryConfig } from '@stacksjs/types'
  * you have any questions, feel free to reach out via Discord or GitHub Discussions.
  */
 export default {
-  name: 'My Custom CLI',
-  command: 'custom-cli', // enables `custom-cli <command> <options>`
+  name: 'SearchHQ',
+  command: 'searchhq',
   description:
-    'This is an example command to illustrate how to create your own commands. Check out `app/Commands/` for more.',
-  deploy: true, // deploys CLI setup endpoint (./bootstrap)
+    'The SearchHQ command line.',
+  deploy: false, // there is no CLI to install yet: apps connect with `buddy hq:connect searchhq`
 } satisfies BinaryConfig

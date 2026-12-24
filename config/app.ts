@@ -10,10 +10,10 @@ import { dynamicPages } from '../resources/data/publicPages'
  * you have any questions, feel free to reach out via Discord or GitHub Discussions.
  */
 export default {
-  name: env.APP_NAME ?? 'Searchhq',
+  name: env.APP_NAME ?? 'SearchHQ',
   // Shown on the starter page, the coming-soon page, and any page that sets
   // no description of its own.
-  description: '',
+  description: 'Hosted search on zig-search, with Typesense and Meilisearch compatible APIs. Start on the free shared pool, or run a cluster in your own cloud.',
   env: env.APP_ENV ?? 'local',
   url: env.APP_URL ?? 'searchhq.localhost',
   redirectUrls: [],

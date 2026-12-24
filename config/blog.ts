@@ -48,14 +48,14 @@ const siteUrl = appUrl && !/^https?:\/\//.test(appUrl) ? `https://${appUrl}` : a
 
 const config: BlogConfig = {
   subdomain: 'blog',
-  title: `${env.APP_NAME || 'Searchhq'} Blog`,
+  title: `${env.APP_NAME || 'SearchHQ'} Blog`,
   description: '',
   postsPerPage: 10,
   enableComments: false,
   enableRss: true,
   enableSitemap: true,
   enableSearch: false,
-  author: env.APP_NAME || 'Searchhq',
+  author: env.APP_NAME || 'SearchHQ',
   ...(siteUrl && { url: siteUrl }),
   nav: [
     { text: 'Home', link: '/' },
