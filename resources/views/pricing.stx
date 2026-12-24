@@ -71,7 +71,7 @@ async function copySummary(): Promise<void> {
     `- Workload: ${formatCompact(currentDocs())} documents, ${formatCompact(currentSearches())} searches a month${vectorDims() > 0 ? `, ${vectorDims()}-dimension vectors` : ''}`,
     `- ${est.tier.name} plan: ${formatCents(est.planCents)} a month`,
     ...(est.overageCents > 0 ? [`- Search overage: ${formatCents(est.overageCents)}`] : []),
-    ...(est.hosting === 'dedicated' ? [`- Cluster fee (${est.totalNodes} x ${est.size?.id}): ${formatCents(est.clusterFeeCents)}`, `- ${est.provider?.shortName} bill, paid to them: $${est.cloudUsd}`] : []),
+    ...(est.hosting === 'dedicated' ? [`- Cluster fee (${est.totalNodes} x ${est.size?.id}): ${formatCents(est.clusterFeeCents)}`, `- ${est.provider?.shortName} servers, paid to them (disks and traffic extra): $${est.cloudUsd}`] : []),
     `- Total: about $${Math.round(est.totalUsd).toLocaleString('en-US')} a month`,
   ]
   try {
@@ -308,7 +308,7 @@ async function copySummary(): Promise<void> {
               <dd class="shrink-0 font-mono font-semibold text-fg">{{ formatCents(estimate().clusterFeeCents) }}</dd>
             </div>
             <div :if="estimate().hosting === 'dedicated'" class="flex gap-3 items-baseline justify-between">
-              <dt class="font-medium text-fg">{{ estimate().provider?.shortName }} bill, paid to them</dt>
+              <dt class="font-medium text-fg">{{ estimate().provider?.shortName }} servers, paid to them</dt>
               <dd class="shrink-0 font-mono font-semibold text-fg-muted">~${{ estimate().cloudUsd.toLocaleString('en-US') }}</dd>
             </div>
           </dl>

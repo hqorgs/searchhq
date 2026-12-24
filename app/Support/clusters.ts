@@ -51,7 +51,8 @@ export interface ClusterLifecyclePlan {
   }
   version: string
   estimatedCloudMonthlyUsd: number
-  pantryPackages: string[]
+  /** What the plan installs on each node. */
+  software: string[]
   storage: {
     volumeType: string
     storageGb: number
@@ -148,8 +149,20 @@ export function findClusterProvider(providerId?: string, regionId?: string) {
   return config.searchhq.clusters.providers[0]!
 }
 
-export function validateReplicas(raw: unknown): number {
+/** A Raft cluster has 3 or 5 voters: the first node and 2 or 4 more. */
+const RAFT_REPLICAS = [2, 4]
+
+/**
+ * How many nodes a cluster has besides its first. A count a Raft quorum cannot
+ * use is refused rather than rounded: an extra node costs money.
+ */
+export function validateReplicas(raw: unknown, consensus: ClusterConsensusMode): number {
   const n = Number(raw ?? 0)
+  if (consensus === 'raft') {
+    if (!RAFT_REPLICAS.includes(n))
+      throw new HttpError(422, 'A Raft cluster has 3 or 5 nodes: set replicas to 2 or 4.')
+    return n
+  }
   if (!Number.isInteger(n) || n < 0 || n > config.searchhq.clusters.maxReplicas)
     throw new HttpError(422, `replicas must be an integer between 0 and ${config.searchhq.clusters.maxReplicas}.`)
   return n
@@ -173,13 +186,23 @@ export function validateConsensusMode(raw: unknown): ClusterConsensusMode {
   return v
 }
 
-export function validateClusterVersion(raw: unknown): string {
-  if (raw === undefined || raw === null || String(raw).trim() === '')
-    return config.searchhq.clusters.defaultVersion || 'latest'
-  const v = String(raw).trim()
-  if (v === 'latest' || /^v?\d+\.\d+\.\d+(?:-[a-z0-9.]+)?$/i.test(v))
-    return v
-  throw new HttpError(422, 'Cluster version must be "latest" or a valid semver tag (e.g. "0.1.1" or "v1.2.0").')
+/**
+ * A released engine version. "latest" and no version mean the newest one, by
+ * number, so a cluster's row always says what it runs. With `from`, the
+ * version it runs now, an older one is refused: an older engine cannot read
+ * the segments a newer one wrote.
+ */
+export function validateClusterVersion(raw: unknown, from?: unknown): string {
+  const versions: readonly string[] = config.searchhq.clusters.versions
+  const newest = versions.at(-1)!
+  const asked = String(raw ?? '').trim().replace(/^v(?=\d)/i, '')
+  const version = asked === '' || asked === 'latest' ? newest : asked
+  if (!versions.includes(version))
+    throw new HttpError(422, `Unknown zig-search version "${version.slice(0, 40)}". Choose one of: ${versions.join(', ')}.`)
+  const current = String(from ?? '').replace(/^v(?=\d)/i, '')
+  if (versions.indexOf(version) < versions.indexOf(current))
+    throw new HttpError(422, `This cluster runs zig-search ${current}. It cannot go back to ${version}.`)
+  return version
 }
 
 export function parseClusterPlan(cluster: any): ClusterLifecyclePlan | null {
@@ -242,45 +265,82 @@ export function generateClusterIamPolicy(
   spec: { resourceId: string, region: string, backupBucket: string },
 ): ClusterIamPolicy {
   if (provider === 'aws') {
+    const ec2 = (kind: string, account = '*') => `arn:aws:ec2:${spec.region}:${account}:${kind}/*`
+    // The tag every machine and volume of this cluster carries.
+    const TAG = 'searchhq-cluster'
     return {
       provider: 'aws',
-      summary: 'Least-privilege AWS IAM policy scoped to cluster region, tagged EC2/gp3 volumes, SSM (no open SSH), and S3 snapshot bucket.',
+      summary: 'AWS IAM policy limited to this cluster: its region, the machines and volumes that carry its tag, and its S3 snapshot bucket.',
       leastPrivilegeNotes: [
-        `Compute & EBS actions restricted to ${spec.region}`,
-        `S3 access limited strictly to s3://${spec.backupBucket}/*`,
-        'Provisioning runs over AWS SSM so TCP/22 stays closed',
+        `Machines and volumes must be created with the tag searchhq-cluster=${spec.resourceId}, and only ones with that tag can be changed, terminated or sent commands`,
+        `Everything is limited to ${spec.region}`,
+        `S3 access is limited to s3://${spec.backupBucket}`,
+        'Commands run over AWS SSM, so TCP/22 stays closed. The machines need an instance profile with AmazonSSMManagedInstanceCore',
       ],
       document: {
         Version: '2012-10-17',
         Statement: [
           {
-            Sid: 'ZigSearchClusterComputeAndVolumes',
+            // What a launch creates must carry the cluster's tag...
+            Sid: 'ZigSearchCreateTagged',
             Effect: 'Allow',
-            Action: [
-              'ec2:RunInstances',
-              'ec2:TerminateInstances',
-              'ec2:CreateVolume',
-              'ec2:AttachVolume',
-              'ec2:ModifyVolume',
-              'ec2:CreateTags',
-              'ec2:DescribeInstances',
-              'ec2:DescribeVolumes',
-            ],
+            Action: ['ec2:RunInstances', 'ec2:CreateVolume'],
+            Resource: [ec2('instance'), ec2('volume')],
+            Condition: { StringEquals: { [`aws:RequestTag/${TAG}`]: spec.resourceId } },
+          },
+          {
+            // ...and what it only refers to has no tag of ours to check.
+            Sid: 'ZigSearchLaunchInto',
+            Effect: 'Allow',
+            Action: 'ec2:RunInstances',
+            Resource: [ec2('image', ''), ec2('subnet'), ec2('security-group'), ec2('network-interface'), ec2('key-pair')],
+          },
+          {
+            Sid: 'ZigSearchTagOnCreate',
+            Effect: 'Allow',
+            Action: 'ec2:CreateTags',
+            Resource: [ec2('instance'), ec2('volume')],
+            Condition: { StringEquals: { 'ec2:CreateAction': ['RunInstances', 'CreateVolume'] } },
+          },
+          {
+            Sid: 'ZigSearchChangeTagged',
+            Effect: 'Allow',
+            Action: ['ec2:TerminateInstances', 'ec2:AttachVolume', 'ec2:ModifyVolume'],
+            Resource: [ec2('instance'), ec2('volume')],
+            Condition: { StringEquals: { [`aws:ResourceTag/${TAG}`]: spec.resourceId } },
+          },
+          {
+            // AWS has no per-resource permissions for these three; they only read.
+            Sid: 'ZigSearchRead',
+            Effect: 'Allow',
+            Action: ['ec2:DescribeInstances', 'ec2:DescribeVolumes', 'ssm:GetCommandInvocation'],
             Resource: '*',
             Condition: { StringEquals: { 'aws:RequestedRegion': spec.region } },
           },
           {
-            Sid: 'ZigSearchSnapshotsS3',
+            Sid: 'ZigSearchCommandTagged',
             Effect: 'Allow',
-            Action: ['s3:PutObject', 's3:GetObject', 's3:DeleteObject', 's3:ListBucket'],
-            Resource: [`arn:aws:s3:::${spec.backupBucket}`, `arn:aws:s3:::${spec.backupBucket}/*`],
+            Action: 'ssm:SendCommand',
+            Resource: ec2('instance'),
+            Condition: { StringEquals: { [`ssm:resourceTag/${TAG}`]: spec.resourceId } },
           },
           {
-            Sid: 'ZigSearchSSM',
+            Sid: 'ZigSearchCommandDocument',
             Effect: 'Allow',
-            Action: ['ssm:SendCommand', 'ssm:GetCommandInvocation'],
-            Resource: '*',
-            Condition: { StringEquals: { 'aws:RequestedRegion': spec.region } },
+            Action: 'ssm:SendCommand',
+            Resource: `arn:aws:ssm:${spec.region}::document/AWS-RunShellScript`,
+          },
+          {
+            Sid: 'ZigSearchSnapshotList',
+            Effect: 'Allow',
+            Action: 's3:ListBucket',
+            Resource: `arn:aws:s3:::${spec.backupBucket}`,
+          },
+          {
+            Sid: 'ZigSearchSnapshotObjects',
+            Effect: 'Allow',
+            Action: ['s3:PutObject', 's3:GetObject', 's3:DeleteObject'],
+            Resource: `arn:aws:s3:::${spec.backupBucket}/*`,
           },
         ],
       },
@@ -332,9 +392,9 @@ export function generateClusterIamPolicy(
 }
 
 /**
- * Build a deterministic, fully optimized multi-cloud ts-cloud lifecycle plan
- * matching `@stacksjs/ts-cloud`'s `planZigSearchCluster()` contract:
- * multi-AZ compute, Linux mmap/THP/BBR kernel tuning, XFS NVMe optimization,
+ * The plan for a cluster in the customer's own cloud account. It is a document,
+ * not a run: nothing here or in ts-cloud creates the machines yet. It covers
+ * compute, Linux mmap/THP/BBR kernel tuning, XFS NVMe optimization,
  * hardened systemd (`MemorySwapMax=0`, `OOMScoreAdjust=-500`, `LimitNOFILE=262144`),
  * tuned `rpx`/`caddy` HTTP/3 + Zstd proxy, default-deny firewall, idle-IO snapshots,
  * least-privilege BYOC IAM policy, and DNS cutover.
@@ -361,8 +421,10 @@ export function buildClusterPlan(input: {
     throw new HttpError(422, `Region "${regionSpec.id}" belongs to ${regionSpec.provider}, not ${providerSpec.id}.`)
 
   const providerRegion = providerSpec.regions.find(r => r.id === regionSpec.id)
-  const azPool = providerRegion?.azs ?? [`${regionSpec.id}-a`, `${regionSpec.id}-b`, `${regionSpec.id}-c`]
-  const inst = providerSpec.instances[sizeSpec.id as keyof typeof providerSpec.instances]
+  const azPool = providerRegion?.azs ?? [regionSpec.id]
+  const spread = azPool.length > 1 ? `across zones ${azPool.join(', ')}` : `in ${regionSpec.id}, which is a single datacenter,`
+  const instances = (providerRegion as { instances?: typeof providerSpec.instances } | undefined)?.instances ?? providerSpec.instances
+  const inst = instances[sizeSpec.id as keyof typeof instances]
   if (!inst)
     throw new HttpError(422, `Cluster size "${sizeSpec.id}" is not available for provider "${providerSpec.id}".`)
   const version = validateClusterVersion(input.version)
@@ -373,10 +435,9 @@ export function buildClusterPlan(input: {
   const backupBucket = clusterSnapshotBucket(resourceId)
   const backupSchedule = input.backupSchedule ?? 'hourly'
 
-  const totalRaftVoters = consensusMode === 'raft'
-    ? Math.min(5, Math.max(3, (1 + input.replicas) % 2 === 0 ? 2 + input.replicas : 1 + input.replicas))
-    : 0
-  const effectiveReplicas = consensusMode === 'raft' ? totalRaftVoters - 1 : input.replicas
+  const totalRaftVoters = consensusMode === 'raft' ? 1 + input.replicas : 0
+  const effectiveReplicas = input.replicas
+  const software = [`zig-search ${version}`, ...(proxyEngine === 'caddy' ? ['Caddy'] : []), 'AWS CLI (snapshot uploads)']
   const quorumSize = consensusMode === 'raft' ? Math.floor(totalRaftVoters / 2) + 1 : 1
 
   const topology: ClusterNodeTopology[] = consensusMode === 'raft'
@@ -419,18 +480,18 @@ export function buildClusterPlan(input: {
   const steps: string[] = []
   if (input.action === 'create') {
     if (consensusMode === 'raft') {
-      steps.push(`Provision ${totalRaftVoters} multi-AZ Raft voter nodes (${inst.type}, ${providerSpec.arch}) across ${topology.map(n => n.az).join(', ')} (${providerSpec.name}) with ${storageDesc}`)
+      steps.push(`Provision ${totalRaftVoters} Raft voter nodes (${inst.type}, ${providerSpec.arch}) ${spread} (${providerSpec.name}) with ${storageDesc}`)
       steps.push('Apply Linux kernel tuning (vm.max_map_count=262144, vm.swappiness=1, BBR TCP, THP=madvise) and format/mount XFS NVMe volume')
-      steps.push(`Install ${providerSpec.arch} packages via Pantry (${[`github.com/zig-utils/zig-search@${version}`, ...(proxyEngine === 'caddy' ? ['caddyserver.com'] : []), 'aws.amazon.com/cli'].join(', ')}) with Raft peer mesh (quorum ${quorumSize}/${totalRaftVoters}) and hardened systemd unit`)
+      steps.push(`Install ${software.join(', ')} for ${providerSpec.arch} with Raft peer mesh (quorum ${quorumSize}/${totalRaftVoters}) and hardened systemd unit`)
       steps.push(`Configure tuned ${proxyEngine} TLS (HTTP/3, Zstd/Gzip), private VPC isolation for /v1/raft/* + /metrics, default-deny firewall, and idle-IO zero-copy snapshots to ${backupBucket}`)
       steps.push(`Verify Raft leader election (/v1/raft/status), follower write forwarding, and upsert DNS A records for ${input.hostname} (TTL 60s)`)
     }
     else {
       steps.push(`Provision primary ${inst.type} (${providerSpec.arch}) in ${topology[0]!.az} (${providerSpec.name}) with ${storageDesc}`)
       if (effectiveReplicas > 0)
-        steps.push(`Provision ${effectiveReplicas} multi-AZ read replica(s) across ${topology.slice(1).map(n => n.az).join(', ')} on private VPC ${privateCidr}`)
+        steps.push(`Provision ${effectiveReplicas} read ${effectiveReplicas === 1 ? 'replica' : 'replicas'} ${spread} on private VPC ${privateCidr}`)
       steps.push('Apply Linux kernel tuning (vm.max_map_count=262144, vm.swappiness=1, BBR TCP, THP=madvise) and format/mount XFS NVMe volume')
-      steps.push(`Install ${providerSpec.arch} packages via Pantry (${[`github.com/zig-utils/zig-search@${version}`, ...(proxyEngine === 'caddy' ? ['caddyserver.com'] : []), 'aws.amazon.com/cli'].join(', ')}) with hardened systemd unit (MemorySwapMax=0, OOMScoreAdjust=-500, LimitNOFILE=262144)`)
+      steps.push(`Install ${software.join(', ')} for ${providerSpec.arch} with hardened systemd unit (MemorySwapMax=0, OOMScoreAdjust=-500, LimitNOFILE=262144)`)
       steps.push(`Configure tuned ${proxyEngine} TLS (HTTP/3, Zstd/Gzip, keep-alive pool), default-deny firewall, and idle-IO zero-copy snapshots to ${backupBucket}`)
       steps.push(`Upsert DNS A record for ${input.hostname}${effectiveReplicas > 0 ? ` + read.${input.hostname}` : ''} (TTL 60s) and verify GET /health`)
     }
@@ -450,7 +511,7 @@ export function buildClusterPlan(input: {
   }
   else if (input.action === 'replace') {
     steps.push(`Trigger zero-copy snapshot of ${input.hostname} before replacement`)
-    steps.push(`Provision fresh replacement ${inst.type} (${providerSpec.arch}) running zig-search@${version} with kernel & NVMe tuning`)
+    steps.push(`Provision fresh replacement ${inst.type} (${providerSpec.arch}) running zig-search ${version} with kernel & NVMe tuning`)
     steps.push(consensusMode === 'raft'
       ? `Ship immutable segments + catch up Raft log via private VPC /v1/raft/* while preserving ${quorumSize}/${totalRaftVoters} quorum`
       : 'Ship immutable segments + verify /health, latency probes, and collection parity')
@@ -489,11 +550,7 @@ export function buildClusterPlan(input: {
     },
     version,
     estimatedCloudMonthlyUsd: inst.monthlyUsd * topology.length,
-    pantryPackages: [
-      `github.com/zig-utils/zig-search@${version}`,
-      ...(proxyEngine === 'caddy' ? ['caddyserver.com'] : []),
-      'aws.amazon.com/cli',
-    ],
+    software,
     storage: {
       volumeType: inst.volumeType,
       storageGb: sizeSpec.storageGb,
@@ -682,16 +739,17 @@ export function clusterStatusPayload(cluster: any) {
         role: isRaft ? 'raft-follower' : 'reader',
         az: plan?.topology?.[idx + 1]?.az ?? `${cluster.region}-${String.fromCharCode(98 + idx)}`,
         status: status === 'deleted' ? 'terminated' : operational ? 'healthy' : status,
-        replicationLagMs: operational ? (isRaft ? 2 : 12) : null,
+        // Nothing measures it yet, and a made-up number would look measured.
+        replicationLagMs: null as number | null,
       })),
       total: nodes,
     },
     tls: {
       enabled: true,
       issuer: plan?.tls.provider === 'rpx-acme' ? 'rpx ACME (HTTP/3)' : 'Caddy ACME (HTTP/3)',
-      valid: status !== 'deleted',
+      valid: operational,
     },
-    checkedAt: isoTime(cluster.lastHealthCheckAt) ?? new Date().toISOString(),
+    checkedAt: isoTime(cluster.lastHealthCheckAt),
   }
 }
 

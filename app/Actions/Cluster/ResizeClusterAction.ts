@@ -23,7 +23,10 @@ export default new Action({
     const consensus = request.get('consensus') !== undefined
       ? validateConsensusMode(request.get('consensus'))
       : (prevPlan?.consensus?.mode ?? 'single-writer')
-    const replicas = request.get('replicas') !== undefined ? validateReplicas(request.get('replicas')) : Number(cluster.replicas ?? 0)
+    // Turning a cluster into a Raft one starts at three nodes unless told otherwise.
+    const before = { size: String(cluster.size), replicas: Number(cluster.replicas ?? 0), consensus: prevPlan?.consensus?.mode ?? 'single-writer' }
+    const becomesRaft = consensus === 'raft' && before.consensus !== 'raft'
+    const replicas = validateReplicas(request.get('replicas') ?? (becomesRaft ? 2 : before.replicas), consensus)
     // Changing a Raft cluster, or turning one into Raft, needs the plan feature.
     if (consensus === 'raft')
       await requireTeamFeature(Number(cluster.team_id), 'raft_quorum')
@@ -35,7 +38,7 @@ export default new Action({
       provider: prevPlan?.provider,
       region: String(cluster.region),
       size: sizeSpec.id,
-      previousSize: String(cluster.size),
+      previousSize: before.size,
       replicas,
       consensus,
       proxyEngine: prevPlan?.optimizations?.proxyEngine,
@@ -61,7 +64,9 @@ export default new Action({
         consensus,
       },
       changes: {
-        size: { from: String(cluster.size), to: sizeSpec.id },
+        ...(before.size !== sizeSpec.id && { size: { from: before.size, to: sizeSpec.id } }),
+        ...(before.replicas !== plan.replicas && { replicas: { from: before.replicas, to: plan.replicas } }),
+        ...(before.consensus !== consensus && { consensus: { from: before.consensus, to: consensus } }),
       },
     })
     return response.json({ data: presentCluster(updated) })

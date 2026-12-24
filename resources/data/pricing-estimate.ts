@@ -251,7 +251,7 @@ export function estimatePricing(input: EstimateInput, catalog: PricingCatalog): 
     notes: [
       `Dedicated clusters need ${tier.name} or higher${consensus === 'raft' ? ' for a Raft quorum' : ''}.`,
       `${totalNodes} node${totalNodes === 1 ? '' : 's'} at ${formatCents(size.hourlyCents)} an hour each, billed by SearchHQ for the hours they run.`,
-      `${provider.shortName} bills you directly for the servers, about $${cloudUsd.toLocaleString('en-US')} a month, with no SearchHQ markup.`,
+      `${provider.shortName} bills you directly for the servers, about $${cloudUsd.toLocaleString('en-US')} a month, with no SearchHQ markup. Disks and traffic are extra.`,
     ],
   }
 }

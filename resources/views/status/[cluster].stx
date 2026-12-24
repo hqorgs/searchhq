@@ -9,6 +9,8 @@ if (!cluster)
 const status = cluster ? publicClusterStatus(cluster) : null
 // Shared by link with whoever the team chooses, not meant for search results.
 const noindex = true
+// A cluster that was planned but has no machines yet is not a broken one.
+const stateLabel = status?.status === 'provisioning' ? 'Not running yet' : status?.status ?? ''
 const isRaft = status?.consensus?.mode === 'raft'
 const pageTitle = status ? `${status.name} status` : 'Cluster not found'
 const pageDescription = status
@@ -26,7 +28,7 @@ const pageDescription = status
         <h1 class="mt-1.5 font-bold text-3xl text-fg tracking-tight sm:text-4xl">{{ status.name }}</h1>
       </div>
       <div class="flex flex-wrap gap-2 items-center">
-        <Badge size="sm" variant="{{ status.operational ? 'success' : 'warning' }}">{{ status.operational ? 'All systems operational' : status.status }}</Badge>
+        <Badge size="sm" variant="{{ status.operational ? 'success' : 'warning' }}">{{ status.operational ? 'All systems operational' : stateLabel }}</Badge>
         @if(isRaft)
           <span class="px-2.5 py-1 font-mono text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-pill">RAFT QUORUM {{ status.consensus.quorumSize }}/{{ status.consensus.voters }}</span>
         @endif
@@ -45,11 +47,11 @@ const pageDescription = status
         </div>
         <div>
           <dt class="font-mono text-fg-muted text-xs uppercase">TLS</dt>
-          <dd class="mt-1 font-semibold text-fg">{{ status.tls.valid ? 'Valid certificate' : 'Certificate problem' }}</dd>
+          <dd class="mt-1 font-semibold text-fg">{{ status.tls.valid ? 'Valid certificate' : 'Not available' }}</dd>
         </div>
         <div>
           <dt class="font-mono text-fg-muted text-xs uppercase">State</dt>
-          <dd class="mt-1 font-mono text-fg">{{ status.status }}</dd>
+          <dd class="mt-1 font-mono text-fg">{{ stateLabel }}</dd>
         </div>
       </dl>
     </div>
@@ -57,7 +59,7 @@ const pageDescription = status
     <div class="mt-6 p-6 bg-panel border border-line rounded-panel">
       <div class="flex flex-wrap gap-2 items-center justify-between">
         <h2 class="font-semibold text-base text-fg">Nodes ({{ status.nodes.total }})</h2>
-        <span class="font-mono text-fg-muted text-xs">Checked {{ status.checkedAt }}</span>
+        <span class="font-mono text-fg-muted text-xs">{{ status.checkedAt ? `Checked ${status.checkedAt}` : 'Not checked yet' }}</span>
       </div>
       <ul class="flex flex-col gap-2.5 mt-4 text-sm">
         <li class="flex flex-wrap gap-3 items-center justify-between p-4 bg-surface border border-line rounded-control">
@@ -68,7 +70,7 @@ const pageDescription = status
               <p class="font-mono text-fg-muted text-xs">role: {{ status.nodes.primary.role }}</p>
             </div>
           </div>
-          <span class="px-2.5 py-0.5 font-mono text-success-soft-ink text-xs bg-success-soft rounded-pill">{{ status.nodes.primary.status }}</span>
+          <span class="px-2.5 py-0.5 font-mono text-xs rounded-pill {{ status.operational ? 'text-success-soft-ink bg-success-soft' : 'text-warning-soft-ink bg-warning-soft' }}">{{ status.operational ? status.nodes.primary.status : stateLabel }}</span>
         </li>
         @foreach(status.nodes.replicas as replica)
           <li class="flex flex-wrap gap-3 items-center justify-between p-4 bg-surface border border-line rounded-control">
@@ -79,7 +81,7 @@ const pageDescription = status
                 <p class="font-mono text-fg-muted text-xs">role: {{ replica.role }}@if(replica.replicationLagMs !== null) · lag: {{ replica.replicationLagMs }} ms@endif</p>
               </div>
             </div>
-            <span class="px-2.5 py-0.5 font-mono text-success-soft-ink text-xs bg-success-soft rounded-pill">{{ replica.status }}</span>
+            <span class="px-2.5 py-0.5 font-mono text-xs rounded-pill {{ status.operational ? 'text-success-soft-ink bg-success-soft' : 'text-warning-soft-ink bg-warning-soft' }}">{{ status.operational ? replica.status : stateLabel }}</span>
           </li>
         @endforeach
       </ul>

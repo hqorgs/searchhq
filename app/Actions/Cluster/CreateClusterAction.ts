@@ -12,7 +12,7 @@ import { requireTeamId } from '../../Support/projects'
 
 export default new Action({
   name: 'CreateClusterAction',
-  description: 'Provision a dedicated zig-search cluster via ts-cloud lifecycle plan',
+  description: 'Plan a dedicated zig-search cluster for a cloud account of the customer',
   method: 'POST',
 
   validations: {
@@ -39,6 +39,8 @@ export default new Action({
 
     const sizeSpec = findClusterSize(String(request.get('size')))
     const regionSpec = findClusterRegion(String(request.get('region')))
+    if ('orderable' in regionSpec && !regionSpec.orderable)
+      throw new HttpError(422, `${regionSpec.label} has no servers to order for a new cluster. Choose another region.`)
     const providerParam = request.get('provider') ? String(request.get('provider')) : undefined
     const providerSpec = findClusterProvider(providerParam, regionSpec.id)
     const proxyEngine = validateProxyEngine(request.get('proxy_engine'))
@@ -46,8 +48,8 @@ export default new Action({
     // A Raft quorum is a plan feature of its own, above `byoc_clusters` (routes/api.ts).
     if (consensus === 'raft')
       await requireTeamFeature(teamId, 'raft_quorum')
-    const replicas = validateReplicas(request.get('replicas') ?? (consensus === 'raft' ? 2 : 0))
-    const version = validateClusterVersion(request.get('version') ?? '0.1.1')
+    const replicas = validateReplicas(request.get('replicas') ?? (consensus === 'raft' ? 2 : 0), consensus)
+    const version = validateClusterVersion(request.get('version'))
     const slug = await uniqueClusterSlug(teamId, name)
     const hostname = clusterHostname(teamId, slug)
 

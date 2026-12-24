@@ -84,7 +84,7 @@ describe('Backend logic hardening', () => {
       const created = await actingAs(alice).post('/api/clusters', {
         name: 'Period Clamp Test',
         size: 's-2vcpu-4gb',
-        region: 'fsn1',
+        region: 'nbg1',
         replicas: 0,
       })
       expect(created.status).toBe(201)
@@ -190,9 +190,11 @@ describe('Backend logic hardening', () => {
 
   describe('Cluster version validation, IAM scoping, and audit trails', () => {
     it('rejects malformed or injection-like cluster versions', async () => {
-      expect(validateClusterVersion('latest')).toBe('latest')
+      expect(validateClusterVersion('latest')).toBe('0.1.1')
+      expect(validateClusterVersion('v0.1.0')).toBe('0.1.0')
       expect(validateClusterVersion('0.1.1')).toBe('0.1.1')
-      expect(validateClusterVersion('v1.2.3-rc.1')).toBe('v1.2.3-rc.1')
+      expect(() => validateClusterVersion('1.2.3')).toThrow('Unknown zig-search version')
+      expect(() => validateClusterVersion('0.1.0', '0.1.1')).toThrow('cannot go back')
 
       for (const bad of ['0.1.1; rm -rf /', '../latest', '1.0', 'v1.0.0 && id']) {
         expect(() => validateClusterVersion(bad)).toThrow()
@@ -201,21 +203,30 @@ describe('Backend logic hardening', () => {
       const badCreate = await actingAs(alice).post('/api/clusters', {
         name: 'Inject Test',
         size: 's-2vcpu-4gb',
-        region: 'fsn1',
+        region: 'nbg1',
         version: '0.1.1; whoami',
       })
       expect(badCreate.status).toBe(422)
     })
 
-    it('scopes AWS SSM IAM statement to the cluster region without em-dashes', () => {
+    it('lets the AWS policy change, terminate or command only the cluster\'s own machines', () => {
       const policy = generateClusterIamPolicy('aws', {
         resourceId: 'prod-eu-t1',
         region: 'eu-central-1',
         backupBucket: 'searchhq-snapshots-prod-eu',
       })
       const statements = (policy.document as any).Statement as any[]
-      const ssm = statements.find(s => s.Sid === 'ZigSearchSSM')
-      expect(ssm?.Condition?.StringEquals?.['aws:RequestedRegion']).toBe('eu-central-1')
+      const allowing = (action: string) => statements.filter(s => [s.Action].flat().includes(action))
+      for (const action of ['ec2:TerminateInstances', 'ec2:AttachVolume', 'ec2:ModifyVolume', 'ssm:SendCommand']) {
+        // The command document is AWS's own and has no tag of ours.
+        const onMachines = allowing(action).filter(s => !String(s.Resource).includes('document/'))
+        expect(onMachines.length, action).toBe(1)
+        expect(JSON.stringify(onMachines[0].Condition), action).toMatch(/resourceTag\/searchhq-cluster":"prod-eu-t1"/i)
+        expect([onMachines[0].Resource].flat().every(r => r.startsWith('arn:aws:ec2:eu-central-1:')), action).toBe(true)
+      }
+      // Whatever may touch anything at all only reads.
+      for (const statement of statements.filter(s => [s.Resource].flat().includes('*')))
+        expect([statement.Action].flat().every((a: string) => /:(?:Describe|Get)/.test(a))).toBe(true)
       expect(policy.leastPrivilegeNotes.join(' ')).not.toContain('—')
     })
 

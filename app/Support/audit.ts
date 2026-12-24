@@ -25,10 +25,10 @@ const KEY_DESCRIPTIONS: Record<KeyEvent, string> = {
 }
 
 const CLUSTER_DESCRIPTIONS: Record<ClusterEvent, string> = {
-  created: 'Provisioned a dedicated zig-search cluster',
-  resized: 'Resized a dedicated zig-search cluster',
-  replaced: 'Triggered a blue/green replacement on a dedicated cluster',
-  destroyed: 'Destroyed a dedicated zig-search cluster',
+  created: 'Planned a dedicated cluster',
+  resized: 'Changed the size of a dedicated cluster',
+  replaced: 'Planned the replacement of a dedicated cluster',
+  destroyed: 'Deleted a dedicated cluster',
 }
 
 const BILLING_DESCRIPTIONS: Record<BillingEvent, string> = {

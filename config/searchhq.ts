@@ -21,6 +21,14 @@ const SCALE_FEATURES = [...GROWTH_FEATURES, 'priority_support'] as const
 /** Every feature a plan can include. */
 export type PlanFeature = typeof SCALE_FEATURES[number]
 
+/** Hetzner's US locations still sell the older AMD servers, and none of the newer. */
+const HETZNER_US = {
+  's-2vcpu-4gb': { type: 'cpx21', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 35 },
+  'm-4vcpu-8gb': { type: 'cpx31', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 67 },
+  'l-8vcpu-16gb': { type: 'cpx41', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 129 },
+  'xl-16vcpu-32gb': { type: 'cpx51', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 255 },
+}
+
 const searchhq = {
   keys: {
     /** The overlap a rotation gets when it names none. */
@@ -122,7 +130,8 @@ const searchhq = {
    */
   clusters: {
     domain: 'clusters.searchhq.org',
-    defaultVersion: '0.1.1',
+    // Every engine release a cluster can run, oldest first.
+    versions: ['0.1.0', '0.1.1'],
     defaultProvider: 'aws' as const,
     maxReplicas: 5,
     // Live (not deleted) dedicated clusters one team may have at a time.
@@ -131,6 +140,17 @@ const searchhq = {
       { id: 'single-writer' as const, label: 'Single-writer + read replicas', description: 'One primary writer with immutable segment-shipping read replicas.' },
       { id: 'raft' as const, label: 'Multi-writer Raft quorum (3 or 5 nodes)', description: 'Multi-AZ Raft consensus with automatic leader election, transparent follower write forwarding, and crash-safe log replication.' },
     ],
+    /**
+     * `monthlyUsd` is one server for 730 hours at the provider's on-demand
+     * price in its cheapest region here; disks and traffic are extra. `azs` are
+     * the zones nodes can be spread over: one entry where the provider offers
+     * no choice within a region. Checked 2026-12-23 against:
+     * - AWS: the price feed behind aws.amazon.com/ec2/pricing/on-demand
+     * - Google Cloud: cloud.google.com/products/compute/pricing/general-purpose
+     * - DigitalOcean: digitalocean.com/pricing/droplets
+     * - Hetzner: hetzner.com/cloud/regular-performance, in euros without VAT,
+     *   converted at 1.0678 USD
+     */
     providers: [
       {
         id: 'aws' as const,
@@ -145,10 +165,10 @@ const searchhq = {
           { id: 'ap-southeast-1', label: 'Singapore (ap-southeast-1)', azs: ['ap-southeast-1a', 'ap-southeast-1b', 'ap-southeast-1c'] },
         ],
         instances: {
-          's-2vcpu-4gb': { type: 't4g.medium', volumeType: 'gp3', iops: 3000, throughputMbps: 250, nvmeDevice: '/dev/nvme1n1', monthlyUsd: 31 },
-          'm-4vcpu-8gb': { type: 'm7g.large', volumeType: 'gp3', iops: 4000, throughputMbps: 350, nvmeDevice: '/dev/nvme1n1', monthlyUsd: 72 },
-          'l-8vcpu-16gb': { type: 'm7g.xlarge', volumeType: 'gp3', iops: 6000, throughputMbps: 500, nvmeDevice: '/dev/nvme1n1', monthlyUsd: 138 },
-          'xl-16vcpu-32gb': { type: 'm7g.2xlarge', volumeType: 'gp3', iops: 8000, throughputMbps: 750, nvmeDevice: '/dev/nvme1n1', monthlyUsd: 270 },
+          's-2vcpu-4gb': { type: 't4g.medium', volumeType: 'gp3', iops: 3000, throughputMbps: 250, nvmeDevice: '/dev/nvme1n1', monthlyUsd: 25 },
+          'm-4vcpu-8gb': { type: 'c7g.xlarge', volumeType: 'gp3', iops: 4000, throughputMbps: 350, nvmeDevice: '/dev/nvme1n1', monthlyUsd: 106 },
+          'l-8vcpu-16gb': { type: 'c7g.2xlarge', volumeType: 'gp3', iops: 6000, throughputMbps: 500, nvmeDevice: '/dev/nvme1n1', monthlyUsd: 212 },
+          'xl-16vcpu-32gb': { type: 'c7g.4xlarge', volumeType: 'gp3', iops: 8000, throughputMbps: 750, nvmeDevice: '/dev/nvme1n1', monthlyUsd: 423 },
         },
       },
       {
@@ -158,17 +178,17 @@ const searchhq = {
         sshStrategy: 'bastion-cidr' as const,
         snapshotStore: 'Hetzner Object Storage',
         regions: [
-          { id: 'fsn1', label: 'Falkenstein, DE (fsn1)', azs: ['fsn1-dc14', 'fsn1-dc15', 'fsn1-dc16'] },
-          { id: 'nbg1', label: 'Nuremberg, DE (nbg1)', azs: ['nbg1-dc3', 'nbg1-dc4', 'nbg1-dc5'] },
-          { id: 'hel1', label: 'Helsinki, FI (hel1)', azs: ['hel1-dc2', 'hel1-dc3', 'hel1-dc4'] },
-          { id: 'ash', label: 'Ashburn, VA (ash)', azs: ['ash-dc1', 'ash-dc2'] },
-          { id: 'hil', label: 'Hillsboro, OR (hil)', azs: ['hil-dc1', 'hil-dc2'] },
+          { id: 'fsn1', label: 'Falkenstein, DE (fsn1)', azs: ['fsn1'] },
+          { id: 'nbg1', label: 'Nuremberg, DE (nbg1)', azs: ['nbg1'] },
+          { id: 'hel1', label: 'Helsinki, FI (hel1)', azs: ['hel1'] },
+          { id: 'ash', label: 'Ashburn, VA (ash)', azs: ['ash'], instances: HETZNER_US },
+          { id: 'hil', label: 'Hillsboro, OR (hil)', azs: ['hil'], instances: HETZNER_US },
         ],
         instances: {
-          's-2vcpu-4gb': { type: 'cpx21', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 9 },
-          'm-4vcpu-8gb': { type: 'cpx31', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 17 },
-          'l-8vcpu-16gb': { type: 'cpx41', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 32 },
-          'xl-16vcpu-32gb': { type: 'cpx51', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 64 },
+          's-2vcpu-4gb': { type: 'cpx22', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 21 },
+          'm-4vcpu-8gb': { type: 'cpx32', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 38 },
+          'l-8vcpu-16gb': { type: 'cpx42', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 75 },
+          'xl-16vcpu-32gb': { type: 'cpx62', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/sdb', monthlyUsd: 139 },
         },
       },
       {
@@ -184,10 +204,10 @@ const searchhq = {
           { id: 'asia-southeast1', label: 'Singapore (asia-southeast1)', azs: ['asia-southeast1-a', 'asia-southeast1-b', 'asia-southeast1-c'] },
         ],
         instances: {
-          's-2vcpu-4gb': { type: 'e2-standard-2', volumeType: 'pd-ssd', iops: 3000, throughputMbps: undefined, nvmeDevice: '/dev/nvme0n2', monthlyUsd: 58 },
-          'm-4vcpu-8gb': { type: 'c3-standard-4', volumeType: 'hyperdisk-balanced', iops: 4500, throughputMbps: 350, nvmeDevice: '/dev/nvme0n2', monthlyUsd: 148 },
-          'l-8vcpu-16gb': { type: 'c3-standard-8', volumeType: 'hyperdisk-balanced', iops: 6000, throughputMbps: 500, nvmeDevice: '/dev/nvme0n2', monthlyUsd: 288 },
-          'xl-16vcpu-32gb': { type: 'c3-standard-16', volumeType: 'hyperdisk-balanced', iops: 8000, throughputMbps: 750, nvmeDevice: '/dev/nvme0n2', monthlyUsd: 565 },
+          's-2vcpu-4gb': { type: 'n4-highcpu-2', volumeType: 'hyperdisk-balanced', iops: 3000, throughputMbps: 140, nvmeDevice: '/dev/nvme0n2', monthlyUsd: 56 },
+          'm-4vcpu-8gb': { type: 'n4-highcpu-4', volumeType: 'hyperdisk-balanced', iops: 4500, throughputMbps: 350, nvmeDevice: '/dev/nvme0n2', monthlyUsd: 112 },
+          'l-8vcpu-16gb': { type: 'n4-highcpu-8', volumeType: 'hyperdisk-balanced', iops: 6000, throughputMbps: 500, nvmeDevice: '/dev/nvme0n2', monthlyUsd: 224 },
+          'xl-16vcpu-32gb': { type: 'n4-highcpu-16', volumeType: 'hyperdisk-balanced', iops: 8000, throughputMbps: 750, nvmeDevice: '/dev/nvme0n2', monthlyUsd: 447 },
         },
       },
       {
@@ -197,32 +217,33 @@ const searchhq = {
         sshStrategy: 'bastion-cidr' as const,
         snapshotStore: 'DigitalOcean Spaces',
         regions: [
-          { id: 'nyc3', label: 'New York 3 (nyc3)', azs: ['nyc3-a', 'nyc3-b'] },
-          { id: 'sfo3', label: 'San Francisco 3 (sfo3)', azs: ['sfo3-a', 'sfo3-b'] },
-          { id: 'fra1', label: 'Frankfurt 1 (fra1)', azs: ['fra1-a', 'fra1-b'] },
-          { id: 'ams3', label: 'Amsterdam 3 (ams3)', azs: ['ams3-a', 'ams3-b'] },
-          { id: 'sgp1', label: 'Singapore 1 (sgp1)', azs: ['sgp1-a', 'sgp1-b'] },
+          { id: 'nyc3', label: 'New York 3 (nyc3)', azs: ['nyc3'] },
+          { id: 'sfo3', label: 'San Francisco 3 (sfo3)', azs: ['sfo3'] },
+          { id: 'fra1', label: 'Frankfurt 1 (fra1)', azs: ['fra1'] },
+          { id: 'ams3', label: 'Amsterdam 3 (ams3)', azs: ['ams3'] },
+          { id: 'sgp1', label: 'Singapore 1 (sgp1)', azs: ['sgp1'] },
         ],
         instances: {
           's-2vcpu-4gb': { type: 's-2vcpu-4gb-amd', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/disk/by-id/scsi-0DO_Volume_zig_search_data', monthlyUsd: 28 },
           'm-4vcpu-8gb': { type: 's-4vcpu-8gb-amd', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/disk/by-id/scsi-0DO_Volume_zig_search_data', monthlyUsd: 56 },
           'l-8vcpu-16gb': { type: 's-8vcpu-16gb-amd', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/disk/by-id/scsi-0DO_Volume_zig_search_data', monthlyUsd: 112 },
-          'xl-16vcpu-32gb': { type: 'g-8vcpu-32gb', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/disk/by-id/scsi-0DO_Volume_zig_search_data', monthlyUsd: 252 },
+          'xl-16vcpu-32gb': { type: 'c2-16vcpu-32gb', volumeType: 'nvme-xfs', iops: undefined, throughputMbps: undefined, nvmeDevice: '/dev/disk/by-id/scsi-0DO_Volume_zig_search_data', monthlyUsd: 376 },
         },
       },
     ],
     sizes: [
-      { id: 's-2vcpu-4gb', label: 'Small (2 vCPU · 4 GB RAM · 80 GB NVMe)', vcpus: 2, memoryMb: 4096, storageGb: 80, hourlyCents: 10, providerType: 'cpx21', memoryHigh: '2.6G', memoryMax: '3G', cacheMb: 128 },
-      { id: 'm-4vcpu-8gb', label: 'Medium (4 vCPU · 8 GB RAM · 160 GB NVMe)', vcpus: 4, memoryMb: 8192, storageGb: 160, hourlyCents: 22, providerType: 'cpx31', memoryHigh: '5.5G', memoryMax: '6G', cacheMb: 256 },
-      { id: 'l-8vcpu-16gb', label: 'Large (8 vCPU · 16 GB RAM · 240 GB NVMe)', vcpus: 8, memoryMb: 16384, storageGb: 240, hourlyCents: 45, providerType: 'cpx41', memoryHigh: '11G', memoryMax: '12G', cacheMb: 512 },
-      { id: 'xl-16vcpu-32gb', label: 'XL (16 vCPU · 32 GB RAM · 360 GB NVMe)', vcpus: 16, memoryMb: 32768, storageGb: 360, hourlyCents: 90, providerType: 'cpx51', memoryHigh: '24G', memoryMax: '26G', cacheMb: 1024 },
+      { id: 's-2vcpu-4gb', label: 'Small (2 vCPU · 4 GB RAM · 80 GB NVMe)', vcpus: 2, memoryMb: 4096, storageGb: 80, hourlyCents: 10, memoryHigh: '2.6G', memoryMax: '3G', cacheMb: 128 },
+      { id: 'm-4vcpu-8gb', label: 'Medium (4 vCPU · 8 GB RAM · 160 GB NVMe)', vcpus: 4, memoryMb: 8192, storageGb: 160, hourlyCents: 22, memoryHigh: '5.5G', memoryMax: '6G', cacheMb: 256 },
+      { id: 'l-8vcpu-16gb', label: 'Large (8 vCPU · 16 GB RAM · 240 GB NVMe)', vcpus: 8, memoryMb: 16384, storageGb: 240, hourlyCents: 45, memoryHigh: '11G', memoryMax: '12G', cacheMb: 512 },
+      { id: 'xl-16vcpu-32gb', label: 'XL (16 vCPU · 32 GB RAM · 360 GB NVMe)', vcpus: 16, memoryMb: 32768, storageGb: 360, hourlyCents: 90, memoryHigh: '24G', memoryMax: '26G', cacheMb: 1024 },
     ],
     regions: [
       { id: 'us-east-1', provider: 'aws', label: 'AWS · N. Virginia (us-east-1)' },
       { id: 'us-west-2', provider: 'aws', label: 'AWS · Oregon (us-west-2)' },
       { id: 'eu-central-1', provider: 'aws', label: 'AWS · Frankfurt (eu-central-1)' },
       { id: 'ap-southeast-1', provider: 'aws', label: 'AWS · Singapore (ap-southeast-1)' },
-      { id: 'fsn1', provider: 'hetzner', label: 'Hetzner · Falkenstein, DE (fsn1)' },
+      // Hetzner lists none of its current AMD servers there, so no new cluster can use it.
+      { id: 'fsn1', provider: 'hetzner', label: 'Hetzner · Falkenstein, DE (fsn1)', orderable: false },
       { id: 'nbg1', provider: 'hetzner', label: 'Hetzner · Nuremberg, DE (nbg1)' },
       { id: 'hel1', provider: 'hetzner', label: 'Hetzner · Helsinki, FI (hel1)' },
       { id: 'ash', provider: 'hetzner', label: 'Hetzner · Ashburn, VA (ash)' },

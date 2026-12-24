@@ -16,7 +16,8 @@ export default new Action({
       throw new HttpError(409, 'Deleted clusters cannot be replaced.')
 
     const prevPlan = parseClusterPlan(cluster)
-    const version = validateClusterVersion(request.get('version') ?? cluster.version ?? 'latest')
+    const previousVersion = String(cluster.version ?? 'latest')
+    const version = validateClusterVersion(request.get('version') ?? previousVersion, previousVersion)
     const plan = buildClusterPlan({
       action: 'replace',
       slug: String(cluster.slug),
@@ -38,7 +39,7 @@ export default new Action({
     const updated = await Cluster.find(cluster.id)
     await auditCluster('replaced', Number(cluster.team_id), updated ?? cluster, {
       changes: {
-        version: { from: String(cluster.version ?? 'latest'), to: version },
+        version: { from: previousVersion, to: version },
       },
     })
     return response.json({ data: presentCluster(updated) })

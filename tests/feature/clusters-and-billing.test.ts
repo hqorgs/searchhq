@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'bun:test'
 import { actingAs, featureTest } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { changeTeamPlan, dedicatedCentsSoFar, ensureTeamBilling, recordSearchUsage } from '../../app/Billing/billing'
+import Activity from '@stacksjs/defaults/app/Models/Activity.ts'
 import Cluster from '../../app/Models/Cluster'
 import PoolNamespace from '../../app/Models/PoolNamespace'
 import { markClusterRunning } from '../../app/Support/clusters'
@@ -35,7 +36,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
 
   it('keeps clusters and spend caps off plans that do not include them', async () => {
     // Bob's team is on Free.
-    const refused = await actingAs(bob).post('/api/clusters', { name: 'Free Cluster', size: 's-2vcpu-4gb', region: 'fsn1' })
+    const refused = await actingAs(bob).post('/api/clusters', { name: 'Free Cluster', size: 's-2vcpu-4gb', region: 'nbg1' })
     expect(refused.status).toBe(402)
     const body = await refused.json<any>()
     expect(String(body.message ?? body.error)).toContain('Pool Starter')
@@ -56,7 +57,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
     await changeTeamPlan(carol.teamId, 'starter')
     const raft = await actingAs(carol.user).post('/api/clusters', { name: 'Raft On Starter', size: 'm-4vcpu-8gb', region: 'us-east-1', consensus: 'raft' })
     expect(raft.status).toBe(402)
-    const single = await actingAs(carol.user).post('/api/clusters', { name: 'Single On Starter', size: 's-2vcpu-4gb', region: 'fsn1' })
+    const single = await actingAs(carol.user).post('/api/clusters', { name: 'Single On Starter', size: 's-2vcpu-4gb', region: 'nbg1' })
     expect(single.status).toBe(201)
     const { data: cluster } = await single.json<any>()
     expect((await actingAs(carol.user).post(`/api/clusters/${cluster.id}/resize`, { consensus: 'raft', replicas: 2 })).status).toBe(402)
@@ -71,7 +72,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
     const created = await actingAs(alice).post('/api/clusters', {
       name: 'EU Prod',
       size: 's-2vcpu-4gb',
-      region: 'fsn1',
+      region: 'nbg1',
       replicas: 1,
     })
     expect(created.status).toBe(201)
@@ -115,10 +116,17 @@ describe('S3 dedicated clusters & S5 billing', () => {
 
     // Replace with pinned version
     const replaced = await actingAs(alice).post(`/api/clusters/${cluster.id}/replace`, {
-      version: '1.0.0',
+      version: 'v0.1.1',
     })
     expect(replaced.status).toBe(200)
-    expect((await replaced.json<any>()).data.version).toBe('1.0.0')
+    expect((await replaced.json<any>()).data.version).toBe('0.1.1')
+    // A release that does not exist, and one older than what it runs.
+    for (const version of ['1.0.0', '0.1.0'])
+      expect((await actingAs(alice).post(`/api/clusters/${cluster.id}/replace`, { version })).status, version).toBe(422)
+
+    // The log says what changed, not the new value twice.
+    const log = await Activity.where('type', 'cluster.resized').where('subject_id', (await Cluster.where('uuid', cluster.id).first())!.id).first()
+    expect(JSON.parse(String((log as any).changes))).toEqual({ size: { from: 's-2vcpu-4gb', to: 'm-4vcpu-8gb' }, replicas: { from: 1, to: 2 } })
 
     // Billing upcoming invoice includes the active dedicated cluster
     const billingRes = await actingAs(alice).get('/api/billing')
@@ -147,9 +155,9 @@ describe('S3 dedicated clusters & S5 billing', () => {
     const { data: c } = await res.json<any>()
     expect(c.provider).toBe('aws')
     expect(c.arch).toBe('arm64')
-    expect(c.estimatedCloudMonthlyUsd).toBe(72 * 3)
+    expect(c.estimatedCloudMonthlyUsd).toBe(106 * 3)
     expect(c.readEndpoint).toContain('read.mapshq-us-prod')
-    expect(c.plan.providerInstanceType).toBe('m7g.large')
+    expect(c.plan.providerInstanceType).toBe('c7g.xlarge')
     expect(c.plan.storage.volumeType).toBe('gp3')
     expect(c.plan.storage.iops).toBe(4000)
     expect(c.plan.storage.filesystem).toBe('xfs')
@@ -163,28 +171,32 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect(c.plan.optimizations.oomScoreAdjust).toBe(-500)
     expect(c.plan.optimizations.sshStrategy).toBe('aws-ssm')
     expect(c.plan.optimizations.backup.ioPriority).toBe('idle')
-    expect(c.plan.pantryPackages).toEqual(['github.com/zig-utils/zig-search@0.1.1', 'aws.amazon.com/cli'])
+    expect(c.plan.software).toEqual(['zig-search 0.1.1', 'AWS CLI (snapshot uploads)'])
     expect(JSON.stringify(c.plan.iamPolicy.document)).toContain('ssm:SendCommand')
+
+    // A region the provider has no servers for, and one with older servers only.
+    const plan = (region: string) => actingAs(alice).post('/api/clusters', { name: `Hetzner ${region}`, size: 'm-4vcpu-8gb', region, replicas: 2 })
+    expect((await plan('fsn1')).status).toBe(422)
+    const ash = (await (await plan('ash')).json<any>()).data.plan
+    expect(ash.providerInstanceType).toBe('cpx31')
+    expect(ash.steps.join(' ')).toContain('single datacenter')
 
     // Rejects mismatched provider + region
     const mismatch = await actingAs(alice).post('/api/clusters', {
       name: 'Bad Region',
       provider: 'aws',
-      region: 'fsn1',
+      region: 'nbg1',
       size: 's-2vcpu-4gb',
     })
     expect(mismatch.status).toBe(422)
   })
 
   it('provisions and resizes a multi-writer Raft consensus quorum cluster across AZs', async () => {
-    const res = await actingAs(alice).post('/api/clusters', {
-      name: 'Raft Quorum Prod',
-      provider: 'aws',
-      region: 'us-east-1',
-      size: 'm-4vcpu-8gb',
-      consensus: 'raft',
-      replicas: 1, // Even node count automatically rounds up to odd 3-node Raft quorum
-    })
+    const quorum = { name: 'Raft Quorum Prod', provider: 'aws', region: 'us-east-1', size: 'm-4vcpu-8gb', consensus: 'raft' }
+    // An even number of nodes costs more and survives no more failures: refused, not rounded.
+    for (const replicas of [0, 1, 3, 5])
+      expect((await actingAs(alice).post('/api/clusters', { ...quorum, replicas })).status, String(replicas)).toBe(422)
+    const res = await actingAs(alice).post('/api/clusters', { ...quorum, replicas: 2 })
     expect(res.status).toBe(201)
     const { data: c } = await res.json<any>()
     expect(c.consensus.mode).toBe('raft')
