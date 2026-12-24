@@ -1,5 +1,6 @@
 import type { TeamAuthRequest } from '@stacksjs/auth'
 import { Action } from '@stacksjs/actions/runtime'
+import { logActivity } from '@stacksjs/orm'
 import { auditLogCsv } from '../../Audit/log'
 import { requireTeamId } from '../../Support/projects'
 
@@ -17,6 +18,13 @@ export default new Action({
       target: request.get('target'),
       from: request.get('from'),
       to: request.get('to'),
+    })
+    await logActivity({
+      type: 'team.audit_log_exported',
+      description: 'Downloaded the audit log',
+      subject: { type: 'Team', id: teamId },
+      teamId,
+      properties: Object.fromEntries(['actor', 'action', 'target', 'from', 'to'].map(filter => [filter, request.get(filter)]).filter(([, value]) => value)),
     })
     return new Response(csv, {
       headers: {

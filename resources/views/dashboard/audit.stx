@@ -23,9 +23,13 @@ const navActive = '/dashboard/audit'
 const families = [
   { value: 'api_key.*', label: 'API keys' },
   { value: 'project.*', label: 'Projects' },
+  { value: 'collection.*', label: 'Collections' },
+  { value: 'document.*', label: 'Deleted documents' },
+  { value: 'synonym.*', label: 'Synonym rules' },
+  { value: 'curation.*', label: 'Curation rules' },
   { value: 'cluster.*', label: 'Clusters' },
-  { value: 'billing.*', label: 'Plan and spend cap' },
-  { value: 'team.*', label: 'Members, invitations, ownership and team settings' },
+  { value: 'billing.*', label: 'Plan, spend cap and billing address' },
+  { value: 'team.*', label: 'Members, ownership, team settings and the audit log' },
 ]
 
 const pageSize = 50
@@ -265,7 +269,7 @@ load()
 
 @extends('dashboard')
 @section('content')
-<PageHeader title="Audit log" description="Who did what in your team, and when: API keys, projects, members and roles, and team settings." />
+<PageHeader title="Audit log" description="Who did what in your team, and when: API keys, projects, search data, members and roles, and team settings." />
 
 <p :if="view() === 'loading'" class="text-fg-muted text-sm">Loading...</p>
 <div :if="view() === 'error'" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>

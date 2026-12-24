@@ -120,6 +120,10 @@ describe('the audit log as CSV', () => {
     expect(keys[1]).toContain('Exporter')
     expect(keys[1]).toContain('"{""name"":""a,b""}"')
     expect((await actingAs(user).get('/api/audit-log/export?from=yesterday')).status).toBe(422)
+
+    // Each download is itself in the log, with what it was narrowed to; the refused one is not.
+    const { data } = await (await actingAs(user).get('/api/audit-log?action=team.audit_log_exported')).json<{ data: Array<{ properties: unknown }> }>()
+    expect(data.map(entry => entry.properties ?? {})).toEqual([{ action: 'api_key.*' }, {}])
   })
 })
 
