@@ -124,7 +124,9 @@ jobs:
     # Production's database. The rest of the suite runs on SQLite, which takes
     # its locks and reads its parameters differently.
     needs: [typecheck]
-    runs-on: ubuntu-latest
+    # The runner's pg_dump and this server must be the same major version, as
+    # they are in production: a newer client writes dumps an older server refuses.
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     # Reports without holding up a release until it has passed once.
     continue-on-error: true
@@ -132,7 +134,7 @@ jobs:
       postgres:
         # The major version whose pg_dump the runner has: an older one refuses
         # to dump a newer server.
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_USER: searchhq
           POSTGRES_PASSWORD: searchhq
