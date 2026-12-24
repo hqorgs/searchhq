@@ -17,7 +17,8 @@ const url = get('--url', 'http://127.0.0.1:3000/api/demo/search?q=hopeman')
 const rps = Math.max(1, Number(get('--rps', '20')) || 20)
 const durationSec = Math.max(1, Number(get('--duration', '5')) || 5)
 const maxP95Ms = Math.max(1, Number(get('--max-p95-ms', '250')) || 250)
-const bearer = get('--key', '')
+// In the environment rather than the command line, where every process on the machine could read it.
+const bearer = get('--key', process.env.LOAD_CHECK_KEY ?? '')
 const requestTimeoutMs = Math.max(1000, maxP95Ms * 10)
 
 if (/(?:^|\.)searchhq\.org$/.test(new URL(url).hostname)) {
