@@ -20,6 +20,9 @@ export default {
    */
   backups: {
     destination: env.DB_BACKUP_DESTINATION || '',
+    // Every night at 02:30, beside the dump each deploy takes: a week without
+    // a deploy must not be a week without a backup.
+    schedule: env.APP_ENV === 'production',
   },
 
   connections: {
