@@ -24,11 +24,13 @@ type Permission = keyof typeof searchhq.teamPermissions
 
 /** Each permission in plain words. Every key of `teamPermissions` needs one. */
 const permissionLabels: Record<Permission, string> = {
+  'projects.view': 'See projects, collections, analytics and clusters',
   'keys.view': 'See API keys, by their hint (never the full key)',
   'keys.manage': 'Create, change, rotate and revoke API keys',
   'projects.manage': 'Create, rename, archive and restore projects',
-  'clusters.manage': 'Provision, resize, replace and delete dedicated clusters',
+  'clusters.manage': 'Plan, resize, replace and delete dedicated clusters',
   'members.manage': 'Invite people, change roles and remove members',
+  'settings.manage': 'Rename the team and change its settings',
   'audit.view': 'See the audit log',
   'billing.view': 'See the plan, usage and invoices',
   'billing.manage': 'Change the plan, spend caps and billing details',
@@ -62,7 +64,7 @@ defineClientPayload({ roles, assignableRoles, roleAbilities, managersText })
 </script>
 
 <script client>
-import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
+import { apiCaller, responseMessage, toLogin } from '../../components/SettingsApi'
 import { day } from '~/resources/functions/time'
 
 interface TeamContext {
@@ -121,34 +123,7 @@ const revoking = state<Invitation | null>(null)
 
 const routeInfo = useRoute()
 
-function loginRedirect(): void {
-  const next = routeInfo.query ? `${routeInfo.path}?${routeInfo.query}` : routeInfo.path
-  navigate(`/login?next=${encodeURIComponent(next)}`)
-}
-
-async function call(path: string, method = 'GET', body?: unknown): Promise<{ status: number, data: any }> {
-  try {
-    const res = await fetch(path, {
-      method,
-      credentials: 'same-origin',
-      headers: method === 'GET'
-        ? { Accept: 'application/json' }
-        : withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-    if (res.status === 401)
-      loginRedirect()
-    const data = res.status === 204 ? {} : await res.json().catch(() => ({}))
-    return { status: res.status, data }
-  }
-  catch {
-    return { status: 0, data: { error: 'Network error. Please check your connection and try again.' } }
-  }
-}
-
-function message(data: any, fallback: string): string {
-  return String(data?.message || data?.error || fallback)
-}
+const call = apiCaller(toLogin(routeInfo, navigate))
 
 const can = (permission: string): boolean => context()?.permissions?.[permission] === true
 const teamId = (): number => Number(context()?.team.id || 0)
@@ -173,12 +148,12 @@ function deliveryLabel(invitation: Invitation): string {
 async function load(): Promise<void> {
   const { status, data } = await call('/api/team')
   if (status === 403) {
-    forbidden.set(message(data, 'You must belong to a team to see its members.'))
+    forbidden.set(responseMessage(data, 'You must belong to a team to see its members.'))
     view.set('forbidden')
     return
   }
   if (status !== 200 || !data?.data) {
-    pageError.set(message(data, 'Your team could not be loaded.'))
+    pageError.set(responseMessage(data, 'Your team could not be loaded.'))
     view.set('error')
     return
   }
@@ -197,12 +172,12 @@ async function loadPeople(): Promise<void> {
   peopleError.set('')
   const { status, data } = await call(`/api/teams/${teamId()}/people`)
   if (status === 403) {
-    peopleError.set(message(data, `Only the team's ${managersText} see and manage its people.`))
+    peopleError.set(responseMessage(data, `Only the team's ${managersText} see and manage its people.`))
     peopleView.set('refused')
     return
   }
   if (status !== 200) {
-    peopleError.set(message(data, 'The team\'s members could not be loaded.'))
+    peopleError.set(responseMessage(data, 'The team\'s members could not be loaded.'))
     peopleView.set('error')
     return
   }
@@ -213,7 +188,7 @@ async function loadPeople(): Promise<void> {
 
 /** A refusal for the member's role: the page stops offering the change. */
 function refusal(status: number, data: any, fallback: string): string {
-  const text = message(data, fallback)
+  const text = responseMessage(data, fallback)
   if (status === 403) {
     peopleError.set(text)
     peopleView.set('refused')
@@ -243,7 +218,7 @@ async function invite(event: Event): Promise<void> {
     else if (status === 502) {
       // The invitation exists; only its email failed. It can be resent.
       inviteEmail.set('')
-      actionError.set(message(data, 'The invitation was created, but its email could not be sent. Resend it from the list.'))
+      actionError.set(responseMessage(data, 'The invitation was created, but its email could not be sent. Resend it from the list.'))
     }
     else {
       inviteError.set(refusal(status, data, 'The invitation could not be sent.'))

@@ -273,11 +273,14 @@ const searchhq = {
    * it through `GET /api/team` to show only the controls a role holds.
    */
   teamPermissions: {
+    // Projects and everything in them but their keys: collections, search settings, analytics, clusters.
+    'projects.view': ['owner', 'admin', 'member', 'viewer'],
     'keys.view': ['owner', 'admin', 'member', 'viewer'],
     'keys.manage': ['owner', 'admin', 'member'],
     'projects.manage': ['owner', 'admin', 'member'],
     'clusters.manage': ['owner', 'admin'],
     'members.manage': ['owner', 'admin'],
+    'settings.manage': ['owner', 'admin'],
     'audit.view': ['owner', 'admin'],
     'billing.view': ['owner', 'admin', 'billing'],
     'billing.manage': ['owner', 'billing'],

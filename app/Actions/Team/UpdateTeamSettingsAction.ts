@@ -7,7 +7,7 @@ import { updateTeamSettings } from '../../Support/team-settings'
 /**
  * `PATCH /api/team/settings` `{ default_project? }`.
  * `default_project` is a project uuid of the team that is not archived, or
- * null for none. Owners and admins only (`members.manage`); each change is
+ * null for none. Owners and admins only (`settings.manage`); each change is
  * filed in the audit log. The team's name is the framework's
  * `PATCH /api/teams/{id}`.
  */

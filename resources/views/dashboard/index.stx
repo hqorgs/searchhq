@@ -4,7 +4,7 @@
  * the clusters it has planned.
  *
  * It reads `/api/team`, `/api/projects` and each project's keys
- * (routes/api.ts). A role without `keys.view` sees the team alone.
+ * (routes/api.ts). A role without `projects.view` sees the team alone.
  */
 import searchhq from '~/config/searchhq'
 
@@ -18,7 +18,7 @@ defineClientPayload({ maxKeys })
 </script>
 
 <script client>
-import { responseMessage, roleLabel, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+import { responseMessage, roleLabel, sendSettingsRequest, settingsApi, toLogin } from '../../components/SettingsApi'
 
 interface TeamContext {
   team: { id: number, name: string, default_project: string | null }
@@ -47,7 +47,7 @@ const projectsError = state('')
 const routeInfo = useRoute()
 
 function send(request: Parameters<typeof sendSettingsRequest>[0]) {
-  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+  return sendSettingsRequest(request, { onUnauthorized: toLogin(routeInfo, navigate) })
 }
 
 const can = (permission: string): boolean => context().permissions[permission] === true
@@ -88,7 +88,7 @@ async function load(): Promise<void> {
     return
   }
   context.set(team.data.data)
-  if (can('keys.view')) {
+  if (can('projects.view')) {
     const [list, clist] = await Promise.all([
       send({ method: 'GET', path: '/api/projects' }),
       send({ method: 'GET', path: '/api/clusters' }),
@@ -124,7 +124,7 @@ load()
 <div :if="view() === 'forbidden'" class="mt-6 p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-overview="forbidden">{{ pageError() }}</div>
 
 <div :if="view() === 'ready'" class="flex flex-col">
-  <div class="flex flex-wrap gap-3 items-center justify-between mt-6 px-4 py-3 text-accent-soft-ink text-sm bg-accent-soft border border-line rounded-panel" role="note" data-status="ready" :if="can('keys.view')">
+  <div class="flex flex-wrap gap-3 items-center justify-between mt-6 px-4 py-3 text-accent-soft-ink text-sm bg-accent-soft border border-line rounded-panel" role="note" data-status="ready" :if="can('projects.view')">
     <p>Every project has its own namespace on the shared pool. Create a collection and try searches in the playground.<span :if="canPlanClusters()"> Your plan also includes <a href="/dashboard/clusters" class="underline underline-offset-4">planning dedicated clusters</a>.</span></p>
     <div class="flex gap-2">
       <a href="/dashboard/collections" class="px-3 py-1 font-medium text-fg text-xs bg-surface border border-border rounded-control">Collections</a>
@@ -138,17 +138,17 @@ load()
       <dd class="mt-1 font-semibold text-fg text-xl truncate">{{ context().team.name }}</dd>
       <dd class="mt-1 text-fg-muted text-xs">You are {{ roleLabel(context().role).toLowerCase() }}</dd>
     </div>
-    <div :if="can('keys.view')" class="p-5 bg-panel border border-line rounded-panel">
+    <div :if="can('projects.view')" class="p-5 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-sm">Active projects</dt>
       <dd class="mt-1 font-semibold text-fg text-xl">{{ projectCount() }}</dd>
       <dd class="mt-1 text-xs"><a href="/dashboard/projects" class="text-link underline underline-offset-4 hover:text-link-hover">Manage projects</a></dd>
     </div>
-    <div :if="can('keys.view')" class="p-5 bg-panel border border-line rounded-panel">
+    <div :if="can('projects.view')" class="p-5 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-sm">Active API keys</dt>
       <dd class="mt-1 font-semibold text-fg text-xl">{{ allKeys() }}</dd>
       <dd class="mt-1 text-xs"><a href="/dashboard/keys" class="text-link underline underline-offset-4 hover:text-link-hover">Manage keys</a></dd>
     </div>
-    <div :if="can('keys.view')" class="p-5 bg-panel border border-line rounded-panel">
+    <div :if="can('projects.view')" class="p-5 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-sm">BYOC clusters</dt>
       <dd class="mt-1 font-semibold text-fg text-xl">{{ clusterSummary()?.total ?? 'Unknown' }} <span :if="(clusterSummary()?.raft ?? 0) > 0" class="font-mono font-normal text-success text-xs">({{ clusterSummary()?.raft }} Raft)</span></dd>
       <dd class="mt-1 text-xs"><a href="/dashboard/clusters" class="text-link underline underline-offset-4 hover:text-link-hover">Manage clusters</a></dd>
@@ -156,9 +156,9 @@ load()
   </dl>
 
   <Section title="Projects" description="One per app or environment. Each has its own keys.">
-    <div :if="!can('keys.view')" class="p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-requires="keys.view">Your role does not see the team's projects and keys.</div>
+    <div :if="!can('projects.view')" class="p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-requires="projects.view">Your role does not see the team's projects and keys.</div>
     <div :if="projectsError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ projectsError() }}</div>
-    <div :if="can('keys.view') && !projectsError() && projects().length === 0" data-overview="empty">
+    <div :if="can('projects.view') && !projectsError() && projects().length === 0" data-overview="empty">
       <EmptyState title="No projects yet" description="Create a project for each app or environment, then give it API keys.">
         <a :if="can('projects.manage')" href="/dashboard/projects" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Create a project</a>
       </EmptyState>

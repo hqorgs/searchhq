@@ -4,7 +4,7 @@
  * opens on.
  *
  * It reads `/api/team` and `/api/team/settings` (routes/api.ts). Owners and
- * admins (`members.manage` in config/searchhq.ts `teamPermissions`) rename
+ * admins (`settings.manage` in config/searchhq.ts `teamPermissions`) rename
  * the team with the framework's `PATCH /api/teams/{id}` and choose the
  * default project with `PATCH /api/team/settings`; everyone else sees the
  * values without the controls, and the API refuses them either way. The
@@ -17,7 +17,7 @@ const navActive = '/dashboard/settings'
 </script>
 
 <script client>
-import { fieldError, responseMessage, roleLabel, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+import { fieldError, responseMessage, roleLabel, sendSettingsRequest, settingsApi, toLogin } from '../../components/SettingsApi'
 
 interface TeamContext {
   team: { id: number, name: string, default_project: string | null }
@@ -58,10 +58,10 @@ const isOwner = (): boolean => context().role === 'owner'
 const routeInfo = useRoute()
 
 function send(request: Parameters<typeof sendSettingsRequest>[0]) {
-  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+  return sendSettingsRequest(request, { onUnauthorized: toLogin(routeInfo, navigate) })
 }
 
-const canManage = (): boolean => context().permissions['members.manage'] === true
+const canManage = (): boolean => context().permissions['settings.manage'] === true
 
 /** "an owner", "a billing member": the member's role in a sentence. */
 function roleSentence(): string {

@@ -9,7 +9,7 @@
  * restoring brings none back. The team's default project comes from
  * `/api/team`; choosing it is on the settings page.
  *
- * Roles come from config/searchhq.ts `teamPermissions`: `keys.view` lists the
+ * Roles come from config/searchhq.ts `teamPermissions`: `projects.view` lists the
  * projects, `projects.manage` changes them. The API refuses anyone else.
  */
 import auth from '~/config/auth'
@@ -27,14 +27,14 @@ function list(items: readonly string[]): string {
 
 const seconds = auth.apiKeys.cacheTtlSeconds
 const cacheTtlText = seconds % 60 === 0 ? `${seconds / 60} ${seconds === 60 ? 'minute' : 'minutes'}` : `${seconds} seconds`
-const viewersText = list(searchhq.teamPermissions['keys.view'])
+const viewersText = list(searchhq.teamPermissions['projects.view'])
 const managersText = list(searchhq.teamPermissions['projects.manage'])
 
 defineClientPayload({ cacheTtlText, viewersText, managersText })
 </script>
 
 <script client>
-import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
+import { apiCaller, responseMessage, toLogin } from '../../components/SettingsApi'
 import { day } from '~/resources/functions/time'
 
 interface TeamContext {
@@ -74,34 +74,7 @@ const archiving = state<Project | null>(null)
 
 const routeInfo = useRoute()
 
-function loginRedirect(): void {
-  const next = routeInfo.query ? `${routeInfo.path}?${routeInfo.query}` : routeInfo.path
-  navigate(`/login?next=${encodeURIComponent(next)}`)
-}
-
-async function call(path: string, method = 'GET', body?: unknown): Promise<{ status: number, data: any }> {
-  try {
-    const res = await fetch(path, {
-      method,
-      credentials: 'same-origin',
-      headers: method === 'GET'
-        ? { Accept: 'application/json' }
-        : withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-    if (res.status === 401)
-      loginRedirect()
-    const data = await res.json().catch(() => ({}))
-    return { status: res.status, data }
-  }
-  catch {
-    return { status: 0, data: { error: 'Network error. Please check your connection and try again.' } }
-  }
-}
-
-function message(data: any, fallback: string): string {
-  return String(data?.message || data?.error || fallback)
-}
+const call = apiCaller(toLogin(routeInfo, navigate))
 
 const can = (permission: string): boolean => context()?.permissions?.[permission] === true
 const canManage = (): boolean => can('projects.manage')
@@ -126,18 +99,18 @@ function toProject(row: any): Project {
 function refuse(status: number, data: any, fallback: string): string {
   if (status === 403 && context())
     context.set({ ...context()!, permissions: { ...context()!.permissions, 'projects.manage': false } })
-  return message(data, fallback)
+  return responseMessage(data, fallback)
 }
 
 async function loadContext(): Promise<boolean> {
   const { status, data } = await call('/api/team')
   if (status === 403) {
-    forbidden.set({ message: message(data, 'You must belong to a team to see its projects.') })
+    forbidden.set({ message: responseMessage(data, 'You must belong to a team to see its projects.') })
     view.set('forbidden')
     return false
   }
   if (status !== 200 || !data?.data) {
-    pageError.set(message(data, 'Your team could not be loaded.'))
+    pageError.set(responseMessage(data, 'Your team could not be loaded.'))
     view.set('error')
     return false
   }
@@ -152,7 +125,7 @@ async function loadProjects(): Promise<void> {
     return
   }
   if (status !== 200) {
-    pageError.set(message(data, 'Your projects could not be loaded.'))
+    pageError.set(responseMessage(data, 'Your projects could not be loaded.'))
     view.set('error')
     return
   }
@@ -163,7 +136,7 @@ async function loadProjects(): Promise<void> {
 async function load(): Promise<void> {
   if (!await loadContext())
     return
-  if (!can('keys.view')) {
+  if (!can('projects.view')) {
     view.set('denied')
     return
   }
@@ -288,7 +261,7 @@ load()
 
 <p :if="view() === 'loading'" class="text-fg-muted text-sm">Loading...</p>
 <div :if="view() === 'error'" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
-<div :if="view() === 'denied'" class="p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-projects="denied" data-requires="keys.view">
+<div :if="view() === 'denied'" class="p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-projects="denied" data-requires="projects.view">
   <p>Projects are for the team's {{ viewersText }}.</p>
   <p class="mt-1 text-fg-muted">You are {{ context()?.role === 'admin' || context()?.role === 'owner' ? 'an' : 'a' }} {{ context()?.role }} of {{ context()?.team.name }}. <a href="/dashboard/members" class="text-link underline underline-offset-4 hover:text-link-hover">See what each role can do</a>.</p>
 </div>

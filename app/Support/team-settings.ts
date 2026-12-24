@@ -1,7 +1,7 @@
 /**
  * A team's own settings: which project the dashboard opens on. Reads are for
  * every member; writes are owners' and admins', checked by the route
- * (`members.manage`), and each change goes in the audit log.
+ * (`settings.manage`), and each change goes in the audit log.
  */
 
 import { db } from '@stacksjs/database'

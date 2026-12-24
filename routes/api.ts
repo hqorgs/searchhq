@@ -25,7 +25,7 @@ import { teamCan } from '../app/Support/team-permissions'
 // config/searchhq.ts `teamPermissions`: a viewer lists projects and keys, a
 // member also creates and rotates them, owners and admins manage people.
 route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
-  route.get('/', 'Actions/Project/ListProjectsAction').middleware(teamCan('keys.view'))
+  route.get('/', 'Actions/Project/ListProjectsAction').middleware(teamCan('projects.view'))
   route.post('/', 'Actions/Project/CreateProjectAction').middleware(teamCan('projects.manage'))
   route.patch('/{project}', 'Actions/Project/UpdateProjectAction').middleware(teamCan('projects.manage'))
   route.post('/{project}/archive', 'Actions/Project/ArchiveProjectAction').middleware(teamCan('projects.manage'))
@@ -42,23 +42,23 @@ route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
 
   // Shared-pool namespace status, quota sync, collections, documents, search
   // playground, synonyms, curations and analytics.
-  route.get('/{project}/pool', 'Actions/Pool/GetProjectPoolAction').middleware(teamCan('keys.view'))
+  route.get('/{project}/pool', 'Actions/Pool/GetProjectPoolAction').middleware(teamCan('projects.view'))
   route.post('/{project}/pool/sync', 'Actions/Pool/SyncProjectPoolAction').middleware(teamCan('projects.manage'))
-  route.get('/{project}/collections', 'Actions/Search/ListCollectionsAction').middleware(teamCan('keys.view'))
+  route.get('/{project}/collections', 'Actions/Search/ListCollectionsAction').middleware(teamCan('projects.view'))
   route.post('/{project}/collections', 'Actions/Search/CreateCollectionAction').middleware(teamCan('projects.manage'))
   route.delete('/{project}/collections/{collection}', 'Actions/Search/DeleteCollectionAction').middleware(teamCan('projects.manage'))
-  route.get('/{project}/collections/{collection}/documents', 'Actions/Search/ListDocumentsAction').middleware(teamCan('keys.view'))
+  route.get('/{project}/collections/{collection}/documents', 'Actions/Search/ListDocumentsAction').middleware(teamCan('projects.view'))
   route.post('/{project}/collections/{collection}/documents', 'Actions/Search/UpsertDocumentsAction').middleware(teamCan('projects.manage'))
   route.delete('/{project}/collections/{collection}/documents/{doc}', 'Actions/Search/DeleteDocumentAction').middleware(teamCan('projects.manage'))
   // A playground search is billed, so it needs more than read access.
   route.post('/{project}/collections/{collection}/search', 'Actions/Search/PlaygroundSearchAction').middleware(teamCan('keys.manage'))
-  route.get('/{project}/collections/{collection}/synonyms', 'Actions/Search/ListSynonymsAction').middleware(teamCan('keys.view'))
+  route.get('/{project}/collections/{collection}/synonyms', 'Actions/Search/ListSynonymsAction').middleware(teamCan('projects.view'))
   route.put('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/UpsertSynonymAction').middleware(teamCan('projects.manage'))
   route.delete('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/DeleteSynonymAction').middleware(teamCan('projects.manage'))
-  route.get('/{project}/collections/{collection}/curations', 'Actions/Search/ListCurationsAction').middleware(teamCan('keys.view'))
+  route.get('/{project}/collections/{collection}/curations', 'Actions/Search/ListCurationsAction').middleware(teamCan('projects.view'))
   route.put('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/UpsertCurationAction').middleware(teamCan('projects.manage'))
   route.delete('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/DeleteCurationAction').middleware(teamCan('projects.manage'))
-  route.get('/{project}/analytics', 'Actions/Search/AnalyticsAction').middleware(teamCan('keys.view'))
+  route.get('/{project}/analytics', 'Actions/Search/AnalyticsAction').middleware(teamCan('projects.view'))
 })
 
 // Dedicated zig-search clusters (ts-cloud lifecycle: create, resize, replace,
@@ -67,13 +67,13 @@ route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
 // do not, so a team that moved to a smaller plan can still see and remove
 // what it has.
 route.group({ prefix: '/clusters', middleware: ['auth', 'team'] }, () => {
-  route.get('/', 'Actions/Cluster/ListClustersAction').middleware(teamCan('keys.view'))
+  route.get('/', 'Actions/Cluster/ListClustersAction').middleware(teamCan('projects.view'))
   route.post('/', 'Actions/Cluster/CreateClusterAction').middleware([teamCan('clusters.manage'), 'plan:byoc_clusters'])
-  route.get('/{cluster}', 'Actions/Cluster/GetClusterAction').middleware(teamCan('keys.view'))
+  route.get('/{cluster}', 'Actions/Cluster/GetClusterAction').middleware(teamCan('projects.view'))
   route.post('/{cluster}/resize', 'Actions/Cluster/ResizeClusterAction').middleware([teamCan('clusters.manage'), 'plan:byoc_clusters'])
   route.post('/{cluster}/replace', 'Actions/Cluster/ReplaceClusterAction').middleware([teamCan('clusters.manage'), 'plan:byoc_clusters'])
   route.delete('/{cluster}', 'Actions/Cluster/DestroyClusterAction').middleware(teamCan('clusters.manage'))
-  route.get('/{cluster}/status', 'Actions/Cluster/ClusterStatusAction').middleware(teamCan('keys.view'))
+  route.get('/{cluster}/status', 'Actions/Cluster/ClusterStatusAction').middleware(teamCan('projects.view'))
 })
 
 // Public per-cluster status endpoint (feeds `/status/{cluster}`).
@@ -104,7 +104,7 @@ route.group({ prefix: '/billing', middleware: ['auth', 'team'] }, () => {
 // `/api/teams/{id}/...` routes.
 route.get('/team', 'Actions/Team/TeamContextAction').middleware(['auth', 'team'])
 route.get('/team/settings', 'Actions/Team/TeamSettingsAction').middleware(['auth', 'team'])
-route.patch('/team/settings', 'Actions/Team/UpdateTeamSettingsAction').middleware(['auth', 'team', teamCan('members.manage')])
+route.patch('/team/settings', 'Actions/Team/UpdateTeamSettingsAction').middleware(['auth', 'team', teamCan('settings.manage')])
 
 // The Mac app's one read. Its sign-in has no page to take a CSRF token from, so
 // it asks for one here.
