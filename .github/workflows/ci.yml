@@ -119,6 +119,77 @@ jobs:
       - name: Security Scan
         run: bun buddy security:scan --fail-on high
 
+  postgres:
+    name: Postgres
+    # Production's database. The rest of the suite runs on SQLite, which takes
+    # its locks and reads its parameters differently.
+    needs: [typecheck]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Reports without holding up a release until it has passed once.
+    continue-on-error: true
+    services:
+      postgres:
+        # The major version whose pg_dump the runner has: an older one refuses
+        # to dump a newer server.
+        image: postgres:16
+        env:
+          POSTGRES_USER: searchhq
+          POSTGRES_PASSWORD: searchhq
+          POSTGRES_DB: searchhq_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DB_CONNECTION: postgres
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      # The test helpers only empty a database whose name says it is for tests.
+      DB_DATABASE: searchhq_test
+      DB_USERNAME: searchhq
+      DB_PASSWORD: searchhq
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
+
+      - name: Use cached node_modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: node_modules
+          key: node-modules-${{ hashFiles('bun.lock', 'pantry.lock') }}
+          restore-keys: |
+            node-modules-
+
+      - name: Install Dependencies
+        # Frozen: a lockfile that no longer matches package.json fails here,
+        # not in the deploy that installs from it.
+        run: bun install --frozen-lockfile
+
+      - name: Set Application Key
+        run: bun buddy key:generate
+
+      - name: Migrate
+        run: bun buddy migrate && bun buddy migrate:verify
+
+      - name: Billing, projects and accounts on Postgres
+        run: bun test tests/feature/billing-metering.test.ts tests/feature/clusters-and-billing.test.ts tests/feature/pool-namespaces.test.ts tests/feature/hq-connect.test.ts
+
+      # The rows those tests left are the data: a dump nobody has restored is
+      # not known to be a backup.
+      - name: Back up and restore
+        run: bun buddy db:backup && bun buddy db:restore-test
+
   test:
     name: Test
     # Not behind Lint: a style error must never hide a failing test. Deploy waits
