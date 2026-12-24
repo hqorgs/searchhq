@@ -10,6 +10,7 @@ import type { CopyState } from '~/resources/functions/copyText'
 import { copyLabel, copyText } from '~/resources/functions/copyText'
 import { searchCurl } from '~/resources/functions/searchCurl'
 import { newestOnly } from '~/resources/functions/newestOnly'
+import { ruleHref } from '~/resources/functions/relevanceDraft'
 import { loadProjectPage, projectPath, rememberProject, withFacet } from '../../components/ProjectPage'
 import { responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
 
@@ -45,6 +46,10 @@ const showCurl = state(false)
 const copiedCurl = state<CopyState>('idle')
 
 const result = state<{ found: number, took_ms: number, hits: Array<{ id: string, score: number | null, ranking?: Record<string, number>, curated?: boolean, document: Record<string, unknown> }>, facets?: Record<string, Array<{ value: string, count: number }>> } | null>(null)
+
+/** The words behind the results on screen: the query field may have changed since. A rule needs some. */
+const searched = state('')
+const canCurate = (): boolean => can('projects.manage') && searched() !== '' && searched() !== '*'
 
 const activeCollectionObj = derived(() => collections().find(c => c.name === selectedCollection()) ?? null)
 
@@ -143,6 +148,7 @@ async function executeSearch(): Promise<void> {
   if (busy() || !selectedProject() || !selectedCollection())
     return
   const current = searchTurn()
+  const words = mode() === 'vector' ? '' : query().trim()
   busy.set(true)
   searchError.set('')
   try {
@@ -178,6 +184,7 @@ async function executeSearch(): Promise<void> {
       searchError.set(responseMessage(res.data, 'Search failed.'))
       return
     }
+    searched.set(words)
     result.set(res.data.data)
   }
   catch (err: any) {
@@ -368,6 +375,7 @@ load()
       </div>
     </div>
 
+    <p :if="result()?.found === 0 && canCurate()" class="text-fg-muted text-sm">Nothing matches. <a :href="ruleHref({ collection: selectedCollection(), query: searched() })" class="text-link underline underline-offset-4 hover:text-link-hover">Add a synonym for "{{ searched() }}"</a></p>
     <ul class="flex flex-col gap-2">
       <li :for="hit in result()?.hits ?? []" :key="hit.id" class="p-3 bg-surface border border-line rounded-control">
         <div class="flex justify-between font-mono text-fg-muted text-xs">
@@ -375,6 +383,10 @@ load()
           <span>{{ hitRank(hit) }}</span>
         </div>
         <pre class="overflow-x-auto mt-1.5 font-mono text-fg text-xs">{{ JSON.stringify(hit.document) }}</pre>
+        <p :if="canCurate()" class="flex gap-3 mt-2 text-xs">
+          <a :href="ruleHref({ collection: selectedCollection(), query: searched(), pin: hit.id })" :aria-label="`Pin ${hit.id} for ${searched()}`" class="text-link underline underline-offset-4 hover:text-link-hover">Pin for this query</a>
+          <a :href="ruleHref({ collection: selectedCollection(), query: searched(), hide: hit.id })" :aria-label="`Hide ${hit.id} for ${searched()}`" class="text-link underline underline-offset-4 hover:text-link-hover">Hide</a>
+        </p>
       </li>
     </ul>
   </div>

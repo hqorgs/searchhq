@@ -9,9 +9,12 @@ const navActive = '/dashboard/relevance'
 import { loadProjectPage, pinnedDocuments, projectPath, rememberProject, splitList } from '../../components/ProjectPage'
 import { responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
 import { newestOnly } from '~/resources/functions/newestOnly'
+import type { PreviewHit } from '~/resources/functions/relevanceDraft'
+import { curatedOrder, documentLabel, newRuleId, readRuleLink } from '~/resources/functions/relevanceDraft'
 
 interface ProjectRow { uuid: string, name: string }
-interface CollectionRow { name: string, stem?: string }
+interface CollectionRow { name: string, stem?: string, fields: string[] }
+interface TermPreview { term: string, found: number, hits: string[] }
 interface SynonymRule { id: string, root?: string, synonyms: string[] }
 interface CurationRule { id: string, rule: { query: string, match: string }, includes?: Array<{ id: string, position: number }>, excludes?: Array<{ id: string }> }
 
@@ -45,6 +48,11 @@ const curMatch = state<'exact' | 'contains'>('exact')
 const curPinId = state('')
 const curHideId = state('')
 
+// What the rule being written would change, from searches run for it.
+const MOST_PREVIEW_TERMS = 5
+const synonymPreview = state<TermPreview[]>([])
+const curationPreview = state<{ query: string, hits: PreviewHit[] } | null>(null)
+
 const activeCollectionObj = derived(() => collections().find(c => c.name === selectedCollection()) ?? null)
 
 function clearSynonymForm(): void {
@@ -52,6 +60,7 @@ function clearSynonymForm(): void {
   synId.set('')
   synRoot.set('')
   synTerms.set('')
+  synonymPreview.set([])
 }
 
 function clearCurationForm(): void {
@@ -61,9 +70,11 @@ function clearCurationForm(): void {
   curMatch.set('exact')
   curPinId.set('')
   curHideId.set('')
+  curationPreview.set(null)
 }
 
 function editSynonym(rule: SynonymRule): void {
+  clearSynonymForm()
   editingSynonym.set(rule.id)
   synId.set(rule.id)
   synRoot.set(rule.root ?? '')
@@ -74,6 +85,7 @@ const pinsOf = (rule: CurationRule): string[] => [...(rule.includes ?? [])].sort
 const hidesOf = (rule: CurationRule): string[] => (rule.excludes ?? []).map(hidden => hidden.id)
 
 function editCuration(rule: CurationRule): void {
+  clearCurationForm()
   editingCuration.set(rule.id)
   curId.set(rule.id)
   curQuery.set(rule.rule.query)
@@ -134,7 +146,80 @@ async function loadRules(): Promise<void> {
     loadError.set(responseMessage(failed.data, 'The rules could not be loaded.'))
 }
 
-async function loadCollections(): Promise<void> {
+/** Fill in the rule a link from the playground or the analytics asked for. */
+function startLinkedRule(): void {
+  const link = readRuleLink(routeInfo.query)
+  if (!link || !canManage() || selectedCollection() !== link.collection)
+    return
+  if (!link.pin && !link.hide) {
+    synId.set(newRuleId(link.query, synonyms().map(rule => rule.id)))
+    synTerms.set(`${link.query}, `)
+    return
+  }
+  // One query has one list of pins, so its own rule is changed if it has one.
+  const rule = curations().find(known => known.rule.match === 'exact' && known.rule.query.toLowerCase() === link.query.toLowerCase())
+  if (rule) {
+    editCuration(rule)
+  }
+  else {
+    curId.set(newRuleId(link.query, curations().map(known => known.id)))
+    curQuery.set(link.query)
+  }
+  const named = [link.pin, link.hide]
+  const without = (list: string): string[] => splitList(list).filter(id => !named.includes(id))
+  curPinId.set([...without(curPinId()), ...(link.pin ? [link.pin] : [])].join(', '))
+  curHideId.set([...without(curHideId()), ...(link.hide ? [link.hide] : [])].join(', '))
+}
+
+/** What a search finds now, with the rules already saved. Null once it has said why it failed. */
+async function previewSearch(q: string, limit: number): Promise<{ found: number, hits: Array<{ id: string, label: string }> } | null> {
+  const res = await send({ method: 'POST', path: rulePath('search'), body: { api: 'typesense', q, limit } })
+  if (res.status !== 200) {
+    actionError.set(responseMessage(res.data, 'The preview search failed.'))
+    return null
+  }
+  const fields = activeCollectionObj()?.fields ?? []
+  return { found: res.data.data.found, hits: res.data.data.hits.map((hit: { id: string, document: Record<string, unknown> }) => ({ id: hit.id, label: documentLabel(hit.document, fields) })) }
+}
+
+async function previewSynonym(): Promise<void> {
+  const terms = splitList([synRoot(), synTerms()].join(',')).slice(0, MOST_PREVIEW_TERMS)
+  if (busy() || terms.length === 0)
+    return
+  busy.set(true)
+  clearMessages()
+  synonymPreview.set([])
+  try {
+    for (const term of terms) {
+      const result = await previewSearch(term, 3)
+      if (!result)
+        return
+      synonymPreview.set([...synonymPreview(), { term, found: result.found, hits: result.hits.map(hit => hit.label || hit.id) }])
+    }
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function previewCuration(): Promise<void> {
+  const q = curQuery().trim()
+  if (busy() || !q)
+    return
+  busy.set(true)
+  clearMessages()
+  curationPreview.set(null)
+  try {
+    const result = await previewSearch(q, 10)
+    if (result)
+      curationPreview.set({ query: q, hits: curatedOrder(result.hits, pinnedDocuments(curPinId(), curations().find(rule => rule.id === editingCuration())?.includes), splitList(curHideId())) })
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function loadCollections(wanted = ''): Promise<void> {
   const current = turn()
   loadError.set('')
   collections.set([])
@@ -153,7 +238,8 @@ async function loadCollections(): Promise<void> {
     return
   }
   collections.set(res.data.data)
-  selectedCollection.set(res.data.data[0]?.name ?? '')
+  const names: string[] = res.data.data.map((row: CollectionRow) => row.name)
+  selectedCollection.set(names.includes(wanted) ? wanted : names[0] ?? '')
   await loadRules()
 }
 
@@ -189,7 +275,8 @@ async function load(): Promise<void> {
   permissions.set(page.permissions)
   projects.set(page.projects)
   selectedProject.set(page.selected)
-  await loadCollections()
+  await loadCollections(readRuleLink(routeInfo.query)?.collection)
+  startLinkedRule()
   view.set('ready')
 }
 
@@ -294,7 +381,7 @@ load()
     <select aria-label="Project" :value="selectedProject()" @change="selectProject($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line-strong rounded-control">
       <option :for="p in projects()" :key="p.uuid" :value="p.uuid">{{ p.name }}</option>
     </select>
-    <select :if="collections().length > 0" aria-label="Collection" :value="selectedCollection()" @change="selectCollection($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line rounded-control">
+    <select :if="collections().length > 0" aria-label="Collection" :value="selectedCollection()" @change="selectCollection($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line-strong rounded-control">
       <option :for="c in collections()" :key="c.name" :value="c.name">{{ c.name }}</option>
     </select>
     <span :if="activeCollectionObj()?.stem && activeCollectionObj()?.stem !== 'none'" class="px-2 py-1 font-mono text-accent-soft-ink text-xs bg-accent-soft rounded-control">Active stemmer: {{ activeCollectionObj()?.stem }}</span>
@@ -319,8 +406,13 @@ load()
         <input type="text" required aria-label="Terms" placeholder="Terms (comma-separated: sneaker, trainer, shoe)" :model="synTerms" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
         <div class="flex gap-2">
           <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save synonym</button>
+          <button type="button" :disabled="busy()" @click="previewSynonym()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Preview</button>
           <button :if="editingSynonym()" type="button" @click="clearSynonymForm()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Cancel</button>
         </div>
+        <p class="text-fg-muted text-xs">Preview shows what each of the first {{ MOST_PREVIEW_TERMS }} terms finds on its own. With the rule saved, each finds what they all find. Every term counts as one search.</p>
+        <ul :if="synonymPreview().length > 0" aria-label="Synonym preview" class="flex flex-col gap-1.5 p-3 text-xs bg-surface border border-line rounded-control" data-relevance="synonym-preview">
+          <li :for="entry in synonymPreview()" :key="entry.term" class="text-fg-muted"><span class="font-mono text-fg">{{ entry.term }}</span>: {{ entry.found === 0 ? 'finds nothing' : `${entry.found.toLocaleString()} found, such as ${entry.hits.join(' · ')}` }}</li>
+        </ul>
       </form>
       <p :if="synonyms().length === 0 && !loadError()" class="text-fg-muted text-xs">No synonym rules configured on this collection yet.</p>
       <ul :if="synonyms().length > 0" class="flex flex-col gap-2">
@@ -354,7 +446,16 @@ load()
         </div>
         <div class="flex gap-2">
           <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save curation</button>
+          <button type="button" :disabled="busy()" @click="previewCuration()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Preview</button>
           <button :if="editingCuration()" type="button" @click="clearCurationForm()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Cancel</button>
+        </div>
+        <p class="text-fg-muted text-xs">Preview shows the first results with this rule applied. It counts as one search.</p>
+        <div :if="curationPreview()" class="p-3 text-xs bg-surface border border-line rounded-control" data-relevance="curation-preview">
+          <p class="font-medium text-fg">Results for "{{ curationPreview()?.query }}"</p>
+          <p :if="curationPreview()?.hits.length === 0" class="mt-1 text-fg-muted">No results.</p>
+          <ol class="flex flex-col gap-1 mt-1 text-fg-muted">
+            <li :for="hit in curationPreview()?.hits ?? []" :key="hit.id"><span class="font-mono text-fg">{{ hit.id }}</span> {{ hit.label }} <span :if="hit.change" class="px-1.5 py-0.5 text-accent-soft-ink bg-accent-soft rounded-control">pinned</span></li>
+          </ol>
         </div>
       </form>
       <p :if="curations().length === 0 && !loadError()" class="text-fg-muted text-xs">No curation overrides configured on this collection yet.</p>

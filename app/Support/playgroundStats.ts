@@ -44,7 +44,8 @@ export function playgroundStats(input: { projectId: number, collection?: string,
     modes,
     topQueries: run(`SELECT ${text} AS term, COUNT(*) AS searches, AVG(hit_count) AS hits, AVG(latency_ms) AS latency ${where} GROUP BY ${text} ORDER BY searches DESC, term LIMIT ${TOP}`, params)
       .map(row => ({ query: String(row.term), count: Number(row.searches), avgHits: round(Number(row.hits), 1), avgLatencyMs: round(Number(row.latency), 2) })),
-    noResultQueries: run(`SELECT ${text} AS term, COUNT(*) AS searches ${where} AND hit_count = 0 GROUP BY ${text} ORDER BY searches DESC, term LIMIT ${TOP}`, params)
-      .map(row => ({ query: String(row.term), count: Number(row.searches) })),
+    // By collection, because the rule that would answer one belongs to a collection.
+    noResultQueries: run(`SELECT ${text} AS term, collection, COUNT(*) AS searches ${where} AND hit_count = 0 GROUP BY ${text}, collection ORDER BY searches DESC, term, collection LIMIT ${TOP}`, params)
+      .map(row => ({ query: String(row.term), collection: String(row.collection), count: Number(row.searches) })),
   }
 }

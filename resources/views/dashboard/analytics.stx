@@ -9,6 +9,7 @@ const navActive = '/dashboard/analytics'
 import { loadProjectPage, projectPath, rememberProject } from '../../components/ProjectPage'
 import { responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
 import { newestOnly } from '~/resources/functions/newestOnly'
+import { ruleHref } from '~/resources/functions/relevanceDraft'
 
 interface ProjectRow { uuid: string, name: string }
 interface AnalyticsData {
@@ -17,7 +18,7 @@ interface AnalyticsData {
   traffic: { days: Array<{ day: string, searches: number }>, total: number }
   modes: Record<string, number>
   topQueries: Array<{ query: string, count: number, avgHits: number, avgLatencyMs: number }>
-  noResultQueries: Array<{ query: string, count: number }>
+  noResultQueries: Array<{ query: string, collection: string, count: number }>
   poolUsage: { name: string, collections: number, documents: number, max_collections: number, max_documents: number, searches_per_second: number }
 }
 
@@ -27,6 +28,9 @@ const loadError = state('')
 const permissions = state<Record<string, boolean>>({})
 const projects = state<ProjectRow[]>([])
 const selectedProject = state('')
+const collections = state<string[]>([])
+const selectedCollection = state('')
+const collectionTurn = newestOnly()
 const RANGES = [7, 30, 90]
 const rangeDays = state(30)
 const turn = newestOnly()
@@ -78,13 +82,25 @@ async function loadAnalytics(): Promise<void> {
   const current = turn()
   if (!project)
     return
-  const res = await send({ method: 'GET', path: `${projectPath(project, 'analytics')}?days=${rangeDays()}` })
+  const res = await send({ method: 'GET', path: `${projectPath(project, 'analytics')}?${new URLSearchParams({ days: String(rangeDays()), ...(selectedCollection() && { collection: selectedCollection() }) })}` })
   if (!current())
     return
   if (res.status === 200 && res.data?.data)
     analytics.set(res.data.data)
   else
     loadError.set(responseMessage(res.data, 'Could not load this project\'s analytics. Try again shortly.'))
+}
+
+/** The choices of the collection filter. Without them the page still shows every collection together. */
+async function loadCollections(): Promise<void> {
+  const current = collectionTurn()
+  collections.set([])
+  selectedCollection.set('')
+  if (!selectedProject())
+    return
+  const res = await send({ method: 'GET', path: projectPath(selectedProject(), 'collections') })
+  if (current() && res.status === 200 && Array.isArray(res.data?.data))
+    collections.set(res.data.data.map((row: { name: string }) => row.name))
 }
 
 async function load(): Promise<void> {
@@ -98,12 +114,18 @@ async function load(): Promise<void> {
   projects.set(page.projects)
   selectedProject.set(page.selected)
   view.set('ready')
-  await loadAnalytics()
+  await Promise.all([loadCollections(), loadAnalytics()])
 }
 
 function selectProject(event: Event): void {
   selectedProject.set((event.target as HTMLSelectElement).value)
   rememberProject(selectedProject())
+  void loadCollections()
+  void loadAnalytics()
+}
+
+function selectCollection(event: Event): void {
+  selectedCollection.set((event.target as HTMLSelectElement).value)
   void loadAnalytics()
 }
 
@@ -174,7 +196,13 @@ load()
   </section>
 
   <div>
-    <h2 class="font-semibold text-base text-fg">Playground searches</h2>
+    <div class="flex flex-wrap gap-3 items-center justify-between">
+      <h2 class="font-semibold text-base text-fg">Playground searches</h2>
+      <select :if="collections().length > 1" aria-label="Collection" :value="selectedCollection()" @change="selectCollection($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line-strong rounded-control">
+        <option value="">All collections</option>
+        <option :for="name in collections()" :key="name" :value="name" :selected="name === selectedCollection()">{{ name }}</option>
+      </select>
+    </div>
     <p class="mt-1 text-fg-muted text-xs">Queries, results and speed are recorded for searches made in the playground, over the same {{ data().range.days }} days. The engine does not report them for API searches.</p>
   </div>
   <dl class="grid gap-3 sm:grid-cols-4">
@@ -253,15 +281,15 @@ load()
     </section>
 
     <section class="p-5 bg-panel border border-line rounded-panel">
-      <div class="flex items-center justify-between">
-        <h2 class="font-semibold text-fg text-sm">Zero-result queries</h2>
-        <a href="/dashboard/relevance" class="text-link text-xs hover:text-link-hover">Add synonyms &rarr;</a>
-      </div>
+      <h2 class="font-semibold text-fg text-sm">Zero-result queries</h2>
       <p :if="data().noResultQueries.length === 0" class="mt-3 text-fg-muted text-sm">{{ data().summary.totalSearches === 0 ? 'No playground searches in this period.' : 'Every playground search in this period found something.' }}</p>
       <ul :if="data().noResultQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
-        <li :for="item in data().noResultQueries" :key="item.query" class="flex justify-between p-2 bg-surface border border-line rounded-control">
-          <span class="font-mono text-fg">{{ item.query }}</span>
-          <span class="text-danger">{{ item.count }} misses</span>
+        <li :for="item in data().noResultQueries" :key="`${item.collection} ${item.query}`" class="flex gap-3 items-center justify-between p-2 bg-surface border border-line rounded-control">
+          <span class="min-w-0"><span class="block font-mono text-fg break-words">{{ item.query }}</span><span class="text-fg-muted">in {{ item.collection }}</span></span>
+          <span class="flex shrink-0 gap-3 items-center">
+            <span class="text-danger">{{ item.count === 1 ? '1 miss' : `${item.count} misses` }}</span>
+            <a :if="permissions()['projects.manage'] && item.query !== '*'" :href="ruleHref(item)" :aria-label="`Add a synonym for ${item.query}`" class="text-link underline underline-offset-4 hover:text-link-hover">Add synonym</a>
+          </span>
         </li>
       </ul>
     </section>

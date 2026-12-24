@@ -70,7 +70,11 @@ describe('analytics of playground searches', () => {
     expect(data.modes).toEqual({ lexical: 6002, vector: 1, hybrid: 0 })
     expect(data.topQueries[0]).toEqual({ query: 'shoes', count: 6000, avgHits: 4, avgLatencyMs: 6 })
     expect(data.topQueries.map((row: any) => row.query)).toEqual(['shoes', 'nothing', '*'])
-    expect(data.noResultQueries).toEqual([{ query: 'nothing', count: 2 }])
+    expect(data.noResultQueries).toEqual([{ query: 'nothing', collection: 'items', count: 2 }])
+
+    const other = (await json(await analytics(project, '?collection=other'))).data
+    expect(other.summary.totalSearches).toBe(0)
+    expect(other.traffic).toEqual(data.traffic)
   })
 
   it('looks back as far as it is asked to, up to 90 days', async () => {
