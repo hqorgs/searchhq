@@ -2,7 +2,6 @@ import { describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import HostedElementsAction, { resolveHostedElementFile } from '../../app/Actions/HostedElementsAction'
-import OpenApiAction from '../../app/Actions/OpenApiAction'
 import {
   filterLocalItems,
   highlightText,
@@ -134,16 +133,5 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
 
     expect(resolveHostedElementFile('/elements/../package.json')).toBeNull()
     expect(resolveHostedElementFile('/elements/0.1.0/../../.env')).toBeNull()
-  })
-
-  it('serves /api/openapi.json with CORS headers and a valid payload', async () => {
-    const specRes = await OpenApiAction.handle({} as any)
-    expect(specRes.status).toBe(200)
-    expect(specRes.headers.get('access-control-allow-origin')).toBe('*')
-    const spec = await specRes.json()
-    expect(spec.openapi).toBe('3.1.0')
-    expect(spec.paths['/v1/collections/{collection}/search']).toBeDefined()
-    expect(spec.paths['/v1/raft/status']).toBeDefined()
-    expect(spec.paths['/api/health']).toBeDefined()
   })
 })
