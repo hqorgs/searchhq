@@ -7,7 +7,7 @@ const navActive = '/dashboard/billing'
 
 <script client>
 import { day } from '~/resources/functions/time'
-import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+import { responseMessage, sendSettingsRequest, settingsApi, toLogin } from '../../components/SettingsApi'
 
 interface PlanSpec { id: string, name: string, comingSoon?: boolean, monthlyCents: number, maxCollections: number, maxDocuments: number, searchesPerSecond: number, includedSearches: number, allowOverage: boolean, features?: string[] }
 interface BillingSummary {
@@ -34,6 +34,7 @@ const pageError = state('')
 const notice = state('')
 const actionError = state('')
 const busy = state(false)
+const switching = state<PlanSpec | null>(null)
 const permissions = state<Record<string, boolean>>({})
 const billing = state<BillingSummary | null>(null)
 const pastInvoices = state<ClosedInvoice[]>([])
@@ -59,7 +60,7 @@ const canSwitchTo = (tier: PlanSpec): boolean => tier.id === billing()?.plan.id 
 const canCap = (): boolean => canManage() && (billing()?.plan.features ?? []).includes('spend_caps')
 
 function send(request: Parameters<typeof sendSettingsRequest>[0]) {
-  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+  return sendSettingsRequest(request, { onUnauthorized: toLogin(routeInfo, navigate) })
 }
 
 function money(cents: number): string {
@@ -118,8 +119,24 @@ async function load(): Promise<void> {
   view.set('ready')
 }
 
-async function switchPlan(planId: string): Promise<void> {
-  if (busy())
+/** What the switch being asked about does, before anybody agrees to it. */
+function switchEffect(): string {
+  const tier = switching()
+  if (!tier)
+    return ''
+  const now = summary().plan
+  const starts = nextPeriodDay(summary().upcomingInvoice.periodEnd)
+  if (tier.id === now.id)
+    return `Your team stays on ${now.name}, and the change planned for ${starts} is cancelled.`
+  const over = tier.includedSearches < summary().usage.monthlySearches
+    ? ` Your team has made ${summary().usage.monthlySearches.toLocaleString()} searches this month, more than it includes.`
+    : ''
+  return `Your team keeps ${now.name} until ${starts}, and this month is billed as usual. Then the price goes from ${money(now.monthlyCents)} to ${money(tier.monthlyCents)} a month, and the plan allows ${tier.includedSearches.toLocaleString()} searches a month, ${tier.maxDocuments.toLocaleString()} documents and ${tier.maxCollections.toLocaleString()} collections.${over}`
+}
+
+async function switchPlan(): Promise<void> {
+  const planId = switching()?.id
+  if (busy() || !planId)
     return
   busy.set(true)
   actionError.set('')
@@ -136,6 +153,7 @@ async function switchPlan(planId: string): Promise<void> {
   }
   finally {
     busy.set(false)
+    switching.set(null)
   }
 }
 
@@ -224,7 +242,7 @@ load()
           <p class="mt-1 font-semibold text-fg text-lg">{{ tier.comingSoon && !summary().paidTiersEnabled ? 'Coming soon' : `${money(tier.monthlyCents)}/mo` }}</p>
           <p class="mt-2 text-fg-muted text-xs">{{ tier.maxDocuments.toLocaleString() }} docs · {{ tier.searchesPerSecond }} qps</p>
         </div>
-        <button :if="canManage()" type="button" :disabled="busy() || !canSwitchTo(tier)" @click="switchPlan(tier.id)" class="mt-4 px-3 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid rounded-control disabled:opacity-50">
+        <button :if="canManage()" type="button" :disabled="busy() || !canSwitchTo(tier)" @click="switching.set(tier)" class="mt-4 px-3 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid rounded-control disabled:opacity-50">
           {{ switchLabel(tier) }}
         </button>
       </div>
@@ -279,4 +297,16 @@ load()
     </table>
   </section>
 </div>
+
+<Dialog :open="switching() !== null" @close="switching.set(null)">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>{{ switching()?.id === billing()?.plan.id ? 'Keep' : 'Switch to' }} {{ switching()?.name }}?</DialogTitle>
+    <DialogDescription>{{ switchEffect() }}</DialogDescription>
+    <div class="flex gap-3 justify-end mt-6">
+      <button type="button" @click="switching.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>
+      <button type="button" :disabled="busy()" @click="switchPlan()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60" data-billing="confirm-plan">{{ switching()?.id === billing()?.plan.id ? 'Keep this plan' : 'Switch plan' }}</button>
+    </div>
+  </DialogPanel>
+</Dialog>
 @endsection
