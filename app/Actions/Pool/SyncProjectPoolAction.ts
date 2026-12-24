@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
 import { findTeamProject } from '../../Support/projects'
+import { isoTime } from '../../Support/time'
 import { provisionProjectNamespace } from '../../Support/zigSearchPool'
 
 export default new Action({
@@ -24,7 +25,7 @@ export default new Action({
           maxDocuments: record.maxDocuments,
           searchesPerSecond: record.searchesPerSecond,
         },
-        lastSyncedAt: record.lastSyncedAt ?? null,
+        lastSyncedAt: isoTime(record.lastSyncedAt),
       },
     })
   },

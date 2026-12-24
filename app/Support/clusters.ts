@@ -5,6 +5,7 @@ import { HttpError } from '@stacksjs/error-handling'
 import { slugify } from '@stacksjs/strings'
 import Cluster from '../Models/Cluster'
 import { requireTeamId } from './projects'
+import { isoTime } from './time'
 import { openClusterSegment } from '../Billing/billing'
 
 export type ClusterAction = 'create' | 'resize' | 'replace' | 'destroy'
@@ -590,9 +591,9 @@ export function presentCluster(cluster: any) {
     version: String(cluster.version ?? 'latest'),
     status: String(cluster.status ?? 'healthy'),
     projectId: cluster.projectId ? Number(cluster.projectId) : null,
-    lastHealthCheckAt: cluster.lastHealthCheckAt ?? null,
-    deletedAt: cluster.deletedAt ?? null,
-    createdAt: cluster.created_at ?? null,
+    lastHealthCheckAt: isoTime(cluster.lastHealthCheckAt),
+    deletedAt: isoTime(cluster.deletedAt),
+    createdAt: isoTime(cluster.created_at),
     plan,
   }
 }
@@ -690,7 +691,7 @@ export function clusterStatusPayload(cluster: any) {
       issuer: plan?.tls.provider === 'rpx-acme' ? 'rpx ACME (HTTP/3)' : 'Caddy ACME (HTTP/3)',
       valid: status !== 'deleted',
     },
-    checkedAt: cluster.lastHealthCheckAt ?? new Date().toISOString(),
+    checkedAt: isoTime(cluster.lastHealthCheckAt) ?? new Date().toISOString(),
   }
 }
 

@@ -1,6 +1,6 @@
 import type { PoolTierId } from '../Support/zigSearchPool'
 import { config } from '@stacksjs/config'
-import { db, getDatabaseDialect } from '@stacksjs/database'
+import { db, getDatabaseDialect, parseSqlDateTime } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import BillingPeriod from '../Models/BillingPeriod'
@@ -48,10 +48,7 @@ function currentPeriodBounds(now = new Date()): { periodStart: string, periodEnd
 }
 
 function toMs(value: unknown, fallback: number): number {
-  if (value === null || value === undefined || value === '')
-    return fallback
-  const ms = new Date(String(value)).getTime()
-  return Number.isFinite(ms) ? ms : fallback
+  return parseSqlDateTime(value)?.getTime() ?? fallback
 }
 
 export function getTierSpec(tier: string) {

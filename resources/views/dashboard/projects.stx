@@ -35,6 +35,7 @@ defineClientPayload({ cacheTtlText, viewersText, managersText })
 
 <script client>
 import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
+import { day } from '~/resources/functions/time'
 
 interface TeamContext {
   team: { id: number, name: string, default_project: string | null }
@@ -110,13 +111,6 @@ const archivingDefault = (): boolean => archiving() !== null && archiving()!.uui
 const activeProjects = (): Project[] => projects().filter(p => !p.archived_at)
 const archivedCount = (): number => projects().length - activeProjects().length
 const shownProjects = (): Project[] => showArchived() ? projects() : activeProjects()
-
-function day(value: unknown): string {
-  if (!value)
-    return '-'
-  const date = new Date(String(value))
-  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-}
 
 function toProject(row: any): Project {
   return {

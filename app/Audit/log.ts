@@ -6,6 +6,7 @@
 
 import { db, sqlDateTime } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
+import { isoTime } from '../Support/time'
 
 export interface AuditEntry {
   id: number
@@ -61,15 +62,6 @@ function json(value: unknown): any {
   catch {
     return null
   }
-}
-
-/** A stored time as ISO 8601 in UTC: SQLite keeps `2026-12-01 09:30:00`, Postgres hands back a Date. */
-function toIsoUtc(value: unknown): string {
-  if (value instanceof Date)
-    return value.toISOString()
-  const text = String(value ?? '')
-  const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/.test(text) ? `${text.replace(' ', 'T')}Z` : text)
-  return Number.isNaN(date.getTime()) ? new Date(0).toISOString() : date.toISOString()
 }
 
 /**
@@ -139,7 +131,7 @@ export async function listAuditLog(teamId: number, filters: AuditFilters): Promi
       changes: json(row.changes),
       ip_address: row.ip_address ?? null,
       request_id: row.request_id ?? null,
-      created_at: toIsoUtc(row.created_at),
+      created_at: isoTime(row.created_at) ?? '',
     })),
     next_before: rows.length > limit ? Number(page[page.length - 1]!.id) : null,
   }
