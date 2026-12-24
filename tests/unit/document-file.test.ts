@@ -27,9 +27,43 @@ describe('importing documents', () => {
     const full = await importDocuments(file(2500), async () => answer(900, { refused: 100 }))
     expect(full).toMatchObject({ sent: 1000, stored: 900 })
     expect(full.stopped).toContain('plan\'s document limit')
-    expect(await importDocuments(file(1), async () => ({ status: 502, data: { error: 'No answer.' } }))).toMatchObject({ sent: 0, stopped: 'No answer.' })
+    expect(full.full).toBe(true)
+    expect(await importDocuments(file(1), async () => ({ status: 404, data: { error: 'No such collection.' } }))).toMatchObject({ sent: 0, stopped: 'No such collection.' })
     let batches = 0
     expect(await importDocuments(file(2500), async () => answer(1000), { onProgress: () => batches++, cancelled: () => batches === 1 })).toMatchObject({ sent: 1000, stopped: 'You stopped the import.' })
+  })
+
+  it('sends a failed batch again, after the wait the server asked for', async () => {
+    const answers = [{ status: 0, data: {} }, { status: 429, data: {}, retryAfter: 7 }, answer(3)]
+    const waits: number[] = []
+    let slept = 0
+    const result = await importDocuments(file(3), async () => answers.shift()!, { onWait: seconds => waits.push(seconds), sleep: async (ms) => { slept += ms } })
+    expect(result).toEqual({ sent: 3, stored: 3, problems: [], stopped: '' })
+    expect(waits).toEqual([2, 0, 7, 0])
+    expect(slept).toBe(9000)
+  })
+
+  it('gives up after a few tries and can carry on from there', async () => {
+    let calls = 0
+    const documents = file(2500)
+    const broken = await importDocuments(documents, async () => ++calls === 1 ? answer(999, { failed: 1, errors: [{ line: 1, error: 'NoId' }] }) : { status: 502, data: { error: 'No answer.' } }, { sleep: async () => {} })
+    expect(calls).toBe(5)
+    expect(broken).toMatchObject({ sent: 1000, stored: 999, stopped: 'No answer.' })
+    const first: unknown[] = []
+    const rest = await importDocuments(documents, async (batch) => {
+      first.push(batch[0]!.id)
+      return answer(batch.length)
+    }, { from: broken })
+    expect(first).toEqual(['1001', '2001'])
+    expect(rest).toEqual({ sent: 2500, stored: 2499, problems: [{ line: 1, message: 'Not indexed: it has no id.' }], stopped: '' })
+  })
+
+  it('stops while it waits', async () => {
+    let stopped = false
+    let sleeps = 0
+    const result = await importDocuments(file(1), async () => ({ status: 503, data: {} }), { cancelled: () => stopped, sleep: async () => { stopped = ++sleeps === 2 } })
+    expect(sleeps).toBe(2)
+    expect(result.stopped).toBe('You stopped the import.')
   })
 })
 

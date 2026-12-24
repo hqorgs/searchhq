@@ -53,6 +53,10 @@ const MOST_PREVIEW_TERMS = 5
 const synonymPreview = state<TermPreview[]>([])
 const curationPreview = state<{ query: string, hits: PreviewHit[] } | null>(null)
 
+// Where editing a rule puts the reader: the first field they can change.
+const synonymField = useRef('synonymField')
+const curationField = useRef('curationField')
+
 const activeCollectionObj = derived(() => collections().find(c => c.name === selectedCollection()) ?? null)
 
 function clearSynonymForm(): void {
@@ -73,18 +77,20 @@ function clearCurationForm(): void {
   curationPreview.set(null)
 }
 
-function editSynonym(rule: SynonymRule): void {
+async function editSynonym(rule: SynonymRule): Promise<void> {
   clearSynonymForm()
   editingSynonym.set(rule.id)
   synId.set(rule.id)
   synRoot.set(rule.root ?? '')
   synTerms.set(rule.synonyms.join(', '))
+  await nextTick()
+  synonymField.current?.focus()
 }
 
 const pinsOf = (rule: CurationRule): string[] => [...(rule.includes ?? [])].sort((a, b) => a.position - b.position).map(pin => pin.id)
 const hidesOf = (rule: CurationRule): string[] => (rule.excludes ?? []).map(hidden => hidden.id)
 
-function editCuration(rule: CurationRule): void {
+function fillCuration(rule: CurationRule): void {
   clearCurationForm()
   editingCuration.set(rule.id)
   curId.set(rule.id)
@@ -92,6 +98,12 @@ function editCuration(rule: CurationRule): void {
   curMatch.set(rule.rule.match === 'contains' ? 'contains' : 'exact')
   curPinId.set(pinsOf(rule).join(', '))
   curHideId.set(hidesOf(rule).join(', '))
+}
+
+async function editCuration(rule: CurationRule): Promise<void> {
+  fillCuration(rule)
+  await nextTick()
+  curationField.current?.focus()
 }
 
 /** What a curation does, for its row. */
@@ -149,7 +161,17 @@ async function loadRules(): Promise<void> {
 /** Fill in the rule a link from the playground or the analytics asked for. */
 function startLinkedRule(): void {
   const link = readRuleLink(routeInfo.query)
-  if (!link || !canManage() || selectedCollection() !== link.collection)
+  if (!link || loadError())
+    return
+  if (link.project && link.project !== selectedProject()) {
+    actionError.set('The project in this link is archived, or belongs to another team.')
+    return
+  }
+  if (selectedCollection() !== link.collection) {
+    actionError.set(`This project has no collection "${link.collection}".`)
+    return
+  }
+  if (!canManage())
     return
   if (!link.pin && !link.hide) {
     synId.set(newRuleId(link.query, synonyms().map(rule => rule.id)))
@@ -159,7 +181,7 @@ function startLinkedRule(): void {
   // One query has one list of pins, so its own rule is changed if it has one.
   const rule = curations().find(known => known.rule.match === 'exact' && known.rule.query.toLowerCase() === link.query.toLowerCase())
   if (rule) {
-    editCuration(rule)
+    fillCuration(rule)
   }
   else {
     curId.set(newRuleId(link.query, curations().map(known => known.id)))
@@ -266,7 +288,8 @@ function selectCollection(event: Event): void {
 }
 
 async function load(): Promise<void> {
-  const page = await loadProjectPage(send)
+  const link = readRuleLink(routeInfo.query)
+  const page = await loadProjectPage(send, link?.project)
   if (page.error) {
     pageError.set(page.error)
     view.set('error')
@@ -275,7 +298,7 @@ async function load(): Promise<void> {
   permissions.set(page.permissions)
   projects.set(page.projects)
   selectedProject.set(page.selected)
-  await loadCollections(readRuleLink(routeInfo.query)?.collection)
+  await loadCollections(link?.collection)
   startLinkedRule()
   view.set('ready')
 }
@@ -371,7 +394,7 @@ load()
 
 @extends('dashboard')
 @section('content')
-<PageHeader title="Synonyms & curation" description="Define synonyms, and pin or hide documents for specific queries. Rules apply to searches through the Typesense-compatible API, and cannot be added to a collection with vectors or stemming yet." />
+<PageHeader title="Synonyms & curation" description="Define synonyms, and pin or hide documents for specific queries. Rules apply to searches through the Typesense-compatible API." />
 
 <p :if="view() === 'loading'" class="mt-6 text-fg-muted text-sm">Loading...</p>
 <div :if="view() === 'error'" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
@@ -379,10 +402,10 @@ load()
 <div :if="view() === 'ready'" class="flex flex-col gap-6 mt-6">
   <div class="flex flex-wrap gap-3 items-center">
     <select aria-label="Project" :value="selectedProject()" @change="selectProject($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line-strong rounded-control">
-      <option :for="p in projects()" :key="p.uuid" :value="p.uuid">{{ p.name }}</option>
+      <option :for="p in projects()" :key="p.uuid" :value="p.uuid" :selected="p.uuid === selectedProject()">{{ p.name }}</option>
     </select>
     <select :if="collections().length > 0" aria-label="Collection" :value="selectedCollection()" @change="selectCollection($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line-strong rounded-control">
-      <option :for="c in collections()" :key="c.name" :value="c.name">{{ c.name }}</option>
+      <option :for="c in collections()" :key="c.name" :value="c.name" :selected="c.name === selectedCollection()">{{ c.name }}</option>
     </select>
     <span :if="activeCollectionObj()?.stem && activeCollectionObj()?.stem !== 'none'" class="px-2 py-1 font-mono text-accent-soft-ink text-xs bg-accent-soft rounded-control">Active stemmer: {{ activeCollectionObj()?.stem }}</span>
   </div>
@@ -401,18 +424,29 @@ load()
         <button :if="canManage()" type="button" @click="fillSynonymExample()" class="text-link text-xs hover:text-link-hover">Fill example</button>
       </div>
       <form :if="canManage()" @submit="saveSynonym" class="flex flex-col gap-3">
-        <input type="text" required aria-label="Synonym rule id" :readonly="editingSynonym() !== ''" placeholder="Rule id (e.g. sneaker-syn)" :model="synId" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
-        <input type="text" aria-label="Root term" placeholder="Optional root term (leave blank for multi-way)" :model="synRoot" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
-        <input type="text" required aria-label="Terms" placeholder="Terms (comma-separated: sneaker, trainer, shoe)" :model="synTerms" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
+        <div>
+          <label for="syn-id" class="block mb-1 font-medium text-fg-muted text-xs">Rule id</label>
+          <input id="syn-id" type="text" required :readonly="editingSynonym() !== ''" placeholder="sneaker-syn" :model="synId" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+        </div>
+        <div>
+          <label for="syn-root" class="block mb-1 font-medium text-fg-muted text-xs">Root term (optional, leave empty so every term finds the others)</label>
+          <input id="syn-root" ref="synonymField" type="text" placeholder="shoe" :model="synRoot" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+        </div>
+        <div>
+          <label for="syn-terms" class="block mb-1 font-medium text-fg-muted text-xs">Terms, separated by commas</label>
+          <input id="syn-terms" type="text" required placeholder="sneaker, trainer, running shoe" :model="synTerms" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+        </div>
         <div class="flex gap-2">
           <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save synonym</button>
           <button type="button" :disabled="busy()" @click="previewSynonym()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Preview</button>
           <button :if="editingSynonym()" type="button" @click="clearSynonymForm()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Cancel</button>
         </div>
         <p class="text-fg-muted text-xs">Preview shows what each of the first {{ MOST_PREVIEW_TERMS }} terms finds on its own. With the rule saved, each finds what they all find. Every term counts as one search.</p>
-        <ul :if="synonymPreview().length > 0" aria-label="Synonym preview" class="flex flex-col gap-1.5 p-3 text-xs bg-surface border border-line rounded-control" data-relevance="synonym-preview">
-          <li :for="entry in synonymPreview()" :key="entry.term" class="text-fg-muted"><span class="font-mono text-fg">{{ entry.term }}</span>: {{ entry.found === 0 ? 'finds nothing' : `${entry.found.toLocaleString()} found, such as ${entry.hits.join(' · ')}` }}</li>
-        </ul>
+        <div role="status">
+          <ul :if="synonymPreview().length > 0" aria-label="Synonym preview" class="flex flex-col gap-1.5 p-3 text-xs bg-surface border border-line rounded-control" data-relevance="synonym-preview">
+            <li :for="entry in synonymPreview()" :key="entry.term" class="text-fg-muted"><span class="font-mono text-fg">{{ entry.term }}</span>: {{ entry.found === 0 ? 'finds nothing' : `${entry.found.toLocaleString()} found, such as ${entry.hits.join(' · ')}` }}</li>
+          </ul>
+        </div>
       </form>
       <p :if="synonyms().length === 0 && !loadError()" class="text-fg-muted text-xs">No synonym rules configured on this collection yet.</p>
       <ul :if="synonyms().length > 0" class="flex flex-col gap-2">
@@ -432,17 +466,32 @@ load()
         <button :if="canManage()" type="button" @click="fillCurationExample()" class="text-link text-xs hover:text-link-hover">Fill example</button>
       </div>
       <form :if="canManage()" @submit="saveCuration" class="flex flex-col gap-3">
-        <input type="text" required aria-label="Curation rule id" :readonly="editingCuration() !== ''" placeholder="Rule id (e.g. promo-zig)" :model="curId" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
+        <div>
+          <label for="cur-id" class="block mb-1 font-medium text-fg-muted text-xs">Rule id</label>
+          <input id="cur-id" type="text" required :readonly="editingCuration() !== ''" placeholder="promo-zig" :model="curId" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+        </div>
         <div class="grid gap-2 grid-cols-3">
-          <input type="text" required aria-label="Query" placeholder="Query match" :model="curQuery" class="col-span-2 px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
-          <select aria-label="How the query matches" :model="curMatch" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
-            <option value="exact">Exact</option>
-            <option value="contains">Contains</option>
-          </select>
+          <div class="col-span-2">
+            <label for="cur-query" class="block mb-1 font-medium text-fg-muted text-xs">Query</label>
+            <input id="cur-query" ref="curationField" type="text" required placeholder="zig search" :model="curQuery" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+          </div>
+          <div>
+            <label for="cur-match" class="block mb-1 font-medium text-fg-muted text-xs">Applies when it</label>
+            <select id="cur-match" :model="curMatch" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+              <option value="exact">Is exactly this</option>
+              <option value="contains">Contains this</option>
+            </select>
+          </div>
         </div>
         <div class="grid gap-2 grid-cols-2">
-          <input type="text" aria-label="Document ids to pin" placeholder="Pin document ids, first on top" :model="curPinId" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
-          <input type="text" aria-label="Document ids to hide" placeholder="Hide document ids" :model="curHideId" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
+          <div>
+            <label for="cur-pin" class="block mb-1 font-medium text-fg-muted text-xs">Document ids to pin, first on top</label>
+            <input id="cur-pin" type="text" placeholder="12, 7" :model="curPinId" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+          </div>
+          <div>
+            <label for="cur-hide" class="block mb-1 font-medium text-fg-muted text-xs">Document ids to hide</label>
+            <input id="cur-hide" type="text" placeholder="3" :model="curHideId" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+          </div>
         </div>
         <div class="flex gap-2">
           <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save curation</button>
@@ -450,12 +499,14 @@ load()
           <button :if="editingCuration()" type="button" @click="clearCurationForm()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Cancel</button>
         </div>
         <p class="text-fg-muted text-xs">Preview shows the first results with this rule applied. It counts as one search.</p>
-        <div :if="curationPreview()" class="p-3 text-xs bg-surface border border-line rounded-control" data-relevance="curation-preview">
-          <p class="font-medium text-fg">Results for "{{ curationPreview()?.query }}"</p>
-          <p :if="curationPreview()?.hits.length === 0" class="mt-1 text-fg-muted">No results.</p>
-          <ol class="flex flex-col gap-1 mt-1 text-fg-muted">
-            <li :for="hit in curationPreview()?.hits ?? []" :key="hit.id"><span class="font-mono text-fg">{{ hit.id }}</span> {{ hit.label }} <span :if="hit.change" class="px-1.5 py-0.5 text-accent-soft-ink bg-accent-soft rounded-control">pinned</span></li>
-          </ol>
+        <div role="status">
+          <div :if="curationPreview()" class="p-3 text-xs bg-surface border border-line rounded-control" data-relevance="curation-preview">
+            <p class="font-medium text-fg">Results for "{{ curationPreview()?.query }}"</p>
+            <p :if="curationPreview()?.hits.length === 0" class="mt-1 text-fg-muted">No results.</p>
+            <ol class="flex flex-col gap-1 mt-1 text-fg-muted">
+              <li :for="hit in curationPreview()?.hits ?? []" :key="hit.id"><span class="font-mono text-fg">{{ hit.id }}</span> {{ hit.label }} <span :if="hit.change" class="px-1.5 py-0.5 text-accent-soft-ink bg-accent-soft rounded-control">pinned</span></li>
+            </ol>
+          </div>
         </div>
       </form>
       <p :if="curations().length === 0 && !loadError()" class="text-fg-muted text-xs">No curation overrides configured on this collection yet.</p>

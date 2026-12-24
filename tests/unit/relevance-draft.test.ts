@@ -3,8 +3,9 @@ import { curatedOrder, documentLabel, newRuleId, readRuleLink, ruleHref } from '
 
 describe('a rule started from a search', () => {
   it('survives its link', () => {
-    const link = { collection: 'shop', query: 'röd & blå?', pin: 'a/b #1' }
+    const link = { project: 'p-1', collection: 'shop', query: 'röd & blå?', pin: 'a/b #1' }
     expect(readRuleLink(new URL(ruleHref(link), 'https://x.test').search)).toEqual({ ...link, hide: undefined })
+    expect(readRuleLink('?collection=shop&query=a')?.project).toBeUndefined()
     for (const search of ['', '?collection=shop', '?query=a', '?collection=shop&query=%20'])
       expect(readRuleLink(search)).toBeNull()
   })

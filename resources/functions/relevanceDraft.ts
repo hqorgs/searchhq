@@ -1,10 +1,10 @@
 /** Starts a synonym or curation rule from a search, and shows what it would change before it is saved. */
 
-export interface RuleLink { collection: string, query: string, pin?: string, hide?: string }
+export interface RuleLink { project?: string, collection: string, query: string, pin?: string, hide?: string }
 
 /** The relevance page with a rule filled in: a synonym for the query, or a curation when a document is named. */
-export function ruleHref({ collection, query, pin, hide }: RuleLink): string {
-  return `/dashboard/relevance?${new URLSearchParams({ collection, query, ...(pin && { pin }), ...(hide && { hide }) })}`
+export function ruleHref({ project, collection, query, pin, hide }: RuleLink): string {
+  return `/dashboard/relevance?${new URLSearchParams({ ...(project && { project }), collection, query, ...(pin && { pin }), ...(hide && { hide }) })}`
 }
 
 /** What `ruleHref` asked for, or null when the address asks for nothing. */
@@ -13,7 +13,7 @@ export function readRuleLink(search: string | Record<string, string>): RuleLink 
   const [collection, query] = [params.get('collection'), params.get('query')?.trim()]
   if (!collection || !query)
     return null
-  return { collection, query, pin: params.get('pin') || undefined, hide: params.get('hide') || undefined }
+  return { project: params.get('project') || undefined, collection, query, pin: params.get('pin') || undefined, hide: params.get('hide') || undefined }
 }
 
 /** An id for a new rule about a query that no rule has yet. */

@@ -10,12 +10,14 @@ import type { CopyState } from '~/resources/functions/copyText'
 import { copyLabel, copyText } from '~/resources/functions/copyText'
 import { searchCurl } from '~/resources/functions/searchCurl'
 import { newestOnly } from '~/resources/functions/newestOnly'
+import { filterStarts, playgroundHref, readPlaygroundLink, sortChoices } from '~/resources/functions/playgroundLink'
 import { ruleHref } from '~/resources/functions/relevanceDraft'
-import { loadProjectPage, projectPath, rememberProject, withFacet } from '../../components/ProjectPage'
+import { loadProjectPage, projectPath, rememberProject, splitList, withFacet } from '../../components/ProjectPage'
 import { responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
 
 interface ProjectRow { uuid: string, name: string }
-interface CollectionRow { name: string, documents: number, fields: string[], stem?: string }
+interface Hit { id: string, score: number | null, ranking?: Record<string, number>, curated?: boolean, document: Record<string, unknown> }
+interface CollectionRow { name: string, documents: number, fields: string[], stem?: string, columns?: Array<{ name: string, type: string }> }
 
 const view = state('loading')
 const pageError = state('')
@@ -30,6 +32,9 @@ const projects = state<ProjectRow[]>([])
 const selectedProject = state('')
 const collections = state<CollectionRow[]>([])
 const selectedCollection = state('')
+const loadingCollections = state(false)
+/** Why the page does not show what its address asked for. */
+const linkError = state('')
 
 const query = state('')
 const filter = state('')
@@ -45,15 +50,30 @@ const vectorJson = state('[0.9, 0.1, 0.0, 0.0]')
 const showCurl = state(false)
 const copiedCurl = state<CopyState>('idle')
 
-const result = state<{ found: number, took_ms: number, hits: Array<{ id: string, score: number | null, ranking?: Record<string, number>, curated?: boolean, document: Record<string, unknown> }>, facets?: Record<string, Array<{ value: string, count: number }>> } | null>(null)
+const result = state<{ found: number, took_ms: number, hits: Hit[], facets?: Record<string, Array<{ value: string, count: number }>> } | null>(null)
 
 /** The words behind the results on screen: the query field may have changed since. A rule needs some. */
 const searched = state('')
+/** The request those results answer, for the next page of them. */
+const ran = state<Record<string, unknown> | null>(null)
+const PAGE_SIZE = 20
+const loadingMore = state(false)
+/** Where the last page of results began, and whether nothing follows it. */
+const pageStart = state(0)
+const lastPage = state(false)
+const hasMore = derived(() => !lastPage() && pageStart() + PAGE_SIZE < (result()?.found ?? 0))
 const canCurate = (): boolean => can('projects.manage') && searched() !== '' && searched() !== '*'
 
 const activeCollectionObj = derived(() => collections().find(c => c.name === selectedCollection()) ?? null)
 
-const facetList = derived(() => facets().split(',').map(s => s.trim()).filter(Boolean))
+const facetList = derived(() => splitList(facets()))
+const columns = derived(() => activeCollectionObj()?.columns ?? [])
+/** The columns results can be grouped by, and any other that is already chosen, so it can be dropped. */
+const facetColumns = derived(() => [...new Set([...columns().filter(column => column.type !== 'geo').map(column => column.name), ...facetList()])])
+
+function toggleFacet(name: string): void {
+  facets.set((facetList().includes(name) ? facetList().filter(held => held !== name) : [...facetList(), name]).join(','))
+}
 
 /** The vector typed in, or null while it is not a JSON list of numbers. */
 function parsedVector(): number[] | null {
@@ -104,34 +124,47 @@ function send(request: Parameters<typeof sendSettingsRequest>[0]) {
   return sendSettingsRequest(request, { onUnauthorized: toLogin(routeInfo, navigate) })
 }
 
+/** Keep the search in the address, so it can be reloaded and shared. */
+function rememberSearch(): void {
+  if (typeof history === 'undefined')
+    return
+  const vector = mode() === 'lexical' ? {} : { field: vectorField().trim(), vector: vectorJson() }
+  history.replaceState(null, '', playgroundHref({ project: selectedProject(), collection: selectedCollection(), q: query(), filter: filter(), sort: sort(), facets: facetList().join(','), api: api(), mode: mode(), typos: Number(typos()), ...vector }))
+}
+
 /** Results belong to the collection and API they came from. */
 function clearResults(): void {
   searchTurn()
   result.set(null)
   searchError.set('')
   busy.set(false)
+  loadingMore.set(false)
 }
 
-async function loadCollections(): Promise<void> {
+async function loadCollections(wanted = ''): Promise<void> {
   const current = collectionTurn()
   clearResults()
   collections.set([])
   selectedCollection.set('')
   if (!selectedProject())
     return
+  loadingCollections.set(true)
   const res = await send({ method: 'GET', path: projectPath(selectedProject(), 'collections') })
   if (!current())
     return
+  loadingCollections.set(false)
   if (res.status !== 200 || !Array.isArray(res.data?.data)) {
     searchError.set(responseMessage(res.data, 'The collections could not be loaded.'))
     return
   }
   collections.set(res.data.data)
-  selectedCollection.set(res.data.data[0]?.name ?? '')
+  const names: string[] = res.data.data.map((row: CollectionRow) => row.name)
+  selectedCollection.set(names.includes(wanted) ? wanted : names[0] ?? '')
 }
 
 async function load(): Promise<void> {
-  const page = await loadProjectPage(send)
+  const link = readPlaygroundLink(routeInfo.query)
+  const page = await loadProjectPage(send, link.project)
   if (page.error) {
     pageError.set(page.error)
     view.set('error')
@@ -140,7 +173,22 @@ async function load(): Promise<void> {
   permissions.set(page.permissions)
   projects.set(page.projects)
   selectedProject.set(page.selected)
-  await loadCollections()
+  api.set(link.api)
+  mode.set(link.mode)
+  typos.set(link.typos)
+  query.set(link.q ?? '')
+  filter.set(link.filter ?? '')
+  sort.set(link.sort ?? '')
+  facets.set(link.facets ?? '')
+  if (link.field)
+    vectorField.set(link.field)
+  if (link.vector)
+    vectorJson.set(link.vector)
+  await loadCollections(link.collection)
+  if (link.project && link.project !== page.selected)
+    linkError.set('The project in this link is archived, or belongs to another team.')
+  else if (link.collection && !searchError() && link.collection !== selectedCollection())
+    linkError.set(`This project has no collection "${link.collection}".`)
   view.set('ready')
 }
 
@@ -150,12 +198,15 @@ async function executeSearch(): Promise<void> {
   const current = searchTurn()
   const words = mode() === 'vector' ? '' : query().trim()
   busy.set(true)
+  loadingMore.set(false)
   searchError.set('')
+  linkError.set('')
+  rememberSearch()
   try {
     const body: Record<string, unknown> = {
       api: activeApi(),
       q: query(),
-      limit: 20,
+      limit: PAGE_SIZE,
       typos: Number(typos()),
     }
     if (filter().trim())
@@ -185,6 +236,9 @@ async function executeSearch(): Promise<void> {
       return
     }
     searched.set(words)
+    ran.set(body)
+    pageStart.set(0)
+    lastPage.set(false)
     result.set(res.data.data)
   }
   catch (err: any) {
@@ -194,6 +248,34 @@ async function executeSearch(): Promise<void> {
     if (current())
       busy.set(false)
   }
+}
+
+/** The next page of the results on screen, whatever the fields say now. */
+async function loadMore(): Promise<void> {
+  const shown = result()
+  if (busy() || loadingMore() || !shown || !ran())
+    return
+  const current = searchTurn()
+  loadingMore.set(true)
+  searchError.set('')
+  const offset = pageStart() + PAGE_SIZE
+  const res = await send({
+    method: 'POST',
+    path: projectPath(selectedProject(), 'collections', selectedCollection(), 'search'),
+    body: { ...ran(), offset },
+  })
+  if (!current())
+    return
+  loadingMore.set(false)
+  if (res.status !== 200) {
+    searchError.set(responseMessage(res.data, 'The next results could not be loaded.'))
+    return
+  }
+  pageStart.set(offset)
+  // The collection may have changed since the last page: a document shows once.
+  const seen = new Set(shown.hits.map(hit => hit.id))
+  result.set({ ...shown, hits: [...shown.hits, ...res.data.data.hits.filter((hit: Hit) => !seen.has(hit.id))] })
+  lastPage.set(res.data.data.hits.length < PAGE_SIZE)
 }
 
 async function runSearch(event: Event): Promise<void> {
@@ -211,6 +293,7 @@ function copyCurl(): void {
 }
 
 function selectProject(event: Event): void {
+  linkError.set('')
   selectedProject.set((event.target as HTMLSelectElement).value)
   rememberProject(selectedProject())
   void loadCollections()
@@ -218,6 +301,7 @@ function selectProject(event: Event): void {
 
 function selectCollection(event: Event): void {
   selectedCollection.set((event.target as HTMLSelectElement).value)
+  linkError.set('')
   clearResults()
 }
 
@@ -229,8 +313,13 @@ function selectApi(event: Event): void {
   clearResults()
 }
 
+const hitCount = derived(() => {
+  const found = result()?.found
+  return found === undefined ? '' : `${found.toLocaleString()} ${found === 1 ? 'hit' : 'hits'}`
+})
+
 /** A native text search has no score: it compares typos, then closeness, and so on. */
-function hitRank(hit: { score: number | null, ranking?: Record<string, number>, curated?: boolean }): string {
+function hitRank(hit: Hit): string {
   if (hit.curated)
     return 'pinned by a curation'
   if (hit.score !== null)
@@ -263,12 +352,13 @@ load()
 
 <div :if="view() === 'ready' && projects().length > 0" class="flex flex-col gap-6 mt-6">
   <div :if="!can('keys.manage')" class="p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-requires="keys.manage">Playground searches count towards the team's usage, so your role cannot run them. Members, admins and owners can.</div>
+  <div :if="linkError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ linkError() }}</div>
   <form :if="can('keys.manage')" @submit="runSearch" class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel" data-playground="form">
     <div class="grid gap-3 md:grid-cols-5">
       <div>
         <label for="pg-project" class="block mb-1 font-medium text-fg-muted text-xs">Project</label>
         <select id="pg-project" :value="selectedProject()" @change="selectProject($event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
-          <option :for="p in projects()" :key="p.uuid" :value="p.uuid">{{ p.name }}</option>
+          <option :for="p in projects()" :key="p.uuid" :value="p.uuid" :selected="p.uuid === selectedProject()">{{ p.name }}</option>
         </select>
       </div>
       <div>
@@ -276,8 +366,9 @@ load()
           <label for="pg-collection" class="font-medium text-fg-muted text-xs">Collection</label>
           <span :if="activeCollectionObj()?.stem && activeCollectionObj()?.stem !== 'none'" class="px-1.5 py-0.5 font-mono text-[10px] text-accent-soft-ink bg-accent-soft rounded-control">stem:{{ activeCollectionObj()?.stem }}</span>
         </div>
-        <select id="pg-collection" :value="selectedCollection()" @change="selectCollection($event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
-          <option :for="c in collections()" :key="c.name" :value="c.name">{{ c.name }} ({{ c.documents }})</option>
+        <select id="pg-collection" :value="selectedCollection()" @change="selectCollection($event)" :disabled="loadingCollections()" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control disabled:opacity-60">
+          <option :if="loadingCollections()" value="">Loading...</option>
+          <option :for="c in collections()" :key="c.name" :value="c.name" :selected="c.name === selectedCollection()">{{ c.name }} ({{ c.documents }})</option>
         </select>
       </div>
       <div>
@@ -305,26 +396,41 @@ load()
       </div>
     </div>
 
-    <div class="grid gap-3 md:grid-cols-5">
+    <div class="grid gap-3 md:grid-cols-4">
       <div class="md:col-span-2">
         <label for="pg-query" class="block mb-1 font-medium text-fg-muted text-xs">Query</label>
         <input id="pg-query" type="text" placeholder="Search query..." :model="query" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
       </div>
       <div>
         <label for="pg-filter" class="block mb-1 font-medium text-fg-muted text-xs">Filter</label>
-        <input id="pg-filter" type="text" :placeholder="activeApi() === 'typesense' ? 'category:=engine' : 'category = engine'" :model="filter" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+        <input id="pg-filter" type="text" list="pg-filter-starts" :placeholder="activeApi() === 'typesense' ? 'category:=engine' : 'category = engine'" :model="filter" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
       </div>
       <div>
         <label for="pg-sort" class="block mb-1 font-medium text-fg-muted text-xs">Sort</label>
-        <input id="pg-sort" type="text" :placeholder="activeApi() === 'typesense' ? 'price:desc' : '-price'" :model="sort" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
-      </div>
-      <div>
-        <label for="pg-facets" class="block mb-1 font-medium text-fg-muted text-xs">Facets (comma)</label>
-        <input id="pg-facets" type="text" placeholder="category" :model="facets" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+        <input id="pg-sort" type="text" list="pg-sort-choices" :placeholder="activeApi() === 'typesense' ? 'price:desc' : '-price'" :model="sort" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
       </div>
     </div>
 
-    <p class="text-fg-muted text-xs">{{ activeApi() === 'typesense' ? 'Synonyms and curations apply.' : 'The native API does not apply synonyms or curations. Choose the Typesense-compatible API to test them.' }} Filters, sorting and facets use columns.</p>
+    <datalist id="pg-filter-starts">
+      <option :for="choice in filterStarts(columns(), activeApi())" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+    </datalist>
+    <datalist id="pg-sort-choices">
+      <option :for="choice in sortChoices(columns(), activeApi())" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+    </datalist>
+
+    <fieldset :if="facetColumns().length > 0" class="flex flex-wrap gap-1.5 items-center" data-playground="facets">
+      <legend class="mb-1 font-medium text-fg-muted text-xs">Count results by column (facets)</legend>
+      <button
+        :for="name in facetColumns()" :key="name"
+        type="button"
+        :aria-pressed="facetList().includes(name)"
+        @click="toggleFacet(name)"
+        class="px-2 py-0.5 font-mono text-xs border rounded-pill"
+        :class="facetList().includes(name) ? 'text-accent-soft-ink bg-accent-soft border-accent' : 'text-fg-muted hover:text-fg bg-surface border-line'"
+      >{{ name }}</button>
+    </fieldset>
+
+    <p class="text-fg-muted text-xs">{{ activeApi() === 'typesense' ? 'Synonyms and curations apply.' : 'The native API does not apply synonyms or curations. Choose the Typesense-compatible API to test them.' }} {{ columns().length > 0 ? `Filters, sorting and facets use columns: ${columns().map(column => `${column.name} (${column.type})`).join(', ')}.` : 'Filters, sorting and facets use columns, and this collection has none.' }}</p>
 
     <div :if="mode() !== 'lexical'" class="grid gap-3 md:grid-cols-4">
       <div>
@@ -340,12 +446,12 @@ load()
     <div class="flex flex-wrap gap-3 items-center justify-between">
       <div class="flex gap-3 items-center">
         <button type="submit" :disabled="busy() || !selectedCollection()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Run search</button>
-        <button type="button" @click="showCurl.set(!showCurl())" class="px-3 py-2 font-mono text-fg-muted text-xs hover:text-fg bg-surface border border-line rounded-control">{{ showCurl() ? 'Hide cURL' : 'Show cURL' }}</button>
+        <button type="button" @click="showCurl.set(!showCurl())" :aria-expanded="showCurl()" aria-controls="pg-curl" class="px-3 py-2 font-mono text-fg-muted text-xs hover:text-fg bg-surface border border-line rounded-control">{{ showCurl() ? 'Hide cURL' : 'Show cURL' }}</button>
       </div>
-      <span :if="!selectedCollection()" class="text-fg-muted text-xs">Create a collection first on the Collections page.</span>
+      <span :if="!selectedCollection() && !loadingCollections() && !searchError()" class="text-fg-muted text-xs">Create a collection first on the Collections page.</span>
     </div>
 
-    <div :if="showCurl()" class="p-4 bg-surface border border-line rounded-control">
+    <div id="pg-curl" :show="showCurl()" style="display: none" class="p-4 bg-surface border border-line rounded-control">
       <div class="flex items-center justify-between mb-2">
         <span class="font-mono text-accent text-xs uppercase">Generated cURL</span>
         <button type="button" @click="copyCurl()" class="px-2 py-0.5 font-mono text-fg-muted text-xs hover:text-fg bg-panel border border-line rounded-control">{{ copyLabel(copiedCurl()) }}</button>
@@ -356,9 +462,10 @@ load()
     <p :if="searchError()" role="alert" class="text-danger text-sm">{{ searchError() }}</p>
   </form>
 
+  <p role="status" class="sr-only">{{ hitCount() }}</p>
   <div :if="result()" class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel" data-playground="results">
     <div class="flex gap-4 items-center justify-between font-mono text-fg-muted text-xs">
-      <span class="font-semibold text-fg">{{ result()?.found }} hit(s)</span>
+      <span class="font-semibold text-fg">{{ hitCount() }}</span>
       <span>{{ result()?.took_ms }} ms</span>
     </div>
 
@@ -375,7 +482,7 @@ load()
       </div>
     </div>
 
-    <p :if="result()?.found === 0 && canCurate()" class="text-fg-muted text-sm">Nothing matches. <a :href="ruleHref({ collection: selectedCollection(), query: searched() })" class="text-link underline underline-offset-4 hover:text-link-hover">Add a synonym for "{{ searched() }}"</a></p>
+    <p :if="result()?.found === 0 && canCurate()" class="text-fg-muted text-sm">Nothing matches. <a :href="ruleHref({ project: selectedProject(), collection: selectedCollection(), query: searched() })" class="text-link underline underline-offset-4 hover:text-link-hover">Add a synonym for "{{ searched() }}"</a></p>
     <ul class="flex flex-col gap-2">
       <li :for="hit in result()?.hits ?? []" :key="hit.id" class="p-3 bg-surface border border-line rounded-control">
         <div class="flex justify-between font-mono text-fg-muted text-xs">
@@ -384,11 +491,15 @@ load()
         </div>
         <pre class="overflow-x-auto mt-1.5 font-mono text-fg text-xs">{{ JSON.stringify(hit.document) }}</pre>
         <p :if="canCurate()" class="flex gap-3 mt-2 text-xs">
-          <a :href="ruleHref({ collection: selectedCollection(), query: searched(), pin: hit.id })" :aria-label="`Pin ${hit.id} for ${searched()}`" class="text-link underline underline-offset-4 hover:text-link-hover">Pin for this query</a>
-          <a :href="ruleHref({ collection: selectedCollection(), query: searched(), hide: hit.id })" :aria-label="`Hide ${hit.id} for ${searched()}`" class="text-link underline underline-offset-4 hover:text-link-hover">Hide</a>
+          <a :href="ruleHref({ project: selectedProject(), collection: selectedCollection(), query: searched(), pin: hit.id })" :aria-label="`Pin ${hit.id} for ${searched()}`" class="text-link underline underline-offset-4 hover:text-link-hover">Pin for this query</a>
+          <a :href="ruleHref({ project: selectedProject(), collection: selectedCollection(), query: searched(), hide: hit.id })" :aria-label="`Hide ${hit.id} for ${searched()}`" class="text-link underline underline-offset-4 hover:text-link-hover">Hide</a>
         </p>
       </li>
     </ul>
+    <div :if="hasMore()" class="flex flex-wrap gap-3 items-center">
+      <button type="button" :disabled="loadingMore() || busy()" @click="loadMore()" class="px-4 py-1.5 font-medium text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60" data-playground="more">{{ loadingMore() ? 'Loading...' : 'Load more' }}</button>
+      <span class="text-fg-muted text-xs">Showing {{ (result()?.hits.length ?? 0).toLocaleString() }}. Each page counts as one search.</span>
+    </div>
   </div>
 </div>
 @endsection
