@@ -1,14 +1,16 @@
 name: Load Check
 
+# Measure search latency under load. Point it at a staging node or a dedicated
+# cluster: production's public endpoints are rate limited, so a run against them
+# measures the limiter, and scripts/load-check.ts refuses it.
 on:
   workflow_dispatch:
     inputs:
       target_url:
-        description: Target search URL to load-test
+        description: Search URL to load-test (not searchhq.org)
         required: true
-        default: https://searchhq.org/api/demo/search?q=hopeman
       rps:
-        description: Requests per second (20 or 50)
+        description: Requests per second
         required: true
         default: '50'
       duration:
@@ -16,20 +18,27 @@ on:
         required: true
         default: '30'
       max_p95_ms:
-        description: Maximum allowed p95 latency in ms
+        description: Maximum p95 latency in ms, network included
         required: true
-        default: '20'
+        default: '250'
+
+permissions:
+  contents: read
 
 jobs:
   load:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
       - name: Run load check
-        run: >
-          bun run scripts/load-check.ts
-          --url "${{ inputs.target_url }}"
-          --rps "${{ inputs.rps }}"
-          --duration "${{ inputs.duration }}"
-          --max-p95-ms "${{ inputs.max_p95_ms }}"
+        # Through the environment, never pasted into the shell line.
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+          RPS: ${{ inputs.rps }}
+          DURATION: ${{ inputs.duration }}
+          MAX_P95_MS: ${{ inputs.max_p95_ms }}
+        run: bun run scripts/load-check.ts --url "$TARGET_URL" --rps "$RPS" --duration "$DURATION" --max-p95-ms "$MAX_P95_MS"
