@@ -1,6 +1,7 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { syncPoolUsage } from '../Billing/usage-sync'
+import { oneAtATime } from '../Support/oneAtATime'
 
 export default new Job({
   name: 'SyncPoolUsage',
@@ -9,10 +10,12 @@ export default new Job({
   timeout: 240,
 
   async handle() {
-    const result = await syncPoolUsage()
-    if (result.billedSearches > 0)
-      log.info(`[job] SyncPoolUsage: ${result.billedSearches} searches billed across ${result.namespaces} namespaces`)
-    if (result.failed > 0)
-      throw new Error(`${result.failed} namespaces could not be metered. The log says why.`)
+    await oneAtATime('SyncPoolUsage', 600, async () => {
+      const result = await syncPoolUsage()
+      if (result.billedSearches > 0)
+        log.info(`[job] SyncPoolUsage: ${result.billedSearches} searches billed across ${result.namespaces} namespaces`)
+      if (result.failed > 0)
+        throw new Error(`${result.failed} namespaces could not be metered. The log says why.`)
+    })
   },
 })

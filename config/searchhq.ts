@@ -151,6 +151,8 @@ const searchhq = {
     adminKeyFile: process.env.ZIG_SEARCH_POOL_ADMIN_KEY_FILE || '',
     /** The pool's data directory when it is on this host, for the disk alert in RecordServiceHealth. */
     dataPath: process.env.ZIG_SEARCH_POOL_DATA_PATH || '',
+    /** The file its nightly backup touches when it has succeeded (scripts/pool/backup.sh). */
+    backupStamp: process.env.ZIG_SEARCH_POOL_BACKUP_STAMP || '',
     /**
      * Whether the pool refuses a key used from an origin or address it is not
      * limited to. zig-search 0.1.1 cannot, so such limits are not offered.

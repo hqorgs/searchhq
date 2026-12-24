@@ -64,7 +64,8 @@ export default {
    * alert is only logged.
    */
   alerts: {
-    email: env.ALERTS_EMAIL || '',
+    // The framework's own alerts go where the app's do, unless told otherwise.
+    email: env.ALERTS_EMAIL || process.env.SEARCHHQ_OPS_EMAIL || '',
     discord: { webhookUrl: env.ALERTS_DISCORD_WEBHOOK_URL || '' },
   },
 } satisfies NotificationConfig

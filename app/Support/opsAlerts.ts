@@ -1,6 +1,7 @@
 import { config } from '@stacksjs/config'
 import { mail } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
+import { sendAlert } from '@stacksjs/notifications'
 
 export type AlertSeverity = 'info' | 'warning' | 'critical'
 
@@ -8,13 +9,13 @@ export interface OpsAlert {
   id: string
   to: string
   severity: AlertSeverity
-  category: 'cluster' | 'billing' | 'backup' | 'security' | 'pool'
+  category: 'cluster' | 'billing' | 'backup' | 'security' | 'pool' | 'jobs'
   subject: string
   message: string
   teamId?: number
   details?: Record<string, unknown>
   createdAt: string
-  /** Whether the email to `to` was handed to the mail driver. */
+  /** Whether it reached the mail driver or the Discord channel. */
   delivered: boolean
 }
 
@@ -38,7 +39,8 @@ function alertText(alert: OpsAlert): string {
 
 /**
  * Email an operational alert to ops@searchhq.org (config.searchhq.ops.alertEmail),
- * log it, and keep the latest in memory for the tests.
+ * post it to the Discord channel in config/notification.ts, which still works
+ * when mail does not, log it, and keep the latest in memory for the tests.
  * Sent directly rather than queued, so an alert about the queue still arrives. A failed
  * send is logged and reported as `delivered: false`, never thrown, so a caller
  * that must retry (the spend cap alert) can.
@@ -78,6 +80,19 @@ export async function sendOpsAlert(input: Omit<OpsAlert, 'id' | 'to' | 'createdA
     catch (error) {
       log.error(`[ops-alert] could not email ${alert.to}: ${error instanceof Error ? error.message : String(error)}`)
     }
+  }
+
+  const discordWebhookUrl = config.notification.alerts?.discord?.webhookUrl
+  if (discordWebhookUrl) {
+    const { posted, errors } = await sendAlert({
+      title: alert.subject,
+      state: alert.severity === 'info' ? 'info' : 'alarm',
+      source: alert.category,
+      detail: alert.message,
+    }, { destinations: { email: [], discordWebhookUrl } })
+    alert.delivered ||= posted
+    for (const error of errors)
+      log.error(`[ops-alert] could not post to Discord: ${error}`)
   }
 
   return alert
