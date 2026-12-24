@@ -13,7 +13,7 @@ defineClientPayload({ stemmingLanguages })
 <script client>
 import type { DocumentFile } from '~/resources/functions/documentFile'
 import type { ImportProgress } from '../../components/DocumentImport'
-import { readDocumentFile } from '~/resources/functions/documentFile'
+import { readDocumentFile, sampleDocument } from '~/resources/functions/documentFile'
 import { newestOnly } from '~/resources/functions/newestOnly'
 import { importDocuments } from '../../components/DocumentImport'
 import { indexOutcome, loadProjectPage, projectPath, rememberProject } from '../../components/ProjectPage'
@@ -65,7 +65,9 @@ const newStem = state('en')
 const newColumns = state('category:keyword, price:float')
 const newVectorField = state('')
 const newVectorDims = state(128)
-const newDocJson = state('{"id":"1","title":"Fast search in Zig","body":"Memory-mapped segments and SIMD postings","category":"engine","price":0}')
+const newDocJson = state('')
+/** What the page itself put in the form, which another collection may replace. Text the person typed stays. */
+const offeredDoc = state('')
 
 /** A larger file belongs in a script: the browser holds all of it in memory. */
 const MAX_IMPORT_MB = 100
@@ -166,11 +168,20 @@ async function startImport(): Promise<void> {
   }
 }
 
+function offerDoc(text: string): void {
+  offeredDoc.set(text)
+  newDocJson.set(text)
+}
+
 async function loadDocuments(collection: string, after = ''): Promise<void> {
   const current = documentTurn()
-  if (collection !== selectedCollection())
+  const changed = collection !== selectedCollection()
+  if (changed)
     clearImport()
   selectedCollection.set(collection)
+  const row = collections().find(c => c.name === collection)
+  if (changed && row && newDocJson() === offeredDoc())
+    offerDoc(sampleDocument(row))
   if (!after) {
     documents.set([])
     nextPage.set('')
@@ -329,7 +340,7 @@ async function indexDoc(event: Event): Promise<void> {
 
 /** Put a document in the form above the list, where indexing it again replaces it. */
 async function editDoc(doc: Record<string, unknown>): Promise<void> {
-  newDocJson.set(JSON.stringify(doc, null, 2))
+  offerDoc(JSON.stringify(doc, null, 2))
   await nextTick()
   editor.current?.focus()
 }

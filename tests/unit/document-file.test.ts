@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { importDocuments } from '../../resources/components/DocumentImport'
-import { documentBatches, readDocumentFile } from '../../resources/functions/documentFile'
+import { documentBatches, readDocumentFile, sampleDocument } from '../../resources/functions/documentFile'
 
 const shop = {
   fields: ['title'],
@@ -121,5 +121,18 @@ describe('a file of documents', () => {
     expect(documentBatches(documents, 2).map(batch => batch.map(entry => entry.line))).toEqual([[1, 2], [3, 4], [5]])
     expect(documentBatches(documents, 1000, 20).map(batch => batch.length)).toEqual([2, 2, 1])
     expect(documentBatches([])).toEqual([])
+  })
+})
+
+describe('the sample document', () => {
+  it('has the fields of its own collection, and an id that replaces nothing', () => {
+    expect(JSON.parse(sampleDocument({ ...shop, id: 'sku' }))).toEqual({
+      sku: 'example-document',
+      title: 'Example title',
+      price: 9.5,
+      stock: 1,
+      tags: 'example',
+      place: [52.37, 4.9],
+    })
   })
 })

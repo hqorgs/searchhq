@@ -19,6 +19,18 @@ export interface DocumentFile {
   problems: FileProblem[]
 }
 
+const SAMPLE_VALUES: Record<string, unknown> = { int: 1, float: 9.5, keyword: 'example', geo: [52.37, 4.9] }
+
+/** A first document for `collection`, as JSON. Its id is one that a real document is unlikely to have, so indexing it replaces nothing. */
+export function sampleDocument(collection: FileCollection & { id?: string }): string {
+  const document: Record<string, unknown> = { [collection.id || 'id']: 'example-document' }
+  for (const field of collection.fields)
+    document[field] ??= `Example ${field}`
+  for (const { name, type } of collection.columns)
+    document[name] ??= SAMPLE_VALUES[type] ?? 'example'
+  return JSON.stringify(document)
+}
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 function readJson(text: string): DocumentFile {
