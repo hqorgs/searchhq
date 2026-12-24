@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+# Install or update the shared zig-search pool on the HQ host. Runs there as
+# root, sent by scripts/pool/deploy.ts. Safe to run again: it keeps the data and
+# the key, and puts the previous engine back when the new one does not answer.
+#
+#   provision.sh <commit> <path of the uploaded binary>
+#
+# The host is shared with every HQ app, so the pool gets a filesystem of a fixed
+# size and hard memory and CPU limits: it can run out itself, never them.
+set -euo pipefail
+
+commit=${1:?commit}
+upload=${2:?binary}
+[[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "Not a full commit: $commit" >&2; exit 2; }
+[[ -f $upload ]] || { echo "No such file: $upload" >&2; exit 2; }
+
+readonly VOLUME=/data
+readonly HOME_DIR=$VOLUME/searchhq
+readonly IMAGE=$HOME_DIR/pool.img
+readonly MOUNT=$HOME_DIR/pool
+readonly IMAGE_GB=1
+# Other apps publish large releases to this volume; leave them room.
+readonly KEEP_FREE_GB=10
+readonly BIN_DIR=/opt/searchhq-pool
+readonly ETC=/etc/searchhq
+readonly OWNER=searchhq-pool
+readonly PORT=8118
+readonly UNIT=searchhq-pool.service
+readonly MOUNT_UNIT=data-searchhq-pool.mount
+
+mountpoint -q "$VOLUME" || { echo "$VOLUME is not mounted; refusing to use the system disk." >&2; exit 1; }
+
+owner_of_port=$(ss -ltnpH "sport = :$PORT" || true)
+if [[ -n $owner_of_port ]] && ! systemctl is-active -q "$UNIT"; then
+  echo "Port $PORT is taken by something else." >&2
+  exit 1
+fi
+
+id -u "$OWNER" >/dev/null 2>&1 || useradd --system --no-create-home --home-dir "$MOUNT" --shell /usr/sbin/nologin "$OWNER"
+
+# --- storage ---------------------------------------------------------------
+install -d -m 0755 "$HOME_DIR"
+if [[ ! -f $IMAGE ]]; then
+  free_gb=$(df --output=avail -BG "$VOLUME" | tail -1 | tr -dc '0-9')
+  if ((free_gb - IMAGE_GB < KEEP_FREE_GB)); then
+    echo "$VOLUME has ${free_gb} GB free; the pool needs $IMAGE_GB and must leave $KEEP_FREE_GB." >&2
+    exit 1
+  fi
+  # Allocated in full now, so the pool can never find the volume full later.
+  fallocate -l "${IMAGE_GB}G" "$IMAGE.new"
+  chmod 0600 "$IMAGE.new"
+  mkfs.ext4 -q -F -m 0 -L searchhq-pool "$IMAGE.new"
+  mv "$IMAGE.new" "$IMAGE"
+fi
+install -d -m 0755 "$MOUNT"
+cat > "/etc/systemd/system/$MOUNT_UNIT" <<UNIT
+[Unit]
+Description=SearchHQ search pool data
+RequiresMountsFor=$VOLUME
+
+[Mount]
+What=$IMAGE
+Where=$MOUNT
+Type=ext4
+Options=loop,noatime,nodev,nosuid,noexec
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now "$MOUNT_UNIT"
+mountpoint -q "$MOUNT" || { echo "$MOUNT did not mount." >&2; exit 1; }
+install -d -m 0700 -o "$OWNER" -g "$OWNER" "$MOUNT/data"
+
+# --- root key --------------------------------------------------------------
+# Made here and never printed. The app reads pool.key through
+# ZIG_SEARCH_POOL_ADMIN_KEY_FILE (config/cloud.ts); the engine reads pool.env.
+install -d -m 0700 "$ETC"
+(
+  umask 077
+  [[ -s $ETC/pool.key ]] || openssl rand -hex 32 > "$ETC/pool.key"
+  printf 'ZIG_SEARCH_ADMIN_KEY=%s\n' "$(cat "$ETC/pool.key")" > "$ETC/pool.env"
+)
+
+# --- engine ----------------------------------------------------------------
+previous=$(readlink "$BIN_DIR/current" 2>/dev/null || true)
+install -d -m 0755 "$BIN_DIR" "$BIN_DIR/$commit"
+install -m 0755 "$upload" "$BIN_DIR/$commit/zig-search"
+
+cat > "/etc/systemd/system/$UNIT" <<UNIT
+[Unit]
+Description=SearchHQ search pool (zig-search)
+After=network.target
+RequiresMountsFor=$MOUNT
+StartLimitIntervalSec=0
+
+[Service]
+User=$OWNER
+Group=$OWNER
+EnvironmentFile=$ETC/pool.env
+ExecStart=$BIN_DIR/current/zig-search serve $MOUNT/data --host 127.0.0.1 --port $PORT --threads 4 --cache-mb 64 --cors-origins * --slow-query-ms 500
+Restart=always
+RestartSec=2
+TimeoutStopSec=60
+UMask=0077
+LimitNOFILE=65536
+TasksMax=128
+MemoryHigh=1G
+MemoryMax=1536M
+MemorySwapMax=512M
+CPUWeight=50
+CPUQuota=150%
+IOWeight=50
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectProc=invisible
+ProtectClock=true
+ProtectHostname=true
+ProtectKernelLogs=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+InaccessiblePaths=-$ETC
+ReadWritePaths=$MOUNT/data
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable -q "$UNIT"
+
+healthy() {
+  local deadline=$((SECONDS + 30))
+  while ((SECONDS < deadline)); do
+    curl -fsS -m 2 -o /dev/null "http://127.0.0.1:$PORT/health" 2>/dev/null && systemctl is-active -q "$UNIT" && return 0
+    sleep 0.5
+  done
+  return 1
+}
+
+use() {
+  ln -sfn "$1" "$BIN_DIR/current.new"
+  mv -T "$BIN_DIR/current.new" "$BIN_DIR/current"
+  systemctl restart "$UNIT"
+}
+
+use "$commit" || true
+if ! healthy; then
+  echo "The engine at $commit did not answer:" >&2
+  journalctl -u "$UNIT" -n 20 --no-pager >&2 || true
+  if [[ -n $previous && $previous != "$commit" ]]; then
+    use "$previous" || true
+    healthy && echo "Put $previous back." >&2
+  else
+    systemctl stop "$UNIT" || true
+  fi
+  exit 1
+fi
+
+# Keep the engine in use and the one before it.
+for old in "$BIN_DIR"/*/; do
+  name=$(basename "$old")
+  if [[ $name =~ ^[0-9a-f]{40}$ && $name != "$commit" && $name != "$previous" ]]; then
+    rm -r -- "$BIN_DIR/$name"
+  fi
+done
+echo "The pool runs zig-search ${commit:0:7} on 127.0.0.1:$PORT."
