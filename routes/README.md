@@ -1,28 +1,9 @@
-# The Routes Folder
+# Routes
 
-You may use routes to create API endpoints.
+Each file is registered in `app/Routes.ts`.
 
-To learn more about Stacks Routes, check out the [documentation](https://stacksjs.com).
+- `api.ts`: the dashboard's API, under `/api`. Each route names the permission it needs (`teamCan`) and, where it is a plan feature, the plan (`plan:`).
+- `hq.ts`: what `buddy hq:connect` and other HQ apps call.
+- `web.ts`: the hosted search widget, for any origin.
 
-> **Note**
-> If your project does not require any routes, you can remove this folder._
-
-## 🚜 Contributing
-
-Please review the [Contributing Guide](https://github.com/stacksjs/contributing) for details.
-
-## 🏝 Community
-
-For help, discussion about best practices, or any other conversation that would benefit from being searchable:
-
-[Discussions on GitHub](https://github.com/stacksjs/stacks/discussions)
-
-For casual chit-chat with others using this package:
-
-[Join the Stacks Discord Server](https://stacksjs.com/discord)
-
-## 📄 License
-
-The MIT License (MIT). Please see [LICENSE](../LICENSE.md) for more information.
-
-Made with 💙
+`tests/feature/route-access.test.ts` lists every route in `api.ts` with who may call it. Add a new route there too, or the test fails.
