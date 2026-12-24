@@ -1,0 +1,6 @@
+{
+  // The tests, with the app they import. `bun run typecheck` runs this one and
+  // so covers both.
+  "extends": "./tsconfig.json",
+  "include": ["app", "config", "resources", "routes", "tests", "scripts", "storage/framework/types/*.d.ts"]
+}

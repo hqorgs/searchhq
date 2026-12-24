@@ -13,8 +13,8 @@ describe('SearchHQ desktop appearance', () => {
     expect(defaultThemes).toEqual({ light: 'lavender-postcard', dark: 'velvet-dusk' })
     expect(themeOptions('light').length).toBe(14)
     expect(themeOptions('dark').length).toBe(27)
-    expect(paletteFor('light').id).toBe('lavender-postcard')
-    expect(paletteFor('dark').id).toBe('velvet-dusk')
+    expect(paletteFor('light', undefined).id).toBe('lavender-postcard')
+    expect(paletteFor('dark', undefined).id).toBe('velvet-dusk')
   })
 
   it('persists light and dark theme choices independently', () => {

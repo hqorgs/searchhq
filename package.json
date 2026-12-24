@@ -47,7 +47,7 @@
     "changelog": "./buddy changelog",
     "generate": "./buddy generate",
     "typecheck": "bun run typecheck:app",
-    "typecheck:app": "bun x --bun tsc --noEmit -p tsconfig.json --pretty false",
+    "typecheck:app": "bun x --bun tsc --noEmit -p tsconfig.tests.json --pretty false",
     "typecheck:views": "bun x --bun stx typecheck --lib node_modules/@stacksjs/defaults/project/storage/framework/types/request-context.d.ts --lib node_modules/@stacksjs/defaults/project/storage/framework/types/browser-composables.d.ts --lib config/searchhq.ts 'resources/**/*.stx'",
     "typecheck:clean": "bunx --bun rimraf storage/framework/.cache/typescript",
     "types:check": "bun run typecheck",

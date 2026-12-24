@@ -51,7 +51,7 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
     expect(searchUrl('https://pool.example/', 'native', 'my docs')).toBe('https://pool.example/v1/collections/my%20docs/search')
     expect(searchUrl('https://pool.example', 'typesense', 'docs')).toBe('https://pool.example/collections/docs/documents/search')
     for (const full of ['/v1/collections/docs/search', '/collections/docs/documents/search', '/indexes/docs/search'])
-      expect(searchUrl(`https://pool.example${full}`, resolveProtocol(full), 'other')).toBe(`https://pool.example${full}`)
+      expect(searchUrl(`https://pool.example${full}`, resolveProtocol(full) as 'native', 'other')).toBe(`https://pool.example${full}`)
   })
 
   it('treats a failure and an answer without results as errors, never as nothing found', async () => {

@@ -8,9 +8,9 @@ beforeAll(() => refreshDatabase())
 
 describe('addresses that must not be mailed', () => {
   it('remembers an unsubscribe, whatever the case of the address', async () => {
-    expect(await checkSuppressionFor('gone@example.test')).toBeNull()
+    expect(await checkSuppressionFor('gone@example.test', 'transactional')).toBeNull()
     await suppress('Gone@example.test', 'unsubscribe', 'asked to stop')
-    expect(await checkSuppressionFor('gone@example.test')).toBe('unsubscribe')
+    expect(await checkSuppressionFor('gone@example.test', 'transactional')).toBe('unsubscribe')
   })
 
   it('does not list them to customers', async () => {

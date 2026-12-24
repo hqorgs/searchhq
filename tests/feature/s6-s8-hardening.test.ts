@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { config } from '@stacksjs/config'
 import { loadStxConfig, renderTemplate } from '@stacksjs/stx'
 import { featureTest } from '@stacksjs/testing'
 import { runBackupRestoreDrill } from '../../app/Support/backupDrill'
@@ -97,7 +98,7 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
 describe('S7 Craft native desktop & mobile screens', () => {
   it('declares macOS menu-bar status config and a native screen file for each window', () => {
     expect(desktopConfig.macos.nativeScreens).toEqual(['Main', 'Settings', 'Tray'])
-    expect(desktopConfig.macos.statusItems[0].popover.screen).toBe('Tray')
+    expect(desktopConfig.macos.statusItems[0]!.popover.screen).toBe('Tray')
     expect(mobileConfig.ios.bundleId).toBe('org.searchhq.mobile')
     expect(mobileConfig.android.packageName).toBe('org.searchhq.mobile')
 
@@ -107,7 +108,7 @@ describe('S7 Craft native desktop & mobile screens', () => {
 })
 
 describe('S8 launch hardening: backup/restore drill & ops alerting', () => {
-  it('dispatches structured alerts to ops@searchhq.org', async () => {
+  it('sends alerts to the configured operator', async () => {
     clearOpsAlerts()
     const alert = await sendOpsAlert({
       severity: 'warning',
@@ -115,7 +116,7 @@ describe('S8 launch hardening: backup/restore drill & ops alerting', () => {
       subject: 'Replica lag elevated',
       message: 'eu-prod replica-1 lag reached 250ms',
     })
-    expect(alert.to).toBe('ops@searchhq.org')
+    expect(alert.to).toBe(config.searchhq.ops.alertEmail)
     expect(listRecentOpsAlerts()[0]?.subject).toBe('Replica lag elevated')
   })
 
