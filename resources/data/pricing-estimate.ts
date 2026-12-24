@@ -71,7 +71,7 @@ export interface EstimateInput {
 
 export interface Estimate {
   hosting: Hosting
-  /** False when no plan holds the workload on the shared pool. */
+  /** False when no plan holds the workload on the shared pool, or no node size on a dedicated cluster. */
   fits: boolean
   tier: PricingTier
   planCents: number
@@ -184,7 +184,7 @@ export function estimatePricing(input: EstimateInput, catalog: PricingCatalog): 
     const searchhqCents = tier.monthlyCents + overage.cents
     const notes: string[] = []
     if (tier.monthlyCents === 0)
-      notes.push('Free has hard limits: searches past the allowance are refused until the month resets.')
+      notes.push('Free never bills you, whatever you search.')
     if (overage.searches > 0)
       notes.push(`${formatCompact(overage.searches)} searches past the ${formatCompact(tier.includedSearches)} included, at ${formatCents(tier.overageCentsPer100k)} per 100,000.`)
     return {
@@ -216,12 +216,13 @@ export function estimatePricing(input: EstimateInput, catalog: PricingCatalog): 
   const totalNodes = clusters * nodesPerCluster
 
   const requiredQps = searches / (30 * 24 * 3600)
-  const size = catalog.sizes.find(s =>
+  const fitting = catalog.sizes.find(s =>
     s.maxDocs >= docs
     && s.storageGb * 0.8 >= diskGb
     && s.memoryGb * 0.75 >= ramGb
     && s.vcpus * 400 >= requiredQps,
-  ) ?? catalog.sizes[catalog.sizes.length - 1]!
+  )
+  const size = fitting ?? catalog.sizes[catalog.sizes.length - 1]!
   const provider = catalog.providers.find(p => p.id === input.provider) ?? catalog.providers[0]!
   const instance = provider.instances[size.id]!
 
@@ -232,7 +233,7 @@ export function estimatePricing(input: EstimateInput, catalog: PricingCatalog): 
 
   return {
     hosting: 'dedicated',
-    fits: true,
+    fits: fitting !== undefined,
     tier,
     planCents: tier.monthlyCents,
     overageSearches: 0,
@@ -249,6 +250,7 @@ export function estimatePricing(input: EstimateInput, catalog: PricingCatalog): 
     totalNodes,
     ...footprint,
     notes: [
+      ...(fitting ? [] : [`This is more than one ${size.label} node holds, so the figures here are too low. Split the data over several clusters, or ask us.`]),
       `Dedicated clusters need ${tier.name} or higher${consensus === 'raft' ? ' for a Raft quorum' : ''}.`,
       `${totalNodes} node${totalNodes === 1 ? '' : 's'} at ${formatCents(size.hourlyCents)} an hour each, billed by SearchHQ for the hours they run.`,
       `${provider.shortName} bills you directly for the servers, about $${cloudUsd.toLocaleString('en-US')} a month, with no SearchHQ markup. Disks and traffic are extra.`,

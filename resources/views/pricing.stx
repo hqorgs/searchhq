@@ -151,7 +151,7 @@ function copySummary(): void {
 <section id="clusters" class="mx-auto px-4 py-14 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="clusters-title">
   <h2 id="clusters-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Dedicated clusters</h2>
   <p class="mt-2 max-w-3xl text-fg-muted text-sm">
-    On paid plans, SearchHQ provisions and runs zig-search clusters in your own cloud account. SearchHQ bills a fee per node for each hour it runs. Your provider bills you for the servers directly, with no SearchHQ markup, so your credits and discounts apply.
+    On paid plans, run zig-search clusters in your own cloud account. SearchHQ plans each one for you: the machines, the commands to run and the permissions they need. SearchHQ bills a fee per node for each hour it runs. Your provider bills you for the servers directly, with no SearchHQ markup, so your credits and discounts apply.
   </p>
   <div class="overflow-x-auto mt-6 bg-panel border border-line rounded-panel">
     <table class="w-full text-sm" data-pricing="cluster-rates">
@@ -310,6 +310,7 @@ function copySummary(): void {
             </div>
           </dl>
 
+          <p :if="!estimate().fits" class="mt-4 px-3 py-2 text-warning-soft-ink text-sm bg-warning-soft rounded-control" data-calc="does-not-fit">{{ estimate().hosting === 'dedicated' ? 'No single node size holds this workload.' : 'No shared plan holds this workload.' }}</p>
           <ul class="flex flex-col gap-1.5 mt-4 text-fg-muted text-xs">
             <li :for="note in estimate().notes" :key="note">{{ note }}</li>
           </ul>

@@ -428,11 +428,11 @@ export function usageLimit(billing: any, dedicatedCents: number): UsageLimit | n
   const reached = searches + 1 > limit
   if (by === 'free') {
     const percent = reached ? 100 : Math.floor(searches / tier.includedSearches * 100)
-    return { by, percent, reached, message: reached ? freeLimitReason(tier) : `${percent}% of this month's ${tier.includedSearches.toLocaleString('en-US')} searches are used. Past that, searches may be refused until the next period.` }
+    return { by, percent, reached, message: reached ? freeLimitReason(tier) : `${percent}% of this month's ${tier.includedSearches.toLocaleString('en-US')} searches are used. Past that, searching in the dashboard stops until the next period. API searches keep working.` }
   }
   const spentCents = tier.monthlyCents + dedicatedCents + computeOverageCents(tier.id as PoolTierId, searches)
   const percent = reached ? 100 : Math.min(99, Math.floor(spentCents / Math.max(1, Number(spendCapCents)) * 100))
-  return { by, percent, reached, message: reached ? CAP_REASON : `${percent}% of your monthly spend cap is used. Past it, searches may be refused until you raise it or the next period starts.` }
+  return { by, percent, reached, message: reached ? CAP_REASON : `${percent}% of your monthly spend cap is used. Past it, searching in the dashboard stops until you raise it or the next period starts. API searches keep working and are billed.` }
 }
 
 /** Email the team once at 80% and once at 100% of its limit, each period. */

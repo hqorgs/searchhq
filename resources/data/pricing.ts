@@ -97,7 +97,7 @@ export const FEATURE_COPY: Record<PlanFeature, string> = {
   stemming: `Stemming in ${stemmingLanguages} languages`,
   audit_log: 'Team audit log',
   byoc_clusters: 'Dedicated clusters in your own AWS, Hetzner, Google Cloud or DigitalOcean account',
-  spend_caps: 'Monthly spend caps',
+  spend_caps: 'A monthly spend cap, with alerts as you near it',
   raft_quorum: 'Multi-writer Raft clusters across zones',
   priority_support: 'Priority support',
 }
@@ -142,7 +142,7 @@ export const planCards: PlanCard[] = catalog.tiers.map((tier, index) => {
     ctaHref: '/register',
     limits: [
       { label: 'Searches a month', value: count(tier.includedSearches) },
-      { label: 'Past the allowance', value: tier.allowOverage ? `${rate(tier.overageCentsPer100k)} per 100k` : 'Paused until the month resets' },
+      { label: 'Past the allowance', value: tier.allowOverage ? `${rate(tier.overageCentsPer100k)} per 100k` : 'Never billed' },
       { label: 'Documents', value: count(tier.maxDocuments) },
       { label: 'Collections', value: count(tier.maxCollections) },
       { label: 'Searches a second', value: count(tier.searchesPerSecond) },
@@ -189,15 +189,15 @@ export interface PricingQuestion {
 export const pricingQuestions: PricingQuestion[] = [
   {
     question: 'What does the Free plan include?',
-    answer: `${count(free.includedSearches)} searches a month, ${count(free.maxDocuments)} documents in up to ${count(free.maxCollections)} collections, and ${count(free.searchesPerSecond)} searches a second on the shared pool, with every API. No credit card. Free has hard limits: searches past the allowance are refused until the month resets, so it never bills you.`,
+    answer: `${count(free.includedSearches)} searches a month, ${count(free.maxDocuments)} documents in up to ${count(free.maxCollections)} collections, and ${count(free.searchesPerSecond)} searches a second on the shared pool, with every API. No credit card, and it never bills you. The engine holds you to the documents, collections and searches a second. We email your team at 80% and 100% of the month's searches; past that, searching in the dashboard stops until the month resets, and your API searches keep working.`,
   },
   {
     question: 'What happens when a paid plan goes past its searches?',
-    answer: `Searching keeps working, and each started block of 100,000 searches past the allowance is billed at your plan's rate, from ${rate(firstPaid.overageCentsPer100k)} on ${firstPaid.name}. Set a monthly spend cap in Billing, and searches that would pass it are refused instead of billed.`,
+    answer: `Searching keeps working, and each started block of 100,000 searches past the allowance is billed at your plan's rate, from ${rate(firstPaid.overageCentsPer100k)} on ${firstPaid.name}. Set a monthly spend cap in Billing and we email your team at 80% and 100% of it, and searching in the dashboard stops there. API searches go straight to the engine, so they keep working and are billed.`,
   },
   {
     question: 'How are dedicated clusters billed?',
-    answer: `They run in your own AWS, Hetzner, Google Cloud or DigitalOcean account and need ${clusterTier.name} or higher (${raftTier.name} for a multi-writer Raft quorum). SearchHQ bills a fee per node for each hour it runs, from ${rate(cheapestNode.hourlyCents)} an hour for the smallest size. Your provider bills you for the servers directly, with no SearchHQ markup, so your cloud credits and discounts apply.`,
+    answer: `They run in your own AWS, Hetzner, Google Cloud or DigitalOcean account and need ${clusterTier.name} or higher (${raftTier.name} for a multi-writer Raft quorum). Today SearchHQ plans the cluster, down to the machines, commands and permissions, and you run the plan. SearchHQ bills a fee per node for each hour it runs, from ${rate(cheapestNode.hourlyCents)} an hour for the smallest size. Your provider bills you for the servers directly, with no SearchHQ markup, so your cloud credits and discounts apply.`,
   },
   {
     question: 'When can I buy a paid plan?',
