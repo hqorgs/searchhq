@@ -1,6 +1,6 @@
 import type { KeyRules } from '../../app/Support/apiKeys'
 import { describe, expect, it } from 'bun:test'
-import { ALL_ACTIONS, checkKeyRules, engineRole, isKeyActive, KEY_ACTIONS, keyActions, keyAllowsCollection, keyCan, keyCollections, keyOrigins, keyType, kindFor, originsFor, scopesFor, stringList } from '../../app/Support/apiKeys'
+import { ALL_ACTIONS, checkKeyRules, engineRole, isKeyActive, KEY_ACTIONS, keyActions, keyCollections, keyOrigins, keyType, kindFor, originsFor, scopesFor, stringList } from '../../app/Support/apiKeys'
 
 const rules = (over: Partial<KeyRules>): KeyRules => ({ type: 'scoped', actions: [], collections: [], allowedOrigins: [], allowedIps: [], ...over })
 const refusal = (over: Partial<KeyRules>): string => {
@@ -79,24 +79,6 @@ describe('collections', () => {
     expect(scopes).toEqual(['search', 'documents:read', 'collection:products', 'collection:logs-*'])
     expect(keyActions({ scopes })).toEqual(['search', 'documents:read'])
     expect(keyCollections({ scopes })).toEqual(['products', 'logs-*'])
-  })
-
-  it('matches a collection by name or by prefix', () => {
-    const key = { scopes: ['search', 'collection:products', 'collection:logs-*'] }
-    expect(keyAllowsCollection(key, 'products')).toBe(true)
-    expect(keyAllowsCollection(key, 'products-eu')).toBe(false)
-    expect(keyAllowsCollection(key, 'logs-2026')).toBe(true)
-    expect(keyAllowsCollection(key, 'orders')).toBe(false)
-    expect(keyAllowsCollection({ scopes: ['search'] }, 'anything')).toBe(true)
-  })
-
-  it('answers whether a key may do an action on a collection', () => {
-    const scoped = { scopes: ['documents:write', 'collection:products'] }
-    expect(keyCan(scoped, 'documents:write', 'products')).toBe(true)
-    expect(keyCan(scoped, 'documents:write', 'orders')).toBe(false)
-    expect(keyCan(scoped, 'search', 'products')).toBe(false)
-    expect(keyCan({ scopes: ['*'] }, 'keys:manage')).toBe(true)
-    expect(keyCan({ scopes: ['*'] }, 'collections:write', 'anything')).toBe(true)
   })
 })
 

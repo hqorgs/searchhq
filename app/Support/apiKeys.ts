@@ -123,22 +123,6 @@ export function keyCollections(key: Pick<ApiKeyRecord, 'scopes'>): string[] {
   return key.scopes.filter(scope => scope.startsWith(COLLECTION_SCOPE)).map(scope => scope.slice(COLLECTION_SCOPE.length))
 }
 
-/** Whether a key may touch `collection`: it has no limit, or one of its patterns matches. */
-export function keyAllowsCollection(key: Pick<ApiKeyRecord, 'scopes'>, collection: string): boolean {
-  const patterns = keyCollections(key)
-  if (patterns.length === 0)
-    return true
-  return patterns.some(pattern => pattern.endsWith('*') ? collection.startsWith(pattern.slice(0, -1)) : pattern === collection)
-}
-
-/** Whether a key may perform `action` on `collection` (when one is named). */
-export function keyCan(key: Pick<ApiKeyRecord, 'scopes'>, action: KeyAction, collection?: string): boolean {
-  const actions = keyActions(key)
-  if (!actions.includes(ALL_ACTIONS) && !actions.includes(action))
-    return false
-  return collection === undefined || keyAllowsCollection(key, collection)
-}
-
 /**
  * Whether a key can still authenticate: not revoked and not past its expiry.
  * A rotated key expires when its overlap ends, so it stops counting then.
