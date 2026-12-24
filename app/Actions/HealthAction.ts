@@ -2,6 +2,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { Action } from '@stacksjs/actions/runtime'
+import { db } from '@stacksjs/database'
+import type { PoolHealth } from '../Support/zigSearchPool'
+import { poolHealth } from '../Support/zigSearchPool'
 
 const STARTED_AT = Date.now()
 
@@ -25,16 +28,55 @@ function readHostedElementsSummary(): { name: string, version: string, revision:
   return { name: '@searchhq/elements', version: '0.1.0', revision: null, gzip_bytes: null }
 }
 
+type DatabaseHealth = 'ok' | 'unreachable'
+
+async function databaseHealth(): Promise<DatabaseHealth> {
+  try {
+    await db.selectFrom('teams').select(['id']).limit(1).execute()
+    return 'ok'
+  }
+  catch {
+    return 'unreachable'
+  }
+}
+
+/** One answer serves every monitor for this long, so polling cannot load the database. */
+const CHECK_TTL_MS = 5000
+let latest: { at: number, checks: Promise<{ database: DatabaseHealth, search: PoolHealth }> } | null = null
+
+export function resetHealthChecks(): void {
+  latest = null
+}
+
+function currentChecks(): Promise<{ database: DatabaseHealth, search: PoolHealth }> {
+  if (!latest || Date.now() - latest.at > CHECK_TTL_MS)
+    latest = { at: Date.now(), checks: Promise.all([databaseHealth(), poolHealth()]).then(([database, search]) => ({ database, search })) }
+  return latest.checks
+}
+
+/**
+ * - `down` (503): no database, so nothing works.
+ * - `degraded` (200): accounts and the dashboard work, searches do not.
+ * - `operational` (200).
+ *
+ * The deploy and monitors read this. The box's own liveness probe must not: it
+ * restarts what fails, and a restart does not bring a database back
+ * (config/cloud.ts gives it `/robots.txt`).
+ */
 export default new Action({
   name: 'HealthAction',
-  description: 'Public JSON health and capability endpoint for uptime monitors and /status live probes',
+  description: 'Public JSON health endpoint for deploys, uptime monitors and the status page',
   method: 'GET',
 
-  handle() {
+  async handle() {
+    const checks = await currentChecks()
+    const searchWorks = checks.search === 'ok' || checks.search === 'in_memory'
+    const status = checks.database !== 'ok' ? 'down' : searchWorks ? 'operational' : 'degraded'
     const payload = {
-      ok: true,
+      ok: status === 'operational',
       service: 'searchhq',
-      status: 'operational',
+      status,
+      checks,
       timestamp: new Date().toISOString(),
       uptime_seconds: Math.max(0, Math.floor((Date.now() - STARTED_AT) / 1000)),
       elements: readHostedElementsSummary(),
@@ -47,7 +89,7 @@ export default new Action({
     }
 
     return new Response(JSON.stringify(payload, null, 2), {
-      status: 200,
+      status: status === 'down' ? 503 : 200,
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
         'Access-Control-Allow-Origin': '*',
