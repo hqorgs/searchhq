@@ -1,8 +1,244 @@
-# SearchHQ improvement backlog (audit 2026-12-19)
+# SearchHQ improvement backlog (audits 2026-12-19 and 2026-12-23)
 
-This read-only audit covered the backend, the frontend, and tests, config and CI. Overlapping findings have been merged.
+Items 1-147 come from the 2026-12-19 audit, and 148-289 from the 2026-12-23 one.
+The first read-only audit covered the backend, the frontend, and tests, config and CI. Overlapping findings have been merged.
 Each entry gives a severity (H/M/L), a rough effort (S/M/L) and where the problem is.
 The top findings in each section were checked by hand against the code.
+
+---
+
+## Audit 2026-12-23: start here
+
+This pass rechecked items 42-147 and added items 148-289. Nothing in the app was changed.
+
+How sure each new item is:
+- **[ran]**: reproduced by running the code, a live zig-search engine, or a request to the public site.
+- **[read]**: the code (or config, or CI log) was checked by hand.
+- No mark: found by reading in one pass. Confirm it before fixing.
+
+What was run: typecheck (passes), all unit and feature tests, `stx typecheck` (140 errors), and the app's engine requests and docs samples replayed against a real zig-search binary. The tests ran on framework 0.75.883, not the locked 0.75.888, because the repo's `node_modules` is empty and the disk was nearly full.
+
+### Fix first
+
+| # | Problem | Items |
+|---|---|---|
+| 1 | Production has no search engine. `pool.searchhq.org` has no DNS record, and with no engine URL set the app keeps customer indexes in process memory, so a restart loses them. | 148, 43 |
+| 2 | CI on `main` has failed since 2026-12-21, so tests are skipped and 19 commits have not shipped. The Deploy workflow still shows green. | 149-151 |
+| 3 | Password reset and other queued mail never goes out in production, and no mail driver is configured. | 152, 153 |
+| 4 | Customer API keys do not work for search: the engine has never heard of them. | 154 |
+| 5 | Against the real engine, synonyms, curations, playground facets, the documented auth header and the backup drill all fail. | 155-159 |
+| 6 | Renaming a project and reusing its old name breaks the new project for good. | 165 |
+| 7 | The database has no backup off its own host. | 172 |
+| 8 | Before paid plans open: skipped months are never billed, and a downgrade erases the month. | 176, 177 |
+| 9 | The desktop app reports "healthy" whatever happens, and its Settings window is broken. | 189-193 |
+| 10 | The dashboard says it took a final snapshot before deleting a cluster. It did not. | 206 |
+
+Items 150, 151, 157, 158, 192 and 193 are small and mostly mechanical, so they are a good first batch.
+
+### Status of items 42-147
+
+| Status | Items |
+|---|---|
+| Fixed or not a problem | 72, 79, 80, 82, 83, 104, 147 (the two sites deploy to separate directories) |
+| Partly fixed | 56, 73, 74, 81, 87, 94, 100, 115, 125, 126, 133, 135, 142, 143, 144 |
+| Open, and worse than written | 42 (see 165), 43 (see 148), 47 (see 155), 84 (see 157) |
+| Not rechecked | 71, 116-120, 122 |
+| Open | every other item from 42 to 146 |
+
+What is left on the partly fixed ones:
+- **87**: `dashboard/clusters.stx:326` and the node pills in `status/[cluster].stx:71,82` are still always green.
+- **94**: paid tiers can no longer be picked, but switching to Free still has no confirmation.
+- **100**: `Main.stx` now checks `res.ok`, but item 189 means the check never fires. The Status, Usage and Alerts screens still do not check.
+- **115**: `routes/v1.ts`, `routes/buddy.ts`, `SubscriptionConfirmation`, `order-confirmation.stx` and the broken `cloud/Dockerfile` remain.
+- **135**: the JS-weight budgets now run in the Test job. Lighthouse never runs, and `main` has no branch protection.
+- **142**: `LOG_LEVEL` and the database names are fine now. `APP_DEBUG` still does nothing, and there are no BugHQ, LogHQ or Stripe keys.
+- **144**: usage sync is scheduled. Rollover, the drill, pruning and health polls are not.
+
+### Production, CI and deploy
+
+148. **H/M** **[ran]** Production has no search engine behind it.
+     - `pool.searchhq.org` does not resolve, yet the docs, key snippets and playground curl all send customers there.
+     - Neither `.env.production` nor `config/cloud.ts` sets `ZIG_SEARCH_POOL_URL` or `ZIG_SEARCH_POOL_ADMIN_KEY`, and `isLivePool()` has no production guard. A value set by hand on the host is the one thing this could not rule out.
+     - `/register` is open, so a real sign-up can index data that disappears on the next restart.
+     - Fix: deploy the engine and its DNS, refuse to boot in production without it, and until then close sign-up or label it a preview.
+149. **H/S** **[ran]** CI has failed on every `main` run since 5e4c37d (2026-12-21). Lint fails, so Test is skipped and `deploy` is skipped, but the Deploy workflow still reports success. 19 commits are unshipped, including the billing ledger fix e67c2de. Make Deploy fail or notify when CI was red, and stop Test depending on Lint.
+150. **H/S** **[read]** The lint failure is 47 errors. The log does not label them, but exactly 47 `stx/require-for-key` reports appear, so adding `:key` to those loops should clear it. The other 4,790 are warnings, mostly HTML indent and attribute count.
+151. **H/S** **[ran]** More failures are waiting behind lint:
+     - `s6-s8-hardening.test.ts:100` does not expect the new `Settings` screen.
+     - `desktop-appearance.test.ts:38` does not expect the new theme fields.
+     - `accounts/projects.test.ts:107` gets 403 instead of 201 when a member creates a project in a team they switched to. Recheck this on the locked framework version; it may be a real bug.
+152. **H/S** **[read]** No queue worker runs in production. The last deploy log says queued jobs, "password reset and other framework emails included, will be accepted and never run". Add `queues: [{ connection: 'database', queue: 'emails,default' }]` to the main site in `config/cloud.ts`.
+153. **H/S** **[read]** `.env.production` sets a mail sender but no mailer or provider keys, so verification, invitation and ops-alert mail should fail too. Send one test message to confirm.
+
+### Search engine integration
+
+154. **H/M** **[ran]** `searchhq_sk_` and `searchhq_pk_` keys exist only in the app's database. The engine answers 401 to them. The engine's `POST /keys` with `X-Namespace` accepts a chosen key value, actions, collections and expiry, so register each key on create, rotate, edit, revoke and archive. Origin and IP limits have no engine support and need work there.
+155. **H/M** **[ran]** Every synonym and curation call returns 404. The app calls `/collections/{c}/synonyms` and `/overrides`; the engine has `/synonym_sets` and `/curation_sets`. This replaces item 47: adding `/v1` would not help.
+156. **H/S** **[ran]** Playground searches with facets return 400. The app sends an array and the engine wants a comma-separated string. The facets that come back are also a different shape from what the page expects.
+157. **H/S** **[ran]** The documented `x-searchhq-api-key` header returns 401 and is not in the engine's CORS list (`search-client.ts:278`, `OpenApiAction.ts:17`, `demo.stx:58`). Use `Authorization: Bearer` or `X-API-Key`.
+158. **H/S** **[ran]** The backup drill can never pass. It sends an absolute path, and the engine accepts only a snapshot name.
+159. **H/M** **[ran]** Several docs samples fail when pasted:
+     - Quickstart `facets` as an array and `"split": true` return 400.
+     - `serve --stem` prints usage and exits, and `serve` needs an admin key the docs omit.
+     - `/v1/snapshots` is a 404.
+     - The `hybrid` example silently runs a plain text search.
+160. **M/S** **[ran]** Hits have no top-level `id`, `score` is an object, and there is no `took_ms`, so the playground shows blanks (`playground.stx:278-279`).
+161. **M/S** **[ran]** Collection names containing `.` or longer than 64 characters pass the app's validation and are refused by the engine.
+162. **M/S** The playground's `fields` option and the widget's Stem toggle are ignored by the engine.
+163. **L/S** **[ran]** On the engine, deleting a document whose id is `..` drops the whole collection, because the path normalises. Reject such ids in the app and fix the engine.
+164. **H/M** **[ran]** The in-memory fallback accepts what the real engine refuses, which is why the tests missed all of the above. Run one contract suite against a real engine in CI, docs samples included, and fail when the binary is missing.
+
+### Data safety and correctness
+
+165. **H/S** **[ran]** Create "Shop", rename it, then create "Shop" again: the second project returns 500 and stays broken, because the namespace is built from the slug. On a live engine it would also mint an admin key on the first project's namespace. Build the name from the project id.
+166. **H/S** **[read]** The AWS policy customers are given claims to be scoped to tagged machines, but allows `ec2:TerminateInstances` and `ssm:SendCommand` on `*` (`clusters.ts:252-284`).
+167. **H/S** The instance catalog looks wrong: AWS `m7g` sizes and DigitalOcean `g-8vcpu-32gb` are sold with twice their vCPUs, `c3-standard-16` does not appear to exist on GCP, and DigitalOcean has no zones to spread across. This is from memory, so check the provider docs.
+168. **M/S** **[ran]** The audit log records the same value for "from" and "to" on cluster resize and replace, because the row is updated first.
+169. **M/S** **[read]** Raft peer counts change silently: asking for 3 gives 4 (`clusters.ts:375-378`), at a higher price.
+170. **M/M** Two tabs on different teams: saving a spend cap in the first tab changes the team chosen in the second. Send the expected team id and refuse a mismatch.
+171. **L/S** Replace accepts a version downgrade or a version that does not exist.
+172. **H/S** **[read]** `DB_BACKUP_DESTINATION` is not in `.env.production`, so dumps stay on the database's own host.
+173. **M/M** Nothing tests a Postgres restore. The drill covers three made-up search documents.
+174. **M/M** Migration checks compare table names only, so a missing Postgres column passes CI. `users` already differs: name, email and password are nullable in SQLite and required in Postgres.
+175. **L/S** Smaller schema gaps: `INTEGER` columns pointing at `BIGSERIAL` ids, `clusters.project_id` and `teams.default_project_id` without foreign keys, dates stored as text in Postgres, `engine_admin_key` possibly too short for its encrypted value, and a duplicate unique index in migration 0180.
+
+### Billing (mostly dormant until paid plans open)
+
+176. **H/M** **[ran]** Months nobody touches are never billed. A cluster running since August produced one bill, for August; September to November were lost. Close every elapsed period in a loop, on a schedule.
+177. **H/S** **[ran]** Downgrading erases the month: a $305.00 Scale bill becomes $0 after switching to Free.
+178. **M/S** **[ran]** Every resize starts a new billed hour. Ten minutes with three resizes billed four hours.
+179. **M/S** **[read]** The usage sync moves its counter before it bills, so an error in between loses those searches.
+180. **M/S** **[read]** Sync failures are logged as info and the job still succeeds, so an unreachable engine means unmetered use that nobody hears about.
+181. **M/S** **[read]** Two simultaneous calls can open two billing segments for one cluster, both charged. Add a unique index on open segments. A re-price also closes and reopens without a transaction.
+182. **M/S** **[ran]** The engine counts searches on missing collections, and the sync bills them.
+183. **L/S** Searches between the last sync and archiving a project are never billed.
+184. **L/S** A failed analytics write turns a successful, billed playground search into a 500.
+185. **L/S** `recordSearchUsage` loads every usage segment ever on each search.
+186. **L/S** The `dedicated_hours` column is only ever written as 0.
+187. **M/S** Customers get no warning at 80% or 100% of a limit, and Billing looks normal while searches are being refused. The period dates are not shown either.
+188. **M/M** **[read]** Analytics only counts playground searches, so it says nothing about real traffic, but the page tells people to search through the API to fill it.
+
+### Desktop app
+
+189. **H/M** **[read]** `NativeAgent.ts` answers "healthy" with zeros whenever the server fails, refuses or times out. Pass the real status through.
+190. **H/M** **[ran]** The app can never show real data. It asks searchhq.org for `/api/desktop/*`, which returns 404 there because nothing registers `app/Desktop/Agent.ts`.
+191. **H/L** There is no way to sign in, although the app says "Sign in via Settings".
+192. **H/S** **[read]** `Settings.stx` lost its `./desktop-sync` import in 9c7b199 but still calls seven of its functions, so the window should fail as it opens.
+193. **H/S** **[ran]** `Settings.stx:218-292` uses `lightId` and `darkId`, which do not exist. The names are `lightThemeId` and `darkThemeId`. `stx typecheck` reports it.
+194. **H/S** "Launch at login" calls bridge functions that do not exist and flips back off without a message. Following macOS light and dark changes has the same problem.
+195. **M/M** Six appearance settings are saved and never applied, including "Pin to Dark".
+196. **M/S** **[read]** The status headline looks only at alerts, so it says "All Search Systems Operational" while loading, when unreachable and when a cluster is degraded.
+197. **M/S** **[read]** Data loads once at launch and never refreshes. A failed refresh leaves old numbers up with no timestamp.
+198. **M/M** The menu-bar item described in the config is not built, and nothing reads its settings.
+199. **M/S** **[read]** The agent forwards its local session cookie to searchhq.org on every refresh.
+200. **M/S** **[read]** "sub-25ms routing" is a hardcoded claim shown beside live status.
+201. **M/S** The hourly compute figure includes clusters that are still provisioning and are not billed.
+202. **L/S** The Status, Usage and Alerts screens cannot be reached from the app.
+203. **L/S** Icon buttons have no accessibility labels, refresh has no busy state, and clusters are keyed by name, which is not unique.
+204. **L/S** Settings shows em-dashes ("Light Mode"/"Dark Mode ... Active"), lists "Sidebar icons" twice, and reports version 1.0.0 when it does not know the version.
+205. **L/S** Dead code: four exports in `desktop/appearance.ts`, a duplicate `launch-lockup.png`, and `resources/functions/{counter,dark}.ts`.
+
+### Dashboard
+
+206. **H/S** **[read]** Cluster messages claim work that never happened: "Deleted ... after final snapshot", "Completed blue/green replacement", "Resized", "Provisioned". The actions only update the database.
+207. **M/M** **[read]** The Clusters page says to connect a cloud account, and no screen or route accepts one.
+208. **H/S** **[read]** In Analytics, if the new project fails to load, the previous project's numbers stay under its name.
+209. **M/S** Switching projects quickly can show project A's collections under project B, and Drop then goes to B. Ignore late responses.
+210. **M/S** **[read]** The audit log drops a filter change made while it is loading, so the list does not match the filter.
+211. **M/S** The audit log's "System" filter leaves out the rows labelled System.
+212. **M/S** The overview shows zeros and "No projects yet" when its requests fail.
+213. **M/S** **[read]** Owners are told to transfer ownership in Settings, which has no such control. There is also no way to leave a team.
+214. **M/S** Viewers see the full key and playground forms and are refused only after filling them in.
+215. **M/S** Indexing ignores failed rows, so "Indexed 0 document(s)" shows as a success.
+216. **M/S** Only the first 25 documents can be browsed.
+217. **M/S** Document delete uses `doc.id`, which is wrong for collections with a different id field.
+218. **M/S** **[read]** A facet chip replaces the whole filter instead of adding to it, and old results stay after changing collection.
+219. **M/S** **[read]** API keys opens on the newest project, not the default one the settings promise. The choice is also lost between Collections, Playground and Analytics.
+220. **M/S** A curation does not show what it pins or hides, and saving over an existing id replaces it without warning.
+221. **M/S** Cluster sizes show no price before Provision, and the hourly rate is returned but never shown.
+222. **M/S** A provisioning cluster stays that way until a manual reload, and node dots are always green.
+223. **M/S** Analytics caps at 5,000 rows and shows that as the total, with no date range.
+224. **M/S** Sign-out goes to the login page even when it failed and the session is still live.
+225. **M/S** With a failed load, the team switcher says "Loading..." forever.
+226. **L/S** Rotating with no overlap says the old key still works, when it is already revoked.
+227. **L/S** Rotate stays enabled at the 50-key limit, where it always fails.
+228. **L/S** Resize is enabled when the size has not changed, and writes an audit entry.
+229. **L/S** Stale notices and errors stay on screen beside new ones (Members, Relevance).
+230. **L/S** Billing and Audit log appear in the menu for roles that cannot open them, and Free teams are told to create a cluster.
+
+### Public site: claims and docs
+
+231. **H/S** **[read]** `/api/health` always says "operational" without checking the database or the engine. Production returns it now, with no engine behind it.
+232. **M/S** **[read]** The status page is hardcoded, and `web-component.test.ts:84` asserts that text, so fixing the page breaks the test (extends 86).
+233. **M/S** **[read]** The demo is presented as live zig-search but searches 16 documents in a JavaScript array.
+234. **M/S** Features are marked "Available now" while paid tiers are switched off.
+235. **M/S** Pricing says searches are refused at the limit. API searches are not.
+236. **M/S** The FAQ says queries never pass through SearchHQ servers, although the shared pool is one.
+237. **M/S** Benchmark numbers on the page conflict with its own recorded run, and `compare/[engine].stx:229` names a script that does not exist.
+238. **M/S** Compare pages promise a "flat fee" while billing is per node-hour.
+239. **M/S** The estimator quotes sizes its own check says do not fit.
+240. **M/M** The Meilisearch migration script posts the wrong shape, imports nothing and stops at 10,000 documents.
+241. **M/S** Docs show response fields that do not exist, and three samples leave out authentication.
+242. **M/M** The OpenAPI spec covers 8 paths. Generate it from the routes.
+243. **L/S** Feature pages still describe shipped work in the future tense, and the JSON-LD high price is wrong.
+
+### Search widgets
+
+244. **M/S** Pressing `/` while typing in the palette wipes the query.
+245. **M/S** Customers' search boxes ship with the demo's suggestions.
+246. **M/S** Choosing no shortcut still takes over Cmd+K.
+247. **M/S** Enter while composing Japanese, Chinese or Korean text selects a result.
+248. **M/S** A full endpoint URL gets the search path added twice.
+249. **M/S** Errors and invalid responses appear as "0 results".
+250. **M/S** The URL check refuses relative links and accepts `/\evil.com`.
+251. **M/S** Results are buttons, so they cannot be opened in a new tab.
+252. **M/S** The search input has no accessible name or focus outline, and its small text makes iOS zoom in.
+253. **M/S** Search history has no opt-out.
+254. **M/M** `stx typecheck` finds 113 errors in the two widgets, mostly undeclared members, and CI does not run it.
+255. **L/S** The docs promise integrity hashes that the snippets do not include.
+
+### Public pages
+
+256. **M/S** The demo shows its "no results" state before anything loads and after a failure.
+257. **M/S** CLI connect reports every error as an invalid link.
+258. **L/S** The docs sidebar stacks above the content on phones.
+259. **L/S** Failed copies are silent, and the browser theme color ignores the site's own toggle.
+
+### Deploy, tests and tooling
+
+260. **M/S** **[read]** Rollback runs only when the deploy fails. A timeout cancels the job, which can leave the site and the API on different versions.
+261. **M/M** Rollback never reverts the schema, and no migration has a way back.
+262. **M/S** **[read]** A manual deploy skips CI and accepts any branch, and the production environment has no protection rules.
+263. **M/S** The staging and development deploy options are not set up.
+264. **M/S** **[read]** A good commit is skipped if `main` has moved on. If the newer commit fails CI, neither ships.
+265. **M/S** Buddy Bot fails about half its runs because it may not open pull requests. The workflow passes `BUDDY_BOT_TOKEN`, the tool asks for `BUDDY_TOKEN`, and neither secret exists.
+266. **M/M** Preview deploys would run pull-request code with the deploy key and DNS tokens on the shared host. It is inactive only because the secrets are unset.
+267. **M/S** Production has no error tracking, remote logs or alert address. Ops alerts also live in one process's memory and vanish on restart.
+268. **L/S** **[read]** The shared host has twice its memory promised out (62.7 GB of 31.5 GB).
+269. **L/S** **[read]** Files written to `storage/app` are dropped at each deploy. Check whether anything writes there.
+270. **L/S** CI loads the encrypted production env as "development" and prints a warning for every key.
+271. **M/S** The role tests leave out the `billing` role.
+272. **M/S** One billing test should fail in the first two hours of each month (`billing-metering.test.ts:134-145`).
+273. **L/S** A real Stripe key in a developer's `.env` stays active during tests.
+274. **L/S** `bunfig.toml` says `buddy test` runs only unit and feature tests. It runs all of them.
+275. **L/S** `.env.example` cites three config files that do not exist and defaults to Meilisearch.
+276. **L/S** Scaffold leftovers: "My Custom CLI", `hello@example.com`, a missing `docs/` folder and untranslated `en.yml` and `de.yml`.
+277. **L/S** Regions are listed twice in `config/searchhq.ts` and can drift apart.
+278. **L/S** `config/cloud.ts:24` still says nothing has been deployed.
+
+### Features worth building
+
+279. Log API searches from the engine, with date range and collection filters, so Analytics describes real traffic.
+280. "Add synonym" and "Pin result" directly from a zero-result query or a playground hit, with a before and after preview.
+281. Bulk import (NDJSON or CSV) with an error report per row, and collection export.
+282. Email customers at 80% and 100% of searches, documents and spend cap.
+283. Audit log CSV export and webhook.
+284. Widget attributes for filters, facets and scoping.
+285. Full-text docs search, language tabs, and samples that run in CI.
+286. Real status history built from health checks.
+287. Trust pages: `security.txt`, a data processing agreement and a subprocessor list.
+288. A changelog with RSS, generated from releases.
+289. A desktop connect flow with a real menu-bar status item (joins 191 and 198).
 
 ---
 
@@ -139,7 +375,7 @@ The top findings in each section were checked by hand against the code.
 44. **M/S** `zigSearchPool.ts:805-807` vs `656,669`: a `zs_mem_` key is never replaced once the pool goes live, so every request re-provisions and then fails auth.
 45. **M/M** `zigSearchPool.ts:652-740`: concurrent namespace provisioning creates orphaned engine keys and triggers unique-constraint 500s.
 46. **M/S** `CreateProjectAction.ts:25-26` and `CreateDefaultProject.ts:37-39`: the project is committed before the engine call. If the engine is down, the request returns a 500 but the project exists, and the default project is never set. Provision through a queued job instead.
-47. **M/S** `zigSearchPool.ts:1065-1159`: the synonym and curation paths lack the `/v1` prefix that every other engine call uses.
+47. **M/S** `zigSearchPool.ts:1065-1159`: the synonym and curation paths lack the `/v1` prefix that every other engine call uses. **Correction 2026-12-23:** the paths themselves do not exist on the engine, so `/v1` is not the fix. See 155.
 48. **L/S** `zigSearchPool.ts:976`: `listDocuments` calls `JSON.parse` on NDJSON with no try/catch, and duplicates `engineFetch`.
 49. **L/S** `zigSearchPool.ts:344`: the in-memory filter treats an unparsable clause as a match, which hides bugs in dev and tests.
 50. **L/S** `ResizeClusterAction.ts`, `ReplaceClusterAction.ts` and `DestroyClusterAction.ts` have no status guard or intermediate states, so a concurrent resize and destroy both succeed.
