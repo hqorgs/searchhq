@@ -77,24 +77,26 @@ describe('teams', () => {
 
   describe('team settings', () => {
     it('shows every member the settings and the projects a default may be chosen from', async () => {
-      const uuid = await project(acme.people.owner, 'Website')
-      const res = await actingAs(acme.people.viewer).get('/api/team/settings')
+      const team = await teamWithRoles('Settled')
+      const uuid = await project(team.people.owner, 'Website')
+      const res = await actingAs(team.people.viewer).get('/api/team/settings')
       expect(res.status).toBe(200)
       const { data } = await res.json<{ data: any }>()
-      expect(data).toMatchObject({ id: acme.id, name: 'Acme', default_project: null })
+      expect(data).toMatchObject({ id: team.id, name: 'Settled', default_project: null })
       expect(data.projects).toContainEqual({ uuid, name: 'Website' })
     })
 
     it('lets an admin choose the default project, and files the change', async () => {
-      const uuid = await project(acme.people.owner, 'Mobile App')
-      const res = await actingAs(acme.people.admin).patch('/api/team/settings', { default_project: uuid })
+      const team = await teamWithRoles('Chosen')
+      const uuid = await project(team.people.owner, 'Mobile App')
+      const res = await actingAs(team.people.admin).patch('/api/team/settings', { default_project: uuid })
       expect(res.status).toBe(200)
       expect((await res.json<{ data: any }>()).data.default_project).toBe(uuid)
-      expect((await (await actingAs(acme.people.viewer).get('/api/team')).json<{ data: any }>()).data.team.default_project).toBe(uuid)
+      expect((await (await actingAs(team.people.viewer).get('/api/team')).json<{ data: any }>()).data.team.default_project).toBe(uuid)
 
-      const log = await (await actingAs(acme.people.owner).get('/api/audit-log?action=team.settings_updated')).json<{ data: Array<{ changes: any, actor: { user_id: number } }> }>()
+      const log = await (await actingAs(team.people.owner).get('/api/audit-log?action=team.settings_updated')).json<{ data: Array<{ changes: any, actor: { user_id: number } }> }>()
       expect(log.data[0]!.changes).toEqual({ default_project: { from: null, to: uuid } })
-      expect(log.data[0]!.actor.user_id).toBe(acme.people.admin.id)
+      expect(log.data[0]!.actor.user_id).toBe(team.people.admin.id)
     })
 
     it('refuses another team\'s project, an archived one and a wrong type', async () => {

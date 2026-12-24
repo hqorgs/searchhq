@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { db, sqlDateTime } from '@stacksjs/database'
 import { configureWebhooks, deliverWebhook, disableWebhookEndpoint, resetWebhooks } from '@stacksjs/notifications/webhooks'
+import { resetRateLimiters } from '@stacksjs/router'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { dispatchAuditWebhooks } from '../../app/Audit/webhooks'
@@ -53,6 +54,7 @@ describe('audit webhooks', () => {
 
   beforeAll(() => refreshDatabase(), 60_000)
   beforeEach(() => {
+    resetRateLimiters()
     answer = 200
     configureWebhooks({ enqueue: async id => void queued.push(id), outbound: { allowHttp: true, allowPrivate: true } })
   })

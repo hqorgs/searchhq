@@ -1,8 +1,9 @@
 import type { Person, Role } from '../fixtures/accounts'
-import { beforeAll, describe, expect, it } from 'bun:test'
+import { beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { db } from '@stacksjs/database'
+import { resetRateLimiters } from '@stacksjs/router'
 import { actingAs, featureTest } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { ROLES, teamWithRoles } from '../fixtures/accounts'
@@ -99,7 +100,7 @@ let acme: Awaited<ReturnType<typeof teamWithRoles>>
 let globex: Awaited<ReturnType<typeof teamWithRoles>>
 
 type Params = Record<string, string>
-const NOWHERE: Params = { project: crypto.randomUUID(), cluster: crypto.randomUUID(), key: crypto.randomUUID(), collection: 'none', doc: 'none', rule: 'none' }
+const NOWHERE: Params = { project: crypto.randomUUID(), cluster: crypto.randomUUID(), key: crypto.randomUUID(), webhook: crypto.randomUUID(), collection: 'none', doc: 'none', rule: 'none' }
 
 async function call(as: Person | null, { route, body }: Access, params: Params): Promise<number> {
   const [method, path] = route.split(' ') as ['get' | 'post' | 'put' | 'patch' | 'delete', string]
@@ -107,6 +108,9 @@ async function call(as: Person | null, { route, body }: Access, params: Params):
   const client = as ? actingAs(as) : featureTest()
   return (await (method === 'get' ? client.get(url) : method === 'delete' ? client.delete(url) : client[method](url, body ?? {}))).status
 }
+
+// Every test file calls from the same address, and some routes count the calls.
+beforeEach(() => resetRateLimiters())
 
 beforeAll(async () => {
   await refreshDatabase()
