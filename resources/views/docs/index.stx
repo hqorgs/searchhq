@@ -2,7 +2,7 @@
 import { docPages } from '~/resources/data/docs'
 
 const pageTitle = 'Documentation'
-const pageDescription = 'Guides and API references for SearchHQ and zig-search: quickstart, Pantry CLI, native API, Typesense and Meilisearch compatibility, stemming, multi-writer Raft consensus, vectors, BYOC provisioning, embedded Bun FFI and Web Components.'
+const pageDescription = 'Guides and API references for SearchHQ and zig-search: quickstart, Pantry CLI, native API, Typesense and Meilisearch compatibility, stemming, multi-writer Raft consensus, vectors, dedicated clusters, embedded Bun FFI and Web Components.'
 const canonicalPath = '/docs'
 const navActive = '/docs'
 

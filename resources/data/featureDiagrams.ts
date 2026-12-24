@@ -880,18 +880,18 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
   },
 
   'dedicated-clusters': {
-    eyebrow: 'Multi-cloud BYOC provisioning via ts-cloud + Pantry',
-    title: 'Kernel-tuned NVMe clusters provisioned straight into your own cloud',
-    caption: 'Pick AWS Graviton, Hetzner, Google Cloud, or DigitalOcean. SearchHQ tunes Linux mmap/THP/BBR, mounts XFS NVMe, configures HTTP/3 TLS, and keeps data in your VPC.',
-    ariaLabel: 'Diagram showing ts-cloud and Pantry provisioning kernel-tuned multi-AZ zig-search nodes into AWS, Hetzner, GCP, or DigitalOcean',
+    eyebrow: 'Dedicated clusters',
+    title: 'A tuned cluster in your own cloud account',
+    caption: 'Pick AWS Graviton, Hetzner, Google Cloud, or DigitalOcean. SearchHQ writes the plan, with the kernel, disk and TLS settings. You run it, and the data stays in your account.',
+    ariaLabel: 'Diagram of a cluster plan from SearchHQ, run by you on zig-search nodes in AWS, Hetzner, Google Cloud or DigitalOcean',
     viewBox: '0 0 820 215',
     svgInner: `
       <rect x="16" y="34" width="212" height="146" rx="12" ${SOLID_BOX}/>
-      <text x="34" y="60" fill="#fb923c" font-size="10" font-weight="600" ${MONO}>TS-CLOUD + PANTRY</text>
-      <text x="34" y="88" fill="#fff" font-size="15" font-weight="700" ${SANS}>Automated Provisioner</text>
+      <text x="34" y="60" fill="#fb923c" font-size="10" font-weight="600" ${MONO}>SEARCHHQ</text>
+      <text x="34" y="88" fill="#fff" font-size="15" font-weight="700" ${SANS}>Cluster plan</text>
       <text x="34" y="114" fill="#d4d4d8" font-size="10.5" ${SANS}>• Linux mmap + BBR + THP</text>
       <text x="34" y="134" fill="#d4d4d8" font-size="10.5" ${SANS}>• XFS NVMe + noatime</text>
-      <text x="34" y="154" fill="#d4d4d8" font-size="10.5" ${SANS}>• Scoped IAM · 0 markup</text>
+      <text x="34" y="154" fill="#d4d4d8" font-size="10.5" ${SANS}>• Least-privilege IAM policy</text>
 
       <path d="M228 107 L278 107" ${LINE}/>
 
@@ -915,15 +915,15 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
   },
 
   'api-keys': {
-    eyebrow: 'Hash-only storage + overlap rotation',
+    eyebrow: 'API keys',
     title: 'Least-privilege keys for browsers, servers, and tenant tokens',
-    caption: 'Every key is hashed before storage, restricted by action, collection, origin, or IP range, and rotated with a configurable overlap window.',
+    caption: 'Every key is hashed before storage, limited to chosen actions and collections, and rotated with an overlap you choose.',
     ariaLabel: 'Diagram showing admin, search-only, and scoped API keys with SHA-256 hash storage, overlap rotation, and audit logging',
     viewBox: '0 0 820 210',
     svgInner: `
       ${[
-        ['Admin key', 'Full server control · IP restricted', 24, true],
-        ['Search-only key', 'Safe in browser · Origin restricted', 82, false],
+        ['Admin key', 'Full access to one project', 24, true],
+        ['Search-only key', 'Safe to publish in a browser', 82, false],
         ['Scoped key', 'Chosen actions + collections', 140, false],
       ].map(([title, sub, y, hi]) => `
         <rect x="16" y="${y}" width="256" height="48" rx="10" ${hi ? ACCENT_BOX : CARD}/>
@@ -943,7 +943,7 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
       <rect x="592" y="34" width="212" height="142" rx="12" ${ACCENT_BOX}/>
       <text x="608" y="60" fill="var(--shq-color-accent-soft-ink)" font-size="10.5" font-weight="700" ${MONO}>HASH-ONLY + AUDIT</text>
       <text x="608" y="92" fill="var(--shq-color-fg)" font-size="11.5" font-weight="600" ${SANS}>Shown once on create</text>
-      <text x="608" y="114" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>Per-key rate limiters</text>
+      <text x="608" y="114" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>Optional expiry</text>
       <text x="608" y="134" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>Append-only audit trail</text>
     `,
   },

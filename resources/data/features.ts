@@ -1,14 +1,11 @@
 /**
  * The feature pages (/features and /features/{slug}) and the header's
- * Features menu: one entry per thing SearchHQ is being built to do, grouped
- * into families.
+ * Features menu: one entry per thing SearchHQ does, grouped into families.
  *
- * Every entry describes the design of zig-search and of the hosted service as
- * planned. The engine is still being built, so nothing here is a measurement:
- * no entry may state a speed, a memory figure or a comparison with numbers
- * until the published benchmarks exist (tests/feature/marketing.test.ts
- * checks). Examples use the Typesense- and Meilisearch-compatible request
- * shapes, which are the parts of the API whose form is already fixed.
+ * No entry states a speed, a memory figure or a comparison with numbers: those
+ * belong to /benchmarks, beside the run they came from
+ * (tests/feature/marketing.test.ts checks). Every example is sent to a real
+ * engine by tests/feature/docs-samples.test.ts.
  */
 
 export type FeatureFamilyId = 'search' | 'vectors' | 'engine' | 'api' | 'platform'
@@ -33,6 +30,8 @@ export interface Feature {
   /** How it is built. */
   how: string[]
   example?: FeatureExample
+  /** Where it can be used today, when that is not both the open-source engine and the shared pool. */
+  availability?: { ready: boolean, text: string }
 }
 
 export interface FeatureFamily {
@@ -224,7 +223,7 @@ export const features: Feature[] = [
     points: [
       'Nearest-neighbour search on a vector field.',
       'Quantized vectors, to keep large indexes small.',
-      'In the first release you send the vectors; embedding on the server comes later.',
+      'You send the vectors; the engine does not create embeddings.',
     ],
     how: [
       'An HNSW graph per vector field, memory-mapped from disk like the rest of the index.',
@@ -428,7 +427,7 @@ export const features: Feature[] = [
     ],
     how: [
       'Requests are parsed without copying, and served by one event loop per CPU core.',
-      'The API reference will be published with the first public release.',
+      'The API reference is in the documentation, and the control plane has an OpenAPI description.',
     ],
   },
   {
@@ -438,6 +437,7 @@ export const features: Feature[] = [
     name: 'Embedded engine',
     tagline: 'Run the same engine inside your own process.',
     body: 'zig-search is open source and can be used as a library, with no server at all. Develop and test against the engine you run in production.',
+    availability: { ready: true, text: 'Available now in open-source zig-search.' },
     points: [
       'A Zig module, a C library and a binding for Bun.',
       'The same index format as the hosted service.',
@@ -494,16 +494,17 @@ export const features: Feature[] = [
     icon: 'i-hugeicons-server-stack-01',
     name: 'Dedicated clusters',
     tagline: 'Your own machines, in the region you choose.',
-    body: 'When you need predictable capacity or your data must stay in one place, run a cluster that serves only you. Choose its size and region, and change them later.',
+    body: 'When you need predictable capacity or your data must stay in one place, run a cluster that serves only you. Choose its size and region, and plan a change when you need one.',
     points: [
-      'Pick a size and a region when you create the cluster.',
-      'Resize or replace a cluster from the dashboard.',
+      'Pick a provider, a size and a region, and get the plan for that cluster.',
+      'Plan a resize or a replacement from the dashboard.',
       'A status page for each cluster.',
     ],
     how: [
       'A cluster is one writer with read replicas, each with its own address and TLS certificate.',
-      'Provisioning, resizing, replacing and deleting are automated end to end.',
+      'The plan lists the machines, the commands and the cloud permissions. You run it in your account; SearchHQ does not create machines yet.',
     ],
+    availability: { ready: false, text: 'Opens with the paid plans. The engine itself runs on your own machines today.' },
   },
   {
     slug: 'api-keys',
@@ -514,13 +515,13 @@ export const features: Feature[] = [
     body: 'Give each part of your system the least access it needs. A browser gets a key that can only search; an indexer gets one that can only write to its collection.',
     points: [
       'Admin keys for servers, search-only keys safe to publish in a browser, and scoped keys limited to chosen actions and collections.',
-      'Restrict a key to origins or IP ranges, give it an expiry, and rotate it with an overlap.',
+      'Give a key an expiry, and rotate it with an overlap so nothing stops working.',
       'Typesense scoped search keys and Meilisearch tenant tokens for per-user restrictions.',
     ],
     how: [
       'Only a hash of each key is stored; the key itself is shown once.',
       'Every key change is recorded in your team\'s audit log.',
-      'Rate limits apply per key.',
+      'Searches a second are limited per project, across all of its keys.',
     ],
   },
   {
@@ -538,9 +539,10 @@ export const features: Feature[] = [
     how: [
       'In Raft mode, voters communicate over the private VPC via /v1/raft/vote and /v1/raft/append, committing writes only after a majority quorum persists the log entry.',
       'Any follower that receives a write transparently forwards or redirects to the active leader, and if the leader is lost, a remaining voter with an up-to-date log wins election automatically.',
-      'In single-writer mode, replicas pull finished immutable segments over the private VPC and the control plane promotes a replica on writer loss.',
+      'In single-writer mode, replicas pull finished immutable segments over the private VPC.',
     ],
-    example: { label: 'Native API (private VPC)', code: 'GET /v1/raft/status\n{ "node_id": 1, "role": "leader", "term": 4, "commit_index": 1280, "quorum": 2 }' },
+    availability: { ready: true, text: 'Available now in open-source zig-search, on your own machines.' },
+    example: { label: 'Native API (private VPC)', code: 'GET /v1/raft/status\n{ "node_id": 1, "role": "leader", "term": 4, "commit_index": 1280, "quorum_size": 2 }' },
   },
   {
     slug: 'teams-and-projects',
@@ -564,15 +566,15 @@ export const features: Feature[] = [
     family: 'platform',
     icon: 'i-hugeicons-chart-line-data-01',
     name: 'Search analytics',
-    tagline: 'See what people search for, and what they do not find.',
-    body: 'Knowing which queries return nothing tells you what to add or which synonym is missing. The dashboard will show the queries that matter and how the service is performing.',
+    tagline: 'See how much your project is searched, and test what it finds.',
+    body: 'Knowing which queries return nothing tells you what to add or which synonym is missing. The dashboard counts every search your project serves, and keeps the queries you run in the playground.',
     points: [
-      'Most frequent queries, and queries with no results.',
-      'Latency over time for each project.',
+      'Searches a day for each project, through any API.',
+      'Your most frequent playground queries, the ones that found nothing, and how long they took.',
       'Usage against your plan.',
     ],
     how: [
-      'The engine keeps usage counters per project, which the dashboard reads.',
+      'The engine keeps a search counter per project, which the dashboard reads every five minutes. It does not report the text of API searches.',
     ],
   },
 ]

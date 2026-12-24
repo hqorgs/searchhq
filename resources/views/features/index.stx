@@ -30,7 +30,7 @@ const featureIndex = encodeURIComponent(JSON.stringify(
   <div class="site-grid" aria-hidden="true"></div>
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
-    <StatusNote text="Available now · Every capability below ships in open-source zig-search and SearchHQ." />
+    <StatusNote text="Available now in open-source zig-search and on the free shared pool. Dedicated clusters open with the paid plans." />
     <h1 id="features-title" class="mt-5 max-w-3xl font-bold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Everything a search service needs, on an engine built to be light</h1>
     <p class="mt-5 max-w-2xl text-fg-muted text-lg">SearchHQ is hosted zig-search. Open any feature below to inspect its architecture diagram, request shape, and implementation design.</p>
 

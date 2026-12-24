@@ -48,7 +48,7 @@ const nextFeature = currentIndex >= 0 && currentIndex < features.length - 1 ? fe
         </div>
         <p class="mt-6 font-medium text-fg text-xl sm:text-2xl site-balance">{{ feature.tagline }}</p>
         <p class="mt-4 max-w-xl text-fg-muted text-lg">{{ feature.body }}</p>
-        <div class="mt-6"><StatusNote /></div>
+        <div class="mt-6"><StatusNote :text="feature.availability?.text" :ready="feature.availability?.ready" /></div>
         <div class="flex flex-wrap gap-3 mt-6">
           <a href="/register" class="inline-flex items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 transition-colors active:translate-y-px">Start on the free pool</a>
           <a href="/demo" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">Try live demo</a>

@@ -1,20 +1,21 @@
 import { describe, expect, it } from 'bun:test'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadStxConfig, renderTemplate } from '@stacksjs/stx'
+import { docPages } from '../../resources/data/docs'
 import { ENGINE_IDS, engines } from '../../resources/data/engines'
 import { FEATURE_SLUGS, featureFamilies, features } from '../../resources/data/features'
 import { dashboardGroups, footerGroups, marketingLinks } from '../../resources/data/navigation'
 import searchhq from '../../config/searchhq'
-import { clusterRates, planCards, pricingQuestions } from '../../resources/data/pricing'
+import { clusterRates, estimatePricing, planCards, pricingQuestions } from '../../resources/data/pricing'
 
 /**
  * The marketing pages: home, the feature pages and the header menu that
  * lists them, pricing, the comparison pages and the migration guides.
  *
- * Two promises are kept here. The pages describe a product that is still
- * being built, so each says so and none states a measurement; and every price
- * is the one billing charges, read from config/searchhq.ts.
+ * Two promises are kept here. A page says where a thing can be used today, and
+ * states a measurement only from a recorded run; and every price is the one
+ * billing charges, read from config/searchhq.ts.
  */
 
 async function page(view: string, params: Record<string, string> = {}): Promise<{ status: number, html: string }> {
@@ -93,7 +94,7 @@ describe('marketing pages', () => {
         expect(status, feature.slug).toBe(200)
         expect(html, feature.slug).toContain(`>${feature.name}</h1>`)
         expect(html, feature.slug).toContain(`data-feature-diagram="${feature.slug}"`)
-        expect(html, feature.slug).toContain('data-status="available"')
+        expect(html, feature.slug).toContain(`data-status="${feature.availability?.ready === false ? 'planned' : 'available'}"`)
         expect(html, feature.slug).toMatch(new RegExp(`<link rel="canonical" href="[^"]*/features/${feature.slug}"`))
         for (const point of feature.points)
           expect(visibleText(html), feature.slug).toContain(point)
@@ -119,7 +120,7 @@ describe('marketing pages', () => {
       expect(status).toBe(200)
       expect(html).toContain('id="home-title"')
       expect(html).toContain('data-status="launch-ready"')
-      expect(html).toContain('ts-cloud Provisioner')
+      expect(html).toContain('Cluster plan')
       expect(html).toContain('OS PAGE CACHE')
       for (const href of ['/features', '/pricing', '/demo', '/benchmarks', '/compare/typesense', '/compare/meilisearch', '/migrate', '/register'])
         expect(html, href).toContain(`href="${href}"`)
@@ -157,6 +158,17 @@ describe('marketing pages', () => {
       expect(text).toContain(`${free.includedSearches.toLocaleString('en-US')} searches a month`)
       for (const gone of ['$19', '100k docs'])
         expect(text, gone).not.toContain(gone)
+    })
+  })
+
+  describe('the estimator', () => {
+    const dedicated = (documents: number) => estimatePricing({ hosting: 'dedicated', documents, monthlySearches: 1_000_000, vectorDims: 0 })
+
+    it('says when no node size holds the workload, instead of quoting the largest', () => {
+      expect(dedicated(1_000_000)).toMatchObject({ fits: true })
+      const tooBig = dedicated(5_000_000_000)
+      expect(tooBig.fits).toBe(false)
+      expect(tooBig.notes[0]).toContain('too low')
     })
   })
 
@@ -206,6 +218,16 @@ describe('marketing pages', () => {
   })
 
   describe('what the pages may claim', () => {
+    it('never says SearchHQ creates machines, or that a limit refuses API searches', async () => {
+      const everything = [JSON.stringify({ features, engines, docPages, pricingQuestions, planCards }), readFileSync(resolve('public/llms.txt'), 'utf8')]
+      for (const [view, params] of MARKETING_VIEWS)
+        everything.push(visibleText((await page(view, params)).html))
+      for (const text of everything) {
+        expect(text).not.toMatch(/\b(?:we|searchhq|ts-cloud)\s+(?:(?:handles?|will)\s+)?provision/i)
+        expect(text).not.toMatch(/searches[^.]*\brefused\b|flat[- ](?:fee|rate|monthly)|origin restricted|ip restricted/i)
+      }
+    })
+
     it('states no unverified measurement or ranking in feature or comparison data', () => {
       const data = JSON.stringify({ features, engines }, null, 1)
       // Example requests are code: a `limit=1000` or a price in a document is not a claim.

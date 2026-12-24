@@ -1,10 +1,11 @@
-{{-- Launch status pill carried across feature, comparison and migration pages.
-  Props: `text` overrides the default sentence. --}}
+{{-- Where a feature can be used today, as a pill. Props: `text`, the sentence,
+  and `ready`, false for something that is not available yet. --}}
 <script server>
-export const text = $props.text || 'Available now in open-source zig-search and hosted SearchHQ.'
+export const ready = $props.ready !== false
+export const text = $props.text || 'Available now in open-source zig-search and on the free shared pool.'
 </script>
 
-<p class="inline-flex gap-2 items-center px-3.5 py-1.5 font-medium text-accent-soft-ink text-sm bg-accent-soft border border-accent/25 rounded-pill" data-status="available">
-  <span class="shrink-0 size-2 bg-success rounded-full" aria-hidden="true"></span>
+<p class="inline-flex gap-2 items-center px-3.5 py-1.5 font-medium text-sm border rounded-pill {{ ready ? 'text-accent-soft-ink bg-accent-soft border-accent/25' : 'text-fg-muted bg-surface border-line' }}" data-status="{{ ready ? 'available' : 'planned' }}">
+  <span class="shrink-0 size-2 rounded-full {{ ready ? 'bg-success' : 'bg-warning' }}" aria-hidden="true"></span>
   <span>{{ text }}</span>
 </p>

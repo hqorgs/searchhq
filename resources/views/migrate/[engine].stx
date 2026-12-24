@@ -59,7 +59,7 @@ function copyMigrationScript(): void {
       <h1 id="migrate-title" class="mt-6 font-semibold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Migrate from {{ name }}</h1>
       <p class="mt-5 max-w-2xl font-medium text-fg text-xl site-balance">{{ migration.tagline }}</p>
       <p class="mt-4 max-w-2xl text-fg-muted text-lg">{{ migration.body }}</p>
-      <div class="mt-6"><StatusNote text="Available now · All migration steps work against SearchHQ and open-source zig-search." /></div>
+      <div class="mt-6"><StatusNote text="Every step works today, on the free shared pool or your own zig-search." /></div>
     </div>
   </section>
 

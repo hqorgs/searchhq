@@ -247,13 +247,17 @@ Authorization: Bearer $ZIG_SEARCH_ADMIN_KEY`,
   },
   {
     slug: 'byoc-cloud-provisioning',
-    title: 'BYOC cloud provisioning (ts-cloud)',
+    title: 'Dedicated clusters in your own cloud',
     category: 'Cloud & HA',
-    summary: 'How SearchHQ provisions kernel-tuned AWS Graviton, Hetzner, GCP and DigitalOcean clusters directly into your account.',
+    summary: 'What a cluster plan for AWS, Hetzner, Google Cloud or DigitalOcean contains, and how to run it.',
     sections: [
       {
-        heading: 'Linux mmap, NVMe XFS and hardened systemd defaults',
-        body: 'Every BYOC cluster provisioned by ts-cloud applies `vm.max_map_count=262144`, `vm.swappiness=1`, BBR TCP congestion control, `THP=madvise`, XFS `noatime` formatting with `none` I/O scheduler and 64 KB read-ahead, hardened systemd (`MemorySwapMax=0`, `OOMScoreAdjust=-500`, `LimitNOFILE=262144`), HTTP/3 + Zstd TLS termination, default-deny host firewall and idle-IO zero-copy S3 snapshots.',
+        heading: 'SearchHQ plans, you run',
+        body: 'Create a cluster in the dashboard to get its plan: the machines and disks for the size and region you chose, the steps to set them up, and an IAM policy with only the permissions those steps need. SearchHQ does not create or change machines in your account, and never asks for your cloud credentials. Dedicated clusters need a paid plan.',
+      },
+      {
+        heading: 'The settings a plan uses',
+        body: 'Each plan sets `vm.max_map_count=262144`, `vm.swappiness=1`, BBR TCP congestion control, `THP=madvise`, XFS `noatime` formatting with `none` I/O scheduler and 64 KB read-ahead, hardened systemd (`MemorySwapMax=0`, `OOMScoreAdjust=-500`, `LimitNOFILE=262144`), HTTP/3 + Zstd TLS termination, a default-deny host firewall and snapshots to object storage at idle I/O priority.',
       },
     ],
   },

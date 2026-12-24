@@ -18,7 +18,7 @@ const navActive = '/migrate'
   <div class="site-grid" aria-hidden="true"></div>
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
-    <StatusNote text="Available now · Drop-in Typesense and Meilisearch compatibility layers ship inside zig-search." />
+    <StatusNote text="Available now in open-source zig-search and on the free shared pool." />
     <h1 id="migrate-title" class="mt-5 max-w-3xl font-semibold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Move without rewriting your search code</h1>
     <p class="mt-5 max-w-2xl text-fg-muted text-lg">SearchHQ speaks the Typesense and Meilisearch APIs directly, so the client library you use today keeps working. Pick the engine you are coming from.</p>
   </div>
