@@ -2,7 +2,8 @@
 
   Props: `label`, a marker shown beside the logo, and `active`, the href of
   the current section so its link is marked. Features opens a menu of every
-  feature (resources/data/features.ts) on hover or focus, drawn in CSS alone.
+  feature (resources/data/features.ts): hovering shows it, the button beside
+  the link opens it, and Escape or leaving it closes it.
   Under 1024 px the links move into a drawer behind the menu button; links
   marked `wide` join the bar only from 1280 px, and until then the menu
   button stays, so they are always one tap away. --}}
@@ -18,7 +19,38 @@ export const featureFamilies = families
 </script>
 
 <script client>
+import { applyThemeColor } from '~/resources/functions/themeColor'
+
 const menuOpen = state(false)
+
+/*
+ * The Features menu. Hovering shows it (CSS below), the button toggles it for
+ * keyboards and touch, and Escape puts it away either way: `dismissed` holds
+ * a hovered menu shut until the pointer has left.
+ */
+const featuresOpen = state(false)
+const featuresDismissed = state(false)
+const featuresButton = useRef('featuresButton')
+
+function closeFeatures(event: KeyboardEvent): void {
+  if (event.key !== 'Escape')
+    return
+  if (featuresOpen())
+    featuresButton.value?.focus()
+  featuresOpen.set(false)
+  featuresDismissed.set(true)
+}
+
+function leaveFeatures(event: FocusEvent): void {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))
+    featuresOpen.set(false)
+}
+
+const colorMode = useColorMode()
+onMount(() => {
+  applyThemeColor(colorMode.mode)
+  colorMode.subscribe(applyThemeColor)
+})
 
 /*
  * Whether the visitor is signed in, so the header offers the dashboard rather
@@ -49,12 +81,28 @@ onMount(async () => {
 
     <nav aria-label="Main" class="hidden lg:block ml-4 xl:ml-6">
       <ul class="flex gap-1 items-center">
-        <li class="flex items-center h-16 site-features">
+        <li
+          class="flex items-center h-16 site-features"
+          :data-open="featuresOpen() ? 'true' : 'false'"
+          :data-dismissed="featuresDismissed() ? 'true' : 'false'"
+          @keydown="closeFeatures"
+          @focusout="leaveFeatures"
+          @mouseleave="featuresDismissed.set(false)"
+        >
           <a
             href="/features"
-            class="inline-flex gap-1 items-center px-2.5 py-2 text-sm font-medium whitespace-nowrap rounded-control hover:bg-surface-hover hover:text-fg {{ featuresCurrent ? 'text-fg' : 'text-fg-muted' }}"
+            class="inline-flex items-center pl-2.5 pr-1 py-2 text-sm font-medium whitespace-nowrap rounded-control hover:bg-surface-hover hover:text-fg {{ featuresCurrent ? 'text-fg' : 'text-fg-muted' }}"
             @if(featuresCurrent)aria-current="page"@endif
-          >Features<span class="size-4 i-hugeicons-arrow-down-01 site-features-chevron" aria-hidden="true"></span></a>
+          >Features</a>
+          <button
+            ref="featuresButton"
+            type="button"
+            class="inline-flex items-center p-1 text-fg-muted hover:text-fg hover:bg-surface-hover rounded-control"
+            aria-label="Show all features"
+            aria-controls="site-features-menu"
+            :aria-expanded="featuresOpen() ? 'true' : 'false'"
+            @click="featuresOpen.set(!featuresOpen())"
+          ><span class="size-4 i-hugeicons-arrow-down-01 site-features-chevron" aria-hidden="true"></span></button>
           <div id="site-features-menu" class="site-features-menu" role="region" aria-label="Features">
             <div class="overflow-hidden bg-panel border border-line rounded-panel site-features-panel">
               <div class="grid gap-x-6 gap-y-6 grid-cols-5 p-6">
@@ -73,7 +121,7 @@ onMount(async () => {
                 @endforeach
               </div>
               <div class="flex gap-4 items-center justify-between px-6 py-4 bg-surface border-line border-t">
-                <p class="text-fg-muted text-sm">Full-text, multi-language stemming, vectors, Raft consensus and BYOC cloud: one page each.</p>
+                <p class="text-fg-muted text-sm">Full-text, stemming, vectors, clustering and your own cloud: one page each.</p>
                 <a href="/features" class="inline-flex gap-2 items-center shrink-0 font-medium text-link text-sm whitespace-nowrap hover:text-link-hover group">All features<span class="size-4 transition-transform group-hover:translate-x-1 i-hugeicons-arrow-right-02" aria-hidden="true"></span></a>
               </div>
             </div>
@@ -130,10 +178,11 @@ onMount(async () => {
 
 <style>
 /*
- * The Features menu: open while the pointer is over the link or the panel,
- * or while focus is inside either, so it works by mouse and keyboard with no
- * script. It closes a moment after the pointer leaves, so crossing the gap
- * between the link and the panel does not drop it.
+ * The Features menu: open while the pointer is over the link or the panel, or
+ * once its button is pressed. Focus alone does not open it, so Tab passes the
+ * link and the button without walking through every feature. It closes a moment
+ * after the pointer leaves, so crossing the gap between the link and the panel
+ * does not drop it.
  */
 .site-features-menu {
   position: absolute;
@@ -147,8 +196,8 @@ onMount(async () => {
   pointer-events: none;
   transition: opacity 0.16s ease, transform 0.2s cubic-bezier(0.2, 0.7, 0.2, 1), visibility 0s linear 0.2s;
 }
-.site-features:hover .site-features-menu,
-.site-features:focus-within .site-features-menu {
+.site-features:not([data-dismissed="true"]):hover .site-features-menu,
+.site-features[data-open="true"] .site-features-menu {
   visibility: visible;
   opacity: 1;
   transform: none;
@@ -176,7 +225,7 @@ onMount(async () => {
 .site-features-panel { box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.35), 0 10px 30px -20px color-mix(in srgb, var(--shq-color-accent-solid) 45%, transparent); }
 .site-features-chevron { transition: transform 0.2s ease; }
 .site-features:hover .site-features-chevron,
-.site-features:focus-within .site-features-chevron { transform: rotate(180deg); }
+.site-features[data-open="true"] .site-features-chevron { transform: rotate(180deg); }
 @media (min-width: 640px) {
   .site-features-menu { left: 1.5rem; right: 1.5rem; }
 }
