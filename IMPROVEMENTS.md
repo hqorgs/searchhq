@@ -9,7 +9,7 @@ The top findings in each section were checked by hand against the code.
 
 ## Audit 2026-12-23: start here
 
-This pass rechecked items 42-147 and added items 148-289. Nothing in the app was changed.
+This pass rechecked items 42-147 and added items 148-289. The descriptions below are from before the work; "Progress" says what is left.
 
 How sure each new item is:
 - **[ran]**: reproduced by running the code, a live zig-search engine, or a request to the public site.
@@ -20,23 +20,48 @@ What was run: typecheck (passes), all unit and feature tests, `stx typecheck` (1
 
 ### Progress
 
-Implementation started on 2026-12-23. An item listed here is done unless it is under "Left to do".
+Everything in this file is done, except what this section lists. Items 48-70 were compared with the code once more at the end; the others were checked when they were done.
 
-| Area | Done |
+**Needs somebody with access to production or the accounts**
+
+| Item | What is missing |
 |---|---|
-| CI, deploys and production config | 43-46, 137-141, 149-152, 231, 260-270, 278 |
-| Search engine integration | 42, 47, 49, 154-164, 165, 182, 184 |
-| Data safety and database | 173 (CI restores a real Postgres dump, and a failure holds back the release), 174, 175 (see below) |
-| Billing and usage | 176-188 |
-| Clusters | 87 (dashboard and status page), 166-171, 206, 207 |
-| Dashboard | 90-93, 98, 99, 208-230 |
-| Desktop app | 100, 189-205 (tested by driving the compiled screens; the signed Mac app has not been built from this yet) |
+| 43, 148 | A search engine for production: zig-search at commit `762103d` or later, started with `--cors-origins '*'`, a DNS record for `pool.searchhq.org`, and `ZIG_SEARCH_POOL_URL` and `ZIG_SEARCH_POOL_ADMIN_KEY`. Until then production answers every search operation with a 503 instead of keeping data in memory. |
+| 153 | Credentials of a mail provider. Mail is queued and a worker sends it, but nothing accepts it yet. |
+| 172 | `DB_BACKUP_DESTINATION`, so the nightly dump leaves the database's own host. |
+| 135 | Branch protection on `main`. |
+| 142 | BugHQ, LogHQ and Stripe keys. |
+| 189-205 | Building and signing the Mac app. Its screens were tested by driving the compiled views. |
+| 287 | A data processing agreement and a subprocessor list. Both need facts this repository does not hold: the legal entity and the hosting company. `security.txt` appears once `SEARCHHQ_CONTACT_EMAIL` is set. |
+| 288 | A first release. The changelog page, its feed and the footer link appear with it. |
 
-On 175: the encrypted `engine_admin_key` needs 114 of its 256 characters, ISO dates stored as text sort and compare correctly, and projects are never deleted, so those columns stay as they are. The duplicate index is gone.
+**Belongs in zig-search**
 
-Left to do outside this repository: production needs an engine, a DNS record for it and its two `ZIG_SEARCH_POOL_*` settings (148); origin and IP limits on keys, and refusing the document id `..`, belong in zig-search (154, 163); its Typesense API alone applies synonyms and curations (155).
+- 154: limits on a key's origins and IP addresses. The dashboard refuses them until the engine enforces them.
+- 155: synonyms and curations apply to searches through the Typesense API only.
+- 163: a document cannot have the id `..`.
+- Found while working: adding the first synonym or curation rule to a collection rebuilds it without its vectors, stemming and custom id. The app refuses such a rule (`refuseLossyFirstRule` in `app/Support/pool/collections.ts`) until the engine is fixed.
+
+**Kept as it is, on purpose**
+
+- 54: `_` in the audit log's `LIKE` can match any character, but no recorded action differs only there.
+- 60, 62: `team_id` stays nullable and `status` has no CHECK. The framework generates these columns, Postgres migrations here may only add, and the app sets both itself in every place it writes them.
+- 64: `Cluster.deletedAt` is read by billing for the cluster's last hour, which soft deletes would hide.
+- 67: `findTeamKey` and the key list read one project's keys, which are few.
+- 144: the backup drill tests the engine, so CI runs it on every push rather than the app server on a schedule. Nothing provisions clusters yet, so there are none to poll.
+- 175: the encrypted `engine_admin_key` needs 114 of its 256 characters, and ISO dates stored as text sort and compare correctly.
+
+**Found and fixed along the way**
+
+- Account names and emails were sent to a search engine nothing uses.
+- The search boxes on /docs and /features had no height, so nobody could see them.
+- The dashboard showed "Unprocessable Entity" instead of the reason a request was refused.
+- 98 borders used a colour that does not exist.
+- Every cluster change was in the audit log twice.
 
 ### Fix first
+
+This is the order the work was done in, and describes the state before it.
 
 | # | Problem | Items |
 |---|---|---|
@@ -52,25 +77,6 @@ Left to do outside this repository: production needs an engine, a DNS record for
 | 10 | The dashboard says it took a final snapshot before deleting a cluster. It did not. | 206 |
 
 Items 150, 151, 157, 158, 192 and 193 are small and mostly mechanical, so they are a good first batch.
-
-### Status of items 42-147
-
-| Status | Items |
-|---|---|
-| Fixed or not a problem | 72, 79, 80, 82, 83, 104, 147 (the two sites deploy to separate directories) |
-| Partly fixed | 56, 73, 74, 81, 87, 94, 100, 115, 125, 126, 133, 135, 142, 143, 144 |
-| Open, and worse than written | 42 (see 165), 43 (see 148), 47 (see 155), 84 (see 157) |
-| Not rechecked | 71, 116-120, 122 |
-| Open | every other item from 42 to 146 |
-
-What is left on the partly fixed ones:
-- **87**: `dashboard/clusters.stx:326` and the node pills in `status/[cluster].stx:71,82` are still always green.
-- **94**: paid tiers can no longer be picked, but switching to Free still has no confirmation.
-- **100**: `Main.stx` now checks `res.ok`, but item 189 means the check never fires. The Status, Usage and Alerts screens still do not check.
-- **115**: `routes/v1.ts`, `routes/buddy.ts`, `SubscriptionConfirmation`, `order-confirmation.stx` and the broken `cloud/Dockerfile` remain.
-- **135**: the JS-weight budgets now run in the Test job. Lighthouse never runs, and `main` has no branch protection.
-- **142**: `LOG_LEVEL` and the database names are fine now. `APP_DEBUG` still does nothing, and there are no BugHQ, LogHQ or Stripe keys.
-- **144**: usage sync is scheduled. Rollover, the drill, pruning and health polls are not.
 
 ### Production, CI and deploy
 
