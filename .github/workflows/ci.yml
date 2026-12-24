@@ -126,6 +126,13 @@ jobs:
     needs: [typecheck]
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # The engine the contract tests run against (tests/fixtures/engine.ts):
+      # a commit whose own CI passed, and the Zig that commit pins. Built from
+      # source because no binary is published.
+      ZIG_SEARCH_REF: 4fa9b1464a608d736287973c7cda198f5600c50d
+      ZIG_SEARCH_ZIG: 0.17.0-dev.1857+3c46da14d
+      ZIG_SEARCH_BIN: ${{ github.workspace }}/../zig-search/zig-out/bin/zig-search
 
     steps:
       - name: Checkout Code
@@ -165,6 +172,29 @@ jobs:
       - name: Prepare Library Candidate
         id: library
         run: bun buddy release:prepare
+
+      - name: Use the cached engine
+        id: engine
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ../zig-search/zig-out/bin
+          key: zig-search-${{ runner.os }}-${{ env.ZIG_SEARCH_REF }}
+
+      - name: Setup Zig
+        if: steps.engine.outputs.cache-hit != 'true'
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
+        with:
+          version: ${{ env.ZIG_SEARCH_ZIG }}
+
+      - name: Build the engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: |
+          git init -q ../zig-search
+          cd ../zig-search
+          git fetch -q --depth 1 https://github.com/zig-utils/zig-search.git "$ZIG_SEARCH_REF"
+          git checkout -q FETCH_HEAD
+          # The runner's CPU can differ between the run that builds and one that reads the cache.
+          zig build -Doptimize=fast -Dcpu=x86_64_v2 -j2
 
       - name: Test Suite
         run: bun run test
