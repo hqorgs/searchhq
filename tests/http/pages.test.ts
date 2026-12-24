@@ -43,7 +43,7 @@ describe('pages', () => {
   })
 
   it('opens the public pages to everybody', async () => {
-    for (const path of ['/', '/pricing', '/docs', '/login', '/register', '/forgot-password', '/privacy', '/terms', '/robots.txt', '/sitemap.xml'])
+    for (const path of ['/', '/pricing', '/docs', '/login', '/register', '/forgot-password', '/privacy', '/terms', '/status', '/changelog', '/changelog.xml', '/robots.txt', '/sitemap.xml'])
       expect((await get(path)).status, path).toBe(200)
   })
 

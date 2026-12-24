@@ -1,10 +1,12 @@
 {{-- The site footer: product, comparison and migration links, quick Pantry
   install pill, live status link, MIT open-source attribution, and theme toggle. --}}
 <script server>
+import { releases } from '~/resources/data/changelog'
 import { footerGroups } from '~/resources/data/navigation'
 
 export const groups = footerGroups
 export const year = new Date().getFullYear()
+export const hasReleases = releases().length > 0
 </script>
 
 <script client>
@@ -52,6 +54,9 @@ function copyInstall(): void {
         <p>&copy; {{ year }} SearchHQ · MIT open-source engine</p>
         <a href="/privacy" class="text-fg-muted text-xs underline-offset-4 hover:text-fg hover:underline">Privacy</a>
         <a href="/terms" class="text-fg-muted text-xs underline-offset-4 hover:text-fg hover:underline">Terms</a>
+        @if(hasReleases)
+          <a href="/changelog" class="text-fg-muted text-xs underline-offset-4 hover:text-fg hover:underline">Changelog</a>
+        @endif
         <a href="/status" class="text-fg-muted text-xs underline-offset-4 hover:text-fg hover:underline">System status</a>
         <a href="https://github.com/zig-utils/zig-search" rel="noopener" class="text-fg-muted text-xs underline-offset-4 hover:text-fg hover:underline">GitHub</a>
       </div>

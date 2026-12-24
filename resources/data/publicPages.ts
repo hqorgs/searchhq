@@ -1,3 +1,4 @@
+import { releases } from './changelog'
 import { docPages } from './docs'
 import { ENGINE_IDS } from './engines'
 import { FEATURE_SLUGS } from './features'
@@ -14,5 +15,8 @@ export const dynamicPages: string[] = [
   ...ENGINE_IDS.flatMap(id => [`/compare/${id}`, `/migrate/${id}`]),
 ]
 
+/** Pages with nothing on them yet, which the sitemap leaves out. */
+export const emptyPages: string[] = releases().length ? [] : ['/changelog']
+
 /** The public pages with a file of their own under resources/views. */
-export const fixedPages: string[] = ['/', '/features', '/pricing', '/benchmarks', '/demo', '/docs', '/migrate', '/status', '/privacy', '/terms']
+export const fixedPages: string[] = ['/', '/features', '/pricing', '/benchmarks', '/demo', '/docs', '/migrate', '/status', '/privacy', '/terms', '/changelog'].filter(path => !emptyPages.includes(path))

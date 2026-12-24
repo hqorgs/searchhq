@@ -1,6 +1,6 @@
 import type { AppConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
-import { dynamicPages } from '../resources/data/publicPages'
+import { dynamicPages, emptyPages } from '../resources/data/publicPages'
 
 /**
  * **Application Configuration**
@@ -40,7 +40,7 @@ export default {
     sitemap: {
       // Concrete URLs for dynamic routes, e.g. '/products/blue-mug'.
       include: dynamicPages,
-      exclude: [],
+      exclude: emptyPages,
     },
     robots: {
       // Added to the default '/api/'.

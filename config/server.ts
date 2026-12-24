@@ -40,7 +40,7 @@ export default {
    */
   proxy: {
     prefixes: ['/elements/'],
-    paths: ['/searchhq-elements.js', '/.well-known/security.txt'],
+    paths: ['/searchhq-elements.js', '/changelog.xml', '/.well-known/security.txt'],
   },
 
   /**
