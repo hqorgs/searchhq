@@ -66,9 +66,11 @@ export function getTierSpec(tier: string) {
  * period that has ended since is closed into `billing_periods`, one invoice
  * each: a team nobody looked at for three months still owes three plan fees
  * and three months of its clusters. The CloseBillingPeriods job calls this
- * for every such team, so invoices do not wait for a visit.
+ * for every such team, so invoices do not wait for a visit. `settle` closes them
+ * without waiting for the last usage sync: what follows must not touch a month
+ * that has ended.
  */
-export async function ensureTeamBilling(teamId: number, now = new Date()) {
+export async function ensureTeamBilling(teamId: number, now = new Date(), settle = false) {
   let row = await TeamBilling.where('team_id', teamId).first()
   if (!row) {
     const { periodStart, periodEnd } = currentPeriodBounds(now)
@@ -90,7 +92,7 @@ export async function ensureTeamBilling(teamId: number, now = new Date()) {
       throw new HttpError(500, 'Could not create the team billing record.')
   }
 
-  while (now.getTime() >= periodUntilMs(row) && !awaitsLastSync(teamId, periodUntilMs(row), now)) {
+  while (now.getTime() >= periodUntilMs(row) && (settle || !awaitsLastSync(teamId, periodUntilMs(row), now))) {
     await closeBillingPeriod(row, now)
     row = (await TeamBilling.find(row.id))!
   }
@@ -162,10 +164,29 @@ async function closeBillingPeriod(row: BillingRow, now: Date): Promise<void> {
     const totalCents = lineItems.reduce((sum, item) => sum + item.amountCents, 0)
     const stamp = sqlNow(now)
 
-    query(`INSERT INTO billing_periods (team_id, period_start, period_end, plan_tier, searches, overage_cents, dedicated_cents, total_cents, line_items, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (team_id, period_start) DO NOTHING`, [teamId, oldStart, oldEnd, tier.id, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), stamp, stamp])
+    storePeriod(query, [teamId, oldStart, oldEnd, tier.id, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), stamp, stamp])
     query(`UPDATE team_billings SET plan_tier = ?, pending_plan_tier = NULL, monthly_searches = 0, overage_cents = 0, usage_notice_percent = 0, cap_alert_sent_at = NULL, period_start = ?, period_end = ?, updated_at = ? WHERE id = ?`, [current.pending_plan_tier || current.plan_tier, periodStart, periodEnd, stamp, row.id])
   })
+}
+
+function storePeriod(query: Query, values: unknown[]): void {
+  query(`INSERT INTO billing_periods (team_id, period_start, period_end, plan_tier, searches, overage_cents, dedicated_cents, total_cents, line_items, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (team_id, period_start) DO NOTHING`, values)
+}
+
+/** A team is being deleted: keep what it still owes for this month as its last invoice. */
+export async function recordFinalInvoice(teamId: number): Promise<void> {
+  if (!run('SELECT id FROM team_billings WHERE team_id = ?', [teamId]).length)
+    return
+  const now = new Date()
+  const billing = await ensureTeamBilling(teamId, now, true)
+  const { lineItems, totalCents, planTier } = await calculateInvoicePreview(billing, teamId)
+  if (totalCents === 0)
+    return
+  const searches = Number(billing.monthlySearches ?? 0)
+  const overageCents = computeOverageCents(planTier, searches)
+  const dedicatedCents = lineItems.filter(item => item.code.startsWith('cluster.')).reduce((sum, item) => sum + item.amountCents, 0)
+  storePeriod(run, [teamId, String(billing.periodStart), now.toISOString(), planTier, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), sqlNow(now), sqlNow(now)])
 }
 
 export function computeOverageCents(planTier: PoolTierId, monthlySearches: number): number {
@@ -526,7 +547,9 @@ export async function recordSearchUsage(teamId: number, count = 1): Promise<{ al
   const tier = getTierSpec(String(billing.planTier ?? 'free'))
   // Cluster hours only matter to a spend cap, so a team without one is spared reading them.
   const dedicatedCents = spendCapOf(billing) === null ? 0 : await dedicatedCentsSoFar(teamId, billing)
-  const { limit, by } = searchLimit(tier, spendCapOf(billing), dedicatedCents)
+  // A month that has ended and waits for its last sync limits nothing: the team has a new one.
+  const ended = Date.now() >= periodUntilMs(billing)
+  const { limit, by } = ended ? { limit: null, by: null } : searchLimit(tier, spendCapOf(billing), dedicatedCents)
 
   const rows = limit === null
     ? run('UPDATE team_billings SET monthly_searches = monthly_searches + ?, updated_at = ? WHERE id = ? RETURNING monthly_searches', [count, sqlNow(), billing.id])
@@ -609,7 +632,7 @@ export async function changeTeamPlan(teamId: number, tierId: string) {
   if (!(tierId in tiers))
     throw new HttpError(422, `Unknown plan tier "${tierId}". Choose one of: ${Object.keys(tiers).join(', ')}.`)
 
-  const billing = await ensureTeamBilling(teamId)
+  const billing = await ensureTeamBilling(teamId, new Date(), true)
   const prevTier = String(billing.planTier ?? 'free') as PoolTierId
   const nextTier = tierId as PoolTierId
 

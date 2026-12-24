@@ -4,6 +4,7 @@ import { log } from '@stacksjs/logging'
 import type { NamespaceCounters } from '../Support/zigSearchPool'
 import type { NamespaceRow } from '../Support/rows'
 import PoolNamespace from '../Models/PoolNamespace'
+import { purgeAgain } from '../Support/erase'
 import { sendOpsAlert } from '../Support/opsAlerts'
 import { addSearches } from '../Support/searchDays'
 import { engineStartedAt, forgetEngineNamespace, namespaceCounters } from '../Support/zigSearchPool'
@@ -104,10 +105,13 @@ async function reportLost(lost: NamespaceRow[]): Promise<void> {
   })
 }
 
-/** Bill every provisioned namespace's searches since the last sync. */
+/**
+ * Bill every namespace's searches since the last sync. One that was suspended
+ * keeps its counter, which may hold searches from just before that.
+ */
 export async function syncPoolUsage(): Promise<UsageSyncResult> {
   const result: UsageSyncResult = { namespaces: 0, billedSearches: 0, failed: 0 }
-  const rows = await PoolNamespace.where('status', 'provisioned').get() as NamespaceRow[]
+  const rows = await PoolNamespace.where('status', '!=', 'pending').get() as NamespaceRow[]
   const failed: NamespaceRow[] = []
   const lost: NamespaceRow[] = []
 
@@ -124,7 +128,8 @@ export async function syncPoolUsage(): Promise<UsageSyncResult> {
   for (const ns of counters ? rows : []) {
     const counted = counters!.get(String(ns.namespace))
     if (!counted) {
-      lost.push(ns)
+      if (ns.status === 'provisioned')
+        lost.push(ns)
       continue
     }
     try {
@@ -141,5 +146,8 @@ export async function syncPoolUsage(): Promise<UsageSyncResult> {
   await alertUnmetered(failed)
   if (lost.length)
     await reportLost(lost)
+  const back = purgeAgain([...counters?.keys() ?? []])
+  if (back.length)
+    log.warn(`[usage-sync] deleted projects were on the engine again and are being erased: ${back.join(', ')}`)
   return result
 }
