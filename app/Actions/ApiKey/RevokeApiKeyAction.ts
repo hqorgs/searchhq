@@ -1,12 +1,13 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { revokeApiKey } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
 import { findTeamKey } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
+import { revokeProjectKey } from '../../Support/projectKeys'
 
 /**
- * Revoke a key. It stops working at once in this process and within
- * `config.auth.apiKeys.cacheTtlSeconds` in every other one.
+ * Revoke a key, here and on the search engine. When the engine does not
+ * answer this fails, because the key may still search: revoking it again
+ * retries, and so does the ReconcileEngineKeys job.
  */
 export default new Action({
   name: 'RevokeApiKeyAction',
@@ -15,10 +16,14 @@ export default new Action({
 
   async handle(request) {
     const { project, key } = await findTeamKey(request, String(request.getParam('project')), String(request.getParam('key')))
-    if (key.revokedAt)
-      return response.json({ data: { id: key.uuid, revoked: true } })
-    await revokeApiKey(key.id)
-    await auditKey('revoked', project, key)
+    try {
+      await revokeProjectKey(key)
+    }
+    finally {
+      // Revoked here even if the engine did not answer.
+      if (!key.revokedAt)
+        await auditKey('revoked', project, key)
+    }
     return response.json({ data: { id: key.uuid, revoked: true } })
   },
 })

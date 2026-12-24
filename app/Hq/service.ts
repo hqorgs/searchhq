@@ -1,6 +1,6 @@
 import type { MeterReading } from '@stacksjs/hq/service'
 import type { HqProject, ProjectStore } from './adapter'
-import { createApiKey, verifyApiKeyValue } from '@stacksjs/auth'
+import { verifyApiKeyValue } from '@stacksjs/auth'
 import { authLinkBase } from '@stacksjs/auth/link-url'
 import { config } from '@stacksjs/config'
 import { db, getDatabaseDialect } from '@stacksjs/database'
@@ -8,8 +8,9 @@ import { HttpError } from '@stacksjs/error-handling'
 import { createHqService, sqlConnectCodeStore } from '@stacksjs/hq/service'
 import { ensureTeamBilling, getTierSpec } from '../Billing/billing'
 import Project from '../Models/Project'
-import { activeKeyCount, checkKeyRules, kindFor, originsFor, projectOwner, scopesFor } from '../Support/apiKeys'
+import { activeKeyCount, checkKeyRules, projectOwner } from '../Support/apiKeys'
 import { auditKey } from '../Support/audit'
+import { issueProjectKey } from '../Support/projectKeys'
 import { uniqueSlug } from '../Support/projects'
 import { getNamespaceUsage, requestProjectNamespace } from '../Support/zigSearchPool'
 import { createSearchhqAdapter } from './adapter'
@@ -29,11 +30,13 @@ import { createSearchhqAdapter } from './adapter'
 export const INGEST_ACTIONS = ['search', 'documents:read', 'documents:write', 'collections:read', 'collections:write', 'aliases:write', 'synonyms:write', 'curation:write']
 
 /**
- * What the read key may do: search, read, and read usage. `usage:read` is what
+ * What the read key may do: search, and read collections and usage. Not single
+ * documents: on the engine a key that reads them can also change them.
+ * `usage:read` is what
  * makes a key a read key for `GET /api/v1/usage`, so the ingest key, which
  * lacks it, is refused there.
  */
-export const READ_ACTIONS = ['search', 'documents:read', 'collections:read', 'usage:read']
+export const READ_ACTIONS = ['search', 'collections:read', 'usage:read']
 
 /** The scope `GET /api/v1/usage` requires of the key presented to it. */
 export const USAGE_SCOPE = 'usage:read'
@@ -55,14 +58,7 @@ async function findActiveProject(ownerId: string, uuid: string): Promise<Project
 
 async function issueKey(project: ProjectRow, name: string, actions: string[]) {
   const rules = checkKeyRules({ type: 'scoped', actions, collections: [], allowedOrigins: [], allowedIps: [] })
-  const { plaintext, key } = await createApiKey({
-    owner: projectOwner(Number(project.id)),
-    name,
-    kind: kindFor(rules.type),
-    scopes: scopesFor(rules),
-    allowedOrigins: originsFor(rules),
-    allowedIps: [],
-  })
+  const { plaintext, key } = await issueProjectKey(project as ProjectRow & { slug: unknown }, { name, rules })
   await auditKey('created', project, key, { properties: { actions: rules.actions, collections: [], via: 'hq:connect' } })
   return plaintext
 }

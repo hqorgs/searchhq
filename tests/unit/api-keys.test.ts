@@ -1,6 +1,6 @@
 import type { KeyRules } from '../../app/Support/apiKeys'
 import { describe, expect, it } from 'bun:test'
-import { ALL_ACTIONS, checkKeyRules, isKeyActive, KEY_ACTIONS, keyActions, keyAllowsCollection, keyCan, keyCollections, keyOrigins, keyType, kindFor, originsFor, scopesFor, stringList } from '../../app/Support/apiKeys'
+import { ALL_ACTIONS, checkKeyRules, engineRole, isKeyActive, KEY_ACTIONS, keyActions, keyAllowsCollection, keyCan, keyCollections, keyOrigins, keyType, kindFor, originsFor, scopesFor, stringList } from '../../app/Support/apiKeys'
 
 const rules = (over: Partial<KeyRules>): KeyRules => ({ type: 'scoped', actions: [], collections: [], allowedOrigins: [], allowedIps: [], ...over })
 const refusal = (over: Partial<KeyRules>): string => {
@@ -39,6 +39,21 @@ describe('key types', () => {
     expect(refusal({ actions: ['*'] })).toContain('admin key')
   })
 
+  it('names the actions that come with the ones chosen', () => {
+    expect(refusal({ actions: ['documents:read'] })).toContain('search, collections:read, documents:write')
+    expect(refusal({ actions: ['collections:read'] })).toContain('add it to')
+    expect(refusal({ actions: ['search', 'collections:read', 'documents:read', 'documents:write', 'synonyms:write'] })).toContain('collections:write')
+    expect(checkKeyRules(rules({ actions: ['usage:read'] })).actions).toEqual(['usage:read'])
+  })
+
+  it('maps actions to the engine\'s roles', () => {
+    expect(engineRole(['*'])).toBe('admin')
+    expect(engineRole([...KEY_ACTIONS])).toBe('admin')
+    expect(engineRole(['search', 'collections:read', 'documents:read', 'documents:write'])).toBe('write')
+    expect(engineRole(['search', 'usage:read'])).toBe('search')
+    expect(engineRole(['usage:read', 'keys:manage'])).toBeNull()
+  })
+
   it('keeps admin keys whole and search-only keys to searching', () => {
     expect(refusal({ type: 'admin', actions: ['search'] })).toContain('every action')
     expect(refusal({ type: 'admin', collections: ['products'] })).toContain('every collection')
@@ -49,12 +64,12 @@ describe('key types', () => {
 
 describe('collections', () => {
   it('accepts names and prefixes, and treats a lone * as no limit', () => {
-    expect(checkKeyRules(rules({ actions: ['search'], collections: ['products', 'logs-*', 'v1.items_2'] })).collections).toEqual(['products', 'logs-*', 'v1.items_2'])
+    expect(checkKeyRules(rules({ actions: ['search'], collections: ['products', 'logs-*', 'v1-items_2'] })).collections).toEqual(['products', 'logs-*', 'v1-items_2'])
     expect(checkKeyRules(rules({ actions: ['search'], collections: ['*'] })).collections).toEqual([])
   })
 
   it('refuses names a collection cannot have', () => {
-    for (const bad of ['pro ducts', 'a*b', '**', 'products/*', ''.padEnd(200, 'x')])
+    for (const bad of ['pro ducts', 'v1.items', 'a*b', '**', 'products/*', ''.padEnd(200, 'x')])
       expect(refusal({ actions: ['search'], collections: [bad] })).toContain('not a valid name')
     expect(refusal({ actions: ['search'], collections: Array.from({ length: 21 }, (_, i) => `c${i}`) })).toContain('at most 20')
   })

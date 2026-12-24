@@ -1,8 +1,9 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { listApiKeys, revokeApiKey } from '@stacksjs/auth'
+import { listApiKeys } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
 import { projectOwner } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
+import { revokeProjectKey } from '../../Support/projectKeys'
 import { findTeamProject } from '../../Support/projects'
 import { clearDefaultProject } from '../../Support/team-settings'
 import { suspendProjectNamespace } from '../../Support/zigSearchPool'
@@ -22,12 +23,16 @@ export default new Action({
     if (!project.archivedAt)
       await project.update({ archivedAt: new Date().toISOString() })
     await clearDefaultProject(Number(project.team_id), Number(project.id))
-    // Customer keys go first: if the engine call below fails, nothing can still
-    // reach the project, and archiving again retries just the engine step.
+    // Customer keys go first: if an engine call fails, archiving again retries
+    // the rest, and until then ReconcileEngineKeys drops what was revoked here.
     for (const key of await listApiKeys(projectOwner(project.id as number))) {
       if (!key.revokedAt) {
-        await revokeApiKey(key.id)
-        await auditKey('revoked', project, key, { properties: { reason: 'project_archived' } })
+        try {
+          await revokeProjectKey(key)
+        }
+        finally {
+          await auditKey('revoked', project, key, { properties: { reason: 'project_archived' } })
+        }
       }
     }
     await suspendProjectNamespace(project)

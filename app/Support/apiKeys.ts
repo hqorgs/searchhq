@@ -13,7 +13,8 @@
  *   collections.
  * - **Scoped** keys (`searchhq_sk_`) do a chosen list of actions on a chosen
  *   list of collections: an indexer that may only write `products`, or a
- *   backend that may only read usage.
+ *   backend that may only read usage. Some actions come together
+ *   (`ACTION_NEEDS`).
  *
  * A key's actions and its collection patterns are both stored as its scopes:
  * an action is `documents:write`, a collection limit is `collection:products`
@@ -26,6 +27,7 @@
  */
 
 import type { ApiKeyKind, ApiKeyRecord, TeamAuthRequest } from '@stacksjs/auth'
+import type { EngineRole } from './pool/keys'
 import { listApiKeys } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
@@ -49,6 +51,38 @@ export const KEY_ACTIONS = [
 ] as const
 export type KeyAction = typeof KEY_ACTIONS[number]
 
+const READ: KeyAction[] = ['search', 'collections:read']
+const DOCUMENTS: KeyAction[] = [...READ, 'documents:read', 'documents:write']
+const MANAGE: KeyAction[] = [...DOCUMENTS, 'collections:write', 'aliases:write', 'synonyms:write', 'curation:write']
+
+/**
+ * The actions that come together, because the engine has three roles
+ * (`EngineRole`) and nothing between them: a key that may write documents can
+ * read them too. A key has to name all of them, so that what the dashboard
+ * lists is what the key can really do.
+ */
+export const ACTION_NEEDS: Record<KeyAction, KeyAction[]> = {
+  'search': [],
+  'collections:read': READ,
+  'documents:read': DOCUMENTS,
+  'documents:write': DOCUMENTS,
+  'collections:write': MANAGE,
+  'aliases:write': MANAGE,
+  'synonyms:write': MANAGE,
+  'curation:write': MANAGE,
+  'keys:manage': [],
+  'usage:read': [],
+}
+
+/** The engine role a key's actions add up to. Null for one that only uses SearchHQ's own API. */
+export function engineRole(actions: readonly string[]): EngineRole | null {
+  if (actions.includes(ALL_ACTIONS) || actions.includes('collections:write'))
+    return 'admin'
+  if (actions.includes('documents:write'))
+    return 'write'
+  return actions.includes('search') ? 'search' : null
+}
+
 /** The scope an admin key holds: everything, now and as actions are added. */
 export const ALL_ACTIONS = '*'
 
@@ -61,8 +95,8 @@ export const ANY_ORIGIN = '*'
 /** The prefix that marks a scope as a collection limit rather than an action. */
 export const COLLECTION_SCOPE = 'collection:'
 
-/** A collection name, or a prefix ending in `*`: letters, digits, `_`, `-` and `.`. */
-const COLLECTION_PATTERN = /^[\w.-]{1,128}\*?$|^\*$/
+/** A collection name (`COLLECTION_NAME` in pool/collections.ts), or a prefix ending in `*`. */
+const COLLECTION_PATTERN = /^[\w-]{1,64}\*?$|^\*$/
 
 /** The owner reference keys use for a project. */
 export const projectOwner = (projectId: number) => ({ type: 'Project', id: projectId })
@@ -242,6 +276,11 @@ export function checkKeyRules(rules: KeyRules): KeyRules {
       if (!(KEY_ACTIONS as readonly string[]).includes(action))
         throw new HttpError(422, `Unknown action "${action}"; one of ${KEY_ACTIONS.join(', ')}.`)
     }
+    for (const action of actions) {
+      const missing = ACTION_NEEDS[action as KeyAction].filter(needed => !actions.includes(needed))
+      if (missing.length)
+        throw new HttpError(422, `A key with ${action} can also do ${missing.join(', ')}; add ${missing.length === 1 ? 'it' : 'them'} to the actions.`)
+    }
   }
 
   const max = config.searchhq.keys.maxCollectionsPerKey
@@ -249,7 +288,7 @@ export function checkKeyRules(rules: KeyRules): KeyRules {
     throw new HttpError(422, `A key can be limited to at most ${max} collections.`)
   for (const collection of rules.collections) {
     if (!COLLECTION_PATTERN.test(collection))
-      throw new HttpError(422, `Collection "${collection}" is not a valid name or prefix: use letters, digits, "_", "-" and ".", with an optional trailing "*".`)
+      throw new HttpError(422, `Collection "${collection}" is not a valid name or prefix: use up to 64 letters, digits, "_" and "-", with an optional trailing "*".`)
   }
   // `*` alone is "every collection", which is what no limit means.
   const collections = rules.collections.includes('*') ? [] : rules.collections

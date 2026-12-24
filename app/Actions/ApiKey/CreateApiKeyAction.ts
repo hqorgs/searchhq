@@ -1,12 +1,12 @@
 import type { KeyType } from '../../Support/apiKeys'
 import { Action } from '@stacksjs/actions/runtime'
-import { createApiKey } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
-import { activeKeyCount, checkKeyRules, KEY_TYPES, kindFor, originsFor, presentKey, projectOwner, scopesFor, stringList } from '../../Support/apiKeys'
+import { activeKeyCount, checkKeyRules, KEY_TYPES, presentKey, stringList } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
+import { issueProjectKey } from '../../Support/projectKeys'
 import { findTeamProject } from '../../Support/projects'
 
 /**
@@ -28,7 +28,6 @@ export default new Action({
     const project = await findTeamProject(request, String(request.getParam('project')))
     if (project.archivedAt)
       throw new HttpError(409, 'The project is archived.')
-    const owner = projectOwner(project.id as number)
     const max = config.searchhq.keys.maxPerProject
     if (await activeKeyCount(project.id as number) >= max)
       throw new HttpError(409, `A project can have at most ${max} active keys; revoke one first.`)
@@ -44,15 +43,7 @@ export default new Action({
     if (expires && (Number.isNaN(expires.getTime()) || expires.getTime() <= Date.now()))
       throw new HttpError(422, 'expires_at must be a date in the future.')
 
-    const { plaintext, key } = await createApiKey({
-      owner,
-      name: String(request.get('name')).trim(),
-      kind: kindFor(rules.type),
-      scopes: scopesFor(rules),
-      allowedOrigins: originsFor(rules),
-      allowedIps: rules.allowedIps,
-      expiresAt: expires,
-    })
+    const { plaintext, key } = await issueProjectKey(project, { name: String(request.get('name')).trim(), rules, expiresAt: expires })
     await auditKey('created', project, key, { properties: { actions: rules.actions, collections: rules.collections } })
     return response.json({ data: { ...presentKey(key), key: plaintext } }, 201)
   },

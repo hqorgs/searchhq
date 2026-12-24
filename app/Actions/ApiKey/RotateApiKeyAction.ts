@@ -1,13 +1,15 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { rotateApiKey } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
-import { activeKeyCount, findTeamKey, presentKey } from '../../Support/apiKeys'
+import { activeKeyCount, checkKeyRules, findTeamKey, isKeyActive, keyActions, keyCollections, keyOrigins, keyType, presentKey, stringList } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
+import { issueProjectKey, retireProjectKey } from '../../Support/projectKeys'
 
 /**
- * Replace a key with a new one of the same type, actions and restrictions.
+ * Replace a key with a new one of the same type, and the same actions,
+ * collections and restrictions unless the request names others: this is how
+ * what a key may do changes, since the engine cannot change a key in place.
  * The old key keeps working for the overlap the member chose
  * (`overlap_seconds`, one of `config.searchhq.keys.rotationOverlapChoices`),
  * or `rotationOverlapSeconds` when none is given, so clients can move without
@@ -24,6 +26,8 @@ export default new Action({
       throw new HttpError(409, 'This project is archived; restore it before rotating keys.')
     if (key.revokedAt)
       throw new HttpError(409, 'The key is revoked; create a new one.')
+    if (!isKeyActive(key))
+      throw new HttpError(409, 'The key has expired; create a new one.')
     if (key.suspendedAt)
       throw new HttpError(409, 'The key is suspended; contact support before rotating it.')
     // The successor is one more active key until the old one's overlap ends.
@@ -31,9 +35,17 @@ export default new Action({
     if (await activeKeyCount(project.id as number) >= max)
       throw new HttpError(409, `A project can have at most ${max} active keys; revoke one before rotating.`)
     const overlapSeconds = rotationOverlap(request.get('overlap_seconds'))
-    const { plaintext, key: successor } = await rotateApiKey(key.id, { overlapSeconds })
-    const validUntil = new Date(Date.now() + overlapSeconds * 1000).toISOString()
-    await auditKey('rotated', project, key, { properties: { successor: successor.uuid, successor_hint: successor.hint, overlap_seconds: overlapSeconds } })
+    const given = (name: string, current: string[]) => request.get(name) === undefined || request.get(name) === null ? current : stringList(request.get(name))
+    const rules = checkKeyRules({
+      type: keyType(key),
+      actions: given('actions', keyActions(key)),
+      collections: given('collections', keyCollections(key)),
+      allowedOrigins: given('allowed_origins', keyOrigins(key)),
+      allowedIps: given('allowed_ips', key.allowedIps),
+    })
+    const { plaintext, key: successor } = await issueProjectKey(project, { name: key.name, rules, expiresAt: key.expiresAt })
+    const validUntil = (await retireProjectKey(key, overlapSeconds)).toISOString()
+    await auditKey('rotated', project, key, { properties: { successor: successor.uuid, successor_hint: successor.hint, overlap_seconds: overlapSeconds, actions: rules.actions, collections: rules.collections } })
     return response.json({ data: { ...presentKey(successor), key: plaintext, previousKeyValidUntil: validUntil } }, 201)
   },
 })

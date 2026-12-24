@@ -4,6 +4,7 @@
  * in-memory engine that stands in for the pool outside production.
  */
 export * from './pool/collections'
+export * from './pool/keys'
 export { resetMemoryPool } from './pool/memory'
 export * from './pool/namespaces'
 export { configurePoolRuntime, engineError, getPoolRuntime, poolHealth, poolMode } from './pool/runtime'

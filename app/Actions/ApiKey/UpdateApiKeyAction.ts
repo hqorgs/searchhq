@@ -2,46 +2,53 @@ import { Action } from '@stacksjs/actions/runtime'
 import { updateApiKey } from '@stacksjs/auth'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
-import { checkKeyRules, findTeamKey, keyActions, keyCollections, keyOrigins, keyType, originsFor, presentKey, scopesFor, stringList } from '../../Support/apiKeys'
+import { checkKeyRules, findTeamKey, keyActions, keyCollections, keyOrigins, keyType, originsFor, presentKey, stringList } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
+import { refuseUnenforcedLimits } from '../../Support/projectKeys'
 
 /**
- * Rename a key or change its actions, collections and restrictions; the key
- * itself and its type do not change. An admin key stays an admin key: to
- * narrow one, create a scoped key and revoke it.
+ * Rename a key, or change where it may be used from. What it may do is fixed:
+ * the engine cannot change a key without having it, and only its owner does.
+ * Rotating issues a key with other actions or collections.
  */
 export default new Action({
   name: 'UpdateApiKeyAction',
-  description: 'Change an API key\'s name, actions, collections or restrictions',
+  description: 'Change an API key\'s name or restrictions',
   method: 'PATCH',
 
   async handle(request) {
     const { project, key } = await findTeamKey(request, String(request.getParam('project')), String(request.getParam('key')))
     if (key.revokedAt)
       throw new HttpError(409, 'The key is revoked.')
+    const changed = (name: string, current: string[]) => request.get(name) !== undefined && request.get(name) !== null
+      && stringList(request.get(name)).sort().join() !== [...current].sort().join()
+    if (changed('actions', keyActions(key)) || changed('collections', keyCollections(key)))
+      throw new HttpError(409, 'What a key may do cannot change. Rotate the key and give the new one the actions and collections it needs.')
     const has = (name: string) => request.get(name) !== undefined && request.get(name) !== null
-    const rules = checkKeyRules({
-      type: keyType(key),
-      actions: has('actions') ? stringList(request.get('actions')) : keyActions(key),
-      collections: has('collections') ? stringList(request.get('collections')) : keyCollections(key),
+    const limits = {
       allowedOrigins: has('allowed_origins') ? stringList(request.get('allowed_origins')) : keyOrigins(key),
       allowedIps: has('allowed_ips') ? stringList(request.get('allowed_ips')) : key.allowedIps,
-    })
+    }
+    if (has('allowed_origins') || has('allowed_ips')) {
+      // Checked as a key that may only search, or one that may do anything: only the limits are new.
+      const type = keyType(key)
+      checkKeyRules({ type: type === 'search' ? 'search' : 'admin', actions: [], collections: [], ...limits })
+      refuseUnenforcedLimits(limits)
+    }
     const name = has('name') ? String(request.get('name')).trim() : undefined
     if (name !== undefined && (!name || name.length > 100))
       throw new HttpError(422, 'A key needs a name of at most 100 characters.')
 
     const updated = await updateApiKey(key.id, {
       ...(name !== undefined ? { name } : {}),
-      scopes: scopesFor(rules),
-      allowedOrigins: originsFor(rules),
-      allowedIps: rules.allowedIps,
+      allowedOrigins: originsFor({ type: keyType(key), ...limits }),
+      allowedIps: limits.allowedIps,
     })
     if (!updated)
       throw new HttpError(404, 'API key not found.')
 
-    const before: Record<string, unknown> = { name: key.name, actions: keyActions(key), collections: keyCollections(key), allowed_origins: keyOrigins(key), allowed_ips: key.allowedIps }
-    const after: Record<string, unknown> = { name: updated.name, actions: keyActions(updated), collections: keyCollections(updated), allowed_origins: keyOrigins(updated), allowed_ips: updated.allowedIps }
+    const before: Record<string, unknown> = { name: key.name, allowed_origins: keyOrigins(key), allowed_ips: key.allowedIps }
+    const after: Record<string, unknown> = { name: updated.name, allowed_origins: keyOrigins(updated), allowed_ips: updated.allowedIps }
     const changes: Record<string, { from: unknown, to: unknown }> = {}
     for (const field of Object.keys(after)) {
       if (JSON.stringify(before[field]) !== JSON.stringify(after[field]))

@@ -24,6 +24,19 @@ async function created(body: Record<string, unknown>): Promise<Key> {
   return (await res.json<{ data: Key }>()).data
 }
 
+const INDEXING = ['search', 'collections:read', 'documents:read', 'documents:write']
+
+/** With an engine that enforces origin and IP limits, as one will. */
+async function withLimits<T>(work: () => Promise<T>): Promise<T> {
+  config.searchhq.pool.enforcesKeyLimits = true
+  try {
+    return await work()
+  }
+  finally {
+    config.searchhq.pool.enforcesKeyLimits = false
+  }
+}
+
 describe('API keys', () => {
   beforeAll(async () => {
     await refreshDatabase()
@@ -62,7 +75,14 @@ describe('API keys', () => {
     expect((await create({ name: 'By IP', type: 'search', allowed_ips: ['203.0.113.7'] })).status).toBe(422)
   })
 
-  it('limits a search-only key to its origins and collections', async () => {
+  it('refuses origin and IP limits while the engine cannot enforce them', async () => {
+    expect((await create({ name: 'Shop', type: 'search', allowed_origins: ['https://shop.example'] })).status).toBe(422)
+    expect((await create({ name: 'Office', type: 'admin', allowed_ips: ['203.0.113.7'] })).status).toBe(422)
+    const { id } = await created({ name: 'Open', type: 'search' })
+    expect((await actingAs(alice).patch(`${keysUrl()}/${id}`, { allowed_origins: ['https://shop.example'] })).status).toBe(422)
+  })
+
+  it('limits a search-only key to its origins and collections', () => withLimits(async () => {
     const data = await created({ name: 'Shop', type: 'search', allowed_origins: ['https://shop.example', 'https://*.shop.example'], collections: ['products', 'articles-*'] })
     expect(data).toMatchObject({ allowedOrigins: ['https://shop.example', 'https://*.shop.example'], collections: ['products', 'articles-*'] })
     expect((await verifyApiKey(keyed(data.key, 'https://shop.example'), { scopes: ['search'] })).ok).toBe(true)
@@ -74,12 +94,12 @@ describe('API keys', () => {
 
     expect((await create({ name: 'Wide', type: 'search', allowed_origins: ['*'] })).status).toBe(422)
     expect((await create({ name: 'Path', type: 'search', allowed_origins: ['https://shop.example/checkout'] })).status).toBe(422)
-  })
+  }))
 
-  it('gives a scoped key only the actions and collections it names', async () => {
-    const data = await created({ name: 'Indexer', type: 'scoped', actions: ['documents:write', 'collections:read'], collections: ['products'], allowed_ips: ['203.0.113.0/24'] })
+  it('gives a scoped key only the actions and collections it names', () => withLimits(async () => {
+    const data = await created({ name: 'Indexer', type: 'scoped', actions: INDEXING, collections: ['products'], allowed_ips: ['203.0.113.0/24'] })
     expect(data.key.startsWith('searchhq_sk_')).toBe(true)
-    expect(data).toMatchObject({ type: 'scoped', actions: ['documents:write', 'collections:read'], collections: ['products'], allowedIps: ['203.0.113.0/24'] })
+    expect(data).toMatchObject({ type: 'scoped', actions: INDEXING, collections: ['products'], allowedIps: ['203.0.113.0/24'] })
 
     expect((await create({ name: 'Nothing', type: 'scoped' })).status).toBe(422)
     expect((await create({ name: 'Unknown', type: 'scoped', actions: ['drop:everything'] })).status).toBe(422)
@@ -87,7 +107,7 @@ describe('API keys', () => {
     expect((await create({ name: 'Bad collection', type: 'scoped', actions: ['search'], collections: ['pro ducts'] })).status).toBe(422)
     expect((await create({ name: 'Bad IP', type: 'scoped', actions: ['search'], allowed_ips: ['not-an-ip'] })).status).toBe(422)
     expect((await create({ name: 'By origin', type: 'scoped', actions: ['search'], allowed_origins: ['https://shop.example'] })).status).toBe(422)
-  })
+  }))
 
   it('refuses an unknown type, a missing name and an expiry in the past', async () => {
     expect((await create({ name: 'Odd', type: 'root' })).status).toBe(422)
@@ -98,20 +118,26 @@ describe('API keys', () => {
     expect(new Date(expiring.expiresAt!).getTime()).toBeGreaterThan(Date.now())
   })
 
-  it('changes a scoped key\'s actions without changing the key, and keeps its type', async () => {
-    const data = await created({ name: 'Narrow', type: 'scoped', actions: ['search', 'documents:read'] })
-    const res = await actingAs(alice).patch(`${keysUrl()}/${data.id}`, { name: 'Usage only', actions: ['usage:read'], collections: ['logs-*'] })
+  it('renames a key, and says to rotate it to change what it may do', async () => {
+    const data = await created({ name: 'Narrow', type: 'scoped', actions: ['search'], collections: ['logs-*'] })
+    // Sending what the key already has is not a change.
+    const res = await actingAs(alice).patch(`${keysUrl()}/${data.id}`, { name: 'Logs', actions: ['search'], collections: ['logs-*'] })
     expect(res.status).toBe(200)
-    expect((await res.json<{ data: Record<string, unknown> }>()).data).toMatchObject({ name: 'Usage only', type: 'scoped', actions: ['usage:read'], collections: ['logs-*'] })
-    clearApiKeyCache()
-    expect(await verifyApiKey(keyed(data.key), { scopes: ['search'] })).toMatchObject({ ok: false, reason: 'scope' })
-    expect((await verifyApiKey(keyed(data.key), { scopes: ['usage:read'] })).ok).toBe(true)
-    // A scoped key cannot be widened into an admin key.
-    expect((await actingAs(alice).patch(`${keysUrl()}/${data.id}`, { actions: ['*'] })).status).toBe(422)
+    expect((await res.json<{ data: Key }>()).data).toMatchObject({ name: 'Logs', actions: ['search'], collections: ['logs-*'] })
+    for (const change of [{ actions: ['usage:read'] }, { actions: ['*'] }, { collections: [] }, { collections: ['products'] }])
+      expect((await actingAs(alice).patch(`${keysUrl()}/${data.id}`, change)).status).toBe(409)
+  })
+
+  it('rotates to other actions and collections, never to another type', async () => {
+    const data = await created({ name: 'Growing', type: 'scoped', actions: ['search'], collections: ['logs-*'] })
+    expect((await actingAs(alice).post(`${keysUrl()}/${data.id}/rotate`, { actions: ['*'] })).status).toBe(422)
+    const res = await actingAs(alice).post(`${keysUrl()}/${data.id}/rotate`, { actions: INDEXING, collections: [] })
+    expect(res.status).toBe(201)
+    expect((await res.json<{ data: Key }>()).data).toMatchObject({ name: 'Growing', type: 'scoped', actions: INDEXING, collections: [] })
   })
 
   it('clears a search-only key\'s origin limit', async () => {
-    const data = await created({ name: 'Was limited', type: 'search', allowed_origins: ['https://shop.example'] })
+    const data = await withLimits(() => created({ name: 'Was limited', type: 'search', allowed_origins: ['https://shop.example'] }))
     const res = await actingAs(alice).patch(`${keysUrl()}/${data.id}`, { allowed_origins: [] })
     expect(res.status).toBe(200)
     expect((await res.json<{ data: Key }>()).data.allowedOrigins).toEqual([])
@@ -132,11 +158,11 @@ describe('API keys', () => {
   })
 
   it('rotates with an overlap: both keys work, the old one only until the overlap ends', async () => {
-    const old = await created({ name: 'Rotating', type: 'scoped', actions: ['documents:write'], collections: ['products'] })
+    const old = await created({ name: 'Rotating', type: 'scoped', actions: INDEXING, collections: ['products'] })
     const res = await actingAs(alice).post(`${keysUrl()}/${old.id}/rotate`)
     expect(res.status).toBe(201)
     const fresh = (await res.json<{ data: Key & { previousKeyValidUntil: string } }>()).data
-    expect(fresh).toMatchObject({ type: 'scoped', actions: ['documents:write'], collections: ['products'] })
+    expect(fresh).toMatchObject({ type: 'scoped', actions: INDEXING, collections: ['products'] })
     expect(fresh.key).not.toBe(old.key)
     clearApiKeyCache()
     expect((await verifyApiKey(keyed(old.key))).ok).toBe(true)

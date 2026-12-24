@@ -42,6 +42,11 @@ const searchhq = {
   pool: {
     url: process.env.ZIG_SEARCH_POOL_URL || '',
     adminKey: process.env.ZIG_SEARCH_POOL_ADMIN_KEY || '',
+    /**
+     * Whether the pool refuses a key used from an origin or address it is not
+     * limited to. zig-search 0.1.1 cannot, so such limits are not offered.
+     */
+    enforcesKeyLimits: false,
     /** Paid shared-pool subscription tiers stay gated until launch pricing & Stripe products are live. */
     paidTiersEnabled: false,
     stemmingLanguages: [
