@@ -68,6 +68,13 @@ zig build -Doptimize=fast
 ZIG_SEARCH_ADMIN_KEY=local-root-key ./zig-out/bin/zig-search serve ./data --port 8108 --cache-mb 256`,
       },
       {
+        heading: 'Let browsers search it',
+        body: 'A node answers requests from web pages only when it is told which sites may ask. List their origins, separated by commas, or use `*` for any site. Browsers get the search-only key, never the admin key.',
+        codeLabel: 'Shell',
+        code: `ZIG_SEARCH_ADMIN_KEY=local-root-key ./zig-out/bin/zig-search serve ./data --port 8108 \\
+  --cors-origins https://example.com,https://docs.example.com`,
+      },
+      {
         heading: 'Use zig-search in GitHub Actions',
         body: 'Build a pinned commit in the job, cache the binary under that commit, and start it in the background before the tests.',
         codeLabel: '.github/workflows/ci.yml',
@@ -102,7 +109,7 @@ Authorization: Bearer $SEARCHHQ_ADMIN_KEY
       },
       {
         heading: 'Hard-link snapshots and segment replication',
-        body: 'On a node you run, the root key takes an instantaneous hard-link snapshot, or streams immutable segment files from a primary writer to read replicas. `path` is a name, not a path: the snapshot is written to `.snapshots/<namespace>/<name>` in the data directory. On the shared pool, snapshots are ours to take.',
+        body: 'On a node you run, the root key takes an instantaneous hard-link snapshot, or streams immutable segment files from a primary writer to read replicas. `path` is a name, not a path: the snapshot is written to `.snapshots/<namespace>/<name>/<collection>` in the data directory, so one name can hold every collection of a namespace. On the shared pool, snapshots are ours to take.',
         codeLabel: 'Zero-copy snapshot',
         code: `POST /v1/collections/streets/snapshot
 Authorization: Bearer $ZIG_SEARCH_ADMIN_KEY
