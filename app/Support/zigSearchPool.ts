@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import process from 'node:process'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import PoolNamespace from '../Models/PoolNamespace'
@@ -213,7 +214,8 @@ export function resolveTierQuota(tier: string): PoolQuota {
 }
 
 // ---------------------------------------------------------------------------
-// In-process fallback engine (used when ZIG_SEARCH_POOL_URL is unset in dev/test)
+// In-process fallback engine (used when ZIG_SEARCH_POOL_URL is unset in dev/test,
+// never in production: see `poolMode`)
 // Mirrors zig-search's exact multi-tenant quotas, collections, docs, search,
 // synonyms and curation rules so tests and local dev work out of the box.
 // ---------------------------------------------------------------------------
@@ -638,9 +640,45 @@ export function engineError(status: number, message: string): HttpError {
   return new HttpError(502, message)
 }
 
-function isLivePool(): boolean {
+/**
+ * - `live`: a zig-search pool is configured.
+ * - `memory`: no pool, outside production: the in-process engine above.
+ * - `unavailable`: no pool in production. The in-process engine would accept a
+ *   customer's index and lose it at the next restart, so nothing is stored or
+ *   searched until a pool is configured.
+ */
+export type PoolMode = 'live' | 'memory' | 'unavailable'
+
+export function poolMode(): PoolMode {
   const { url, adminKey } = getPoolRuntime()
-  return Boolean(url && adminKey)
+  if (url && adminKey)
+    return 'live'
+  return process.env.APP_ENV === 'production' ? 'unavailable' : 'memory'
+}
+
+/** Whether to talk to the live pool. Throws a 503 when there is none and production needs one. */
+function isLivePool(): boolean {
+  const mode = poolMode()
+  if (mode === 'unavailable')
+    throw new HttpError(503, 'Search is not available yet. Your projects and API keys are safe; try again later.')
+  return mode === 'live'
+}
+
+export type PoolHealth = 'ok' | 'unreachable' | 'not_configured' | 'in_memory'
+
+/** What `/api/health` says about the pool: asks the node itself, briefly. */
+export async function poolHealth(timeoutMs = 2000): Promise<PoolHealth> {
+  const mode = poolMode()
+  if (mode !== 'live')
+    return mode === 'memory' ? 'in_memory' : 'not_configured'
+  try {
+    const res = await fetch(`${getPoolRuntime().url}/health`, { signal: AbortSignal.timeout(timeoutMs) })
+    await res.arrayBuffer()
+    return res.ok ? 'ok' : 'unreachable'
+  }
+  catch {
+    return 'unreachable'
+  }
 }
 
 // ---------------------------------------------------------------------------
