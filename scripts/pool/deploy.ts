@@ -6,8 +6,8 @@
  * not restart the engine, and two engines must never share one data directory.
  *
  * Usage:
- *   bun run scripts/pool/deploy.ts                  # builds it, needs the Zig CI uses
- *   bun run scripts/pool/deploy.ts --binary <path>  # a build of that commit
+ *   bun run scripts/pool/deploy.ts                  # the build GitHub made of it (engine.yml), needs gh
+ *   bun run scripts/pool/deploy.ts --binary <path>  # a build of your own
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,15 +16,13 @@ import process from 'node:process'
 import { tsCloud } from '../../config/cloud'
 
 const ROOT = resolve(import.meta.dir, '../..')
-const TARGET = 'aarch64-linux-musl'
 
 /** The commit the contract tests run against, so production never runs another. */
-export function pinnedEngine(workflow = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')): { commit: string, zig: string } {
+export function pinnedEngine(workflow = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')): string {
   const commit = /^\s*ZIG_SEARCH_REF:\s*([0-9a-f]{40})\s*$/m.exec(workflow)?.[1]
-  const zig = /^\s*ZIG_SEARCH_ZIG:\s*(\S+)\s*$/m.exec(workflow)?.[1]
-  if (!commit || !zig)
-    throw new Error('.github/workflows/ci.yml names no ZIG_SEARCH_REF and ZIG_SEARCH_ZIG.')
-  return { commit, zig }
+  if (!commit)
+    throw new Error('.github/workflows/ci.yml names no ZIG_SEARCH_REF.')
+  return commit
 }
 
 /** Whether a file is a static program for 64-bit ARM Linux, which is what the host runs. */
@@ -39,26 +37,51 @@ async function run(command: string[], cwd = ROOT): Promise<void> {
     throw new Error(`${command[0]} exited with ${child.exitCode}`)
 }
 
-async function build(commit: string, zig: string, dir: string): Promise<string> {
-  const found = Bun.spawnSync(['zig', 'version']).stdout.toString().trim()
-  if (found !== zig)
-    throw new Error(`zig-search ${commit.slice(0, 7)} builds with Zig ${zig}, and this is ${found || 'not installed'}. Pass --binary to use a build of your own.`)
-  await run(['git', 'init', '-q', dir])
-  await run(['git', 'fetch', '-q', '--depth', '1', 'https://github.com/zig-utils/zig-search.git', commit], dir)
-  await run(['git', 'checkout', '-q', 'FETCH_HEAD'], dir)
-  await run(['zig', 'build', '-Doptimize=fast', `-Dtarget=${TARGET}`, '-j1'], dir)
-  return join(dir, 'zig-out/bin/zig-search')
+const REPOSITORY = 'hqorgs/searchhq'
+
+interface Artifact { id: number, name: string, expired: boolean, workflow_run: { head_branch: string, head_repository_id: number, repository_id: number } | null }
+
+/**
+ * The newest build of a commit made from this repository's own main branch.
+ * Artifacts are found by name, and a pull request, from a fork too, may upload
+ * one under any name.
+ */
+export function trustedBuild(commit: string, artifacts: Artifact[]): Artifact | undefined {
+  return artifacts
+    .filter(({ name, expired, workflow_run: run }) => name === `zig-search-${commit}-linux-arm64` && !expired
+      && run?.head_branch === 'main' && run.head_repository_id === run.repository_id)
+    .sort((a, b) => b.id - a.id)[0]
+}
+
+async function gh(path: string): Promise<Response> {
+  const child = Bun.spawn(['gh', 'api', path], { stdin: 'ignore', stdout: 'pipe', stderr: 'inherit' })
+  const answer = await new Response(child.stdout).arrayBuffer()
+  if (await child.exited !== 0)
+    throw new Error(`gh api ${path} exited with ${child.exitCode}`)
+  return new Response(answer)
+}
+
+/** Download the build of `commit` that .github/workflows/engine.yml kept. */
+async function download(commit: string, dir: string): Promise<string> {
+  const { artifacts } = await (await gh(`repos/${REPOSITORY}/actions/artifacts?name=zig-search-${commit}-linux-arm64&per_page=100`)).json() as { artifacts: Artifact[] }
+  const build = trustedBuild(commit, artifacts)
+  if (!build)
+    throw new Error(`GitHub has no build of zig-search ${commit.slice(0, 7)} from main. Run the Engine workflow there, or pass --binary.`)
+  const zip = join(dir, 'engine.zip')
+  await Bun.write(zip, await gh(`repos/${REPOSITORY}/actions/artifacts/${build.id}/zip`))
+  await run(['unzip', '-q', zip, 'zig-search', '-d', dir])
+  return join(dir, 'zig-search')
 }
 
 async function main(): Promise<void> {
   const at = process.argv.indexOf('--binary')
-  const { commit, zig } = pinnedEngine()
+  const commit = pinnedEngine()
   const host = tsCloud.ssh?.hosts?.[0]
   if (!host || typeof host === 'string' || !host.user)
     throw new Error('config/cloud.ts names no SSH host.')
   const scratch = mkdtempSync(join(tmpdir(), 'searchhq-pool-'))
   try {
-    const binary = at >= 0 ? resolve(process.argv[at + 1] ?? '') : await build(commit, zig, scratch)
+    const binary = at >= 0 ? resolve(process.argv[at + 1] ?? '') : await download(commit, scratch)
     if (!existsSync(binary) || !isLinuxArm64(readFileSync(binary)))
       throw new Error(`${binary} is not a Linux arm64 program.`)
 

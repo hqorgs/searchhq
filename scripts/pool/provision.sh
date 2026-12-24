@@ -84,6 +84,8 @@ install -d -m 0700 "$ETC"
 
 # --- engine ----------------------------------------------------------------
 previous=$(readlink "$BIN_DIR/current" 2>/dev/null || true)
+reinstall=
+[[ $previous == "$commit" ]] && reinstall=1
 install -d -m 0755 "$BIN_DIR" "$BIN_DIR/$commit"
 install -m 0755 "$upload" "$BIN_DIR/$commit/zig-search"
 
@@ -169,8 +171,9 @@ if ! healthy; then
   exit 1
 fi
 
-# Keep the engine in use and the one before it.
-for old in "$BIN_DIR"/*/; do
+# Keep the engine in use and the one before it. Installing the same one again
+# says nothing about which came before, so then all of them stay.
+[[ -n $reinstall ]] || for old in "$BIN_DIR"/*/; do
   name=$(basename "$old")
   if [[ $name =~ ^[0-9a-f]{40}$ && $name != "$commit" && $name != "$previous" ]]; then
     rm -r -- "$BIN_DIR/$name"

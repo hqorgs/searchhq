@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { readKeyFile } from '../../app/Support/pool/runtime'
 import { tsCloud } from '../../config/cloud'
-import { isLinuxArm64, pinnedEngine } from '../../scripts/pool/deploy'
+import { isLinuxArm64, pinnedEngine, trustedBuild } from '../../scripts/pool/deploy'
 
 const provision = readFileSync(resolve(import.meta.dir, '../../scripts/pool/provision.sh'), 'utf8')
 const dir = mkdtempSync(join(tmpdir(), 'searchhq-pool-key-'))
@@ -22,8 +22,16 @@ describe('the production pool', () => {
   })
 
   it('runs the commit CI tests against', () => {
-    expect(pinnedEngine().commit).toMatch(/^[0-9a-f]{40}$/)
+    expect(pinnedEngine()).toMatch(/^[0-9a-f]{40}$/)
     expect(() => pinnedEngine('ZIG_SEARCH_REF: main')).toThrow('ZIG_SEARCH_REF')
+  })
+
+  it('installs only what the main branch of this repository built', () => {
+    const commit = 'a'.repeat(40)
+    const made = (id: number, over: object = {}, run: object = {}) => ({ id, name: `zig-search-${commit}-linux-arm64`, expired: false, workflow_run: { head_branch: 'main', head_repository_id: 1, repository_id: 1, ...run }, ...over })
+    expect(trustedBuild(commit, [made(1), made(3), made(2)])?.id).toBe(3)
+    expect(trustedBuild(commit, [made(1), made(9, {}, { head_branch: 'fix' }), made(8, {}, { head_repository_id: 2 }), made(7, { expired: true }), made(6, { name: 'zig-search-other' }), made(5, { workflow_run: null })])?.id).toBe(1)
+    expect(trustedBuild(commit, [made(8, {}, { head_repository_id: 2 })])).toBeUndefined()
   })
 
   it('refuses a program for another system', () => {
