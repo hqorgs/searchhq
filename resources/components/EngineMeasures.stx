@@ -1,0 +1,65 @@
+{{-- zig-search, Typesense and Meilisearch side by side, a card for each measure of
+  the recorded comparison (resources/data/benchmarks.ts). Bars start at zero and
+  are to scale within their card.
+  Props: `only`, the ids of the measures to show, separated by commas. All when left out. --}}
+<script server>
+import type { EngineRun } from '~/resources/data/benchmarks'
+import { engineComparison } from '~/resources/data/benchmarks'
+import { milliseconds, twoDigits, wholeNumber } from '~/resources/functions/measurements'
+
+const { zigSearch, typesense, meilisearch } = engineComparison
+const contenders = [
+  { name: 'zig-search', ours: true, run: zigSearch },
+  { name: `Typesense ${typesense.version}`, ours: false, run: typesense },
+  { name: `Meilisearch ${meilisearch.version}`, ours: false, run: meilisearch },
+]
+
+const megabytes = (value: number) => `${wholeNumber(value)} MB`
+const time = (value: number) => value < 1000 ? `${twoDigits(value)} ms` : milliseconds(value)
+const measures: Array<{ id: string, title: string, about: string, better: 'Lower' | 'Higher', pick: (run: EngineRun) => number, show: (value: number) => string }> = [
+  { id: 'mixed', title: 'Mixed searches', about: `Time that 95% of ${engineComparison.mixedQueries} different searches stay under`, better: 'Lower', pick: run => run.mixed.p95Ms, show: time },
+  { id: 'throughput', title: 'Searches a second', about: `The same searches from ${engineComparison.clients} clients at once`, better: 'Higher', pick: run => run.concurrentQps, show: wholeNumber },
+  { id: 'import', title: 'Documents imported a second', about: 'Until every document can be found', better: 'Higher', pick: run => run.importDocsPerSec, show: wholeNumber },
+  { id: 'memory', title: 'Memory after the import', about: 'Resident memory of the server', better: 'Lower', pick: run => run.rssAfterImportMb, show: megabytes },
+  { id: 'disk', title: 'Index on disk', about: 'Everything in the data directory', better: 'Lower', pick: run => run.diskMb, show: megabytes },
+  { id: 'write', title: 'Changing one document', about: 'Typical time until the write is done. Meilisearch spends most of it on its index of locations', better: 'Lower', pick: run => run.liveUpsert.p50Ms, show: time },
+]
+const only = String($props.only || '').split(',').map(id => id.trim()).filter(Boolean)
+export const cards = measures.filter(measure => !only.length || only.includes(measure.id)).map((measure) => {
+  const values = contenders.map(contender => measure.pick(contender.run))
+  const largest = Math.max(...values)
+  return {
+    id: measure.id,
+    title: measure.title,
+    about: `${measure.about}. ${measure.better} is better.`,
+    rows: contenders.map((contender, index) => ({
+      name: contender.name,
+      ours: contender.ours,
+      text: measure.show(values[index]!),
+      width: Number((values[index]! / largest * 100).toFixed(2)),
+    })),
+  }
+})
+</script>
+
+<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+  @foreach(cards as card)
+    <figure class="p-5 bg-panel border border-line rounded-panel" data-measure="{{ card.id }}">
+      <figcaption>
+        <h3 class="font-semibold text-base text-fg">{{ card.title }}</h3>
+        <p class="mt-1 text-fg-muted text-xs">{{ card.about }}</p>
+      </figcaption>
+      <dl class="flex flex-col gap-3 mt-4">
+        @foreach(card.rows as row)
+          <div>
+            <div class="flex gap-3 items-baseline justify-between text-sm">
+              <dt class="{{ row.ours ? 'font-semibold text-fg' : 'text-fg-muted' }}">{{ row.name }}</dt>
+              <dd class="font-mono text-fg tabular-nums {{ row.ours ? 'font-semibold' : '' }}">{{ row.text }}</dd>
+            </div>
+            <div class="mt-1.5 h-2 min-w-[2px] rounded-r {{ row.ours ? 'bg-accent' : 'bg-secondary' }}" style="width:{{ row.width }}%" aria-hidden="true"></div>
+          </div>
+        @endforeach
+      </dl>
+    </figure>
+  @endforeach
+</div>
