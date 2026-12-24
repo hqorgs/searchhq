@@ -35,6 +35,7 @@ defineClientPayload({ families, pageSize, auditors })
 </script>
 
 <script client>
+import { apiCaller, responseMessage, toLogin } from '../../components/SettingsApi'
 import { newestOnly } from '~/resources/functions/newestOnly'
 interface TeamContext {
   team: { id: number, name: string }
@@ -89,27 +90,7 @@ const filters = state<Filters>({
   to: initial.get('to') || '',
 })
 
-function loginRedirect(): void {
-  const next = routeInfo.query ? `${routeInfo.path}?${routeInfo.query}` : routeInfo.path
-  navigate(`/login?next=${encodeURIComponent(next)}`)
-}
-
-async function call(path: string): Promise<{ status: number, data: any }> {
-  try {
-    const res = await fetch(path, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
-    if (res.status === 401)
-      loginRedirect()
-    const data = await res.json().catch(() => ({}))
-    return { status: res.status, data }
-  }
-  catch {
-    return { status: 0, data: { error: 'Network error. Please check your connection and try again.' } }
-  }
-}
-
-function message(data: any, fallback: string): string {
-  return String(data?.message || data?.error || fallback)
-}
+const call = apiCaller(toLogin(routeInfo, navigate))
 
 const can = (permission: string): boolean => context()?.permissions?.[permission] === true
 
@@ -179,12 +160,12 @@ function moment(value: string): string {
 async function load(): Promise<void> {
   const { status, data } = await call('/api/team')
   if (status === 403) {
-    forbidden.set({ message: message(data, 'You must belong to a team to see its audit log.') })
+    forbidden.set({ message: responseMessage(data, 'You must belong to a team to see its audit log.') })
     view.set('forbidden')
     return
   }
   if (status !== 200 || !data?.data) {
-    pageError.set(message(data, 'Your team could not be loaded.'))
+    pageError.set(responseMessage(data, 'Your team could not be loaded.'))
     view.set('error')
     return
   }
@@ -205,7 +186,7 @@ async function load(): Promise<void> {
 
 /** A refusal from the log's own routes: the member's role does not see it. */
 function refuse(data: any): void {
-  forbidden.set({ message: message(data, `Only the team's ${auditors} see the audit log.`) })
+  forbidden.set({ message: responseMessage(data, `Only the team's ${auditors} see the audit log.`) })
   view.set('denied')
 }
 
@@ -228,7 +209,7 @@ async function loadEntries(more: boolean): Promise<void> {
       return
     }
     if (status !== 200) {
-      listError.set(message(data, 'The audit log could not be loaded.'))
+      listError.set(responseMessage(data, 'The audit log could not be loaded.'))
       if (!more)
         entries.set([])
       return

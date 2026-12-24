@@ -15,7 +15,7 @@ defineClientPayload({ providers, sizes, regions, maxReplicas, consensusModes })
 </script>
 
 <script client>
-import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+import { responseMessage, sendSettingsRequest, settingsApi, toLogin } from '../../components/SettingsApi'
 
 interface ClusterRow {
   id: string
@@ -141,7 +141,7 @@ function toggleIam(id: string): void {
 }
 
 function send(request: Parameters<typeof sendSettingsRequest>[0]) {
-  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+  return sendSettingsRequest(request, { onUnauthorized: toLogin(routeInfo, navigate) })
 }
 
 async function load(): Promise<void> {

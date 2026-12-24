@@ -7,7 +7,7 @@ const navActive = '/dashboard/relevance'
 
 <script client>
 import { loadProjectPage, pinnedDocuments, projectPath, rememberProject, splitList } from '../../components/ProjectPage'
-import { responseMessage, sendSettingsRequest } from '../../components/SettingsApi'
+import { responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
 import { newestOnly } from '~/resources/functions/newestOnly'
 
 interface ProjectRow { uuid: string, name: string }
@@ -108,7 +108,7 @@ function fillCurationExample(): void {
 const routeInfo = useRoute()
 
 function send(request: Parameters<typeof sendSettingsRequest>[0]) {
-  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+  return sendSettingsRequest(request, { onUnauthorized: toLogin(routeInfo, navigate) })
 }
 
 const rulePath = (...rest: string[]): string => projectPath(selectedProject(), 'collections', selectedCollection(), ...rest)

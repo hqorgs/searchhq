@@ -60,7 +60,7 @@ import type { CopyState } from '~/resources/functions/copyText'
 import { copyLabel, copyText } from '~/resources/functions/copyText'
 import { POOL_URL } from '~/resources/functions/searchCurl'
 import { loadProjectPage, projectPath, rememberProject } from '../../components/ProjectPage'
-import { responseMessage, sendSettingsRequest } from '../../components/SettingsApi'
+import { apiCaller, responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
 import { newestOnly } from '~/resources/functions/newestOnly'
 import { day, moment, parseTime } from '~/resources/functions/time'
 
@@ -165,20 +165,12 @@ function copyEmbedSnippet(): void {
 
 const routeInfo = useRoute()
 
-function loginRedirect(): void {
-  const next = routeInfo.query ? `${routeInfo.path}?${routeInfo.query}` : routeInfo.path
-  navigate(`/login?next=${encodeURIComponent(next)}`)
-}
-
-function call(path: string, method: 'GET' | 'POST' | 'PATCH' = 'GET', body?: Record<string, unknown>) {
-  return sendSettingsRequest({ method, path, body }, { onUnauthorized: loginRedirect })
-}
-
-const message = responseMessage
+const loginRedirect = toLogin(routeInfo, navigate)
+const call = apiCaller(loginRedirect)
 
 /** A refusal of a change: for the member's role, the page stops offering changes. */
 function refused(code: number, data: any, fallback: string): string {
-  const text = message(data, fallback)
+  const text = responseMessage(data, fallback)
   if (code === 403)
     manageRefused.set(text)
   return text
@@ -288,7 +280,7 @@ async function loadKeys(): Promise<void> {
     if (!current())
       return
     if (status !== 200) {
-      keysError.set(message(data, 'The keys could not be loaded.'))
+      keysError.set(responseMessage(data, 'The keys could not be loaded.'))
       keys.set([])
       return
     }

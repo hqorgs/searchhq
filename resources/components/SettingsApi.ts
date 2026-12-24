@@ -94,6 +94,17 @@ async function deliver(request: SettingsRequest): Promise<SettingsResponse> {
   }
 }
 
+/** How a signed-out visitor to `route` gets to sign in and back: `go` is the page's `navigate`. */
+export function toLogin(route: { fullPath: string }, go: (href: string) => void): () => void {
+  return () => go(`/login?next=${encodeURIComponent(route.fullPath)}`)
+}
+
+/** A page's way to call the API: a path, a method and a body. A signed-out answer goes to sign-in. */
+export function apiCaller(onUnauthorized: () => void) {
+  return (path: string, method: SettingsMethod = 'GET', body?: Record<string, unknown>): Promise<SettingsResponse> =>
+    sendSettingsRequest({ method, path, body }, { onUnauthorized })
+}
+
 /** The message a response carries, or `fallback`. */
 export function responseMessage(data: any, fallback: string): string {
   return String(data?.error || data?.message || fallback)

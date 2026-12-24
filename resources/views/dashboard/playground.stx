@@ -11,7 +11,7 @@ import { copyLabel, copyText } from '~/resources/functions/copyText'
 import { searchCurl } from '~/resources/functions/searchCurl'
 import { newestOnly } from '~/resources/functions/newestOnly'
 import { loadProjectPage, projectPath, rememberProject, withFacet } from '../../components/ProjectPage'
-import { responseMessage, sendSettingsRequest } from '../../components/SettingsApi'
+import { responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
 
 interface ProjectRow { uuid: string, name: string }
 interface CollectionRow { name: string, documents: number, fields: string[], stem?: string }
@@ -96,7 +96,7 @@ const curlCommand = derived(() => {
 const routeInfo = useRoute()
 
 function send(request: Parameters<typeof sendSettingsRequest>[0]) {
-  return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
+  return sendSettingsRequest(request, { onUnauthorized: toLogin(routeInfo, navigate) })
 }
 
 /** Results belong to the collection and API they came from. */
