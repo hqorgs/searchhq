@@ -18,6 +18,18 @@ How sure each new item is:
 
 What was run: typecheck (passes), all unit and feature tests, `stx typecheck` (140 errors), and the app's engine requests and docs samples replayed against a real zig-search binary. The tests ran on framework 0.75.883, not the locked 0.75.888, because the repo's `node_modules` is empty and the disk was nearly full.
 
+### Progress
+
+Implementation started on 2026-12-23. An item listed here is done unless it is under "Left to do".
+
+| Area | Done |
+|---|---|
+| CI, deploys and production config | 43-46, 137-141, 149-152, 231, 260-270, 278 |
+| Search engine integration | 42, 47, 49, 154-164, 165, 182, 184 |
+| Desktop app | 192, 193 |
+
+Left to do outside this repository: production needs an engine, a DNS record for it and its two `ZIG_SEARCH_POOL_*` settings (148); origin and IP limits on keys, and refusing the document id `..`, belong in zig-search (154, 163); its Typesense API alone applies synonyms and curations (155).
+
 ### Fix first
 
 | # | Problem | Items |
