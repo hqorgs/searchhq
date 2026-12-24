@@ -44,7 +44,7 @@ export default new Action({
     // and given back if the search fails.
     const quota = await recordSearchUsage(teamId, 1)
     if (!quota.allowed)
-      throw new HttpError(429, quota.reason || 'Search quota exceeded.')
+      throw new HttpError(402, quota.reason || 'Search quota exceeded.')
 
     let result: Awaited<ReturnType<typeof searchCollection>>
     try {

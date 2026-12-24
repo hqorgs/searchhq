@@ -204,6 +204,6 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
     await provisionProjectNamespace(project, 'free')
     for (let n = (await listCollections(project)).length; n < 5; n++)
       await createCollection(project, { name: `filler-${n}`, fields: ['title'] })
-    expect(await status(createCollection(project, { name: 'one-too-many', fields: ['title'] }))).toBe(429)
+    expect(await status(createCollection(project, { name: 'one-too-many', fields: ['title'] }))).toBe(402)
   })
 })

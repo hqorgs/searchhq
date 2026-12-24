@@ -11,7 +11,7 @@ describe('engine errors as callers see them', () => {
   })
 
   it('says a full plan is a limit, though the engine answers it with a 403 as well', () => {
-    expect(engineError(403, 'The namespace is at its limit.', 'quota_exceeded').status).toBe(429)
+    expect(engineError(403, 'The namespace is at its limit.', 'quota_exceeded').status).toBe(402)
   })
 
   it('keeps meaningful client errors and maps engine failures to 502', () => {

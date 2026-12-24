@@ -84,7 +84,7 @@ export async function createCollection(
   if (ns.collections.has(input.name))
     throw new HttpError(409, `Collection "${input.name}" already exists.`)
   if (ns.max_collections > 0 && ns.collections.size >= ns.max_collections)
-    throw new HttpError(429, `Collection quota (${ns.max_collections}) exceeded for namespace "${namespace}".`)
+    throw new HttpError(402, `Collection quota (${ns.max_collections}) exceeded for namespace "${namespace}".`)
   ns.collections.set(input.name, {
     schema: { ...input, fields: normalizedFields, id: input.id ?? 'id', stem, columns: input.columns ?? [], vectors: input.vectors ?? [] },
     docs: new Map(),
@@ -281,22 +281,4 @@ export async function deleteCuration(project: PoolProject, collection: string, i
   else if (!memCollection(namespace, collection).curations.delete(id))
     throw new HttpError(404, `Curation rule "${id}" not found.`)
   return { id }
-}
-
-/** A snapshot's name: the engine writes it to `.snapshots/<namespace>/<name>` in its data directory. */
-export const SNAPSHOT_NAME = /^[\w-]{1,64}$/
-
-/** Take a snapshot on the node. Only the pool's own admin key may. */
-export async function snapshotCollection(project: PoolProject, collection: string, name: string): Promise<{ path: string, files: Array<{ name: string, size: number, sha256: string }> }> {
-  if (!SNAPSHOT_NAME.test(name))
-    throw new HttpError(422, 'A snapshot name is 1 to 64 letters, digits, "_" or "-".')
-  const { namespace } = await projectEngineKey(project)
-  if (!isLivePool())
-    throw new HttpError(503, 'Snapshots need a zig-search node.')
-  return await engineFetch(`/v1/collections/${enginePathPart(collection, 'collection name')}/snapshot`, {
-    method: 'POST',
-    apiKey: getPoolRuntime().adminKey,
-    namespace,
-    body: JSON.stringify({ path: name }),
-  })
 }

@@ -381,7 +381,7 @@ describe('Billing and metering', () => {
       const billing = await ensureTeamBilling(teamId)
       await billing.update({ monthlySearches: getTierSpec('free').includedSearches })
       const before = Number((await PoolNamespace.where('project_id', Number(project.id)).first())!.engineSearchesSeen)
-      expect((await actingAs(user).post(`/api/projects/${projectRef}/collections/items/search`, { q: 'quantum' })).status).toBe(429)
+      expect((await actingAs(user).post(`/api/projects/${projectRef}/collections/items/search`, { q: 'quantum' })).status).toBe(402)
       await syncPoolUsage()
       expect(Number((await PoolNamespace.where('project_id', Number(project.id)).first())!.engineSearchesSeen)).toBe(before)
     })

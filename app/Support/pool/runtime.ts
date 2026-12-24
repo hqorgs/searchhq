@@ -85,12 +85,13 @@ function readEngineError(text: string): { code: string, message: string } {
  * control plane's own engine key was refused, never that the caller's session
  * ended, so it is a 502 (a dashboard would otherwise sign the user out) with
  * none of the engine's wording. The exception is a namespace at its plan's
- * limit, which the engine also answers with 403. Engine 5xx are 502 too; other
+ * limit, which the engine also answers with 403: a 402, since waiting does not
+ * help and a bigger plan does, unlike the 429 of a caller going too fast. Engine 5xx are 502 too; other
  * 4xx keep their meaning (404, 409, 422, 429).
  */
 export function engineError(status: number, message: string, code = ''): HttpError {
   if (code === 'quota_exceeded')
-    return new HttpError(429, 'This project is at its plan\'s limit of collections or documents.')
+    return new HttpError(402, 'This project is at its plan\'s limit of collections or documents.')
   if (status === 401 || status === 403)
     return new HttpError(502, 'The search engine refused the request. Try again shortly.')
   if (message === 'UnknownColumn')
