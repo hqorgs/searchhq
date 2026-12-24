@@ -571,7 +571,7 @@ load()
               <td class="px-4 py-3 text-fg whitespace-nowrap align-top">{{ day(key.createdAt) }}</td>
               <td class="px-4 py-3 whitespace-nowrap align-top"><Badge size="sm" :variant="stateVariant(key)">{{ stateLabel(key) }}</Badge></td>
               <td class="px-4 py-3 text-right whitespace-nowrap align-top">
-                <div :if="canManage() && !key.revokedAt" class="flex gap-2 justify-end">
+                <div :if="canManage() && !key.revokedAt" class="flex flex-wrap gap-2 justify-end">
                   <button type="button" @click="openEdit(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Edit</button>
                   <button :if="canRotate(key)" type="button" :disabled="atLimit()" @click="openRotate(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Rotate</button>
                   <button type="button" @click="revoking.set(key)" class="px-3 py-1.5 text-danger text-xs hover:bg-danger-soft border border-danger-line rounded-control">Revoke</button>
