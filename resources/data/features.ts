@@ -190,6 +190,7 @@ export const features: Feature[] = [
     how: [
       'Synonyms are part of text analysis, applied when the query is read.',
       'Curation and presets follow the Typesense API, and are stored with the collection.',
+      'A collection made through the native API with vectors or stemming cannot take rules yet: the engine would rebuild it without them.',
     ],
     example: { label: TYPESENSE, code: 'PUT /synonym_sets/shoes\n{ "items": [{ "id": "sneakers", "synonyms": ["sneakers", "trainers", "running shoes"] }] }\n\nPATCH /collections/products\n{ "synonym_sets": ["shoes"] }' },
   },

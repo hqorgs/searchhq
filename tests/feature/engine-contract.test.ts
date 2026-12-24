@@ -30,10 +30,12 @@ import { ENGINE_BIN, startEngine } from '../fixtures/engine'
  */
 describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contract: %s', (engine) => {
   let project: any
+  let teamId: number
   let stop = async () => {}
 
   const search = (query: SearchQueryInput) => searchCollection(project, 'shoes', query)
   const ids = async (query: SearchQueryInput) => (await search(query)).hits.map(hit => hit.id)
+  const plain = async (query: SearchQueryInput) => (await searchCollection(project, 'plain', query)).hits.map(hit => hit.id)
   const status = async (request: Promise<unknown>): Promise<number> => {
     try {
       await request
@@ -52,7 +54,7 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
       stop = node.stop
       configurePoolRuntime(node)
     }
-    const { teamId } = await owner('Alice')
+    teamId = (await owner('Alice')).teamId
     project = await Project.create({ name: 'Contract', slug: 'contract', team_id: teamId })
     // A real node enforces the free plan's 10 searches a second.
     await provisionProjectNamespace(project, 'growth')
@@ -70,6 +72,9 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
       { title: 'No id' },
     ])
     expect(stored).toEqual({ put: 3, failed: 1, refused: 0, errors: [{ line: 4, error: 'NoId' }] })
+    // Without vectors or stemming, so it may have rules.
+    await createCollection(project, { name: 'plain', fields: ['title'] })
+    await upsertDocuments(project, 'plain', [{ id: '1', title: 'Red sneaker' }, { id: '2', title: 'Blue sneaker' }, { id: '3', title: 'Leather boot' }])
   }, 60_000)
 
   afterAll(async () => {
@@ -78,7 +83,7 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
   })
 
   it('describes its collections', async () => {
-    expect(await listCollections(project)).toMatchObject([{ name: 'shoes', documents: 3, id: 'id', fields: ['title', 'body'], stem: 'en' }])
+    expect((await listCollections(project)).filter(({ name }) => name === 'shoes')).toMatchObject([{ name: 'shoes', documents: 3, id: 'id', fields: ['title', 'body'], stem: 'en' }])
   })
 
   it('finds words, prefixes, stems and typos', async () => {
@@ -133,7 +138,7 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
   it('never lets a document id reach the collection itself', async () => {
     expect(await status(deleteDocument(project, 'shoes', '..'))).toBe(422)
     expect(await status(upsertDocuments(project, 'shoes', [{ id: '..', title: 'x' }]))).toBe(422)
-    expect(await listCollections(project)).toHaveLength(1)
+    expect((await listCollections(project)).map(({ name }) => name)).toContain('shoes')
   })
 
   it('searches by vector and fuses both rankings', async () => {
@@ -147,29 +152,37 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
 
   it('applies synonyms to Typesense searches', async () => {
     const trainer: SearchQueryInput = { api: 'typesense', q: 'trainer', typos: 0 }
-    expect(await listSynonyms(project, 'shoes')).toEqual([])
-    expect(await ids(trainer)).toEqual([])
-    await upsertSynonym(project, 'shoes', { id: 'footwear', synonyms: ['trainer', 'sneaker'] })
-    await upsertSynonym(project, 'shoes', { id: 'wellies', root: 'wellington', synonyms: ['boot'] })
-    expect((await ids(trainer)).sort()).toEqual(['1', '2'])
-    expect(await ids({ api: 'typesense', q: 'wellington', typos: 0 })).toEqual(['3'])
-    expect((await listSynonyms(project, 'shoes')).map(rule => rule.id).sort()).toEqual(['footwear', 'wellies'])
-    await deleteSynonym(project, 'shoes', 'footwear')
-    expect(await ids(trainer)).toEqual([])
-    expect(await status(deleteSynonym(project, 'shoes', 'footwear'))).toBe(404)
+    expect(await listSynonyms(project, 'plain')).toEqual([])
+    expect(await plain(trainer)).toEqual([])
+    await upsertSynonym(project, 'plain', { id: 'footwear', synonyms: ['trainer', 'sneaker'] })
+    await upsertSynonym(project, 'plain', { id: 'wellies', root: 'wellington', synonyms: ['boot'] })
+    expect((await plain(trainer)).sort()).toEqual(['1', '2'])
+    expect(await plain({ api: 'typesense', q: 'wellington', typos: 0 })).toEqual(['3'])
+    expect((await listSynonyms(project, 'plain')).map(rule => rule.id).sort()).toEqual(['footwear', 'wellies'])
+    await deleteSynonym(project, 'plain', 'footwear')
+    expect(await plain(trainer)).toEqual([])
+    expect(await status(deleteSynonym(project, 'plain', 'footwear'))).toBe(404)
     expect(await status(listSynonyms(project, 'missing'))).toBe(404)
     expect(await status(upsertSynonym(project, 'missing', { id: 'x', synonyms: ['a', 'b'] }))).toBe(404)
   })
 
   it('pins and hides documents in Typesense searches', async () => {
     const boot: SearchQueryInput = { api: 'typesense', q: 'sneaker' }
-    await upsertCuration(project, 'shoes', { id: 'promo', rule: { query: 'sneaker', match: 'exact' }, includes: [{ id: '3', position: 1 }], excludes: [{ id: '1' }] })
-    const curated = await search(boot)
+    await upsertCuration(project, 'plain', { id: 'promo', rule: { query: 'sneaker', match: 'exact' }, includes: [{ id: '3', position: 1 }], excludes: [{ id: '1' }] })
+    const curated = await searchCollection(project, 'plain', boot)
     expect(curated.hits.map(hit => hit.id)).toEqual(['3', '2'])
     expect(curated.hits[0]!.curated).toBe(true)
-    expect(await listCurations(project, 'shoes')).toMatchObject([{ id: 'promo', rule: { query: 'sneaker', match: 'exact' } }])
-    await deleteCuration(project, 'shoes', 'promo')
-    expect((await ids(boot)).sort()).toEqual(['1', '2'])
+    expect(await listCurations(project, 'plain')).toMatchObject([{ id: 'promo', rule: { query: 'sneaker', match: 'exact' } }])
+    await deleteCuration(project, 'plain', 'promo')
+    expect((await plain(boot)).sort()).toEqual(['1', '2'])
+  })
+
+  it('refuses a first rule that would cost a collection its vectors or stemming', async () => {
+    expect(await status(upsertSynonym(project, 'shoes', { id: 'x', synonyms: ['a', 'b'] }))).toBe(422)
+    expect(await status(upsertCuration(project, 'shoes', { id: 'x', rule: { query: 'a', match: 'exact' }, excludes: [{ id: '1' }] }))).toBe(422)
+    expect(await listSynonyms(project, 'shoes')).toEqual([])
+    expect((await search({ vector: { field: 'embedding', values: [1, 0] } })).hits[0]!.id).toBe('1')
+    expect(await ids({ q: 'walks' })).toEqual(['2'])
   })
 
   it('reads the Typesense languages and searches a choice of fields', async () => {
@@ -192,18 +205,23 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
   })
 
   it('pages and deletes documents', async () => {
-    const first = await listDocuments(project, 'shoes', 2)
+    const own = await Project.create({ name: 'Paging', slug: 'paging', team_id: teamId })
+    await provisionProjectNamespace(own, 'growth')
+    await createCollection(own, { name: 'pages', fields: ['title'] })
+    await upsertDocuments(own, 'pages', ['1', '2', '3'].map(id => ({ id, title: `Page ${id}` })))
+    const first = await listDocuments(own, 'pages', 2)
     expect(first.documents).toHaveLength(2)
-    const rest = await listDocuments(project, 'shoes', 2, first.next)
+    const rest = await listDocuments(own, 'pages', 2, first.next)
     expect([...first.documents, ...rest.documents].map(doc => doc.id).sort()).toEqual(['1', '2', '3'])
-    expect(await deleteDocument(project, 'shoes', '1')).toEqual({ deleted: true })
-    expect((await listDocuments(project, 'shoes')).documents).toHaveLength(2)
+    expect(await deleteDocument(own, 'pages', '1')).toEqual({ deleted: true })
+    expect((await listDocuments(own, 'pages')).documents).toHaveLength(2)
   })
 
   it('says a full plan is a limit, not an outage', async () => {
-    await provisionProjectNamespace(project, 'free')
-    for (let n = (await listCollections(project)).length; n < 5; n++)
-      await createCollection(project, { name: `filler-${n}`, fields: ['title'] })
-    expect(await status(createCollection(project, { name: 'one-too-many', fields: ['title'] }))).toBe(402)
+    const own = await Project.create({ name: 'Full', slug: 'full', team_id: teamId })
+    await provisionProjectNamespace(own, 'free')
+    for (let n = 0; n < 5; n++)
+      await createCollection(own, { name: `filler-${n}`, fields: ['title'] })
+    expect(await status(createCollection(own, { name: 'one-too-many', fields: ['title'] }))).toBe(402)
   })
 })

@@ -11,16 +11,16 @@ let alice: any
 let bob: any
 let projectUuid: string
 
+beforeAll(async () => {
+  resetMemoryPool()
+  configurePoolRuntime(null)
+  await refreshDatabase()
+  alice = (await owner('PoolAlice')).user
+  bob = (await owner('PoolBob')).user
+}, 60_000)
+
 describe('S2 shared pool & S4 search dashboard APIs', () => {
   beforeAll(async () => {
-    resetMemoryPool()
-    configurePoolRuntime(null)
-    await refreshDatabase()
-    const a = await owner('PoolAlice')
-    const b = await owner('PoolBob')
-    alice = a.user
-    bob = b.user
-
     const created = await actingAs(alice).post('/api/projects', { name: 'Storefront' })
     expect(created.status).toBe(201)
     const body = await created.json<{ data: { uuid: string }, pool: { namespace: string, tier: string, status: string } }>()
@@ -71,13 +71,24 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     const docs = await (await actingAs(alice).get(`/api/projects/${projectUuid}/collections/products/documents`)).json<any>()
     expect(docs.data.length).toBe(3)
 
+    // Rules go on a collection without vectors: a first rule would cost it them.
+    expect((await actingAs(alice).put(`/api/projects/${projectUuid}/collections/products/synonyms/footwear-syn`, { synonyms: ['sneaker', 'trainer'] })).status).toBe(422)
+    expect((await actingAs(alice).post(`/api/projects/${projectUuid}/collections`, { name: 'catalog', fields: ['title', 'description'], columns: [{ name: 'category', type: 'keyword' }] })).status).toBe(201)
+    expect((await actingAs(alice).post(`/api/projects/${projectUuid}/collections/catalog/documents`, {
+      documents: [
+        { id: '1', title: 'Running Sneaker', description: 'Lightweight foam shoe', category: 'footwear' },
+        { id: '2', title: 'Trail Boot', description: 'Waterproof hiking boot', category: 'footwear' },
+        { id: '3', title: 'Merino Socks', description: 'Warm wool socks', category: 'apparel' },
+      ],
+    })).status).toBe(200)
+
     // 4. Add synonym ("trainer" <-> "sneaker") and verify search matches
-    const syn = await actingAs(alice).put(`/api/projects/${projectUuid}/collections/products/synonyms/footwear-syn`, {
+    const syn = await actingAs(alice).put(`/api/projects/${projectUuid}/collections/catalog/synonyms/footwear-syn`, {
       synonyms: ['sneaker', 'trainer'],
     })
     expect(syn.status).toBe(200)
 
-    const synSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/products/search`, {
+    const synSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/catalog/search`, {
       api: 'typesense',
       q: 'trainer',
       facets: ['category'],
@@ -87,7 +98,7 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     expect(synSearch.data.facets.category[0]).toEqual({ value: 'footwear', count: 1 })
 
     // 5. Add curation rule pinning doc 3 for "boot" and excluding doc 2
-    const cur = await actingAs(alice).put(`/api/projects/${projectUuid}/collections/products/curations/pin-socks`, {
+    const cur = await actingAs(alice).put(`/api/projects/${projectUuid}/collections/catalog/curations/pin-socks`, {
       query: 'boot',
       match: 'exact',
       includes: [{ id: '3', position: 1 }],
@@ -95,7 +106,7 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     })
     expect(cur.status).toBe(200)
 
-    const curSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/products/search`, {
+    const curSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/catalog/search`, {
       api: 'typesense',
       q: 'boot',
     })).json<any>()
@@ -119,11 +130,13 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     expect(analytics.data.summary.zeroResultCount).toBe(1)
     expect(analytics.data.noResultQueries[0].query).toBe('nonexistent-xylophone-term')
     expect(analytics.data.modes.hybrid).toBe(1)
-    expect(analytics.data.poolUsage.documents).toBe(3)
+    expect(analytics.data.poolUsage.documents).toBe(6)
   })
 
   it('supports multi-language stemming on collections and matches inflected words', async () => {
-    const created = await actingAs(alice).post(`/api/projects/${projectUuid}/collections`, {
+    // A project of its own: the test above counts every search in the shared one.
+    const { data: { uuid } } = await (await actingAs(alice).post('/api/projects', { name: 'Magazine' })).json<any>()
+    const created = await actingAs(alice).post(`/api/projects/${uuid}/collections`, {
       name: 'articles',
       fields: ['title', 'body'],
       stem: 'en',
@@ -131,11 +144,11 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     expect(created.status).toBe(201)
     expect((await created.json<any>()).data.stem).toBe('en')
 
-    const listed = await (await actingAs(alice).get(`/api/projects/${projectUuid}/collections`)).json<any>()
+    const listed = await (await actingAs(alice).get(`/api/projects/${uuid}/collections`)).json<any>()
     const articles = listed.data.find((c: any) => c.name === 'articles')
     expect(articles?.stem).toBe('en')
 
-    const up = await actingAs(alice).post(`/api/projects/${projectUuid}/collections/articles/documents`, {
+    const up = await actingAs(alice).post(`/api/projects/${uuid}/collections/articles/documents`, {
       documents: [
         { id: 'a1', title: 'Running distributed search', body: 'Nodes connected over private VPC' },
         { id: 'a2', title: 'Static site builds', body: 'Compiled templates' },
@@ -143,14 +156,14 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     })
     expect(up.status).toBe(200)
 
-    const stemSearch = await (await actingAs(alice).post(`/api/projects/${projectUuid}/collections/articles/search`, {
+    const stemSearch = await (await actingAs(alice).post(`/api/projects/${uuid}/collections/articles/search`, {
       q: 'run connections',
     })).json<any>()
     expect(stemSearch.data.found).toBe(1)
     expect(stemSearch.data.hits[0].id).toBe('a1')
 
     // Rejects unknown stem language
-    const badStem = await actingAs(alice).post(`/api/projects/${projectUuid}/collections`, {
+    const badStem = await actingAs(alice).post(`/api/projects/${uuid}/collections`, {
       name: 'invalid-stem',
       fields: ['title'],
       stem: 'klingon',
