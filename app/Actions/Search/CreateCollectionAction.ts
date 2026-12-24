@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
+import { auditSearch } from '../../Support/audit'
 import { findTeamProject } from '../../Support/projects'
 import { createCollection, validateStemLanguage } from '../../Support/zigSearchPool'
 
@@ -26,6 +27,7 @@ export default new Action({
     const stem = validateStemLanguage(request.get('stem') ?? rawText?.stem)
 
     const created = await createCollection(project, { name, id, fields, stem, columns, vectors })
+    await auditSearch('collection.created', project, name)
     return response.json({ data: { ...created, stem } }, 201)
   },
 })

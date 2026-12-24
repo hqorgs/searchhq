@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
+import { auditSearch } from '../../Support/audit'
 import { findTeamProject } from '../../Support/projects'
 import { upsertCuration } from '../../Support/zigSearchPool'
 
@@ -24,6 +25,7 @@ export default new Action({
       includes: Array.isArray(request.get('includes')) ? request.get('includes') : undefined,
       excludes: Array.isArray(request.get('excludes')) ? request.get('excludes') : undefined,
     })
+    await auditSearch('curation.saved', project, String(request.getParam('collection')), { rule: saved.id })
     return response.json({ data: saved })
   },
 })

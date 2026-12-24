@@ -17,6 +17,8 @@ import { keyType } from './apiKeys'
 type KeyEvent = 'created' | 'updated' | 'rotated' | 'revoked'
 type ClusterEvent = 'created' | 'resized' | 'replaced' | 'destroyed'
 type BillingEvent = 'plan_changed' | 'spend_cap_updated'
+type SearchEvent = 'collection.created' | 'collection.deleted' | 'collection.exported' | 'document.deleted'
+  | 'synonym.saved' | 'synonym.deleted' | 'curation.saved' | 'curation.deleted'
 
 const KEY_DESCRIPTIONS: Record<KeyEvent, string> = {
   created: 'Created an API key; the key was shown once',
@@ -35,6 +37,33 @@ const CLUSTER_DESCRIPTIONS: Record<ClusterEvent, string> = {
 const BILLING_DESCRIPTIONS: Record<BillingEvent, string> = {
   plan_changed: 'Changed the team subscription plan tier',
   spend_cap_updated: 'Updated the team monthly spend cap',
+}
+
+const SEARCH_DESCRIPTIONS: Record<SearchEvent, string> = {
+  'collection.created': 'Created a collection',
+  'collection.deleted': 'Deleted a collection and its documents',
+  'collection.exported': 'Downloaded every document of a collection',
+  'document.deleted': 'Deleted a document',
+  'synonym.saved': 'Saved a synonym rule',
+  'synonym.deleted': 'Deleted a synonym rule',
+  'curation.saved': 'Saved a curation rule',
+  'curation.deleted': 'Deleted a curation rule',
+}
+
+/**
+ * File what somebody did in the dashboard to a project's search data. Requests
+ * customers send the engine themselves are not seen here. Names only, never
+ * what a document holds.
+ */
+export async function auditSearch(event: SearchEvent, project: ProjectRef, collection: string, properties: Record<string, unknown> = {}): Promise<void> {
+  await logActivity({
+    type: event,
+    description: SEARCH_DESCRIPTIONS[event],
+    subject: { type: 'Project', id: Number(project.id) },
+    teamId: Number(project.team_id ?? project.teamId),
+    properties: { project: project.uuid, slug: project.slug ?? null, collection, ...properties },
+    changes: null,
+  })
 }
 
 /** File a key's lifecycle event in its team's log. */

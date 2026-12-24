@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
+import { auditSearch } from '../../Support/audit'
 import { findTeamProject } from '../../Support/projects'
 import { upsertSynonym } from '../../Support/zigSearchPool'
 
@@ -19,6 +20,7 @@ export default new Action({
     if (!root && synonyms.length < 2)
       throw new HttpError(422, 'Multi-way synonym rules require at least two terms (or specify a `root` term for one-way synonyms).')
     const saved = await upsertSynonym(project, String(request.getParam('collection')), { id: String(request.getParam('rule')), root, synonyms })
+    await auditSearch('synonym.saved', project, String(request.getParam('collection')), { rule: saved.id })
     return response.json({ data: saved })
   },
 })

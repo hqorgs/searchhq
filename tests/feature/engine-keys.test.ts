@@ -2,12 +2,15 @@ import type { EngineNode } from '../fixtures/engine'
 import type { Person } from '../fixtures/accounts'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { listApiKeys, revokeApiKey, updateApiKey } from '@stacksjs/auth'
+import { db } from '@stacksjs/database'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import Project from '../../app/Models/Project'
-import { projectOwner } from '../../app/Support/apiKeys'
+import { syncPoolUsage } from '../../app/Billing/usage-sync'
+import { KEY_ACTIONS, projectOwner } from '../../app/Support/apiKeys'
+import { clearOpsAlerts, listRecentOpsAlerts } from '../../app/Support/opsAlerts'
 import { reconcileEngineKeys } from '../../app/Support/projectKeys'
-import { configurePoolRuntime, listEngineKeys, provisionProjectNamespace, resetMemoryPool } from '../../app/Support/zigSearchPool'
+import { configurePoolRuntime, listEngineKeys, poolHealth, provisionPendingNamespaces, provisionProjectNamespace, resetMemoryPool } from '../../app/Support/zigSearchPool'
 import { owner } from '../fixtures/accounts'
 import { ENGINE_BIN, startEngine } from '../fixtures/engine'
 
@@ -63,8 +66,35 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
     const admin = (await make({ type: 'admin' })).key
     expect([await search(admin), await read(admin), await write(admin), await drop(admin)]).toEqual([200, 200, 200, 404])
 
+    const reading = (await make({ type: 'scoped', actions: ['documents:read'] })).key
+    expect([await search(reading), await read(reading), await write(reading), await drop(reading)]).toEqual([403, 200, 403, 403])
+
+    const writing = (await make({ type: 'scoped', actions: ['documents:write'] })).key
+    expect([await search(writing), await read(writing), await write(writing), await drop(writing)]).toEqual([403, 403, 200, 403])
+
     const usage = (await make({ type: 'scoped', actions: ['usage:read'] })).key
     expect(await search(usage)).toBe(401)
+  })
+
+  it('lets a key with every action manage search, through each API, but never keys', async () => {
+    const other = await make({ type: 'search' })
+    const all = (await make({ type: 'scoped', actions: [...KEY_ACTIONS] })).key
+    const json = (method: string, body?: unknown) => ({ method, body: body === undefined ? undefined : JSON.stringify(body) })
+    expect(await call(all, '/collections', json('POST', { name: 'made', fields: [{ name: 'title', type: 'string' }] }))).toBe(201)
+    expect(await call(all, '/collections/made', json('PATCH', { fields: [{ name: 'price', type: 'int32' }] }))).toBe(200)
+    expect(await call(all, '/collections/made/documents', json('POST', { id: '1', title: 'Red', price: 3 }))).toBe(201)
+    expect(await call(all, '/collections/made/documents/export')).toBe(200)
+    expect(await call(all, '/synonym_sets/made', json('PUT', { items: [{ id: 'a', synonyms: ['red', 'crimson'] }] }))).toBe(200)
+    expect(await call(all, '/curation_sets/made', json('PUT', { items: [{ id: 'a', rule: { query: 'red', match: 'exact' }, excludes: [{ id: '1' }] }] }))).toBe(200)
+    expect(await call(all, '/aliases/current', json('PUT', { collection_name: 'made' }))).toBe(200)
+    expect(await call(all, '/indexes/made/settings')).toBe(200)
+    expect(await call(all, '/collections/made', json('DELETE'))).toBe(200)
+
+    expect(await call(all, '/keys')).toBe(403)
+    expect(await call(all, '/keys', json('POST', { actions: ['documents:search'], collections: ['*'] }))).toBe(403)
+    const id = (await listEngineKeys()).at(-1)!.id
+    expect(await call(all, `/keys/${id}`, json('DELETE'))).toBe(403)
+    expect(await search(other.key)).toBe(200)
   })
 
   it('limits a key to its collections, by name or prefix', async () => {
@@ -97,6 +127,24 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
     expect([await search(old.key, 'orders'), await search(fresh.key, 'orders'), await search(fresh.key)]).toEqual([401, 403, 200])
   })
 
+  it('never passes the end of an overlap on to a new key', async () => {
+    const old = await make({ type: 'search' })
+    const rotate = (id: string, body: Record<string, unknown>) => actingAs(alice).post(`${keysUrl()}/${id}/rotate`, body)
+    const first = await (await rotate(old.id, { overlap_seconds: 3600 })).json<any>()
+    expect(first.data.expiresAt).toBeNull()
+    expect((await rotate(old.id, { overlap_seconds: 3600 })).status).toBe(409)
+    const listed = (await (await actingAs(alice).get(keysUrl())).json<any>()).data
+    expect(listed.find((key: any) => key.id === old.id).replaced).toBe(true)
+
+    // A key that ends is renewed by saying until when.
+    const until = new Date(Date.now() + 30 * 86_400_000).toISOString()
+    expect((await rotate(first.data.id, { expires_at: '2001-01-01' })).status).toBe(422)
+    const renewed = await (await rotate(first.data.id, { expires_at: until })).json<any>()
+    expect(new Date(renewed.data.expiresAt).getTime()).toBeCloseTo(new Date(until).getTime(), -4)
+    const forever = await (await rotate(renewed.data.id, { expires_at: null })).json<any>()
+    expect(forever.data.expiresAt).toBeNull()
+  })
+
   it('drops keys that ended without the engine hearing of it, and only those', async () => {
     const kept = await make({ type: 'search' })
     const revoked = await make({ type: 'search' })
@@ -109,9 +157,9 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
     const minted = await fetch(`${node.url}/keys`, { method: 'POST', headers: { Authorization: `Bearer ${admin.key}` }, body: '{"value":"made-elsewhere","actions":["*"],"collections":["*"]}' })
     expect(minted.status).toBe(201)
 
-    expect(await reconcileEngineKeys(0)).toEqual({ dropped: 3, failed: 0 })
+    expect(await reconcileEngineKeys(0)).toEqual({ dropped: 3, lost: 0, failed: 0 })
     expect([await search(kept.key), await search(revoked.key), await search(expired.key), await search('made-elsewhere')]).toEqual([200, 401, 401, 401])
-    expect(await reconcileEngineKeys(0)).toEqual({ dropped: 0, failed: 0 })
+    expect(await reconcileEngineKeys(0)).toEqual({ dropped: 0, lost: 0, failed: 0 })
     // The namespace's own key still works.
     expect((await actingAs(alice).get(`/api/projects/${project.uuid}/collections`)).status).toBe(200)
   })
@@ -145,5 +193,109 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
     expect((await actingAs(alice).post(`${url}/archive`)).status).toBe(200)
     expect(await search(key)).toBe(401)
     expect(await listEngineKeys()).toHaveLength(before)
+  })
+
+  it('finishes archiving a project once the engine is back', async () => {
+    const before = (await listEngineKeys()).length
+    const uuid = (await (await actingAs(alice).post('/api/projects', { name: 'Closing in a storm' })).json<any>()).data.uuid
+    const { key } = (await (await actingAs(alice).post(`/api/projects/${uuid}/keys`, { name: 'Last', type: 'admin' })).json<any>()).data
+    configurePoolRuntime({ url: 'http://127.0.0.1:9', adminKey: node.adminKey })
+    try {
+      expect((await actingAs(alice).post(`/api/projects/${uuid}/archive`)).status).toBe(200)
+    }
+    finally {
+      configurePoolRuntime(node)
+    }
+    expect(await search(key)).toBe(404)
+    expect((await reconcileEngineKeys(0)).failed).toBe(0)
+    expect(await search(key)).toBe(401)
+    expect((await provisionPendingNamespaces()).suspended).toBe(1)
+    expect(await listEngineKeys()).toHaveLength(before)
+  })
+
+  it('notices what an engine has lost, and makes what it can again', async () => {
+    const made = await make({ type: 'search' })
+    clearOpsAlerts()
+    // Somebody else's engine, or one restored from an older copy: it knows nothing of ours.
+    const empty = await startEngine()
+    configurePoolRuntime(empty)
+    try {
+      const { lost } = await reconcileEngineKeys(0)
+      expect(lost).toBeGreaterThan(0)
+      await syncPoolUsage()
+      expect(listRecentOpsAlerts().map(alert => alert.subject).join()).toContain('lost')
+      // The dashboard works again at once; the customer's key cannot be remade.
+      expect((await actingAs(alice).get(`/api/projects/${project.uuid}/collections`)).status).toBe(200)
+      expect((await fetch(`${empty.url}/v1/collections`, { headers: { Authorization: `Bearer ${made.key}` } })).status).toBe(401)
+    }
+    finally {
+      await empty.stop()
+      configurePoolRuntime(node)
+    }
+    // Back on the first engine, which refuses the key the other one made: that heals too.
+    expect((await actingAs(alice).get(`/api/projects/${project.uuid}/collections`)).status).toBe(502)
+    await reconcileEngineKeys(0)
+    expect((await actingAs(alice).get(`/api/projects/${project.uuid}/collections`)).status).toBe(200)
+    expect(await search(made.key)).toBe(200)
+  })
+
+  it('bills no search the engine refused', async () => {
+    await syncPoolUsage()
+    const billed = async () => Number((await db.selectFrom('team_billings').select(['monthly_searches']).where('team_id', '=', Number(project.team_id)).executeTakeFirst() as any)?.monthly_searches ?? 0)
+    const before = await billed()
+    const run = (collection: string, body: Record<string, unknown>) => actingAs(alice).post(`/api/projects/${project.uuid}/collections/${collection}/search`, body)
+    expect((await run('missing', { q: 'x' })).status).toBe(404)
+    expect((await run('missing', { q: 'x', api: 'typesense' })).status).toBe(404)
+    expect((await run('orders', { q: 'x', filter: 'nowhere = 1' })).status).toBe(422)
+    await syncPoolUsage()
+    expect(await billed()).toBe(before)
+    expect((await run('orders', { q: 'x', limit: null, typos: null })).status).toBe(200)
+    await syncPoolUsage()
+    expect(await billed()).toBe(before + 1)
+  })
+
+  it('keeps a trace of what somebody did to the search data', async () => {
+    const at = `/api/projects/${project.uuid}/collections`
+    expect((await actingAs(alice).post(at, { name: 'short-lived', fields: ['title'] })).status).toBe(201)
+    expect((await actingAs(alice).put(`${at}/short-lived/synonyms/reds`, { synonyms: ['red', 'crimson'] })).status).toBe(200)
+    expect((await actingAs(alice).get(`${at}/short-lived/export`)).status).toBe(200)
+    expect((await actingAs(alice).delete(`${at}/short-lived`)).status).toBe(200)
+    const rows = await db.selectFrom('activities').where('team_id', '=', Number(project.team_id)).select(['type', 'properties']).orderBy('id', 'desc').limit(4).execute() as Array<{ type: string, properties: string }>
+    expect(rows.map(row => row.type)).toEqual(['collection.deleted', 'collection.exported', 'synonym.saved', 'collection.created'])
+    expect(rows.every(row => JSON.parse(row.properties).collection === 'short-lived')).toBe(true)
+  })
+
+  it('gives a collection made again none of the old one\'s rules', async () => {
+    const at = `/api/projects/${project.uuid}/collections`
+    const makeAgain = () => actingAs(alice).post(at, { name: 'again', fields: ['title'] })
+    await makeAgain()
+    await actingAs(alice).put(`${at}/again/synonyms/old`, { synonyms: ['red', 'crimson'] })
+    // Dropped through the API, which leaves its set of rules behind.
+    const admin = (await make({ type: 'admin' })).key
+    expect(await call(admin, '/v1/collections/again', { method: 'DELETE' })).toBe(200)
+    await makeAgain()
+    expect((await actingAs(alice).put(`${at}/again/synonyms/new`, { synonyms: ['blue', 'azure'] })).status).toBe(200)
+    const listed = (await (await actingAs(alice).get(`${at}/again/synonyms`)).json<any>()).data
+    expect(listed.map((rule: any) => rule.id)).toEqual(['new'])
+  })
+
+  it('keeps both of two first rules saved at once', async () => {
+    const at = `/api/projects/${project.uuid}/collections`
+    await actingAs(alice).post(at, { name: 'busy', fields: ['title'] })
+    const ids = ['a', 'b', 'c', 'd', 'e']
+    await Promise.all(ids.map(id => actingAs(alice).put(`${at}/busy/synonyms/${id}`, { synonyms: [`${id}1`, `${id}2`] })))
+    const listed = (await (await actingAs(alice).get(`${at}/busy/synonyms`)).json<any>()).data
+    expect(listed.map((rule: any) => rule.id).sort()).toEqual(ids)
+  })
+
+  it('says when the engine refuses the app itself', async () => {
+    expect(await poolHealth()).toBe('ok')
+    configurePoolRuntime({ url: node.url, adminKey: 'not-the-root-key' })
+    try {
+      expect(await poolHealth()).toBe('refused')
+    }
+    finally {
+      configurePoolRuntime(node)
+    }
   })
 })
