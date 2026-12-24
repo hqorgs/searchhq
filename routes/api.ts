@@ -48,11 +48,11 @@ route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
   route.post('/{project}/collections', 'Actions/Search/CreateCollectionAction').middleware(teamCan('projects.manage'))
   route.delete('/{project}/collections/{collection}', 'Actions/Search/DeleteCollectionAction').middleware(teamCan('projects.manage'))
   route.get('/{project}/collections/{collection}/documents', 'Actions/Search/ListDocumentsAction').middleware(teamCan('projects.view'))
-  route.post('/{project}/collections/{collection}/documents', 'Actions/Search/UpsertDocumentsAction').middleware(teamCan('projects.manage'))
-  route.get('/{project}/collections/{collection}/export', 'Actions/Search/ExportDocumentsAction').middleware(teamCan('projects.view'))
+  route.post('/{project}/collections/{collection}/documents', 'Actions/Search/UpsertDocumentsAction').middleware(teamCan('projects.manage')).rateLimit(600, 'minute')
+  route.get('/{project}/collections/{collection}/export', 'Actions/Search/ExportDocumentsAction').middleware(teamCan('projects.view')).rateLimit(30, 'minute')
   route.delete('/{project}/collections/{collection}/documents/{doc}', 'Actions/Search/DeleteDocumentAction').middleware(teamCan('projects.manage'))
   // A playground search is billed, so it needs more than read access.
-  route.post('/{project}/collections/{collection}/search', 'Actions/Search/PlaygroundSearchAction').middleware(teamCan('keys.manage'))
+  route.post('/{project}/collections/{collection}/search', 'Actions/Search/PlaygroundSearchAction').middleware(teamCan('keys.manage')).rateLimit(300, 'minute')
   route.get('/{project}/collections/{collection}/synonyms', 'Actions/Search/ListSynonymsAction').middleware(teamCan('projects.view'))
   route.put('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/UpsertSynonymAction').middleware(teamCan('projects.manage'))
   route.delete('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/DeleteSynonymAction').middleware(teamCan('projects.manage'))
@@ -78,13 +78,13 @@ route.group({ prefix: '/clusters', middleware: ['auth', 'team'] }, () => {
 })
 
 // Public per-cluster status endpoint (feeds `/status/{cluster}`).
-route.get('/status/{cluster}', 'Actions/Cluster/ClusterStatusAction')
+route.get('/status/{cluster}', 'Actions/Cluster/ClusterStatusAction').rateLimit(120, 'minute')
 
 // Public instant-search demo endpoint (feeds `/demo`).
-route.get('/demo/search', 'Actions/Demo/DemoSearchAction')
+route.get('/demo/search', 'Actions/Demo/DemoSearchAction').rateLimit(300, 'minute')
 
 // What the search in the marketing header lists.
-route.get('/site-search', 'Actions/Site/SiteSearchAction')
+route.get('/site-search', 'Actions/Site/SiteSearchAction').rateLimit(300, 'minute')
 
 // Public operational health and OpenAPI 3.1 specification.
 route.get('/health', 'Actions/HealthAction')
