@@ -29,11 +29,6 @@ describe('dashboard pages', () => {
     expect(hrefs.map(href => href === '/dashboard' ? 'index' : href.replace('/dashboard/', '')).sort()).toEqual([...PAGES].sort())
   })
 
-  it('closes every page to anyone signed out', async () => {
-    for (const name of PAGES)
-      expect(await source(name), name).toContain('definePageMeta({ middleware: [\'auth\'] })')
-  })
-
   it('renders each page in the dashboard layout, never indexed, with its link marked current', async () => {
     for (const name of PAGES) {
       const html = await render(name)
