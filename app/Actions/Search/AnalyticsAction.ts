@@ -28,7 +28,8 @@ export default new Action({
     const collection = String(request.get('collection') ?? '').trim()
     const days = rangeDays(request.get('days'))
     const traffic = await searchDays(Number(project.id), days)
-    const poolUsage = await getNamespaceUsage(project)
+    // The rest comes from our own database, and is there while the engine is not.
+    const poolUsage = await getNamespaceUsage(project).catch(() => null)
 
     return response.json({
       data: {

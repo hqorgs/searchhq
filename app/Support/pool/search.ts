@@ -1,5 +1,6 @@
 import type { EngineAccess } from './runtime'
 import type { SearchHit, SearchQueryInput, SearchResponse } from './types'
+import { HttpError } from '@stacksjs/error-handling'
 import { engineCount, engineFetch, enginePathPart } from './runtime'
 
 /**
@@ -14,9 +15,27 @@ export async function searchLive(access: EngineAccess, collection: string, query
 
 type Answer = Omit<SearchResponse, 'took_ms'>
 
+/**
+ * The engine refused a search after counting it: it counts one before it
+ * looks at the collection or the query, so its counter includes these.
+ */
+export class RefusedSearch extends HttpError {}
+
+async function search(path: string, init: Parameters<typeof engineFetch>[1]): Promise<Record<string, unknown>> {
+  try {
+    return await engineFetch(path, init)
+  }
+  catch (error) {
+    // A key it refuses (502 here) and a caller going too fast (429) are not counted.
+    if (error instanceof HttpError && error.status >= 400 && error.status < 500 && error.status !== 429)
+      throw new RefusedSearch(error.status, error.message)
+    throw error
+  }
+}
+
 async function searchNative(access: EngineAccess, collection: string, query: SearchQueryInput): Promise<Answer> {
   const vector = query.hybrid ?? query.vector
-  const res = await engineFetch(`/v1/collections/${enginePathPart(collection, 'collection name')}/search`, {
+  const res = await search(`/v1/collections/${enginePathPart(collection, 'collection name')}/search`, {
     method: 'POST',
     ...access,
     body: JSON.stringify({
@@ -33,7 +52,7 @@ async function searchNative(access: EngineAccess, collection: string, query: Sea
     }),
   })
   const hits = (Array.isArray(res.hits) ? res.hits : []) as Array<{ document: Record<string, unknown>, score?: Record<string, number>, hybrid_score?: number, vector_distance?: number }>
-  const idField = hits.length && hits.some(hit => hit.document.id === undefined) ? await idFieldOf(access, collection) : 'id'
+  const idField = hits.length ? await idFieldOf(access, collection) : 'id'
   return {
     found: engineCount(res.found),
     partial: Boolean(res.partial),
@@ -66,7 +85,7 @@ async function searchTypesense(access: EngineAccess, collection: string, query: 
     params.set('sort_by', query.sort)
   if (query.facets?.length)
     params.set('facet_by', query.facets.join(','))
-  const res = await engineFetch(`/collections/${part}/documents/search?${params}`, { method: 'GET', ...access })
+  const res = await search(`/collections/${part}/documents/search?${params}`, { method: 'GET', ...access })
   const hits = (Array.isArray(res.hits) ? res.hits : []) as Array<{ document: Record<string, unknown>, text_match?: number, curated?: boolean }>
   const facets = (Array.isArray(res.facet_counts) ? res.facet_counts : []) as Array<{ field_name: string, counts: Array<{ value: unknown, count: number }> }>
   return {
@@ -83,7 +102,7 @@ async function searchTypesense(access: EngineAccess, collection: string, query: 
 }
 
 /** A collection may keep its documents' ids in another field than `id`. */
-async function idFieldOf(access: EngineAccess, collection: string): Promise<string> {
+export async function idFieldOf(access: EngineAccess, collection: string): Promise<string> {
   const described = await engineFetch(`/v1/collections/${enginePathPart(collection, 'collection name')}`, { method: 'GET', ...access })
   return String(described.id ?? 'id')
 }

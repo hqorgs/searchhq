@@ -32,6 +32,7 @@ export const HEALTH_LABELS: Record<HealthState, string> = {
 const SEARCH_DETAILS: Record<string, { state: HealthState, detail: string }> = {
   ok: { state: 'operational', detail: 'The search engine answers.' },
   in_memory: { state: 'operational', detail: 'Running on the in-memory development engine.' },
+  refused: { state: 'down', detail: 'The search engine does not accept requests from SearchHQ.' },
   not_configured: { state: 'down', detail: 'No search engine is connected yet.' },
   unreachable: { state: 'down', detail: 'The search engine does not answer.' },
 }

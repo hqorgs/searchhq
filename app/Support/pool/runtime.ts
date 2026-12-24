@@ -73,14 +73,25 @@ export async function engineResponse(path: string, { apiKey, namespace, ...init 
   }
   if (res.ok)
     return res
-  const { code, message } = readEngineError(await res.text())
+  const { code, message } = readEngineError(await bodyText(res))
   throw engineError(res.status, message || `The search engine answered ${res.status}.`, code)
+}
+
+/** An answer's text. The time limit covers it too, and can end in the middle. */
+async function bodyText(res: Response): Promise<string> {
+  try {
+    return await res.text()
+  }
+  catch (error) {
+    log.error(`[pool] ${new URL(res.url).pathname} stopped in the middle of its answer`, error)
+    throw new HttpError(502, 'The search engine did not answer. Try again shortly.')
+  }
 }
 
 const UNREADABLE = 'The search engine sent an answer that could not be read.'
 
 async function engineJson(path: string, init: EngineRequest): Promise<unknown> {
-  const text = await (await engineResponse(path, init)).text()
+  const text = await bodyText(await engineResponse(path, init))
   try {
     return text ? JSON.parse(text) : {}
   }
@@ -179,17 +190,25 @@ export function isLivePool(): boolean {
   return mode === 'live'
 }
 
-export type PoolHealth = 'ok' | 'unreachable' | 'not_configured' | 'in_memory'
+export type PoolHealth = 'ok' | 'unreachable' | 'refused' | 'not_configured' | 'in_memory'
 
-/** What `/api/health` says about the pool: asks the node itself, briefly. */
+/**
+ * What `/api/health` says about the pool: asks the node itself, briefly, for
+ * something only the root key may read. An engine that answers everybody but
+ * this app is no use to it. There may be no such namespace, which it says only
+ * to a key it accepts.
+ */
 export async function poolHealth(timeoutMs = 2000): Promise<PoolHealth> {
   const mode = poolMode()
   if (mode !== 'live')
     return mode === 'memory' ? 'in_memory' : 'not_configured'
   try {
-    const res = await fetch(`${getPoolRuntime().url}/health`, { signal: AbortSignal.timeout(timeoutMs) })
+    const { url, adminKey } = getPoolRuntime()
+    const res = await fetch(`${url}/v1/namespaces/default`, { headers: { Authorization: `Bearer ${adminKey}` }, signal: AbortSignal.timeout(timeoutMs) })
     await res.arrayBuffer()
-    return res.ok ? 'ok' : 'unreachable'
+    if (res.status === 401 || res.status === 403)
+      return 'refused'
+    return res.ok || res.status === 404 ? 'ok' : 'unreachable'
   }
   catch {
     return 'unreachable'

@@ -4,7 +4,7 @@ import { HttpError } from '@stacksjs/error-handling'
 import { getMemNamespace, memCollection, memPutDocuments, memSearch } from './memory'
 import { projectEngineKey } from './namespaces'
 import { engineCount, engineFetch, engineList, enginePathPart, engineResponse, isLivePool } from './runtime'
-import { searchLive } from './search'
+import { idFieldOf, RefusedSearch, searchLive } from './search'
 import { safeParseStemLanguage, validateStemLanguage } from './stemming'
 
 /** The engine's rule for collection, alias and rule set names. */
@@ -103,11 +103,14 @@ export async function deleteCollection(project: PoolProject, name: string): Prom
   const { namespace, key } = await projectEngineKey(project)
   if (isLivePool()) {
     const part = enginePathPart(name, 'collection name')
-    const dropped = await engineFetch(`/v1/collections/${part}`, { method: 'DELETE', apiKey: key })
+    const dropped = await ignoreMissing(engineFetch(`/v1/collections/${part}`, { method: 'DELETE', apiKey: key }))
     // Its rules are sets of their own, which a later collection of the same
-    // name would otherwise take over.
+    // name would otherwise take over: they go even when an earlier try, or the
+    // customer's own request, has dropped the collection already.
     for (const kind of RULE_KINDS)
       await ignoreMissing(engineFetch(`/${kind}/${part}`, { method: 'DELETE', apiKey: key }))
+    if (!dropped)
+      throw new HttpError(404, `Collection "${name}" does not exist.`)
     return { dropped: dropped.dropped === true }
   }
   memCollection(namespace, name)
@@ -117,12 +120,20 @@ export async function deleteCollection(project: PoolProject, name: string): Prom
 /** The largest request the engine reads. */
 const MAX_BATCH_BYTES = 32 * 1024 * 1024
 
+/** Giving up on a large batch early would call it failed while the engine stores it. */
+const UPLOAD_TIMEOUT_MS = 60_000
+
 export async function upsertDocuments(project: PoolProject, collection: string, documents: Array<Record<string, unknown>>): Promise<UpsertResult> {
   if (!documents.length)
     return { put: 0, failed: 0, refused: 0, errors: [] }
-  if (documents.some(doc => doc.id === '.' || doc.id === '..'))
-    throw new HttpError(422, 'A document id cannot be "." or "..": no request could address that document.')
   const { namespace, key } = await projectEngineKey(project)
+  // Only the documents that could be affected ask for the collection's id field.
+  const dotted = documents.filter(doc => Object.values(doc).some(value => value === '.' || value === '..'))
+  if (dotted.length) {
+    const idField = isLivePool() ? await idFieldOf({ apiKey: key }, collection) : memCollection(namespace, collection).schema.id ?? 'id'
+    if (dotted.some(doc => doc[idField] === '.' || doc[idField] === '..'))
+      throw new HttpError(422, 'A document id cannot be "." or "..": no request could address that document.')
+  }
   if (!isLivePool())
     return memPutDocuments(namespace, collection, documents)
   const body = `${documents.map(doc => JSON.stringify(doc)).join('\n')}\n`
@@ -133,6 +144,7 @@ export async function upsertDocuments(project: PoolProject, collection: string, 
     apiKey: key,
     headers: { 'Content-Type': 'application/x-ndjson' },
     body,
+    signal: AbortSignal.timeout(UPLOAD_TIMEOUT_MS),
   })
   return {
     put: engineCount(stored.put),
@@ -212,7 +224,14 @@ export function checkSearch(query: SearchQueryInput): void {
 export async function searchCollection(project: PoolProject, collection: string, query: SearchQueryInput): Promise<SearchResponse> {
   checkSearch(query)
   const { namespace, key } = await projectEngineKey(project)
-  return isLivePool() ? await searchLive({ apiKey: key }, collection, query) : memSearch(getMemNamespace(namespace), collection, query)
+  if (isLivePool())
+    return await searchLive({ apiKey: key }, collection, query)
+  try {
+    return memSearch(getMemNamespace(namespace), collection, query)
+  }
+  catch (error) {
+    throw error instanceof HttpError ? new RefusedSearch(error.status, error.message) : error
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -248,17 +267,42 @@ async function listRules<T>(key: string, collection: string, kind: RuleKind): Pr
   return (await ignoreMissing(engineList(`/${kind}/${collection}/items`, { method: 'GET', apiKey: key })) ?? []) as T[]
 }
 
+const turns = new Map<string, Promise<unknown>>()
+
+/**
+ * Run `work` after any other under the same name. A collection's first rule
+ * makes its set, and two at once would each make one, the later without the
+ * other's rule. The dashboard's API is one process, so this is enough.
+ */
+async function inTurn<T>(name: string, work: () => Promise<T>): Promise<T> {
+  const mine = (turns.get(name) ?? Promise.resolve()).then(work, work)
+  turns.set(name, mine)
+  try {
+    return await mine
+  }
+  finally {
+    if (turns.get(name) === mine)
+      turns.delete(name)
+  }
+}
+
 async function putRule(key: string, collection: string, kind: RuleKind, rule: { id: string }): Promise<void> {
   const path = `/${kind}/${collection}/items/${enginePathPart(rule.id, 'rule id')}`
   const put = () => engineFetch(path, { method: 'PUT', apiKey: key, body: JSON.stringify(rule) })
-  const attached = await attachedSets(key, collection, kind)
-  if (await ignoreMissing(put()) === null) {
-    await engineFetch(`/${kind}/${collection}`, { method: 'PUT', apiKey: key, body: JSON.stringify({ items: [] }) })
-    await put()
-  }
-  // Beside any set the customer attached through the API, never instead of it.
-  if (!attached.includes(collection))
-    await engineFetch(`/collections/${collection}`, { method: 'PATCH', apiKey: key, body: JSON.stringify({ [kind]: [...attached, collection] }) })
+  if ((await attachedSets(key, collection, kind)).includes(collection) && await ignoreMissing(put()) !== null)
+    return
+  await inTurn(`${key}/${kind}/${collection}`, async () => {
+    // Asked again: the one before may have made the set.
+    const attached = await attachedSets(key, collection, kind)
+    if (attached.includes(collection) && await ignoreMissing(put()) !== null)
+      return
+    // A set the collection does not use is left from an earlier one of this
+    // name, dropped through the API. It starts over, rather than come back.
+    await engineFetch(`/${kind}/${collection}`, { method: 'PUT', apiKey: key, body: JSON.stringify({ items: [rule] }) })
+    // Beside any set the customer attached through the API, never instead of it.
+    if (!attached.includes(collection))
+      await engineFetch(`/collections/${collection}`, { method: 'PATCH', apiKey: key, body: JSON.stringify({ [kind]: [...attached, collection] }) })
+  })
 }
 
 async function deleteRule(key: string, collection: string, kind: RuleKind, id: string): Promise<void> {

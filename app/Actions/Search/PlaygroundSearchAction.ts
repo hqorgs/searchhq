@@ -7,7 +7,7 @@ import { recordSearchUsage, releaseSearchUsage } from '../../Billing/billing'
 import { notePlaygroundSearch } from '../../Billing/usage-sync'
 import SearchQueryLog from '../../Models/SearchQueryLog'
 import { findTeamProject } from '../../Support/projects'
-import { checkSearch, searchCollection } from '../../Support/zigSearchPool'
+import { checkSearch, RefusedSearch, searchCollection } from '../../Support/zigSearchPool'
 
 export default new Action({
   name: 'PlaygroundSearchAction',
@@ -26,12 +26,13 @@ export default new Action({
     const filter = request.get('filter') ? String(request.get('filter')) : undefined
     const sort = request.get('sort') ? String(request.get('sort')) : undefined
     const facets = Array.isArray(request.get('facets')) ? request.get('facets').map(String) : undefined
-    const rawLimit = request.get('limit') !== undefined ? Number(request.get('limit')) : 20
-    const rawOffset = request.get('offset') !== undefined ? Number(request.get('offset')) : 0
-    const rawTypos = request.get('typos') !== undefined ? Number(request.get('typos')) : undefined
+    // JSON's null means the same as leaving the field out.
+    const rawLimit = Number(request.get('limit') ?? 20)
+    const rawOffset = Number(request.get('offset') ?? 0)
+    const rawTypos = Number(request.get('typos') ?? Number.NaN)
     const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, Math.floor(rawLimit))) : 20
     const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.floor(rawOffset)) : 0
-    const typos = rawTypos !== undefined && Number.isFinite(rawTypos) ? Math.max(0, Math.min(2, Math.floor(rawTypos))) : undefined
+    const typos = Number.isFinite(rawTypos) ? Math.max(0, Math.min(2, Math.floor(rawTypos))) : undefined
     const vector = request.get('vector') && typeof request.get('vector') === 'object' ? request.get('vector') : undefined
     const hybrid = request.get('hybrid') && typeof request.get('hybrid') === 'object' ? request.get('hybrid') : undefined
 
@@ -52,6 +53,9 @@ export default new Action({
     }
     catch (error) {
       await releaseSearchUsage(teamId, 1)
+      // Counted by the engine all the same: the usage sync must not bill it either.
+      if (error instanceof RefusedSearch)
+        await notePlaygroundSearch(Number(project.id), 1)
       throw error
     }
     // The engine counts it too; the usage sync must not bill it again.
