@@ -1,0 +1,73 @@
+name: Engine
+
+# The search engine as production runs it (scripts/pool/deploy.ts installs it):
+# the zig-search commit ci.yml tests against, built and started once on the kind
+# of machine that will run it.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/ci.yml
+      - .github/workflows/engine.yml
+
+  # An artifact is kept for 90 days; this makes it again.
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build for Linux arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # One pin for the tests and for production.
+      - name: Read the pinned commit
+        id: pin
+        run: |
+          ref=$(sed -nE 's/^ *ZIG_SEARCH_REF: *([0-9a-f]{40}) *$/\1/p' .github/workflows/ci.yml)
+          zig=$(sed -nE 's/^ *ZIG_SEARCH_ZIG: *([0-9.]+) *$/\1/p' .github/workflows/ci.yml)
+          test -n "$ref" && test -n "$zig"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "zig=$zig" >> "$GITHUB_OUTPUT"
+
+      - name: Setup Zig
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
+        with:
+          version: ${{ steps.pin.outputs.zig }}
+
+      - name: Build the engine
+        env:
+          REF: ${{ steps.pin.outputs.ref }}
+        run: |
+          git init -q "$RUNNER_TEMP/zig-search"
+          cd "$RUNNER_TEMP/zig-search"
+          git fetch -q --depth 1 https://github.com/zig-utils/zig-search.git "$REF"
+          git checkout -q FETCH_HEAD
+          # Static, and for any 64-bit ARM processor rather than the runner's own.
+          zig build -Doptimize=fast -Dtarget=aarch64-linux-musl -j2
+
+      - name: Start it once
+        run: |
+          ZIG_SEARCH_ADMIN_KEY=ci-root-key "$RUNNER_TEMP/zig-search/zig-out/bin/zig-search" serve "$RUNNER_TEMP/search" --port 8118 &
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8118/health
+          kill $!
+
+      - name: Keep the engine
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: zig-search-${{ steps.pin.outputs.ref }}-linux-arm64
+          path: ${{ runner.temp }}/zig-search/zig-out/bin/zig-search
+          retention-days: 90
+          if-no-files-found: error
