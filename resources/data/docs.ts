@@ -1,9 +1,24 @@
+import { connectGuide, dashboardGuides, searchGuides } from './docsGuides'
+import { ENGINE_COMMIT, ENGINE_ZIG } from './quickstart'
+
+/** The groups the docs are listed in, in this order. */
+export const docCategories = ['Getting Started', 'APIs', 'Engine', 'Dashboard', 'Cloud & HA', 'SDKs'] as const
+
+export interface DocSection {
+  heading: string
+  /** Text with `code` and [links](/docs) in it, as a table's cells have. */
+  body: string
+  table?: { columns: string[], rows: string[][] }
+  codeLabel?: string
+  code?: string
+}
+
 export interface DocPage {
   slug: string
   title: string
-  category: 'Getting Started' | 'APIs' | 'Engine' | 'Cloud & HA' | 'SDKs'
+  category: typeof docCategories[number]
   summary: string
-  sections: Array<{ heading: string, body: string, codeLabel?: string, code?: string }>
+  sections: DocSection[]
 }
 
 /**
@@ -76,19 +91,32 @@ ZIG_SEARCH_ADMIN_KEY=local-root-key ./zig-out/bin/zig-search serve ./data --port
       },
       {
         heading: 'Use zig-search in GitHub Actions',
-        body: 'Build a pinned commit in the job, cache the binary under that commit, and start it in the background before the tests.',
+        body: 'Build a pinned commit in the job, cache the binary under that commit, and start it in the background. The last step waits until it answers. Name a newer commit when you want one, with the Zig version its `build.zig.zon` asks for.',
         codeLabel: '.github/workflows/ci.yml',
-        code: `- uses: mlugg/setup-zig@v2
-  with:
-    version: 0.17.1
-- run: |
-    git clone https://github.com/zig-utils/zig-search ../zig-search
-    cd ../zig-search
-    git checkout $ZIG_SEARCH_REF
-    zig build -Doptimize=fast
-- run: ../zig-search/zig-out/bin/zig-search serve /tmp/search --port 8108 &
-  env:
-    ZIG_SEARCH_ADMIN_KEY: ci-root-key`,
+        code: `env:
+  ZIG_SEARCH_REF: ${ENGINE_COMMIT}
+
+steps:
+  - id: engine
+    uses: actions/cache@v6
+    with:
+      path: ~/zig-search/zig-out/bin
+      key: zig-search-\${{ runner.os }}-\${{ env.ZIG_SEARCH_REF }}
+  - if: steps.engine.outputs.cache-hit != 'true'
+    uses: mlugg/setup-zig@v2
+    with:
+      version: ${ENGINE_ZIG}
+  - if: steps.engine.outputs.cache-hit != 'true'
+    run: |
+      git clone https://github.com/zig-utils/zig-search ~/zig-search
+      cd ~/zig-search
+      git checkout "$ZIG_SEARCH_REF"
+      zig build -Doptimize=fast -Dcpu=x86_64_v2
+  - env:
+      ZIG_SEARCH_ADMIN_KEY: ci-root-key
+    run: |
+      ~/zig-search/zig-out/bin/zig-search serve /tmp/search --port 8108 &
+      curl -fs --retry 50 --retry-delay 1 --retry-connrefused http://127.0.0.1:8108/health`,
       },
     ],
   },
@@ -96,7 +124,7 @@ ZIG_SEARCH_ADMIN_KEY=local-root-key ./zig-out/bin/zig-search serve ./data --port
     slug: 'native-api',
     title: 'Native HTTP API',
     category: 'APIs',
-    summary: 'Complete reference for zig-search v1 collections, documents, search, aliases, snapshots and namespaces.',
+    summary: 'Switch to a new release of your data in one step, and take snapshots of a node you run.',
     sections: [
       {
         heading: 'Collections and atomic alias swaps',
@@ -126,7 +154,7 @@ Authorization: Bearer $ZIG_SEARCH_ADMIN_KEY
     sections: [
       {
         heading: 'Drop-in client configuration',
-        body: 'zig-search implements Typesense collections (including stem and locale field flags), JSONL import, search, multi_search, aliases, API keys, HMAC scoped keys, synonyms, curation overrides and search presets.',
+        body: 'zig-search implements Typesense collections (including stem and locale field flags), JSONL import, search, multi_search, aliases, API keys, HMAC scoped keys, synonym sets, curation sets and search presets. The admin key belongs on your server; give a browser the search-only key.',
         codeLabel: 'TypeScript · Typesense SDK',
         code: `const client = new Typesense.Client({
   nodes: [{ host: 'pool.searchhq.org', port: 443, protocol: 'https' }],
@@ -158,6 +186,7 @@ await client.index('articles').updateLocalizedAttributes([
       },
     ],
   },
+  ...searchGuides,
   {
     slug: 'stemming-and-analysis',
     title: 'Stemming and text analysis',
@@ -228,50 +257,11 @@ Authorization: Bearer $SEARCHHQ_SEARCH_KEY
       },
     ],
   },
-  {
-    slug: 'raft-and-clustering',
-    title: 'Multi-writer Raft consensus and HA',
-    category: 'Cloud & HA',
-    summary: 'Run 3- or 5-node multi-AZ Raft clusters with automatic leader election, follower write forwarding and CRC32 durable logs.',
-    sections: [
-      {
-        heading: 'Starting a 3-node Raft quorum',
-        body: 'Pass `--raft-node-id` and `--raft-peers` on each voting node over your private VPC network. Every voter persists term, vote and replicated log entries atomically to a CRC32-verified `raft.bin` file. Public reverse proxies (`rpx` and `caddy`) block `/v1/raft/*` outside the private CIDR.',
-        codeLabel: 'Node 1 of 3',
-        code: `ZIG_SEARCH_ADMIN_KEY=$ZIG_SEARCH_ADMIN_KEY zig-search serve /mnt/zig-search-data \\
-  --host 0.0.0.0 --port 8108 \\
-  --raft-node-id 1 \\
-  --raft-peers 1=http://10.42.0.10:8108,2=http://10.42.0.11:8108,3=http://10.42.0.12:8108`,
-      },
-      {
-        heading: 'Inspecting Raft status and follower write forwarding',
-        body: 'Query `GET /v1/raft/status` over the private VPC to inspect current term, role, commit index and quorum state. Writes sent to a follower return `409` with `leader_url` or forward transparently to the leader.',
-        codeLabel: 'Private VPC health check',
-        code: `GET /v1/raft/status
-Authorization: Bearer $ZIG_SEARCH_ADMIN_KEY`,
-      },
-    ],
-  },
-  {
-    slug: 'byoc-cloud-provisioning',
-    title: 'Dedicated clusters in your own cloud',
-    category: 'Cloud & HA',
-    summary: 'What a cluster plan for AWS, Hetzner, Google Cloud or DigitalOcean contains, and how to run it.',
-    sections: [
-      {
-        heading: 'SearchHQ plans, you run',
-        body: 'Create a cluster in the dashboard to get its plan: the machines and disks for the size and region you chose, the steps to set them up, and an IAM policy with only the permissions those steps need. SearchHQ does not create or change machines in your account, and never asks for your cloud credentials. Dedicated clusters need a paid plan.',
-      },
-      {
-        heading: 'The settings a plan uses',
-        body: 'Each plan sets `vm.max_map_count=262144`, `vm.swappiness=1`, BBR TCP congestion control, `THP=madvise`, XFS `noatime` formatting with `none` I/O scheduler and 64 KB read-ahead, hardened systemd (`MemorySwapMax=0`, `OOMScoreAdjust=-500`, `LimitNOFILE=262144`), HTTP/3 + Zstd TLS termination, a default-deny host firewall and snapshots to object storage at idle I/O priority.',
-      },
-    ],
-  },
+  ...dashboardGuides,
   {
     slug: 'audit-log',
     title: 'Audit log export and webhooks',
-    category: 'Cloud & HA',
+    category: 'Dashboard',
     summary: 'Download who changed what in your team as CSV, or have every new entry posted to your own systems.',
     sections: [
       {
@@ -318,6 +308,54 @@ export function isFromSearchHQ(rawBody: string, signature: string, secret: strin
     ],
   },
   {
+    slug: 'raft-and-clustering',
+    title: 'Clusters with Raft (experimental)',
+    category: 'Cloud & HA',
+    summary: 'Run three or five zig-search nodes that keep the same data and choose a leader by themselves.',
+    sections: [
+      {
+        heading: 'What to know first',
+        body: 'Clustering is new in zig-search and still an experiment. It is tested with three nodes on one machine, not yet over separate machines, slow networks or power cuts. Do not put data in a cluster that you could not load again. A single node with snapshots does not have these limits.',
+      },
+      {
+        heading: 'Start three nodes',
+        body: 'Give every node an empty data directory, the same version, the same admin key and the same `--raft-peers`, and a `--raft-node-id` of its own. The nodes send each other the admin key and all documents over plain HTTP, so keep them on a private network and close `/v1/raft/` to the outside at your proxy. Each node keeps its vote and its log in the data directory, in `raft.meta`, `raft-<number>.log` and `raft.applied`. Never empty the directory of a node that is still in the list.',
+        codeLabel: 'Shell · Node 1 of 3',
+        code: `ZIG_SEARCH_ADMIN_KEY=$ZIG_SEARCH_ADMIN_KEY zig-search serve /mnt/zig-search-data \\
+  --host 0.0.0.0 --port 8108 \\
+  --raft-node-id 1 \\
+  --raft-peers 1=http://10.42.0.10:8108,2=http://10.42.0.11:8108,3=http://10.42.0.12:8108`,
+      },
+      {
+        heading: 'Writing to a cluster',
+        body: 'Write with the native API, to any node: a follower passes the write on to the leader. The answer comes once most nodes have it on disk. One write can be 32 MB less 64 KB at most. `503` with `no_leader` means nothing was written, and `503` with `unconfirmed` that it may have been; sending the same documents again is safe in both cases. The Typesense and Meilisearch APIs can search a cluster but not write to it: a write answers `501`.',
+      },
+      {
+        heading: 'See how it is doing',
+        body: 'Every node says who leads, the current term and how far it has come. A node that cannot keep up answers `/ready` with `503`. Followers answer searches a moment behind the leader.',
+        codeLabel: 'On the private network',
+        code: `GET /v1/raft/status
+Authorization: Bearer $ZIG_SEARCH_ADMIN_KEY`,
+      },
+    ],
+  },
+  {
+    slug: 'byoc-cloud-provisioning',
+    title: 'Dedicated clusters in your own cloud',
+    category: 'Cloud & HA',
+    summary: 'What a cluster plan for AWS, Hetzner, Google Cloud or DigitalOcean contains, and how to run it.',
+    sections: [
+      {
+        heading: 'SearchHQ plans, you run',
+        body: 'Create a cluster in the dashboard to get its plan: the machines and disks for the size and region you chose, the steps to set them up, and an IAM policy with only the permissions those steps need. SearchHQ does not create or change machines in your account, and never asks for your cloud credentials. Dedicated clusters need a paid plan.',
+      },
+      {
+        heading: 'The settings a plan uses',
+        body: 'Each plan sets `vm.max_map_count=262144`, `vm.swappiness=1`, BBR TCP congestion control, `THP=madvise`, XFS `noatime` formatting with `none` I/O scheduler and 64 KB read-ahead, hardened systemd (`MemorySwapMax=0`, `OOMScoreAdjust=-500`, `LimitNOFILE=262144`), HTTP/3 + Zstd TLS termination, a default-deny host firewall and snapshots to object storage at idle I/O priority.',
+      },
+    ],
+  },
+  {
     slug: 'embedded-bun-ffi',
     title: 'Embedded mode (Bun FFI and Stacks)',
     category: 'SDKs',
@@ -335,6 +373,7 @@ const { hits } = await search.search('posts', { q: 'zero server' })`,
       },
     ],
   },
+  connectGuide,
   {
     slug: 'web-component',
     title: 'Embeddable Web Components (searchhq-elements)',
@@ -358,7 +397,7 @@ const { hits } = await search.search('posts', { q: 'zero server' })`,
       },
       {
         heading: 'Filter results and let visitors narrow them',
-        body: '`filter` applies to every search, written the way the chosen protocol writes filters: `category = shoes` for native and Meilisearch, `category:=shoes` for Typesense. `facets` lists the columns visitors can narrow by. After a search, the most common values of each appear with their counts, and choosing one narrows the results. Values of different columns must all match.',
+        body: '`filter` applies to every search, written the way the chosen protocol writes filters: `category = shoes` for native and Meilisearch, `category:=shoes` for Typesense. `facets` lists the columns visitors can narrow by. After a search, the most common values of each appear with their counts, and choosing one narrows the results. Several values of one column show results with any of them; values of different columns must all match. Each column a visitor narrows by takes one more search, which counts its other values. `limit` sets how many results are shown, and `results-href` is the address of your own search page, linked as "See all results" when there are more.',
         codeLabel: 'HTML · Filters and facets',
         code: `<searchhq-search-box
   endpoint="https://pool.searchhq.org"
@@ -367,6 +406,8 @@ const { hits } = await search.search('posts', { q: 'zero server' })`,
   api-key="searchhq_pk_your_search_only_key"
   filter="in_stock = true AND price < 200"
   facets="category,brand"
+  limit="8"
+  results-href="/search"
 ></searchhq-search-box>`,
       },
       {
@@ -385,7 +426,7 @@ export function scopedKey(searchKey: string, filter: string): string {
       },
       {
         heading: 'Handle selection events',
-        body: 'Both <searchhq-search> and <searchhq-search-box> emit composed searchhq:select, searchhq:results and searchhq:error custom events, support Native, Typesense and Meilisearch protocols, and auto-sync with host dark mode.',
+        body: 'Both <searchhq-search> and <searchhq-search-box> emit composed searchhq:select, searchhq:results and searchhq:error custom events, support Native, Typesense and Meilisearch protocols, and auto-sync with host dark mode. A failed search also writes the reason, and what to check, to the browser console. `typos` (0 to 2) works with the native and Typesense protocols; with Meilisearch it is a setting of the index.',
         codeLabel: 'TypeScript · Custom Events + Theming',
         code: `const palette = document.querySelector('searchhq-search')
 palette?.addEventListener('searchhq:select', (event) => {

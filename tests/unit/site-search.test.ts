@@ -8,7 +8,8 @@ describe('the search over the docs', () => {
   it('finds words that are only in the text or the code, and opens that section', () => {
     expect(find('X-Signature').map(item => item.href)).toContain('/docs/audit-log#check-the-signature')
     expect(find('cors-origins')[0]!.href).toBe('/docs/pantry-and-cli#let-browsers-search-it')
-    expect(find('scoped key visitor')[0]!.href).toBe('/docs/web-component#limit-what-each-visitor-can-find')
+    expect(find('scoped key visitor').map(item => item.href)).toContain('/docs/web-component#limit-what-each-visitor-can-find')
+    expect(find('Retry-After')[0]!.href).toBe('/docs/limits-and-errors#errors')
   })
 
   it('puts a name that matches before a text that does', () => {

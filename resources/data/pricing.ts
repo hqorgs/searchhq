@@ -53,6 +53,7 @@ export const catalog: PricingCatalog = {
     comingSoon: tier.comingSoon,
     monthlyCents: tier.monthlyCents,
     includedSearches: tier.includedSearches,
+    maxProjects: tier.maxProjects,
     maxDocuments: tier.maxDocuments,
     maxCollections: tier.maxCollections,
     searchesPerSecond: tier.searchesPerSecond,
@@ -98,7 +99,7 @@ export const FEATURE_COPY: Record<PlanFeature, string> = {
   audit_log: 'Team audit log',
   byoc_clusters: 'Dedicated clusters in your own AWS, Hetzner, Google Cloud or DigitalOcean account',
   spend_caps: 'A monthly spend cap, with alerts as you near it',
-  raft_quorum: 'Multi-writer Raft clusters across zones',
+  raft_quorum: 'Multi-writer Raft clusters across zones (experimental)',
   priority_support: 'Priority support',
 }
 
@@ -123,7 +124,7 @@ function summaryFor(tier: PricingTier): string {
   if (tier.features.includes('priority_support'))
     return 'High-volume search with the largest allowance and priority support.'
   if (tier.features.includes('raft_quorum'))
-    return 'More searches and documents, and multi-writer Raft clusters.'
+    return 'More searches, documents and projects.'
   return 'Pay for what you search past the allowance, and run dedicated clusters in your own cloud.'
 }
 
@@ -143,8 +144,9 @@ export const planCards: PlanCard[] = catalog.tiers.map((tier, index) => {
     limits: [
       { label: 'Searches a month', value: count(tier.includedSearches) },
       { label: 'Past the allowance', value: tier.allowOverage ? `${rate(tier.overageCentsPer100k)} per 100k` : 'Never billed' },
-      { label: 'Documents', value: count(tier.maxDocuments) },
-      { label: 'Collections', value: count(tier.maxCollections) },
+      { label: 'Projects', value: count(tier.maxProjects) },
+      { label: 'Documents a project', value: count(tier.maxDocuments) },
+      { label: 'Collections a project', value: count(tier.maxCollections) },
       { label: 'Searches a second', value: count(tier.searchesPerSecond) },
     ],
     everythingIn: previous?.name ?? null,
@@ -189,7 +191,7 @@ export interface PricingQuestion {
 export const pricingQuestions: PricingQuestion[] = [
   {
     question: 'What does the Free plan include?',
-    answer: `${count(free.includedSearches)} searches a month, ${count(free.maxDocuments)} documents in up to ${count(free.maxCollections)} collections, and ${count(free.searchesPerSecond)} searches a second on the shared pool, with every API. No credit card, and it never bills you. The engine holds you to the documents, collections and searches a second. We email your team at 80% and 100% of the month's searches; past that, searching in the dashboard stops until the month resets, and your API searches keep working.`,
+    answer: `${count(free.includedSearches)} searches a month and up to ${count(free.maxProjects)} projects on the shared pool. Each project has room for ${count(free.maxDocuments)} documents in ${count(free.maxCollections)} collections, and ${count(free.searchesPerSecond)} searches a second, with every API. No credit card, and it never bills you. The engine holds you to the documents, collections and searches a second. We email your team at 80% and 100% of the month's searches; past that, searching in the dashboard stops until the month resets, and your API searches keep working.`,
   },
   {
     question: 'What happens when a paid plan goes past its searches?',
@@ -197,7 +199,7 @@ export const pricingQuestions: PricingQuestion[] = [
   },
   {
     question: 'How are dedicated clusters billed?',
-    answer: `They run in your own AWS, Hetzner, Google Cloud or DigitalOcean account and need ${clusterTier.name} or higher (${raftTier.name} for a multi-writer Raft quorum). Today SearchHQ plans the cluster, down to the machines, commands and permissions, and you run the plan. SearchHQ bills a fee per node for each hour it runs, from ${rate(cheapestNode.hourlyCents)} an hour for the smallest size. Your provider bills you for the servers directly, with no SearchHQ markup, so your cloud credits and discounts apply.`,
+    answer: `They run in your own AWS, Hetzner, Google Cloud or DigitalOcean account and need ${clusterTier.name} or higher (${raftTier.name} for an experimental Raft cluster). Today SearchHQ plans the cluster, down to the machines, commands and permissions, and you run the plan. SearchHQ bills a fee per node for each hour it runs, from ${rate(cheapestNode.hourlyCents)} an hour for the smallest size. Your provider bills you for the servers directly, with no SearchHQ markup, so your cloud credits and discounts apply.`,
   },
   {
     question: 'When can I buy a paid plan?',

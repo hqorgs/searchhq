@@ -730,7 +730,7 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
       <text x="304" y="50" fill="var(--shq-color-accent-soft-ink)" font-size="10.5" font-weight="700" ${MONO}>TYPESENSE ADAPTER</text>
       <text x="304" y="78" fill="var(--shq-color-fg)" font-size="11" ${MONO}>/collections · /import</text>
       <text x="304" y="100" fill="var(--shq-color-fg)" font-size="11" ${MONO}>/documents/search · /multi_search</text>
-      <text x="304" y="122" fill="var(--shq-color-fg)" font-size="11" ${MONO}>/aliases · /synonyms · /overrides</text>
+      <text x="304" y="122" fill="var(--shq-color-fg)" font-size="11" ${MONO}>/aliases · /synonym_sets</text>
       <text x="304" y="148" fill="var(--shq-color-accent-soft-ink)" font-size="10" ${SANS}>Verified by Stacks driver contract suite</text>
 
       <path d="M542 100 L590 100" ${LINE}/>
@@ -917,8 +917,8 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
   'api-keys': {
     eyebrow: 'API keys',
     title: 'Least-privilege keys for browsers, servers, and tenant tokens',
-    caption: 'Every key is hashed before storage, limited to chosen actions and collections, and rotated with an overlap you choose.',
-    ariaLabel: 'Diagram showing admin, search-only, and scoped API keys with SHA-256 hash storage, overlap rotation, and audit logging',
+    caption: 'Every key is shown once, limited to chosen actions and collections, and rotated with an overlap you choose. SearchHQ keeps its hash and a hint; the search engine keeps the key itself, to check the scoped keys signed with it.',
+    ariaLabel: 'Diagram showing admin, search-only, and scoped API keys that are shown once, rotated with an overlap and recorded in an audit log',
     viewBox: '0 0 820 210',
     svgInner: `
       ${[
@@ -941,16 +941,16 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
       <path d="M550 105 L592 105" ${LINE}/>
 
       <rect x="592" y="34" width="212" height="142" rx="12" ${ACCENT_BOX}/>
-      <text x="608" y="60" fill="var(--shq-color-accent-soft-ink)" font-size="10.5" font-weight="700" ${MONO}>HASH-ONLY + AUDIT</text>
-      <text x="608" y="92" fill="var(--shq-color-fg)" font-size="11.5" font-weight="600" ${SANS}>Shown once on create</text>
+      <text x="608" y="60" fill="var(--shq-color-accent-soft-ink)" font-size="10.5" font-weight="700" ${MONO}>SHOWN ONCE + AUDIT</text>
+      <text x="608" y="92" fill="var(--shq-color-fg)" font-size="11.5" font-weight="600" ${SANS}>Full key only on create</text>
       <text x="608" y="114" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>Optional expiry</text>
       <text x="608" y="134" fill="var(--shq-color-fg-muted)" font-size="10.5" ${SANS}>Append-only audit trail</text>
     `,
   },
 
   'replicas-and-failover': {
-    eyebrow: 'Multi-writer Raft quorum + segment shipping',
-    title: 'Multi-AZ Raft consensus with automatic failover and follower write forwarding',
+    eyebrow: 'Segment shipping, and Raft (experimental)',
+    title: 'An experimental Raft cluster across three zones',
     caption: 'Every Raft voter serves search reads locally, forwards writes to the leader, and persists CRC32-verified log entries over the private VPC. Single-writer read-replica mode is also available.',
     ariaLabel: 'Diagram showing a three-node multi-AZ Raft consensus cluster with leader election, private VPC AppendEntries replication, follower write forwarding, and CRC32 durable log persistence',
     viewBox: '0 0 820 220',
@@ -1021,7 +1021,7 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
   analytics: {
     eyebrow: 'Engine-native query & latency telemetry',
     title: 'Spot top queries, zero-result gaps, and latency trends live',
-    caption: 'The engine maintains lightweight per-project counters that feed your dashboard with top searches, no-hit queries to fix with synonyms, and quota visibility.',
+    caption: 'The engine counts the searches of each project. The dashboard adds the queries you run in its playground: the most frequent ones, the ones that found nothing, and how long they took.',
     ariaLabel: 'Diagram showing search analytics dashboard panels for top queries, zero-result gaps, and latency trendline',
     viewBox: '0 0 820 210',
     svgInner: `

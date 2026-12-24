@@ -34,7 +34,7 @@ const apis = [
     href: '/features/typesense-api',
     tag: 'Drop-in SDK',
     title: 'Typesense-compatible',
-    body: 'Collections, JSONL import, stemming (stem + locale), search, multi_search, aliases, HMAC scoped keys, synonyms, curation overrides and presets.',
+    body: 'Collections, JSONL import, stemming (stem + locale), search, multi_search, aliases, HMAC scoped keys, synonym sets, curation sets and presets.',
   },
   {
     href: '/features/meilisearch-api',
@@ -116,8 +116,8 @@ const homeFaqs = [
     a: 'A dedicated cluster runs in your own cloud account, so its servers and data stay yours and keep running. On the shared pool you move to the Free plan at the end of the month; if you hold more than it allows, export your documents first. zig-search is MIT open source, so you can always run it yourself.',
   },
   {
-    q: 'Does SearchHQ support stemming and multi-writer high availability?',
-    a: 'Yes. zig-search ships zero-allocation stemming for English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch, plus 3-node and 5-node multi-AZ Raft consensus with automatic leader election and follower write forwarding.',
+    q: 'Does SearchHQ support stemming and replicas?',
+    a: 'Yes. zig-search ships zero-allocation stemming for English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch, and read replicas that receive finished index segments. Raft clusters of three or five nodes are experimental, and not yet for data you cannot rebuild.',
   },
 ]
 
@@ -305,14 +305,14 @@ const structuredData = [
       </div>
     </a>
 
-    <!-- Card 6: Multi-writer Raft Consensus -->
+    <!-- Card 6: Replicas, and experimental Raft clusters -->
     <a href="/features/replicas-and-failover" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
       <div>
         <div class="flex gap-3 items-center">
           <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-copy-01"></span></span>
-          <h3 class="font-semibold text-base text-fg">Multi-writer Raft consensus quorum</h3>
+          <h3 class="font-semibold text-base text-fg">Raft clusters (experimental)</h3>
         </div>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Three- or five-node multi-AZ Raft clusters with automatic leader election, follower write forwarding, CRC32 durable logs and private VPC /v1/raft/* isolation.</p>
+        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Three or five nodes across zones that elect a leader and forward writes to it. To try, not yet for data you cannot rebuild. Read replicas are ready today.</p>
       </div>
       <div class="flex flex-col gap-2 mt-5 p-2.5 font-mono bg-surface border border-line rounded-control">
         <div class="grid gap-1.5 grid-cols-3 text-[9.5px]">
@@ -402,8 +402,9 @@ const structuredData = [
 
     <p class="mt-6 text-fg-muted text-sm">
       Evaluating engines? Read the technical comparisons with
-      <a href="/compare/typesense" class="font-medium text-link hover:text-link-hover">Typesense</a> and
-      <a href="/compare/meilisearch" class="font-medium text-link hover:text-link-hover">Meilisearch</a>,
+      <a href="/compare/typesense" class="font-medium text-link hover:text-link-hover">Typesense</a>,
+      <a href="/compare/meilisearch" class="font-medium text-link hover:text-link-hover">Meilisearch</a> and
+      <a href="/compare/algolia" class="font-medium text-link hover:text-link-hover">Algolia</a>,
       review our <a href="/benchmarks" class="font-medium text-link hover:text-link-hover">reproducible benchmarks</a>, or follow the
       <a href="/migrate" class="font-medium text-link hover:text-link-hover">migration guides</a>.
     </p>

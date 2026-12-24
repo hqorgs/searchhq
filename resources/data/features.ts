@@ -188,9 +188,8 @@ export const features: Feature[] = [
       'Saved search presets, so clients send a name instead of a long parameter list.',
     ],
     how: [
-      'Synonyms are part of text analysis, applied when the query is read.',
-      'Curation and presets follow the Typesense API, and are stored with the collection.',
-      'A collection made through the native API with vectors or stemming cannot take rules yet: the engine would rebuild it without them.',
+      'Synonyms are applied when the query is read, so a new one needs no reindexing.',
+      'Synonyms and curation follow the sets of Typesense 30: each set has a name, and a collection says which sets it uses.',
     ],
     example: { label: TYPESENSE, code: 'PUT /synonym_sets/shoes\n{ "items": [{ "id": "sneakers", "synonyms": ["sneakers", "trainers", "running shoes"] }] }\n\nPATCH /collections/products\n{ "synonym_sets": ["shoes"] }' },
   },
@@ -520,7 +519,7 @@ export const features: Feature[] = [
       'Typesense scoped search keys and Meilisearch tenant tokens for per-user restrictions.',
     ],
     how: [
-      'Only a hash of each key is stored; the key itself is shown once.',
+      'The full key is shown once. SearchHQ\'s own database keeps a one-way hash and a short hint; the search engine keeps a copy of the key, because scoped keys and tenant tokens are signed with it.',
       'Every key change is recorded in your team\'s audit log.',
       'Searches a second are limited per project, across all of its keys.',
     ],
@@ -530,8 +529,8 @@ export const features: Feature[] = [
     family: 'platform',
     icon: 'i-hugeicons-copy-01',
     name: 'Raft consensus, replicas and failover',
-    tagline: 'Multi-writer Raft quorum clusters or segment-shipping read replicas across availability zones.',
-    body: 'Run a three- or five-node Raft quorum across availability zones where every node serves reads and forwards writes to the elected leader, or run a single writer with immutable segment-shipping read replicas.',
+    tagline: 'Read replicas across availability zones, and experimental multi-writer Raft clusters.',
+    body: 'Run a single writer with read replicas that receive finished index segments. A three- or five-node Raft quorum, where every node serves reads and forwards writes to the elected leader, is there to try: it is experimental, and not yet for data you cannot rebuild.',
     points: [
       'Multi-writer Raft consensus with automatic leader election, log replication and transparent follower write forwarding.',
       'Crash-safe CRC32 persisted Raft state and private VPC isolation for /v1/raft/* endpoints.',
@@ -542,7 +541,7 @@ export const features: Feature[] = [
       'Any follower that receives a write transparently forwards or redirects to the active leader, and if the leader is lost, a remaining voter with an up-to-date log wins election automatically.',
       'In single-writer mode, replicas pull finished immutable segments over the private VPC.',
     ],
-    availability: { ready: true, text: 'Available now in open-source zig-search, on your own machines.' },
+    availability: { ready: true, text: 'Read replicas are available now in open-source zig-search, on your own machines. Raft clusters are experimental.' },
     example: { label: 'Native API (private VPC)', code: 'GET /v1/raft/status\n{ "node_id": 1, "role": "leader", "term": 4, "commit_index": 1280, "quorum_size": 2 }' },
   },
   {

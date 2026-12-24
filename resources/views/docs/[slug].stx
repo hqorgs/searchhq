@@ -22,19 +22,20 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;')
 }
 
-/** Escape prose safely and render inline `backtick` spans as styled <code>. */
-function formatInlineCode(text: string): string {
-  return escapeHtml(text).replace(
-    /`([^`]+)`/g,
-    '<code class="px-1.5 py-0.5 font-mono text-[12.5px] text-fg bg-surface border border-line rounded-md">$1</code>',
-  )
+/** Escape prose safely, and render `code` and [links](/docs) in it. */
+function formatInline(text: string): string {
+  return escapeHtml(text)
+    .replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 font-mono text-[12.5px] text-fg bg-surface border border-line rounded-md">$1</code>')
+    .replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, '<a href="$2" class="text-link hover:text-link-hover underline underline-offset-4">$1</a>')
 }
 
 const renderedSections = doc
   ? doc.sections.map(section => ({
       id: docSectionId(section.heading),
       heading: section.heading,
-      bodyHtml: formatInlineCode(section.body),
+      bodyHtml: formatInline(section.body),
+      columns: section.table?.columns ?? [],
+      rows: (section.table?.rows ?? []).map(row => row.map(formatInline)),
       code: section.code,
       isRequest: samplesFor(section.code ?? '') !== null,
       codeLabel: section.codeLabel,
@@ -86,6 +87,28 @@ const nextDoc = currentIdx >= 0 && currentIdx < docPages.length - 1 ? docPages[c
                 <a href="#{{ section.id }}" class="hover:text-accent transition-colors">{{ section.heading }}</a>
               </h2>
               <p class="mt-2.5 leading-relaxed text-[15px] text-fg-muted">{!! section.bodyHtml !!}</p>
+              @if(section.rows.length)
+                <div class="mt-4 border border-line rounded-panel overflow-x-auto" tabindex="0" role="region" aria-label="{{ section.heading }}">
+                  <table class="w-full text-left text-sm">
+                    <thead class="text-fg-muted text-xs bg-surface">
+                      <tr>
+                        @foreach(section.columns as column)
+                          <th scope="col" class="px-4 py-2.5 font-medium">{{ column }}</th>
+                        @endforeach
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @foreach(section.rows as row)
+                        <tr class="align-top border-line border-t">
+                          @foreach(row as cell)
+                            <td class="px-4 py-2.5 text-fg-muted">{!! cell !!}</td>
+                          @endforeach
+                        </tr>
+                      @endforeach
+                    </tbody>
+                  </table>
+                </div>
+              @endif
               @if(section.code)
                 <div class="mt-4">
                   @if(section.isRequest)

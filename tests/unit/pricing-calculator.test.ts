@@ -82,6 +82,7 @@ describe('plan cards', () => {
   it('show every pool tier, at the price billing charges', () => {
     const tiers = Object.values(searchhq.pool.tiers)
     expect(planCards.map(card => card.id)).toEqual(tiers.map(tier => tier.id))
+    expect(planCards.map(card => card.limits.find(limit => limit.label === 'Projects')?.value)).toEqual(tiers.map(tier => String(tier.maxProjects)))
     expect(planCards.map(card => card.price)).toEqual(tiers.map(tier => `$${tier.monthlyCents / 100}`))
     for (const card of planCards)
       expect(card.includes.length, card.id).toBeGreaterThan(0)

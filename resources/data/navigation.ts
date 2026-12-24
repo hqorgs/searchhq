@@ -47,8 +47,9 @@ export const footerGroups: NavGroup[] = [
     links: [
       { label: 'SearchHQ vs Typesense', href: '/compare/typesense' },
       { label: 'SearchHQ vs Meilisearch', href: '/compare/meilisearch' },
+      { label: 'SearchHQ vs Algolia', href: '/compare/algolia' },
       { label: 'Stemming & text analysis', href: '/docs/stemming-and-analysis' },
-      { label: 'Multi-writer Raft HA', href: '/docs/raft-and-clustering' },
+      { label: 'Clusters with Raft', href: '/docs/raft-and-clustering' },
     ],
   },
   {
@@ -57,6 +58,7 @@ export const footerGroups: NavGroup[] = [
       { label: 'Migration guides', href: '/migrate' },
       { label: 'From Typesense', href: '/migrate/typesense' },
       { label: 'From Meilisearch', href: '/migrate/meilisearch' },
+      { label: 'From Algolia', href: '/migrate/algolia' },
       { label: 'Clusters in your cloud', href: '/docs/byoc-cloud-provisioning' },
       { label: 'Run it yourself', href: '/docs/pantry-and-cli' },
     ],

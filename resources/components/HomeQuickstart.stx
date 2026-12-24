@@ -17,11 +17,11 @@ function copyQuick(): void {
 
 <div class="overflow-hidden mt-8 text-code-fg bg-code-panel border border-code-edge rounded-panel shadow-md site-code">
   <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-code-bar border-b border-code-line">
-    <div class="flex flex-wrap gap-1 items-center" role="tablist" aria-label="Quickstart environment">
-      <button type="button" role="tab" :aria-selected="quickTab() === 'local' ? 'true' : 'false'" @click="quickTab.set('local')" :class="quickTab() === 'local' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">Local server</button>
-      <button type="button" role="tab" :aria-selected="quickTab() === 'embedded' ? 'true' : 'false'" @click="quickTab.set('embedded')" :class="quickTab() === 'embedded' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">Bun FFI Embedded</button>
-      <button type="button" role="tab" :aria-selected="quickTab() === 'raft' ? 'true' : 'false'" @click="quickTab.set('raft')" :class="quickTab() === 'raft' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">Raft 3-Node HA</button>
-      <button type="button" role="tab" :aria-selected="quickTab() === 'ci' ? 'true' : 'false'" @click="quickTab.set('ci')" :class="quickTab() === 'ci' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">GitHub Actions</button>
+    <div class="flex flex-wrap gap-1 items-center" role="group" aria-label="Quickstart environment">
+      <button type="button" :aria-pressed="quickTab() === 'local'" @click="quickTab.set('local')" :class="quickTab() === 'local' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">Local server</button>
+      <button type="button" :aria-pressed="quickTab() === 'embedded'" @click="quickTab.set('embedded')" :class="quickTab() === 'embedded' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">Bun FFI Embedded</button>
+      <button type="button" :aria-pressed="quickTab() === 'raft'" @click="quickTab.set('raft')" :class="quickTab() === 'raft' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">Raft 3-Node HA</button>
+      <button type="button" :aria-pressed="quickTab() === 'ci'" @click="quickTab.set('ci')" :class="quickTab() === 'ci' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">GitHub Actions</button>
     </div>
     <div class="flex gap-2 items-center">
       <span class="hidden sm:inline font-mono text-[11px] text-code-soft">{{ activeQuick().label }}</span>

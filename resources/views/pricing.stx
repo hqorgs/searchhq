@@ -248,7 +248,7 @@ function copySummary(): void {
                 <span class="block mt-0.5 text-xs opacity-80">One primary with optional read replicas</span>
               </button>
               <button type="button" @click="selectConsensus('raft')" :aria-pressed="consensus() === 'raft'" :class="consensus() === 'raft' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'">
-                <span class="block font-semibold text-sm">Multi-writer Raft</span>
+                <span class="block font-semibold text-sm">Multi-writer Raft (experimental)</span>
                 <span class="block mt-0.5 text-xs opacity-80">3 or 5 voters across zones</span>
               </button>
             </div>

@@ -1,13 +1,12 @@
 <script server>
-import { docPages } from '~/resources/data/docs'
+import { docCategories, docPages } from '~/resources/data/docs'
 
 const pageTitle = 'Documentation'
-const pageDescription = 'Guides and API references for SearchHQ and zig-search: quickstart, Pantry CLI, native API, Typesense and Meilisearch compatibility, stemming, multi-writer Raft consensus, vectors, dedicated clusters, embedded Bun FFI and Web Components.'
+const pageDescription = 'Guides and API references for SearchHQ and zig-search: quickstart, API reference, filters and facets, synonyms, API keys, limits and errors, import and export, Typesense and Meilisearch compatibility, vectors, teams and billing, dedicated clusters and web components.'
 const canonicalPath = '/docs'
 const navActive = '/docs'
 
-const categories = ['Getting Started', 'APIs', 'Engine', 'Cloud & HA', 'SDKs'] as const
-const grouped = categories
+const grouped = docCategories
   .map(category => ({
     category,
     pages: docPages.filter(doc => doc.category === category),
@@ -22,7 +21,7 @@ const grouped = categories
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-10 pt-12 px-4 sm:pb-14 sm:pt-16 sm:px-6 max-w-6xl">
     <h1 class="font-bold text-4xl text-fg tracking-tight sm:text-5xl">SearchHQ &amp; zig-search docs</h1>
-    <p class="mt-4 max-w-2xl text-fg-muted text-lg">Everything you need to index, configure stemming, deploy multi-writer Raft clusters in your own cloud, migrate from Typesense or Meilisearch, or embed zig-search and Web Components directly in your app.</p>
+    <p class="mt-4 max-w-2xl text-fg-muted text-lg">Load your documents, search and filter them, manage keys and teams, move from another search engine, or put a search box on your site.</p>
 
     <SiteSearchBox category="Docs" placeholder="Search the docs..." suggestions="quickstart,filters,snapshot,webhook,scoped key" />
 
@@ -31,6 +30,7 @@ const grouped = categories
         <span>Quickstart</span>
         <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
       </a>
+      <a href="/docs/api-reference" class="inline-flex items-center px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">API reference</a>
       <a href="/docs/web-component" class="inline-flex items-center px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">Web Components</a>
       <a href="/demo" class="inline-flex items-center px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">Interactive demo</a>
       <a href="/benchmarks" class="inline-flex items-center px-4 py-2 font-medium text-fg text-sm bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors">Benchmarks</a>

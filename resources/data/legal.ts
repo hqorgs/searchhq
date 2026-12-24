@@ -4,7 +4,7 @@
  * meaning changes. Somebody signing up agrees to that version, and the date is
  * filed with their account (app/Listeners/Accounts/RecordTermsAcceptance.ts).
  */
-export const legalVersion = '2026-12-23'
+export const legalVersion = '2026-12-24'
 
 export interface LegalSection {
   heading: string
@@ -26,7 +26,7 @@ export const privacySections: LegalSection[] = [
     heading: 'What we store for your projects',
     points: [
       'The documents you index and the settings of your collections. We use them to answer your searches and for nothing else.',
-      'API keys as a one-way hash with a short hint, so a full key is shown once and cannot be recovered.',
+      'Your API keys. The full key is shown once. Our own database keeps only a one-way hash of it and a short hint. The search engine keeps a copy of the key itself, because scoped keys and tenant tokens are signed with it, until you revoke it.',
       'The number of searches each project serves a day. We use it for your analytics, your plan\'s allowance and billing.',
       'The text, result count and duration of searches you run in the dashboard playground. We delete them after 90 days. The engine does not report the text of searches sent through the API, so we do not have it.',
     ],
@@ -56,7 +56,7 @@ export const privacySections: LegalSection[] = [
     heading: 'Changing or removing it',
     body: [
       'You can revoke keys and delete documents and collections at any time. Deleting a collection removes its documents from the engine.',
-      'The dashboard cannot delete an account or change its name and email address yet. Ask us, and we will do it by hand. Backups made before that keep a copy until they are replaced.',
+      'You can change your name and email address, and download your account data, in the dashboard under Account. It cannot delete an account yet: ask us, and we will do it by hand. Backups made before that keep a copy until they are replaced.',
     ],
   },
 ]

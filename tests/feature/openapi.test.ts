@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { featureTest } from '@stacksjs/testing'
+import { engineActions, KEY_ACTIONS } from '../../app/Support/apiKeys'
 import { engineOperations } from '../../resources/data/engineApi'
 import { ENGINE_BIN, startEngine } from '../fixtures/engine'
 
@@ -10,7 +11,7 @@ import { ENGINE_BIN, startEngine } from '../fixtures/engine'
 interface Operation { operationId: string, security: unknown[], responses: Record<string, unknown> }
 
 // Handshakes of our own pages and clients, left out on purpose.
-const NOT_DESCRIBED = ['/site-search', '/desktop/overview', '/csrf-token']
+const NOT_DESCRIBED = ['/site-search', '/desktop/overview', '/csrf-token', '/csp-report']
 
 describe('the API description', () => {
   let paths: Record<string, Record<string, Operation>>
@@ -65,7 +66,13 @@ describe('the API description', () => {
 
     it('answers every engine operation as described', async () => {
       const wrong: string[] = []
-      for (const { method, path, role, example, contentType, success = 200 } of engineOperations) {
+      const valueOf = (action: string) => `only-${action.replace(':', '-')}-key`
+      for (const action of KEY_ACTIONS) {
+        const actions = engineActions([action])
+        if (actions.length)
+          await fetch(`${node.url}/keys`, { method: 'POST', headers: { 'Authorization': `Bearer ${node.adminKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ value: valueOf(action), actions, collections: ['*'] }) })
+      }
+      for (const { method, path, action, example, contentType, success = 200 } of engineOperations) {
         const url = new URL(path.replace(/\{(\w+)\}/g, (_, name) => encodeURIComponent(example.params![name]!)), node.url)
         for (const [name, value] of Object.entries(example.query ?? {}))
           url.searchParams.set(name, String(value))
@@ -74,9 +81,12 @@ describe('the API description', () => {
           headers: { ...headers, ...(example.body === undefined ? {} : { 'Content-Type': contentType ?? 'application/json' }) },
           body: example.body === undefined ? undefined : typeof example.body === 'string' ? example.body : JSON.stringify(example.body),
         })
-        if (role && (await send({})).status !== 401)
+        if (action && (await send({})).status !== 401)
           wrong.push(`${method} ${path} works without a key`)
-        const res = await send(role ? { Authorization: `Bearer ${node.adminKey}` } : {})
+        const other = action === 'curation:write' ? 'synonyms:write' : 'curation:write'
+        if (action && (await send({ Authorization: `Bearer ${valueOf(other)}` })).status < 400)
+          wrong.push(`${method} ${path} works without ${action}`)
+        const res = await send(action ? { Authorization: `Bearer ${valueOf(action)}` } : {})
         const answer = await res.text()
         if (res.status !== success)
           wrong.push(`${method} ${path} answered ${res.status}, not ${success}: ${answer.slice(0, 200)}`)

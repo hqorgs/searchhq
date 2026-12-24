@@ -1,27 +1,28 @@
 # SearchHQ (https://searchhq.org)
 
-> Fast, on-disk full-text and vector search powered by open-source `zig-search`. Drop-in Typesense and Meilisearch compatible APIs, zero-allocation multi-language stemming, multi-writer Raft consensus, embeddable Web Components (`@searchhq/elements`), and plans for dedicated clusters in your own AWS, Hetzner, Google Cloud or DigitalOcean account.
+> Fast, on-disk full-text and vector search powered by open-source `zig-search`. Drop-in Typesense and Meilisearch compatible APIs, zero-allocation multi-language stemming, embeddable Web Components (`@searchhq/elements`), and plans for dedicated clusters in your own AWS, Hetzner, Google Cloud or DigitalOcean account.
 
 ## Core Architecture (`zig-utils/zig-search`)
 - **On-disk memory-mapped segments (`.zseg`) + WAL**: Indexes stream through the OS page cache rather than pinned heap RAM, allowing indexes larger than RAM and zero-downtime atomic alias swaps without doubling memory.
 - **Prefix & typo matching**: Per-field FST term dictionaries walked with Levenshtein automata (1-2 typos), SIMD bit-packed 128-doc postings with Block-Max WAND, and precomputed top-K lists for 1- and 2-letter prefixes.
 - **Multi-language stemming**: Zero-allocation in-place Porter2 English (`en`) plus French (`fr`), German (`de`), Spanish (`es`), Portuguese (`pt`), Italian (`it`), and Dutch (`nl`), alongside Unicode case/accent folding and CJK bigrams. Configurable via Native API (`text.stem`), Typesense (`stem` + `locale`), Meilisearch (`localizedAttributes`), and CLI (`--stem`).
-- **Multi-writer Raft consensus & HA**: 3- or 5-node multi-AZ Raft quorum with automatic leader election, transparent follower write forwarding, CRC32-verified atomic `raft.bin` log persistence, and private VPC `/v1/raft/*` isolation, or single-writer immutable segment-shipping read replicas.
+- **Clusters with Raft (experimental)**: 3 or 5 nodes that keep the same data, choose a leader by themselves and pass writes on to it. Only the native API can write to a cluster. Tested with three nodes on one machine, not yet over separate machines.
 - **Vectors & hybrid search**: Memory-mapped int8 and 1-bit binary HNSW graphs sharing Roaring bitmaps for filtered kNN and Reciprocal Rank Fusion (RRF).
 - **Embedded mode**: Native Zig module, C ABI (`include/zig_search.h`), and Bun FFI binding (`@stacksjs/search-engine`).
 - **Embeddable Web Components (`@searchhq/elements`)**: Framework-agnostic Shadow DOM custom elements (`<searchhq-search>` top-layer `Cmd+K` command palette and `<searchhq-search-box>` inline search bar) hosted at `https://searchhq.org/searchhq-elements.js` with immutable SHA-384 SRI & CSP manifest at `https://searchhq.org/elements/manifest.json`.
 
 ## API Compatibility
-- Native HTTP v1 (`/v1/collections/*`, `/v1/aliases/*`, `/v1/namespaces/*`, `/v1/raft/*`, `/v1/snapshots`)
-- Typesense-compatible API (`/collections/*`, `/multi_search`, `/aliases/*`, `/keys`, `/presets/*`, synonyms, overrides)
+- Native HTTP v1 (`/v1/collections/*`, `/v1/aliases/*`, `/v1/namespaces/*`, `/v1/raft/*`; snapshots with `POST /v1/collections/{name}/snapshot`)
+- Typesense-compatible API (`/collections/*`, `/multi_search`, `/aliases/*`, `/keys`, `/presets/*`, `/synonym_sets/*`, `/curation_sets/*`; not the per-collection `synonyms` and `overrides` routes of Typesense before 30)
 - Meilisearch-compatible API (`/indexes/*`, `/multi-search`, all 15 `/settings/*` endpoints including `localized-attributes`, `_formatted` highlights, async `/tasks/*`, HS256 JWT tenant tokens)
+- There is no Algolia-compatible API: Algolia's client library does not work with SearchHQ. A script moves an index's records and settings, and search calls are rewritten.
 
 ## Pricing & Hosting
 Current prices: https://searchhq.org/pricing (the figures below follow config/searchhq.ts).
-- **Free ($0/mo)**: Shared multi-tenant pool. 50,000 documents in 5 collections, 50,000 searches/mo, 10 searches/s. Never billed.
-- **Pool Starter ($29/mo)**: 1M searches/mo included, then $1.50 per 100k. 1M documents, 25 collections. Adds spend cap alerts and dedicated clusters.
-- **Pool Growth ($99/mo)**: 5M searches/mo included, then $1.00 per 100k. 10M documents, 100 collections. Adds multi-writer Raft clusters.
-- **Pool Scale ($299/mo)**: 25M searches/mo included, then $0.60 per 100k. 50M documents, 500 collections. Adds priority support.
+- **Free ($0/mo)**: Shared multi-tenant pool. 3 projects, each with 50,000 documents in 5 collections and 10 searches/s; 50,000 searches/mo for the team. Never billed.
+- **Pool Starter ($29/mo)**: 1M searches/mo included, then $1.50 per 100k. 10 projects, each with 1M documents in 25 collections. Adds spend cap alerts and dedicated clusters.
+- **Pool Growth ($99/mo)**: 5M searches/mo included, then $1.00 per 100k. 50 projects, each with 10M documents in 100 collections. Adds multi-writer Raft clusters.
+- **Pool Scale ($299/mo)**: 25M searches/mo included, then $0.60 per 100k. 200 projects, each with 50M documents in 500 collections. Adds priority support.
 - **Dedicated clusters** (paid plans): SearchHQ plans a tuned zig-search cluster for your own AWS (Graviton ARM64), Hetzner, Google Cloud or DigitalOcean account, and you run the plan. SearchHQ does not create machines yet. Its fee is per node-hour, from $0.10. Your provider bills you for the servers directly with no markup.
 - Paid plans are coming soon; Free is live today.
 
@@ -33,11 +34,19 @@ Current prices: https://searchhq.org/pricing (the figures below follow config/se
 - Live Instant-Search Demo: https://searchhq.org/demo
 - Reproducible Benchmarks: https://searchhq.org/benchmarks
 - Documentation: https://searchhq.org/docs
+- API Reference: https://searchhq.org/docs/api-reference
+- Filters, Sorting and Facets: https://searchhq.org/docs/filters-sorting-facets
+- Synonyms and Curation: https://searchhq.org/docs/synonyms-and-curation
+- API Keys: https://searchhq.org/docs/api-keys
+- Limits and Errors: https://searchhq.org/docs/limits-and-errors
+- Import and Export: https://searchhq.org/docs/import-and-export
 - System Status: https://searchhq.org/status
 - Compare vs Typesense: https://searchhq.org/compare/typesense
 - Compare vs Meilisearch: https://searchhq.org/compare/meilisearch
+- Compare vs Algolia: https://searchhq.org/compare/algolia
 - Migrate from Typesense: https://searchhq.org/migrate/typesense
 - Migrate from Meilisearch: https://searchhq.org/migrate/meilisearch
+- Migrate from Algolia: https://searchhq.org/migrate/algolia
 - Hosted Elements Entry: https://searchhq.org/searchhq-elements.js
 - Hosted Elements SRI Manifest: https://searchhq.org/elements/manifest.json
 - OpenAPI 3.1 Spec: https://searchhq.org/api/openapi.json

@@ -2,8 +2,8 @@
 @section('content')
 <script server>
 /**
- * SearchHQ beside one other engine (/compare/typesense,
- * /compare/meilisearch): architectural contrast, 2-line SDK drop-in diff,
+ * SearchHQ beside one other engine (/compare/typesense, /compare/meilisearch,
+ * /compare/algolia): architectural contrast, what changes in your code,
  * detailed design comparison, honest trade-offs, and link to reproducible
  * head-to-head benchmarks.
  */
@@ -17,7 +17,14 @@ if (!engine)
 const name = engine?.name ?? ''
 const comparison = engine?.comparison ?? null
 const pageTitle = name ? `SearchHQ vs ${name}` : 'Compare'
-const pageDescription = name ? `How zig-search and SearchHQ compare with ${name}: on-disk memory-mapped segments, stemming, multi-writer Raft consensus, vectors, embedded mode and BYOC cloud pricing.` : ''
+const pageDescription = engine
+  ? engine.clientWorks
+    ? `How zig-search and SearchHQ compare with ${name}: on-disk memory-mapped segments, stemming, multi-writer Raft consensus, vectors, embedded mode and BYOC cloud pricing.`
+    : `How SearchHQ compares with ${name}: where it runs, sort orders, ranking, synonyms, vectors and pricing, what ${name} does better, and what you have to rewrite to move.`
+  : ''
+const status = engine?.clientWorks
+  ? `The ${name}-compatible API is available now, on the free shared pool or your own zig-search.`
+  : `Available now. ${name}'s client library does not work with SearchHQ, so your search calls change.`
 const canonicalPath = engine ? `/compare/${engine.id}` : ''
 const navActive = '/compare'
 const allEngines = engines
@@ -48,7 +55,7 @@ const allEngines = engines
       <h1 id="compare-title" class="font-bold text-4xl text-fg tracking-tight sm:text-5xl site-balance">SearchHQ vs {{ name }}</h1>
       <p class="mt-4 max-w-2xl font-medium text-fg text-xl site-balance">{{ comparison.tagline }}</p>
       <p class="mt-3 max-w-2xl leading-relaxed text-fg-muted text-lg">{{ comparison.body }}</p>
-      <div class="mt-6"><StatusNote text="The {{ name }}-compatible API is available now, on the free shared pool or your own zig-search." /></div>
+      <div class="mt-6"><StatusNote :text="status" /></div>
       <div class="flex flex-wrap gap-3 mt-7">
         <a href="/migrate/{{ engine.id }}" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 shadow-sm transition-colors active:translate-y-px">
           <span>Migrate from {{ name }}</span>
@@ -60,7 +67,7 @@ const allEngines = engines
     </div>
   </section>
 
-  <!-- Architectural Contrast SVG + 2-Line SDK Drop-In Swap -->
+  <!-- Architectural contrast, and what changes in the client's code -->
   <section class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="design-title">
     <figure class="overflow-hidden mb-10 bg-panel border border-line rounded-panel site-diagram">
       <div class="flex flex-wrap gap-2 items-center justify-between px-6 py-4 bg-surface/80 border-b border-line">
@@ -69,7 +76,7 @@ const allEngines = engines
           <h2 class="mt-0.5 font-semibold text-base text-fg">{{ name }} vs SearchHQ (zig-search)</h2>
         </div>
         <div class="flex flex-wrap gap-2">
-          <span class="px-2.5 py-1 font-mono text-[11px] text-accent-soft-ink bg-accent-soft rounded-pill">Drop-in {{ name }} API</span>
+          <span class="px-2.5 py-1 font-mono text-[11px] text-accent-soft-ink bg-accent-soft rounded-pill">{{ engine.clientWorks ? `Drop-in ${name} API` : 'Open source' }}</span>
           <span class="px-2.5 py-1 font-mono text-[11px] text-fg-muted bg-panel border border-line rounded-pill">Raft + Stemming + HNSW</span>
         </div>
       </div>
@@ -81,13 +88,13 @@ const allEngines = engines
               <p class="font-mono font-semibold text-[11px] text-fg-muted tracking-[0.12em] uppercase">{{ name }} architecture</p>
               <ul class="mt-4 space-y-2.5 text-xs sm:text-sm">
                 <li class="p-3 text-fg bg-panel border border-line rounded-control">
-                  {{ engine.id === 'typesense' ? 'Entire index pinned in process heap RAM' : 'LMDB key-value store with serial task queue' }}
+                  {{ comparison.architecture[0] }}
                 </li>
                 <li class="p-3 text-fg-muted bg-panel border border-line rounded-control">
-                  {{ engine.id === 'typesense' ? 'Full collection rebuild competes for heap memory' : 'Single-node default; enterprise sharding add-on' }}
+                  {{ comparison.architecture[1] }}
                 </li>
                 <li class="p-3 text-fg-muted bg-panel border border-line rounded-control">
-                  {{ engine.id === 'typesense' ? 'HTTP server only · managed RAM-tiered cloud' : 'HTTP server only · document and search tier billing' }}
+                  {{ comparison.architecture[2] }}
                 </li>
               </ul>
             </div>
@@ -114,7 +121,7 @@ const allEngines = engines
                   Multi-writer Raft quorum and in-place multi-language stemming
                 </li>
                 <li class="p-3 text-code-muted bg-code-control border border-code-line rounded-control">
-                  {{ name }}-compatible API, an embeddable library, and clusters in your own cloud
+                  {{ engine.clientWorks ? `${name}-compatible API` : 'Typesense and Meilisearch APIs' }}, an embeddable library, and clusters in your own cloud
                 </li>
               </ul>
             </div>
@@ -123,11 +130,11 @@ const allEngines = engines
       </div>
     </figure>
 
-    <!-- 2-Line Drop-In SDK Swap -->
+    <!-- What changes in the client's code -->
     <div class="mb-14 p-6 sm:p-8 bg-panel border border-line rounded-panel">
       <div class="flex flex-wrap gap-3 items-end justify-between mb-6">
         <div>
-          <h2 class="font-semibold text-2xl text-fg tracking-tight">Switch your {{ name }} client in two lines</h2>
+          <h2 class="font-semibold text-2xl text-fg tracking-tight">{{ comparison.sdkSwap.title }}</h2>
         </div>
         <a href="/migrate/{{ engine.id }}" class="font-medium text-link text-sm hover:text-link-hover">Full {{ name }} migration guide</a>
       </div>
@@ -138,6 +145,7 @@ const allEngines = engines
     </div>
 
     <!-- Endpoint Parity Matrix -->
+    @if(comparison.endpointParity.length)
     <div class="mb-14" aria-labelledby="parity-title">
       <div class="flex flex-wrap gap-3 items-end justify-between mb-6">
         <div>
@@ -164,6 +172,7 @@ const allEngines = engines
         @endforeach
       </div>
     </div>
+    @endif
 
     <h2 id="design-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">How each engine is built</h2>
     <p class="mt-3 max-w-2xl text-fg-muted">{{ name }} as documented beside zig-search and SearchHQ across storage, indexing, stemming, consensus, vectors and hosting.</p>

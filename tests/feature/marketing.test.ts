@@ -212,6 +212,14 @@ describe('marketing pages', () => {
       }
     })
 
+    it('says plainly that Algolia\'s client library does not work with SearchHQ', async () => {
+      for (const view of ['compare/[engine].stx', 'migrate/[engine].stx']) {
+        const text = visibleText((await page(view, { engine: 'algolia' })).html)
+        expect(text, view).toMatch(/Algolia.s client library does not work with/)
+        expect(text, view).not.toMatch(/Algolia-compatible|Drop-in Algolia|two lines|Keep your existing client/)
+      }
+    })
+
     it('answers 404 for an engine it has no page for', async () => {
       for (const view of ['compare/[engine].stx', 'migrate/[engine].stx'])
         expect((await page(view, { engine: 'elasticsearch' })).status, view).toBe(404)
@@ -219,6 +227,19 @@ describe('marketing pages', () => {
   })
 
   describe('what the pages may claim', () => {
+    it('keeps llms.txt to the pages, plans and limits there are', () => {
+      const text = readFileSync(resolve('public/llms.txt'), 'utf8')
+      expect(text).toContain(`Features (${features.length} pages)`)
+      const short = (n: number) => n < 1_000_000 ? n.toLocaleString('en-US') : `${n / 1_000_000}M`
+      for (const tier of Object.values(searchhq.pool.tiers)) {
+        const line = text.split('\n').find(line => line.startsWith(`- **${tier.name} ($${tier.monthlyCents / 100}/mo)**`)) ?? ''
+        expect(line, tier.name).toContain(`${tier.maxProjects} projects, each with ${short(tier.maxDocuments)} documents in ${tier.maxCollections} collections`)
+        expect(line, tier.name).toContain(`${short(tier.includedSearches)} searches/mo`)
+      }
+      for (const [, slug] of text.matchAll(/searchhq\.org\/docs\/([\w-]+)/g))
+        expect(docPages.map(doc => doc.slug)).toContain(slug!)
+    })
+
     it('never says SearchHQ creates machines, or that a limit refuses API searches', async () => {
       const everything = [JSON.stringify({ features, engines, docPages, pricingQuestions, planCards }), readFileSync(resolve('public/llms.txt'), 'utf8')]
       for (const [view, params] of MARKETING_VIEWS)
@@ -297,7 +318,7 @@ describe('what search engines are told', () => {
     const feature = features[0]!
     const { html } = await page('features/[feature].stx', { feature: feature.slug })
     expect(jsonLd(html)[0].itemListElement.map((item: any) => item.name)).toEqual(['Features', feature.name])
-    expect(html).toContain('og-card.png')
+    expect(html).toContain('og-card.jpg')
   })
 
   it('lists every dynamic page in the sitemap the site serves', async () => {

@@ -1,7 +1,7 @@
 /**
  * The comparison pages (/compare/{engine}) and migration pages
- * (/migrate/{engine}) for the two engines SearchHQ offers a drop-in compatible
- * API for.
+ * (/migrate/{engine}): Typesense and Meilisearch, whose APIs SearchHQ speaks,
+ * and Algolia, whose API it does not.
  *
  * Two rules, both checked by tests/feature/marketing.test.ts:
  *
@@ -12,7 +12,7 @@
  *   engine is ahead alongside why teams choose SearchHQ.
  */
 
-export type EngineId = 'typesense' | 'meilisearch'
+export type EngineId = 'typesense' | 'meilisearch' | 'algolia'
 
 export interface ComparisonRow {
   topic: string
@@ -40,15 +40,21 @@ export interface Engine {
   name: string
   /** One sentence on what the engine is. */
   summary: string
+  /** Whether its client library works with SearchHQ once the host and key are changed. */
+  clientWorks: boolean
   comparison: {
     tagline: string
     body: string
+    /** How it is built, in three short lines. */
+    architecture: [string, string, string]
     sdkSwap: {
+      title: string
       beforeLabel: string
       beforeCode: string
       afterLabel: string
       afterCode: string
     }
+    /** The requests SearchHQ answers as this engine does. None where it does not speak its API. */
     endpointParity: EndpointParityGroup[]
     rows: ComparisonRow[]
     /** Honest areas where the other engine is ahead. */
@@ -59,8 +65,12 @@ export interface Engine {
   migration: {
     tagline: string
     body: string
-    /** The parts of the engine's API the compatible layer covers. */
+    /** What an address of the engine looks like, for the script. */
+    sourceUrl: string
+    /** The parts of the engine's API the compatible layer covers, or what the script moves where there is none. */
     covered: string[]
+    /** What the engine calls things, and what they are here. */
+    words?: [string, string][]
     steps: MigrationStep[]
     /** Behaviour that differs after moving. */
     differences: string[]
@@ -77,10 +87,13 @@ export const engines: Engine[] = [
     id: 'typesense',
     name: 'Typesense',
     summary: 'Typesense is an open-source search engine that keeps its index in memory.',
+    clientWorks: true,
     comparison: {
       tagline: 'The same Typesense API, on an engine that keeps the index on disk.',
       body: 'Typesense holds the whole index in RAM and keeps a copy on disk to rebuild it from. zig-search works the other way round: immutable memory-mapped segments live on NVMe and stream through the OS page cache. SearchHQ speaks the Typesense API directly so switching is a two-line host and key swap.',
+      architecture: ['Entire index pinned in process heap RAM', 'Full collection rebuild competes for heap memory', 'HTTP server only · managed RAM-tiered cloud'],
       sdkSwap: {
+        title: 'Switch your Typesense client in two lines',
         beforeLabel: 'Before · Typesense',
         beforeCode: `const client = new Typesense.Client({
   nodes: [{ host: 'xyz.a1.typesense.net', port: 443, protocol: 'https' }],
@@ -116,8 +129,9 @@ export const engines: Engine[] = [
           endpoints: [
             { method: 'GET', path: '/collections/{name}/documents/search', note: 'Prefix, typo, filter_by, facet_by, sort_by and geo search' },
             { method: 'POST', path: '/multi_search', note: 'Federated multi-collection search in one round trip' },
-            { method: 'PUT', path: '/collections/{name}/synonyms/{id}', note: 'One-way and multi-way synonym expansion rules' },
-            { method: 'PUT', path: '/collections/{name}/overrides/{id}', note: 'Pin, boost or hide documents per query rule' },
+            { method: 'PUT', path: '/synonym_sets/{name}', note: 'One-way and multi-way synonyms, in sets as Typesense 30 has them' },
+            { method: 'PUT', path: '/curation_sets/{name}', note: 'Pin or hide documents for a query, in sets as Typesense 30 has them' },
+            { method: 'PATCH', path: '/collections/{name}', note: 'Say which synonym and curation sets a collection uses' },
           ],
         },
         {
@@ -167,7 +181,7 @@ export const engines: Engine[] = [
         {
           topic: 'High availability',
           theirs: 'A multi-node cluster that replicates with Raft.',
-          ours: 'Multi-writer Raft consensus (three or five voters across availability zones with automatic leader election and transparent follower write forwarding) or a single writer with immutable segment-shipping read replicas.',
+          ours: 'A single writer with read replicas that receive finished index segments. Multi-writer Raft clusters of three or five nodes are experimental, and not yet for data you cannot rebuild.',
         },
         {
           topic: 'Vectors and hybrid search',
@@ -200,7 +214,8 @@ export const engines: Engine[] = [
     migration: {
       tagline: 'Keep your Typesense client. Change the host and the key.',
       body: 'SearchHQ implements the Typesense HTTP API directly in zig-search so applications written for Typesense move over with a two-line configuration change.',
-      covered: ['Collections', 'Document import (JSONL)', 'Search', 'multi_search', 'Aliases', 'API keys and HMAC scoped keys', 'Synonyms', 'Curation (overrides)', 'Presets', 'Stemming (stem + locale)'],
+      sourceUrl: 'https://xyz.a1.typesense.net',
+      covered: ['Collections', 'Document import (JSONL)', 'Search', 'multi_search', 'Aliases', 'API keys and HMAC scoped keys', 'Synonym sets', 'Curation sets', 'Presets', 'Stemming (stem + locale)'],
       steps: [
         {
           title: 'Create a project and an admin key',
@@ -233,7 +248,9 @@ export const engines: Engine[] = [
       differences: [
         'Vectors must be sent by the client. Fields that Typesense auto-embeds need their vectors computed before import.',
         'Built-in stemming covers English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch; other locales fall back to case and accent folding.',
-        'The shared pool is one service we run. For your own replicas or a Raft quorum (three or five voters), run zig-search yourself or on a dedicated cluster.',
+        'Synonyms and curation work as in Typesense 30: rules live in named sets (/synonym_sets and /curation_sets), and PATCH /collections/{name} says which sets a collection uses. The older /collections/{name}/synonyms and /collections/{name}/overrides answer 404, so move those rules into sets.',
+        'A Raft cluster takes writes through the native API only. The Typesense-compatible API can search it, and its writes are refused.',
+        'The shared pool is one service we run. For your own replicas, or to try an experimental Raft cluster, run zig-search yourself or on a dedicated cluster.',
         'Endpoints outside the covered list above are not implemented in the compatibility layer yet.',
       ],
     },
@@ -242,10 +259,13 @@ export const engines: Engine[] = [
     id: 'meilisearch',
     name: 'Meilisearch',
     summary: 'Meilisearch is an open-source search engine that stores its indexes in a memory-mapped key-value store.',
+    clientWorks: true,
     comparison: {
-      tagline: 'The same Meilisearch API, on immutable segments and multi-writer Raft.',
-      body: 'Meilisearch and zig-search both keep the index on disk and read it through memory maps. They differ in storage and concurrency: Meilisearch mutates an LMDB key-value store through a serial task queue; zig-search writes immutable segments with background merges and supports multi-writer Raft quorum clusters. SearchHQ speaks the Meilisearch API directly so switching takes two lines.',
+      tagline: 'The same Meilisearch API, on immutable segments.',
+      body: 'Meilisearch and zig-search both keep the index on disk and read it through memory maps. They differ in storage and concurrency: Meilisearch mutates an LMDB key-value store through a serial task queue; zig-search writes immutable segments with background merges. SearchHQ speaks the Meilisearch API directly so switching takes two lines.',
+      architecture: ['LMDB key-value store with serial task queue', 'Single-node default; enterprise sharding add-on', 'HTTP server only · document and search tier billing'],
       sdkSwap: {
+        title: 'Switch your Meilisearch client in two lines',
         beforeLabel: 'Before · Meilisearch',
         beforeCode: `import { Meilisearch } from 'meilisearch'
 
@@ -336,7 +356,7 @@ const client = new Meilisearch({
         {
           topic: 'High availability',
           theirs: 'Single-node by default, with sharding and replication available in enterprise setups.',
-          ours: 'Built-in multi-writer Raft consensus (three or five voters across availability zones with automatic failover and follower write forwarding) or single-writer segment-shipping read replicas.',
+          ours: 'A single writer with read replicas that receive finished index segments. Multi-writer Raft clusters of three or five nodes are built in and experimental, not yet for data you cannot rebuild.',
         },
         {
           topic: 'Multi-tenancy',
@@ -367,13 +387,14 @@ const client = new Meilisearch({
       ],
       reasons: [
         { title: 'You rebuild large indexes or write concurrently', body: 'Immutable segments and per-collection WALs avoid global serial write queues, and whole-index swaps happen atomically on disk.' },
-        { title: 'You need high availability built in', body: 'Three or five nodes form a Raft quorum with automatic leader election, and any of them accepts writes. It is part of the open-source engine.' },
+        { title: 'You want read replicas without a licence', body: 'Replicas receive finished index segments and serve searches in other zones. They are part of the open-source engine.' },
         { title: 'You want search inside your own process', body: 'zig-search is also a library: run it from Zig, C or Bun with no server at all, on the same index format the server uses.' },
       ],
     },
     migration: {
       tagline: 'Keep your Meilisearch client. Change the host and the key.',
       body: 'SearchHQ implements the Meilisearch HTTP API directly in zig-search, including schemaless discovery, all fifteen settings endpoints, async tasks, highlighting and JWT tenant tokens.',
+      sourceUrl: 'https://ms-prod.meilisearch.io',
       covered: ['Indexes', 'Documents & partial merges', 'Settings (all 15 endpoints)', 'Localized attributes (stemming)', 'Search highlighting (_formatted)', 'Asynchronous tasks', 'Search & federated multi-search', 'API keys', 'JWT tenant tokens'],
       steps: [
         {
@@ -407,8 +428,167 @@ const client = new Meilisearch({
       differences: [
         'Vectors must be sent by the client. An index using Meilisearch auto-embedders needs vectors computed before upload.',
         'Built-in stemming via localizedAttributes supports English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch alongside case/accent folding and CJK bigrams.',
+        'A Raft cluster takes writes through the native API only. The Meilisearch-compatible API can search it, and its writes are refused.',
         'Task objects are returned for full SDK compatibility, while writes apply immediately per collection rather than waiting in a global serial queue.',
         'Endpoints outside the covered list above are not implemented in the compatibility layer yet.',
+      ],
+    },
+  },
+  {
+    id: 'algolia',
+    name: 'Algolia',
+    summary: 'Algolia is a hosted search service.',
+    clientWorks: false,
+    comparison: {
+      tagline: 'An open-source engine you can run yourself, with a free plan to start on.',
+      body: 'Algolia is a closed-source service that you use over its API. SearchHQ runs zig-search, which is open source, on a shared pool or on your own machines. SearchHQ has no Algolia API, so Algolia’s client library does not work with it: your search calls have to be rewritten. A script moves your records and most of your settings.',
+      architecture: ['A hosted service with a closed-source engine', 'A copy of the index for each other sort order', 'Billed by the searches you make and the records you store'],
+      sdkSwap: {
+        title: 'What changes in your search code',
+        beforeLabel: 'Before · Algolia',
+        beforeCode: `const client = algoliasearch('YourApplicationID', 'YourSearchOnlyKey')
+
+const { results } = await client.search({
+  requests: [{
+    indexName: 'products',
+    query: 'running shoes',
+    filters: 'brand:Acme AND price < 100',
+    facets: ['brand'],
+  }],
+})`,
+        afterLabel: 'After · SearchHQ, with the Meilisearch client',
+        afterCode: `const client = new Meilisearch({
+  host: 'https://pool.searchhq.org',
+  apiKey: 'searchhq_pk_your_search_only_key',
+})
+
+const { hits, facetDistribution } = await client.index('products')
+  .search('running shoes', {
+    filter: 'brand = Acme AND price < 100',
+    facets: ['brand'],
+  })`,
+      },
+      endpointParity: [],
+      rows: [
+        {
+          topic: 'Where it runs',
+          theirs: 'On Algolia’s servers only. You choose a region when you create an application.',
+          ours: 'On a shared pool we run, on your own machine, or on servers in your own cloud account.',
+        },
+        {
+          topic: 'Source code',
+          theirs: 'The engine is closed source. The client and interface libraries are open source.',
+          ours: 'The engine, zig-search, is open source under the MIT license.',
+        },
+        {
+          topic: 'Client libraries',
+          theirs: 'Its own libraries for many languages, and InstantSearch for building the interface.',
+          ours: 'The Typesense and Meilisearch client libraries, plain HTTP, and two web components.',
+        },
+        {
+          topic: 'Sort orders',
+          theirs: 'Ranking is part of the index. Another order, such as lowest price first, is a replica of the index.',
+          ours: 'One collection, with the order named in each search.',
+        },
+        {
+          topic: 'Ranking',
+          theirs: 'A list of criteria that settle ties one after another, followed by your custom ranking.',
+          ours: 'Much the same idea: words matched, typos, how close the words are, which field, exactness, then the columns you name.',
+        },
+        {
+          topic: 'Synonyms and rules',
+          theirs: 'Synonyms of several kinds, and rules that pin, hide, filter, boost or show a banner.',
+          ours: 'Synonyms that work one way or both ways, and rules that pin or hide documents. Banners stay in your own code.',
+        },
+        {
+          topic: 'Vectors and hybrid search',
+          theirs: 'Search that joins keywords and vectors, with vectors Algolia makes for you.',
+          ours: 'Vector and hybrid search with vectors you send. SearchHQ does not make them.',
+        },
+        {
+          topic: 'Per-user keys',
+          theirs: 'Secured API keys, signed on your server, that carry filters.',
+          ours: 'Typesense scoped keys and Meilisearch tenant tokens, signed on your server, that carry filters.',
+        },
+        {
+          topic: 'Pricing model',
+          theirs: 'Billed by use: the searches you make and the records you store.',
+          ours: 'A free shared pool for small apps, then a monthly plan with searches included. For servers in your own cloud account you pay a fee per node-hour, and your provider bills you for the servers.',
+        },
+      ],
+      ahead: [
+        ...AHEAD_IN_COMMON,
+        'Reports on what visitors search for and click, A/B tests, personalization and recommendations. SearchHQ counts searches, and reports queries for its own playground only.',
+        'InstantSearch: ready-made interface parts for the web, iOS and Android. SearchHQ has two web components.',
+        'Data centers in many regions, close to your visitors. The SearchHQ shared pool runs in one place.',
+        'A crawler that fills an index from your web site. With SearchHQ you send the documents yourself.',
+      ],
+      reasons: [
+        { title: 'You want to be able to run it yourself', body: 'The engine is open source. The search you use on the shared pool is the one you can start on your laptop, in your tests or on your own servers.' },
+        { title: 'You need several sort orders', body: 'Name the order in each search instead of keeping a replica of the index for every one.' },
+        { title: 'Your data has to stay in your own cloud account', body: 'SearchHQ plans a cluster for AWS, Hetzner, Google Cloud or DigitalOcean, and you run it there.' },
+      ],
+    },
+    migration: {
+      tagline: 'Move your records with a script, then rewrite your search calls.',
+      body: 'SearchHQ has no Algolia API, so Algolia’s client library does not work with it. The script below copies the records and settings of an index. In your code, replace Algolia’s client with the Meilisearch or Typesense one, or with plain HTTP.',
+      sourceUrl: 'https://YourApplicationID-dsn.algolia.net',
+      covered: ['Records', 'Searchable attributes, in order', 'Attributes for faceting', 'Custom ranking', 'Places (_geoloc)'],
+      words: [
+        ['Index', 'Collection. The Meilisearch API calls it an index too.'],
+        ['Record, with an `objectID`', 'Document. The script keeps `objectID` as the key.'],
+        ['`searchableAttributes`', 'The fields of the collection, most important first'],
+        ['`attributesForFaceting`', 'Columns, or `filterableAttributes` in the Meilisearch API'],
+        ['`brand:Acme AND price < 100`', '`brand = Acme AND price < 100`'],
+        ['Replica for a sort order', '`sort` in each search'],
+        ['Synonyms', 'The same for one-way and two-way synonyms. There are no alternative corrections or placeholders.'],
+        ['Rules that pin or hide', 'Curation rules, for searches through the Typesense API'],
+        ['Rules that filter, boost or show a banner', 'Your own code'],
+        ['Search-only API key', 'Search-only key'],
+        ['Secured API key', 'Scoped key in the Typesense API, tenant token in the Meilisearch API'],
+        ['Browse', 'Export'],
+        ['Personalization, Recommend, A/B tests', 'Nothing comparable'],
+      ],
+      steps: [
+        {
+          title: 'Create a project and an admin key',
+          body: 'Sign up and use the project you get, or create one. Make an admin key for the script and a search-only key for your site.',
+          availableNow: true,
+        },
+        {
+          title: 'Make an Algolia key that can read the index',
+          body: 'In Algolia, create an API key with the browse and settings rights for the indexes you want to move. The script only reads from Algolia.',
+          availableNow: true,
+        },
+        {
+          title: 'Copy the records and settings',
+          body: 'Run the script above for each index. Leave replicas out: they hold the same records in another order.',
+          availableNow: true,
+        },
+        {
+          title: 'Bring over synonyms and rules',
+          body: 'Add your synonyms and the rules that pin or hide on the Relevance page, or through the Typesense API. Both work on the index the script made.',
+          availableNow: true,
+          example: { label: 'Typesense API', code: 'PUT /synonym_sets/products\n\n{"items":[{"id":"sneakers","synonyms":["sneakers","trainers","running shoes"]}]}' },
+        },
+        {
+          title: 'Rewrite the search calls',
+          body: 'Replace Algolia’s client with the Meilisearch one, which is the nearest match for an index the script made. Filters are written a little differently, and the order goes into the search.',
+          availableNow: true,
+          example: { label: 'Meilisearch API', code: 'POST /indexes/products/search\n\n{"q":"running shoes","filter":"brand = Acme AND price < 100","sort":["price:asc"],"facets":["brand"]}' },
+        },
+        {
+          title: 'Compare the results, then switch',
+          body: 'Send the searches your visitors make most to both, and compare what comes first. Keep Algolia up to date until you are content with the results.',
+          availableNow: true,
+        },
+      ],
+      differences: [
+        'Algolia’s client library and InstantSearch do not work with SearchHQ as they are. Both speak Algolia’s own API.',
+        'Clicks and conversions are not collected, so nothing learns from what visitors choose.',
+        'Vectors must be sent by the client. SearchHQ does not make them from your text.',
+        'A synonym or rule set in the Relevance page counts for searches through the Typesense API. The Meilisearch API has synonyms of its own, in the index settings, and no curation rules.',
+        'The first results will not be in exactly the same order. The criteria are alike, but not the same.',
       ],
     },
   },

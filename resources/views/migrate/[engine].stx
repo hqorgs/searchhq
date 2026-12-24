@@ -2,9 +2,10 @@
 @section('content')
 <script server>
 /**
- * The planned move from one engine to SearchHQ (/migrate/typesense,
- * /migrate/meilisearch): which parts of its API are covered, the steps, and
- * what will behave differently. The engines are resources/data/engines.ts.
+ * The move from one engine to SearchHQ (/migrate/typesense,
+ * /migrate/meilisearch, /migrate/algolia): which parts of its API are covered,
+ * the steps, and what behaves differently. The engines are
+ * resources/data/engines.ts.
  * An unknown engine is a 404.
  */
 import { breadcrumbs } from '~/resources/data/structuredData'
@@ -17,14 +18,25 @@ if (!engine)
 const name = engine?.name ?? ''
 const migration = engine?.migration ?? null
 const pageTitle = name ? `Migrate from ${name}` : 'Migrate'
-const pageDescription = name ? `Move from ${name} to SearchHQ with your existing client library: what the compatible API covers, step-by-step cutover instructions, and key differences.` : ''
+const clientWorks = engine?.clientWorks === true
+const pageDescription = !name
+  ? ''
+  : clientWorks
+    ? `Move from ${name} to SearchHQ with your existing client library: what the compatible API covers, step-by-step cutover instructions, and key differences.`
+    : `Move from ${name} to SearchHQ: a script for your records and settings, what each ${name} feature becomes, and the search calls you have to rewrite.`
 const canonicalPath = engine ? `/migrate/${engine.id}` : '/migrate'
 const structuredData = engine ? [breadcrumbs([['Migrate', '/migrate'], [`From ${engine.name}`, canonicalPath]])] : []
 const navActive = '/migrate'
 const steps = (migration?.steps ?? []).map((step, index) => ({ ...step, number: index + 1 }))
 const engineId = engine?.id ?? 'typesense'
+const sourceUrl = migration?.sourceUrl ?? ''
+const usesIndexes = engineId !== 'typesense'
 
-defineClientPayload({ engineId })
+/** `code` in a table's cell, escaped. */
+const inline = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 font-mono text-[12.5px] text-fg bg-surface border border-line rounded-md">$1</code>')
+const words = (migration?.words ?? []).map(row => row.map(inline))
+
+defineClientPayload({ engineId, sourceUrl })
 </script>
 
 <script client>
@@ -33,7 +45,7 @@ import { copyLabel, copyText } from '~/resources/functions/copyText'
 import { migrationScript } from '~/resources/functions/migrationScript'
 import { POOL_URL } from '~/resources/functions/searchCurl'
 
-const sourceHost = state(engineId === 'meilisearch' ? 'https://ms-prod.meilisearch.io' : 'https://xyz.a1.typesense.net')
+const sourceHost = state(sourceUrl)
 const targetHost = state(POOL_URL)
 const indexName = state('products')
 const copiedScript = state<CopyState>('idle')
@@ -69,7 +81,7 @@ function copyMigrationScript(): void {
     <figure class="overflow-hidden mb-10 bg-panel border border-line rounded-panel site-diagram">
       <div class="px-6 py-4 bg-surface/80 border-b border-line">
         <p class="font-medium font-mono text-accent text-xs uppercase">Cutover Pipeline</p>
-        <h2 class="mt-0.5 font-semibold text-base text-fg">Four-stage move from {{ name }} with your existing SDK</h2>
+        <h2 class="mt-0.5 font-semibold text-base text-fg">{{ clientWorks ? `Four-stage move from ${name} with your existing SDK` : `Four-stage move from ${name}` }}</h2>
       </div>
       <div class="p-5 sm:p-6">
         <ol class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -81,7 +93,7 @@ function copyMigrationScript(): void {
           <li class="p-4 bg-surface border border-line rounded-[12px]">
             <span class="font-mono font-semibold text-[10.5px] text-fg-muted tracking-wider uppercase">Step 02 · Import</span>
             <p class="mt-2 font-semibold text-fg text-sm">Schema &amp; Docs</p>
-            <p class="mt-1 text-fg-muted text-xs">The same schema and JSON</p>
+            <p class="mt-1 text-fg-muted text-xs">{{ clientWorks ? 'The same schema and JSON' : 'A script copies both' }}</p>
           </li>
           <li class="p-4 bg-surface border border-line rounded-[12px]">
             <span class="font-mono font-semibold text-[10.5px] text-fg-muted tracking-wider uppercase">Step 03 · Verify</span>
@@ -91,14 +103,14 @@ function copyMigrationScript(): void {
           <li class="overflow-hidden relative p-4 text-code-strong bg-code-panel border border-code-line rounded-[12px] shadow-sm">
             <div class="absolute inset-x-0 top-0 h-px site-code-glow" aria-hidden="true"></div>
             <span class="font-mono font-semibold text-code-accent text-[10.5px] tracking-wider uppercase">Step 04 · Switch</span>
-            <p class="mt-2 font-semibold text-sm text-code-strong">Swap Host URL</p>
-            <p class="mt-1 text-xs text-code-muted">Keep your existing client library</p>
+            <p class="mt-2 font-semibold text-sm text-code-strong">{{ clientWorks ? 'Swap Host URL' : 'New Search Calls' }}</p>
+            <p class="mt-1 text-xs text-code-muted">{{ clientWorks ? 'Keep your existing client library' : 'With another client library' }}</p>
           </li>
         </ol>
       </div>
     </figure>
 
-    <h2 id="covered-title" class="font-semibold text-2xl text-fg tracking-tight">What the compatible API covers</h2>
+    <h2 id="covered-title" class="font-semibold text-2xl text-fg tracking-tight">{{ clientWorks ? 'What the compatible API covers' : 'What the script moves' }}</h2>
     <ul class="flex flex-wrap gap-2 mt-6">
       @foreach(migration.covered as part)
         <li class="px-3 py-1.5 text-fg bg-panel border border-line rounded-pill">{{ part }}</li>
@@ -110,7 +122,7 @@ function copyMigrationScript(): void {
       <div class="flex flex-wrap gap-3 items-center justify-between">
         <div>
           <h3 class="font-semibold text-fg text-xl">A script for your {{ name }} data</h3>
-          <p class="mt-1 text-fg-muted text-sm">Copies one {{ engine.id === 'meilisearch' ? 'index with its settings' : 'collection with its schema' }}. Set the two keys as environment variables first; running it again is safe.</p>
+          <p class="mt-1 text-fg-muted text-sm">Copies one {{ usesIndexes ? 'index with its settings' : 'collection with its schema' }}. Set {{ engineId === 'algolia' ? 'ALGOLIA_APP_ID, ALGOLIA_API_KEY and SEARCHHQ_ADMIN_KEY' : 'the two keys' }} as environment variables first; running it again is safe.</p>
         </div>
         <button type="button" @click="copyMigrationScript()" class="inline-flex gap-1.5 items-center px-3.5 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control transition-colors">
           <span :class="copiedScript() === 'copied' ? 'size-3.5 i-hugeicons-tick-02' : 'size-3.5 i-hugeicons-copy-01'" aria-hidden="true"></span>
@@ -123,7 +135,7 @@ function copyMigrationScript(): void {
           <input id="mig-src" type="url" :model="sourceHost" class="px-3 py-2 w-full font-mono text-fg text-xs bg-surface border border-line-strong rounded-control">
         </div>
         <div>
-          <label for="mig-idx" class="block mb-1 font-medium text-fg-muted text-xs">{{ engine.id === 'meilisearch' ? 'Index UID' : 'Collection name' }}</label>
+          <label for="mig-idx" class="block mb-1 font-medium text-fg-muted text-xs">{{ engineId === 'algolia' ? 'Index name' : usesIndexes ? 'Index UID' : 'Collection name' }}</label>
           <input id="mig-idx" type="text" :model="indexName" class="px-3 py-2 w-full font-mono text-fg text-xs bg-surface border border-line-strong rounded-control">
         </div>
         <div>
@@ -142,6 +154,30 @@ function copyMigrationScript(): void {
       </div>
     </div>
   </section>
+
+  @if(words.length)
+  <section class="mx-auto pb-12 px-4 sm:pb-16 sm:px-6 max-w-6xl" aria-labelledby="words-title">
+    <h2 id="words-title" class="font-semibold text-2xl text-fg tracking-tight">What each {{ name }} feature becomes</h2>
+    <div class="mt-6 bg-panel border border-line rounded-panel overflow-x-auto" tabindex="0" role="region" aria-labelledby="words-title">
+      <table class="w-full text-left text-sm" data-migrate="words">
+        <thead class="text-fg-muted text-xs bg-surface">
+          <tr>
+            <th scope="col" class="px-4 py-2.5 font-medium">{{ name }}</th>
+            <th scope="col" class="px-4 py-2.5 font-medium">SearchHQ</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach(words as row)
+            <tr class="align-top border-line border-t">
+              <th scope="row" class="px-4 py-2.5 font-medium text-fg">{!! row[0] !!}</th>
+              <td class="px-4 py-2.5 text-fg-muted">{!! row[1] !!}</td>
+            </tr>
+          @endforeach
+        </tbody>
+      </table>
+    </div>
+  </section>
+  @endif
 
   <section class="bg-content border-line border-y" aria-labelledby="steps-title">
     <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">

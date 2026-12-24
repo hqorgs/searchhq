@@ -120,6 +120,83 @@ describe.skipIf(!ENGINE_BIN)('documented requests on a real engine', () => {
     }
   })
 
+  /** A table in the docs, without the marks around code. */
+  const tableOf = (slug: string, heading: string) =>
+    docPages.find(page => page.slug === slug)!.sections.find(section => section.heading === heading)!.table!.rows.map(row => row.map(cell => cell.replaceAll('`', '')))
+
+  const ask = (method: string, path: string, body?: unknown, key = 'docs-admin-key') => fetch(`${node.url}${path}`, {
+    method,
+    headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+  })
+
+  it('finds the same with the same filter in each API', async () => {
+    await ask('PATCH', '/indexes/cafes/settings', { filterableAttributes: ['city', 'price', '_geo'] })
+    await ask('POST', '/indexes/cafes/documents', [
+      { id: 1, name: 'Corner coffee', city: 'Paris', price: 3.5, _geo: { lat: 48.8567, lng: 2.3508 } },
+      { id: 2, name: 'Station coffee', city: 'Berlin', price: 2.8, _geo: { lat: 52.525, lng: 13.369 } },
+      { id: 3, name: 'Coffee van', price: 2.5 },
+    ])
+    const idsOf = async (res: Response): Promise<string[]> => {
+      const text = await res.text()
+      expect(res.status, text).toBe(200)
+      return JSON.parse(text).hits.map((hit: { id?: number, document?: { id: string } }) => String(hit.document?.id ?? hit.id)).sort()
+    }
+    for (const [native, typesense, meilisearch] of tableOf('filters-sorting-facets', 'The same filter in each API')) {
+      const found = await idsOf(await ask('POST', '/v1/collections/shops/search', { q: '', filter: native }))
+      expect(found.length, native).toBeGreaterThan(0)
+      expect(await idsOf(await ask('GET', `/collections/shops/documents/search?q=*&filter_by=${encodeURIComponent(typesense!)}`)), typesense).toEqual(found)
+      expect(await idsOf(await ask('POST', '/indexes/cafes/search', { q: '', filter: meilisearch })), meilisearch).toEqual(found)
+    }
+  })
+
+  it('names search parameters the engine knows', async () => {
+    for (const [name] of tableOf('filters-sorting-facets', 'Every search parameter'))
+      expect(await (await ask('POST', '/v1/collections/shops/search', { [name!]: null })).text(), name).not.toContain('There is no parameter')
+    expect(await (await ask('POST', '/v1/collections/shops/search', { nonsense: null })).text()).toContain('There is no parameter')
+  })
+
+  it('states the limits and errors the engine has', async () => {
+    const errors = tableOf('limits-and-errors', 'Errors').map(([status, code]) => `${status} ${code}`)
+    const answers = async (expected: string, res: Response) => {
+      expect(errors).toContain(expected)
+      expect(`${res.status} ${(await res.json()).error.code}`).toBe(expected)
+      return res
+    }
+    const search = (body: object) => ask('POST', '/v1/collections/shops/search', body)
+    for (const [within, beyond] of [[{ limit: 1000 }, { limit: 1001 }], [{ offset: 10_000 }, { offset: 10_001 }], [{ typos: 2 }, { typos: 3 }]] as const) {
+      expect((await search(within)).status).toBe(200)
+      await answers('400 invalid_parameter', await search(beyond))
+    }
+    expect((await ask('GET', '/collections/shops/documents/search?q=*&per_page=250')).status).toBe(200)
+    expect((await ask('GET', '/collections/shops/documents/search?q=*&per_page=251')).status).toBe(422)
+    await answers('400 bad_request', await search({ filter: 'nothing = 1' }))
+    await answers('401 unauthorized', await ask('GET', '/v1/collections', undefined, 'wrong'))
+    await answers('403 forbidden', await ask('GET', '/v1/collections', undefined, 'docs-search-key'))
+    await answers('404 not_found', await ask('GET', '/v1/collections/nothing'))
+    await root('PUT', '/v1/namespaces/small', { max_documents: 1, searches_per_second: 1 })
+    await root('POST', '/keys', { value: 'small-admin-key', actions: ['*'], collections: ['*'] }, 'small')
+    const small = (method: string, path: string, body: unknown) => ask(method, path, body, 'small-admin-key')
+    await small('PUT', '/v1/collections/a', { fields: ['title'] })
+    expect(await (await small('POST', '/v1/collections/a/documents', '{"id":"1","title":"a"}\n{"id":"2","title":"b"}')).json()).toMatchObject({ put: 1, refused: 1 })
+    await answers('403 quota_exceeded', await small('POST', '/v1/collections/a/documents', '{"id":"3","title":"c"}'))
+    await small('POST', '/v1/collections/a/search', { q: 'a' })
+    const limited = await answers('429 rate_limited', await small('POST', '/v1/collections/a/search', { q: 'a' }))
+    expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0)
+  })
+
+  it('says which values do not fit their column', async () => {
+    const res = await ask('POST', '/v1/collections/shops/documents', '{"id":"9","name":"Kiosk","rating":"many"}')
+    expect(await res.json()).toMatchObject({ put: 1, mistyped: { in: [{ id: '9', field: 'rating' }] } })
+  })
+
+  it('counts each search of a multi_search', async () => {
+    const searches = async () => (await (await fetch(`${node.url}/v1/namespaces/docs`, { headers: { Authorization: `Bearer ${node.adminKey}` } })).json()).usage.searches
+    const before = await searches()
+    await ask('POST', '/multi_search', { searches: [{ collection: 'shops', q: 'coffee', query_by: 'name' }, { collection: 'shops', q: 'van', query_by: 'name' }] })
+    expect(await searches()).toBe(before + 2)
+  })
+
   /** Runs a generated sample as somebody would, and returns the status of each of its requests. */
   const run = async (language: 'curl' | 'javascript' | 'python', code: string): Promise<{ statuses: number[], output: string }> => {
     const local = code.replaceAll(POOL_URL, node.url).replaceAll('http://localhost:8108', node.url)

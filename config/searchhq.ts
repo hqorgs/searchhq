@@ -247,7 +247,7 @@ const searchhq = {
     maxPerTeam: 10,
     consensusModes: [
       { id: 'single-writer' as const, label: 'Single-writer + read replicas', description: 'One primary writer with immutable segment-shipping read replicas.' },
-      { id: 'raft' as const, label: 'Multi-writer Raft quorum (3 or 5 nodes)', description: 'Multi-AZ Raft consensus with automatic leader election, transparent follower write forwarding, and crash-safe log replication.' },
+      { id: 'raft' as const, label: 'Multi-writer Raft quorum (3 or 5 nodes, experimental)', description: 'Not yet for data you cannot rebuild. Multi-AZ Raft consensus with automatic leader election, transparent follower write forwarding, and crash-safe log replication.' },
     ],
     providers: clusterProviders,
     sizes: [

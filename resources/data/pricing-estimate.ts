@@ -17,6 +17,7 @@ export interface PricingTier {
   comingSoon: boolean
   monthlyCents: number
   includedSearches: number
+  maxProjects: number
   maxDocuments: number
   maxCollections: number
   searchesPerSecond: number

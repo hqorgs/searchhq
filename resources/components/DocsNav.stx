@@ -1,10 +1,9 @@
 {{-- The documentation's pages by category, with the one in `current` marked. --}}
 <script server>
-import { docPages } from '~/resources/data/docs'
+import { docCategories, docPages } from '~/resources/data/docs'
 
 export const current = String($props.current || '')
-const categories = ['Getting Started', 'APIs', 'Engine', 'Cloud & HA', 'SDKs'] as const
-export const groups = categories
+export const groups = docCategories
   .map(category => ({ category, pages: docPages.filter(page => page.category === category) }))
   .filter(group => group.pages.length > 0)
 </script>

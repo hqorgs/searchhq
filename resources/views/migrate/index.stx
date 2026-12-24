@@ -2,14 +2,13 @@
 @section('content')
 <script server>
 /**
- * Migration (/migrate): the two engines SearchHQ is being built to take
- * over from without a rewrite, each linking to its own guide
- * (resources/views/migrate/[engine].stx).
+ * Migration (/migrate): the engines there is a guide for, each linking to its
+ * own (resources/views/migrate/[engine].stx).
  */
 import { engines } from '~/resources/data/engines'
 
 const pageTitle = 'Migrate'
-const pageDescription = 'Move from Typesense or Meilisearch to SearchHQ without rewriting your search client: keep your SDK, switch the host and API key.'
+const pageDescription = 'Move to SearchHQ from Typesense or Meilisearch by changing the host and API key of the client you have, or from Algolia with a script and new search calls.'
 const canonicalPath = '/migrate'
 const navActive = '/migrate'
 </script>
@@ -19,20 +18,20 @@ const navActive = '/migrate'
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
     <StatusNote text="Available now in open-source zig-search and on the free shared pool." />
-    <h1 id="migrate-title" class="mt-5 max-w-3xl font-semibold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Move without rewriting your search code</h1>
-    <p class="mt-5 max-w-2xl text-fg-muted text-lg">SearchHQ speaks the Typesense and Meilisearch APIs directly, so the client library you use today keeps working. Pick the engine you are coming from.</p>
+    <h1 id="migrate-title" class="mt-5 max-w-3xl font-semibold text-4xl text-fg tracking-tight sm:text-5xl site-balance">Move your search to SearchHQ</h1>
+    <p class="mt-5 max-w-2xl text-fg-muted text-lg">SearchHQ speaks the Typesense and Meilisearch APIs, so their client libraries keep working. Coming from Algolia, a script moves your records and you rewrite the search calls.</p>
   </div>
 </section>
 
 <section class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="engines-title">
   <h2 id="engines-title" class="sr-only">Guides</h2>
-  <ul class="grid gap-4 md:grid-cols-2">
+  <ul class="grid gap-4 lg:grid-cols-3">
     @foreach(engines as engine)
       <li class="flex">
         <article class="flex flex-1 flex-col p-6 sm:p-8 bg-panel border border-line rounded-panel">
           <h3 class="font-semibold text-2xl text-fg tracking-tight">From {{ engine.name }}</h3>
           <p class="mt-3 text-fg-muted">{{ engine.migration.tagline }}</p>
-          <p class="mt-6 font-medium text-fg-muted text-sm">Covered API surface</p>
+          <p class="mt-6 font-medium text-fg-muted text-sm">{{ engine.clientWorks ? 'Covered API surface' : 'What the script moves' }}</p>
           <ul class="flex flex-wrap gap-2 mt-3">
             @foreach(engine.migration.covered as part)
               <li class="px-2.5 py-1 text-fg text-sm bg-content border border-line rounded-pill">{{ part }}</li>
