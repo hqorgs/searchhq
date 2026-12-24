@@ -209,7 +209,7 @@ runSearch(initialQ, '', true, 1)
     <div class="flex flex-wrap gap-3 items-center justify-between mt-4 pt-4 text-xs border-line border-t">
       <div class="flex flex-wrap gap-2 items-center">
         <button
-          :for="f in facets()"
+          :for="f in facets()" :key="f.value"
           type="button"
           @click="selectCategory(f.value)"
           :class="category() === f.value ? 'px-2.5 py-1 font-medium bg-accent-solid text-accent-ink rounded-pill' : 'px-2.5 py-1 bg-surface text-fg border border-line rounded-pill hover:border-accent'"
@@ -249,18 +249,18 @@ runSearch(initialQ, '', true, 1)
   </p>
 
   <ul class="flex flex-col gap-3 mt-6" data-demo="hits">
-    <li :for="hit in hits()" class="p-5 bg-panel border border-line rounded-panel hover:border-line-strong transition-colors">
+    <li :for="hit in hits()" :key="hit.document.id" class="p-5 bg-panel border border-line rounded-panel hover:border-line-strong transition-colors">
       <div class="flex flex-wrap gap-2 items-center justify-between">
         <div class="flex flex-wrap gap-2 items-center">
           <h2 class="font-semibold text-base text-fg">{{ hit.document.title }}</h2>
-          <span :for="kind in (hit.match_kinds || [])" class="px-2 py-0.5 font-mono text-[10.5px] text-accent-soft-ink bg-accent-soft rounded-pill">{{ badgeLabel(kind) }}</span>
+          <span :for="kind in (hit.match_kinds || [])" :key="kind" class="px-2 py-0.5 font-mono text-[10.5px] text-accent-soft-ink bg-accent-soft rounded-pill">{{ badgeLabel(kind) }}</span>
         </div>
         <span class="px-2 py-0.5 font-mono text-[11px] text-fg-muted bg-surface border border-line rounded-pill">{{ hit.document.category }}</span>
       </div>
       <p class="mt-1.5 leading-relaxed text-fg-muted text-sm">{{ hit.document.subtitle }}</p>
       <div :if="hit.matched_tokens && hit.matched_tokens.length > 0" class="flex flex-wrap gap-1.5 items-center mt-3">
         <span class="font-mono text-[10.5px] text-fg-soft">Matched:</span>
-        <mark :for="tok in hit.matched_tokens" class="px-1.5 py-0.5 font-mono text-[11px] text-accent-soft-ink bg-accent-soft rounded-control">{{ tok }}</mark>
+        <mark :for="tok in hit.matched_tokens" :key="tok" class="px-1.5 py-0.5 font-mono text-[11px] text-accent-soft-ink bg-accent-soft rounded-control">{{ tok }}</mark>
       </div>
     </li>
   </ul>

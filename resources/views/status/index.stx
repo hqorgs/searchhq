@@ -121,7 +121,7 @@ async function runLiveProbe(): Promise<void> {
     </div>
 
     <div :if="probes().length > 0" class="grid gap-3 sm:grid-cols-3 mt-6">
-      <div :for="row in probes()" class="flex gap-3 items-center justify-between px-4 py-3 bg-panel border border-line rounded-control">
+      <div :for="row in probes()" :key="row.label" class="flex gap-3 items-center justify-between px-4 py-3 bg-panel border border-line rounded-control">
         <div class="min-w-0">
           <p class="font-medium text-fg text-xs truncate">{{ row.label }}</p>
           <p class="mt-0.5 font-mono text-[11px] text-fg-muted">{{ row.status }}</p>

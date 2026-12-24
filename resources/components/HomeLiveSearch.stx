@@ -105,7 +105,7 @@ function flipStem(): void {
         </div>
         <p :if="results().length === 0" class="text-fg-muted text-xs">No matches found. Try enabling English stemming or opening the full demo.</p>
         <ul :if="results().length > 0" class="grid gap-2 sm:grid-cols-2">
-          <li :for="hit in results()" class="p-3 bg-surface border border-line rounded-control">
+          <li :for="hit in results()" :key="hit.document.id" class="p-3 bg-surface border border-line rounded-control">
             <div class="flex gap-2 items-center justify-between">
               <span class="font-semibold text-fg text-xs truncate">{{ hit.document.title }}</span>
               <span class="shrink-0 px-1.5 py-0.5 font-mono text-[10px] text-accent-soft-ink bg-accent-soft rounded-pill">{{ (hit.match_kinds && hit.match_kinds[0]) || hit.document.category }}</span>
