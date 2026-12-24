@@ -5,8 +5,9 @@ import type { NamespaceRow } from '../Support/rows'
 import PoolNamespace from '../Models/PoolNamespace'
 import { sendOpsAlert } from '../Support/opsAlerts'
 import { addSearches } from '../Support/searchDays'
-import { namespaceSearchCount } from '../Support/zigSearchPool'
+import { namespaceCounters } from '../Support/zigSearchPool'
 import { recordServedSearches } from './billing'
+import { noticeDocuments } from './notices'
 import { run } from './sql'
 
 /**
@@ -37,9 +38,11 @@ export interface UsageSyncResult {
  * Null when the engine does not have the namespace.
  */
 export async function syncNamespaceUsage(ns: NamespaceRow): Promise<number | null> {
-  const current = await namespaceSearchCount(String(ns.namespace))
-  if (current === null)
+  const counters = await namespaceCounters(String(ns.namespace))
+  if (counters === null)
     return null
+  await noticeDocuments(ns, counters.documents)
+  const current = counters.searches
   run('UPDATE pool_namespaces SET metered_at = ?, metering_alerted_at = NULL WHERE id = ?', [new Date().toISOString(), ns.id])
 
   const seen = Number(ns.engineSearchesSeen ?? 0)

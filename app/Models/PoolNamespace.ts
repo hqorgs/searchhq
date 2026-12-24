@@ -43,5 +43,7 @@ export default defineModel({
     // cannot be: searches made meanwhile are unbilled until it can.
     meteredAt: { required: false, nullable: true, fillable: true, validation: { rule: schema.string().max(64).optional() } },
     meteringAlertedAt: { required: false, nullable: true, fillable: true, validation: { rule: schema.string().max(64).optional() } },
+    // The share of `maxDocuments` (80 or 100 percent) the team was last told about.
+    documentNoticePercent: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
   },
 } as const)

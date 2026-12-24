@@ -911,6 +911,15 @@
             "isNullable": true,
             "hasDefault": false,
             "maxLength": 64
+          },
+          {
+            "name": "document_notice_percent",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": 0
           }
         ],
         "indexes": [
@@ -2326,7 +2335,7 @@
       }
     ]
   },
-  "hash": "323e8b7075747f53847155030b60232153eb965cb9f0c4c94b89937450094d49",
+  "hash": "e9862870494dada1e7e9d70cc1a52fdb1f623f28e4f936d4cd28d8d45aac5081",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-24T06:24:41.275Z"
+  "updatedAt": "2026-12-24T06:32:14.414Z"
 }

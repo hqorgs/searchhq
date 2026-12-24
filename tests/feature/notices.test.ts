@@ -1,12 +1,24 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { db } from '@stacksjs/database'
-import { lastEmail, mailFake, queueFake, restoreMail, restoreQueue, sentEmails } from '@stacksjs/testing'
+import { actingAs, lastEmail, mailFake, queueFake, restoreMail, restoreQueue, sentEmails } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { ensureTeamBilling, getTierSpec, recordServedSearches } from '../../app/Billing/billing'
+import { noticeDocuments } from '../../app/Billing/notices'
+import SendDocumentNotice from '../../app/Jobs/SendDocumentNotice'
 import SendUsageNotice from '../../app/Jobs/SendUsageNotice'
 import SendWelcomeEmail from '../../app/Jobs/SendWelcomeEmail'
 import welcome from '../../app/Listeners/Accounts/SendWelcome'
+import PoolNamespace from '../../app/Models/PoolNamespace'
+import Project from '../../app/Models/Project'
+import type { NamespaceRow } from '../../app/Support/rows'
+import { createCollection, upsertDocuments } from '../../app/Support/zigSearchPool'
+import type { Person } from '../fixtures/accounts'
 import { owner, person, TeamMember } from '../fixtures/accounts'
+
+async function projectOf(user: Person, teamId: number) {
+  expect((await actingAs(user).post('/api/projects', { name: 'Shop' })).status).toBe(201)
+  return (await Project.where('team_id', teamId).first())!
+}
 
 /** Do a queued job now. */
 const run = (job: { handle?: unknown }, payload: unknown): Promise<unknown> => (job.handle as (payload: unknown) => Promise<unknown>)(payload)
@@ -74,6 +86,43 @@ describe('mail', () => {
       await run(SendUsageNotice, { teamId, percent: 80 })
       await run(SendUsageNotice, { teamId: 999_999, percent: 80 })
       expect(sentEmails()).toHaveLength(0)
+    })
+  })
+
+  describe('document notice', () => {
+    it('is queued at 80% and at 100%, and again once documents were deleted in between', async () => {
+      const { user, teamId } = await owner('Filling')
+      const project = await projectOf(user, teamId)
+      const namespace = async () => (await PoolNamespace.where('project_id', Number(project.id)).first())! as NamespaceRow
+      const { maxDocuments } = getTierSpec('free')
+      const queue = queueFake()
+      try {
+        for (const [share, queued] of [[0.5, 0], [0.8, 1], [0.95, 1], [1, 2], [1, 2], [0.75, 2], [0.5, 2], [0.85, 3]] as const) {
+          await noticeDocuments(await namespace(), maxDocuments * share)
+          queue.assertDispatchedTimes('SendDocumentNotice', queued)
+        }
+      }
+      finally {
+        restoreQueue()
+      }
+    })
+
+    it('says how full the project is when it is sent, and nothing once it has room', async () => {
+      const { user, teamId } = await owner('Full')
+      const project = await projectOf(user, teamId)
+      await createCollection(project, { name: 'shoes', fields: ['title'] })
+      await upsertDocuments(project, 'shoes', [{ id: '1', title: 'Boot' }, { id: '2', title: 'Clog' }])
+      const limit = (maxDocuments: number) => db.updateTable('pool_namespaces').set({ max_documents: maxDocuments } as never).where('project_id', '=', Number(project.id)).execute()
+
+      await limit(10)
+      await run(SendDocumentNotice, { projectId: Number(project.id) })
+      await run(SendDocumentNotice, { projectId: 999_999 })
+      expect(sentEmails()).toHaveLength(0)
+
+      await limit(2)
+      await run(SendDocumentNotice, { projectId: Number(project.id) })
+      expect(lastEmail()).toMatchObject({ to: user.email, subject: 'Full Co: Shop has reached its document limit' })
+      expect(lastEmail()!.text).toContain('Shop holds 2 of the 2 documents')
     })
   })
 })

@@ -286,15 +286,19 @@ export async function suspendProjectNamespace(project: PoolProject) {
 }
 
 /**
- * The engine's lifetime search counter for a namespace, read without creating
- * it. Null when the engine does not have the namespace.
+ * The engine's lifetime search counter for a namespace and the documents it
+ * holds now, read without creating it. Null when the engine does not have the
+ * namespace.
  */
-export async function namespaceSearchCount(namespace: string): Promise<number | null> {
+export async function namespaceCounters(namespace: string): Promise<{ searches: number, documents: number } | null> {
   if (isLivePool()) {
     const { adminKey } = getPoolRuntime()
     try {
       const described = await engineFetch(`/v1/namespaces/${encodeURIComponent(namespace)}`, { method: 'GET', apiKey: adminKey })
-      return engineCount((described.usage as { searches?: unknown } | undefined)?.searches)
+      return {
+        searches: engineCount((described.usage as { searches?: unknown } | undefined)?.searches),
+        documents: engineCount(described.documents),
+      }
     }
     catch (error) {
       if (error instanceof HttpError && error.status === 404)
@@ -303,7 +307,7 @@ export async function namespaceSearchCount(namespace: string): Promise<number | 
     }
   }
   const ns = memNamespaces.get(namespace)
-  return ns ? ns.searches : null
+  return ns ? { searches: ns.searches, documents: memDescribeNamespace(ns).documents } : null
 }
 
 export async function getNamespaceUsage(project: PoolProject): Promise<NamespaceUsage> {

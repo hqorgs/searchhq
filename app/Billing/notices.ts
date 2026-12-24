@@ -4,6 +4,7 @@ import { mail, template } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { job } from '@stacksjs/queue'
 import { run } from './sql'
+import type { NamespaceRow } from '../Support/rows'
 import { siteUrl } from '../Support/siteUrl'
 
 /**
@@ -25,6 +26,38 @@ export async function announceUsage(teamId: number, billingId: number, percent: 
   }
 }
 
+/** How full a project is, in whole percent; null without a limit. */
+export function documentPercent(documents: number, maxDocuments: number): number | null {
+  return maxDocuments > 0 ? Math.min(100, Math.floor(documents / maxDocuments * 100)) : null
+}
+
+/**
+ * Queue the email that says a project is close to its plan's document limit,
+ * once for each step. Unlike searches, documents can go away again: below 70%
+ * the steps start over. Never throws, so metering does not fail over a notice.
+ */
+export async function noticeDocuments(ns: NamespaceRow, documents: number): Promise<void> {
+  const told = Number(ns.documentNoticePercent ?? 0)
+  const percent = documentPercent(documents, Number(ns.maxDocuments)) ?? 0
+  if (told > 0 && percent < 70) {
+    run('UPDATE pool_namespaces SET document_notice_percent = 0 WHERE id = ?', [ns.id])
+    return
+  }
+  const step = percent >= 100 ? 100 : percent >= 80 ? 80 : 0
+  if (step <= told)
+    return
+  const claimed = run('UPDATE pool_namespaces SET document_notice_percent = ? WHERE id = ? AND document_notice_percent < ? RETURNING id', [step, ns.id, step])
+  if (!claimed.length)
+    return
+  try {
+    await job('SendDocumentNotice', { projectId: Number(ns.project_id) }).dispatch()
+  }
+  catch (error) {
+    run('UPDATE pool_namespaces SET document_notice_percent = ? WHERE id = ? AND document_notice_percent = ?', [told, ns.id, step])
+    log.error(`[billing] could not queue the document notice of ${String(ns.namespace)}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
 /** Who hears about a team's bill: its billing address if it set one, else everyone who may manage billing. */
 export async function billingRecipients(teamId: number, billingEmail?: string | null): Promise<string[]> {
   if (billingEmail)
@@ -41,15 +74,27 @@ export async function billingRecipients(teamId: number, billingEmail?: string | 
 
 /** Send the notice, saying where the limit stands now rather than when it was queued. */
 export async function sendUsageNotice(to: string[], notice: { team: string, percent: number, message: string }): Promise<void> {
-  const reached = notice.percent >= 100
-  const subject = reached ? `${notice.team}: your search limit is reached` : `${notice.team}: ${notice.percent}% of your limit is used`
+  const subject = notice.percent >= 100 ? `${notice.team}: your search limit is reached` : `${notice.team}: ${notice.percent}% of your limit is used`
+  await sendNotice(to, subject, notice.percent, notice.message)
+}
+
+export async function sendDocumentNotice(to: string[], notice: { team: string, project: string, percent: number, documents: number, maxDocuments: number }): Promise<void> {
+  const { team, project, percent } = notice
+  const count = (n: number) => n.toLocaleString('en-US')
+  const subject = percent >= 100 ? `${team}: ${project} has reached its document limit` : `${team}: ${project} is ${percent}% full`
+  const consequence = percent >= 100 ? 'New documents are refused until you delete some or move to a larger plan.' : 'Past that, new documents are refused.'
+  await sendNotice(to, subject, percent, `${project} holds ${count(notice.documents)} of the ${count(notice.maxDocuments)} documents your plan includes for a project. ${consequence} Searches keep working.`)
+}
+
+async function sendNotice(to: string[], subject: string, percent: number, message: string): Promise<void> {
+  const reached = percent >= 100
   const { html, text } = await template('notification', {
     subject,
     variables: {
       subject,
       level: reached ? 'error' : 'warning',
       headingParts: [{ text: subject }],
-      paragraphs: [[{ text: notice.message }]],
+      paragraphs: [[{ text: message }]],
       actionUrl: siteUrl('/dashboard/billing'),
       actionLabel: 'Open Billing',
       footerNote: 'Sent to the people who manage billing for this team.',

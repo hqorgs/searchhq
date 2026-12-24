@@ -728,6 +728,15 @@
             "isNullable": true,
             "hasDefault": false,
             "maxLength": 64
+          },
+          {
+            "name": "document_notice_percent",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": 0
           }
         ],
         "indexes": [
@@ -2328,7 +2337,7 @@
       }
     ]
   },
-  "hash": "35ac0e031b95929e4f255b2f2af6e4a81ada795d4536355a50643b71b62a02eb",
+  "hash": "338cb483469d99d6bbe626fca09deac3ecc254b550746883be9f0993ee8a20f8",
   "dialect": "postgres",
-  "updatedAt": "2026-12-24T06:24:41.471Z"
+  "updatedAt": "2026-12-24T06:32:15.117Z"
 }
