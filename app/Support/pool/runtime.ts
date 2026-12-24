@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import process from 'node:process'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
@@ -16,12 +17,32 @@ export function configurePoolRuntime(override: PoolRuntimeOverride | null): void
   runtimeOverride = override
 }
 
+let keyFromFile: { path: string, key: string } | null = null
+
+/** The key in `path`, read once. A file that is missing or empty is asked for again next time. */
+export function readKeyFile(path: string): string {
+  if (!path)
+    return ''
+  if (keyFromFile?.path === path)
+    return keyFromFile.key
+  try {
+    const key = readFileSync(path, 'utf8').trim()
+    if (key)
+      keyFromFile = { path, key }
+    return key
+  }
+  catch (error) {
+    log.error(`[pool] the root key could not be read from ${path}`, error)
+    return ''
+  }
+}
+
 export function getPoolRuntime(): PoolRuntimeOverride {
   if (runtimeOverride)
     return runtimeOverride
   return {
     url: String(config.searchhq.pool.url || '').replace(/\/+$/, ''),
-    adminKey: String(config.searchhq.pool.adminKey || ''),
+    adminKey: String(config.searchhq.pool.adminKey || '') || readKeyFile(String(config.searchhq.pool.adminKeyFile || '')),
   }
 }
 

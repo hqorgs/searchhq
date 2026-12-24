@@ -147,6 +147,8 @@ const searchhq = {
   pool: {
     url: process.env.ZIG_SEARCH_POOL_URL || '',
     adminKey: process.env.ZIG_SEARCH_POOL_ADMIN_KEY || '',
+    /** Where the pool's host keeps that key instead, made there by scripts/pool/provision.sh. */
+    adminKeyFile: process.env.ZIG_SEARCH_POOL_ADMIN_KEY_FILE || '',
     /**
      * Whether the pool refuses a key used from an origin or address it is not
      * limited to. zig-search 0.1.1 cannot, so such limits are not offered.
