@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy the search pool's data, check that an engine can open the copy, and keep
-# the newest few. provision.sh installs it on the HQ host, where
+# the newest few, and the last one of each recent day. provision.sh installs it on the HQ host, where
 # searchhq-pool-backup.timer runs it as root every night.
 #
 # The copies stay on the same machine: they survive a bad engine or a damaged
@@ -72,6 +72,10 @@ mv "$work/$name" "$BACKUPS/$name"
 touch "$STAMP"
 chmod 0644 "$STAMP"
 
-# The newest stay; a name sorts by its time.
-find "$BACKUPS" -maxdepth 1 -name 'pool-*.tar.gz' | sort -r | tail -n +$((KEEP + 1)) | while read -r old; do rm -- "$old"; done
+# The newest stay, and the last of each of the newest days: every deploy makes a
+# copy too, and a few in an evening must not replace yesterday's. A name sorts by its time.
+find "$BACKUPS" -maxdepth 1 -name 'pool-*.tar.gz' -printf '%f\n' | sort -r | awk -v keep="$KEEP" '
+  { day = substr($0, 6, 8); last = !(day in seen); if (last) { seen[day] = 1; days++ } }
+  NR > keep && !(last && days <= keep)
+' | while read -r old; do rm -- "$BACKUPS/$old"; done
 echo "Kept $BACKUPS/$name ($(du -h "$BACKUPS/$name" | cut -f1))."

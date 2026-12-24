@@ -42,6 +42,13 @@ describe('the production pool', () => {
     expect(trustedBuild(commit, [made(8, {}, { head_repository_id: 2 })])).toBeUndefined()
   })
 
+  it('keeps the newest copies, and the last one of each of the newest days', () => {
+    const rule = /awk -v keep="\$KEEP" '([^']+)'/.exec(backup)![1]!
+    const names = ['20261226T030000Z', '20261225T200000Z', '20261225T190000Z', '20261225T030000Z', '20261224T210000Z', '20261224T030000Z', '20261223T030000Z'].map(at => `pool-${at}.tar.gz`)
+    const { stdout } = Bun.spawnSync(['awk', '-v', 'keep=3', rule], { stdin: Buffer.from(`${names.join('\n')}\n`) })
+    expect(stdout.toString().trim().split('\n')).toEqual([names[3]!, names[5]!, names[6]!])
+  })
+
   it('refuses a program for another system', () => {
     const header = new Uint8Array(20)
     header.set([0x7F, 0x45, 0x4C, 0x46, 2])
