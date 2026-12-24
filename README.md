@@ -22,6 +22,12 @@ A [Stacks](https://stacksjs.com) application.
 | `./buddy upgrade` | Move to the latest Stacks release |
 | `./buddy list` | Every other command |
 
+## Backups
+
+Every deploy dumps the database before it migrates, and `./buddy db:backup` takes a dump by hand. Set `DB_BACKUP_DESTINATION` in production, for example to `s3://my-bucket/searchhq`. Without it the dumps stay on the database's own machine and are lost with it.
+
+`./buddy db:restore-test` restores the newest dump into a scratch database and compares the row counts. CI does the same on Postgres for every push.
+
 ## Where things live
 
 - `app/`, `resources/`, `routes/`, `database/`: your application.
