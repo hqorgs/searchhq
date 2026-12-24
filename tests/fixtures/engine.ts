@@ -35,7 +35,9 @@ export async function startEngine(): Promise<EngineNode> {
     await proc.exited
     rmSync(dataDir, { recursive: true, force: true })
   }
-  for (let i = 0; i < 100; i++) {
+  // It starts in milliseconds; a busy machine may take seconds to run it at all.
+  const deadline = Date.now() + 20_000
+  while (Date.now() < deadline) {
     if (await fetch(`${url}/health`).then(res => res.ok, () => false))
       return { url, adminKey, dataDir, stop }
     await Bun.sleep(50)
