@@ -24,41 +24,43 @@ import { teamCan } from '../app/Support/team-permissions'
 // so another team's project answers 404. What each role may do is
 // config/searchhq.ts `teamPermissions`: a viewer lists projects and keys, a
 // member also creates and rotates them, owners and admins manage people.
+// The pool is shared, so storing documents in it takes an address somebody has
+// shown they read, as creating a key does.
 route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
   route.get('/', 'Actions/Project/ListProjectsAction').middleware(teamCan('projects.view'))
-  route.post('/', 'Actions/Project/CreateProjectAction').middleware(teamCan('projects.manage'))
+  route.post('/', 'Actions/Project/CreateProjectAction').middleware(['verified', teamCan('projects.manage')]).rateLimit(30, 'minute')
   route.patch('/{project}', 'Actions/Project/UpdateProjectAction').middleware(teamCan('projects.manage'))
-  route.post('/{project}/archive', 'Actions/Project/ArchiveProjectAction').middleware(teamCan('projects.manage'))
-  route.post('/{project}/restore', 'Actions/Project/RestoreProjectAction').middleware(teamCan('projects.manage'))
+  route.post('/{project}/archive', 'Actions/Project/ArchiveProjectAction').middleware(teamCan('projects.manage')).rateLimit(30, 'minute')
+  route.post('/{project}/restore', 'Actions/Project/RestoreProjectAction').middleware(teamCan('projects.manage')).rateLimit(30, 'minute')
 
   // API keys of a project: admin, search-only and scoped (app/Support/apiKeys.ts).
   // Creating and rotating issue a new key, so they need a verified email
   // address; changing and revoking do not.
   route.get('/{project}/keys', 'Actions/ApiKey/ListApiKeysAction').middleware(teamCan('keys.view'))
-  route.post('/{project}/keys', 'Actions/ApiKey/CreateApiKeyAction').middleware(['verified', teamCan('keys.manage')])
+  route.post('/{project}/keys', 'Actions/ApiKey/CreateApiKeyAction').middleware(['verified', teamCan('keys.manage')]).rateLimit(60, 'minute')
   route.patch('/{project}/keys/{key}', 'Actions/ApiKey/UpdateApiKeyAction').middleware(teamCan('keys.manage'))
-  route.post('/{project}/keys/{key}/rotate', 'Actions/ApiKey/RotateApiKeyAction').middleware(['verified', teamCan('keys.manage')])
+  route.post('/{project}/keys/{key}/rotate', 'Actions/ApiKey/RotateApiKeyAction').middleware(['verified', teamCan('keys.manage')]).rateLimit(60, 'minute')
   route.post('/{project}/keys/{key}/revoke', 'Actions/ApiKey/RevokeApiKeyAction').middleware(teamCan('keys.manage'))
 
   // Shared-pool namespace status, quota sync, collections, documents, search
   // playground, synonyms, curations and analytics.
   route.get('/{project}/pool', 'Actions/Pool/GetProjectPoolAction').middleware(teamCan('projects.view'))
-  route.post('/{project}/pool/sync', 'Actions/Pool/SyncProjectPoolAction').middleware(teamCan('projects.manage'))
+  route.post('/{project}/pool/sync', 'Actions/Pool/SyncProjectPoolAction').middleware(teamCan('projects.manage')).rateLimit(30, 'minute')
   route.get('/{project}/collections', 'Actions/Search/ListCollectionsAction').middleware(teamCan('projects.view'))
-  route.post('/{project}/collections', 'Actions/Search/CreateCollectionAction').middleware(teamCan('projects.manage'))
-  route.delete('/{project}/collections/{collection}', 'Actions/Search/DeleteCollectionAction').middleware(teamCan('projects.manage'))
+  route.post('/{project}/collections', 'Actions/Search/CreateCollectionAction').middleware(teamCan('projects.manage')).rateLimit(60, 'minute')
+  route.delete('/{project}/collections/{collection}', 'Actions/Search/DeleteCollectionAction').middleware(teamCan('projects.manage')).rateLimit(60, 'minute')
   route.get('/{project}/collections/{collection}/documents', 'Actions/Search/ListDocumentsAction').middleware(teamCan('projects.view'))
-  route.post('/{project}/collections/{collection}/documents', 'Actions/Search/UpsertDocumentsAction').middleware(teamCan('projects.manage')).rateLimit(600, 'minute')
+  route.post('/{project}/collections/{collection}/documents', 'Actions/Search/UpsertDocumentsAction').middleware(['verified', teamCan('projects.manage')]).rateLimit(600, 'minute')
   route.get('/{project}/collections/{collection}/export', 'Actions/Search/ExportDocumentsAction').middleware(teamCan('projects.view')).rateLimit(30, 'minute')
-  route.delete('/{project}/collections/{collection}/documents/{doc}', 'Actions/Search/DeleteDocumentAction').middleware(teamCan('projects.manage'))
+  route.delete('/{project}/collections/{collection}/documents/{doc}', 'Actions/Search/DeleteDocumentAction').middleware(teamCan('projects.manage')).rateLimit(600, 'minute')
   // A playground search is billed, so it needs more than read access.
   route.post('/{project}/collections/{collection}/search', 'Actions/Search/PlaygroundSearchAction').middleware(teamCan('keys.manage')).rateLimit(300, 'minute')
   route.get('/{project}/collections/{collection}/synonyms', 'Actions/Search/ListSynonymsAction').middleware(teamCan('projects.view'))
-  route.put('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/UpsertSynonymAction').middleware(teamCan('projects.manage'))
-  route.delete('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/DeleteSynonymAction').middleware(teamCan('projects.manage'))
+  route.put('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/UpsertSynonymAction').middleware(teamCan('projects.manage')).rateLimit(600, 'minute')
+  route.delete('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/DeleteSynonymAction').middleware(teamCan('projects.manage')).rateLimit(600, 'minute')
   route.get('/{project}/collections/{collection}/curations', 'Actions/Search/ListCurationsAction').middleware(teamCan('projects.view'))
-  route.put('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/UpsertCurationAction').middleware(teamCan('projects.manage'))
-  route.delete('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/DeleteCurationAction').middleware(teamCan('projects.manage'))
+  route.put('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/UpsertCurationAction').middleware(teamCan('projects.manage')).rateLimit(600, 'minute')
+  route.delete('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/DeleteCurationAction').middleware(teamCan('projects.manage')).rateLimit(600, 'minute')
   route.get('/{project}/analytics', 'Actions/Search/AnalyticsAction').middleware(teamCan('projects.view'))
 })
 

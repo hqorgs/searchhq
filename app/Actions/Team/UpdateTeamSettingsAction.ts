@@ -1,7 +1,7 @@
 import type { TeamAuthRequest } from '@stacksjs/auth'
 import { Action } from '@stacksjs/actions/runtime'
-import { resolveAuthenticatedTeamId } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
+import { requireTeamId } from '../../Support/projects'
 import { updateTeamSettings } from '../../Support/team-settings'
 
 /**
@@ -17,14 +17,12 @@ export default new Action({
   method: 'PATCH',
 
   async handle(request) {
-    const teamId = await resolveAuthenticatedTeamId(request as unknown as TeamAuthRequest)
-    if (!teamId)
-      return response.error('You must belong to a team.', 403)
+    const teamId = await requireTeamId(request as unknown as TeamAuthRequest)
     const body: Record<string, unknown> = {}
     for (const field of ['default_project']) {
       if (request.has(field))
         body[field] = request.get(field)
     }
-    return response.json({ data: await updateTeamSettings(Number(teamId), body) })
+    return response.json({ data: await updateTeamSettings(teamId, body) })
   },
 })
