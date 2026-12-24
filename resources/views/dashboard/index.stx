@@ -1,8 +1,7 @@
 <script server>
 /**
  * The dashboard overview: the team, its projects and their active keys, and
- * where search stands. Search itself is not available yet, and the page says
- * so rather than showing empty usage charts.
+ * the clusters it has planned.
  *
  * It reads `/api/team`, `/api/projects` and each project's keys
  * (routes/api.ts). A role without `keys.view` sees the team alone.
@@ -25,6 +24,7 @@ interface TeamContext {
   team: { id: number, name: string, default_project: string | null }
   role: string
   permissions: Record<string, boolean>
+  plan: { features: readonly string[] }
 }
 
 interface ProjectRow {
@@ -38,9 +38,11 @@ interface ProjectRow {
 // loading | ready | forbidden | error
 const view = state('loading')
 const pageError = state('')
-const context = state<TeamContext>({ team: { id: 0, name: '', default_project: null }, role: '', permissions: {} })
+const context = state<TeamContext>({ team: { id: 0, name: '', default_project: null }, role: '', permissions: {}, plan: { features: [] } })
 const projects = state<ProjectRow[]>([])
-const clusterSummary = state<{ total: number, raft: number }>({ total: 0, raft: 0 })
+// null: not known, because the request failed.
+const clusterSummary = state<{ total: number, raft: number } | null>(null)
+const projectsError = state('')
 
 const routeInfo = useRoute()
 
@@ -50,7 +52,10 @@ function send(request: Parameters<typeof sendSettingsRequest>[0]) {
 
 const can = (permission: string): boolean => context().permissions[permission] === true
 const keyTotal = (row: ProjectRow): number => row.keys ? row.keys.admin + row.keys.search + row.keys.scoped : 0
-const allKeys = (): number => projects().reduce((sum, row) => sum + keyTotal(row), 0)
+/** A count, or "Unknown" when what it counts could not be read. */
+const projectCount = (): string => projectsError() ? 'Unknown' : String(projects().length)
+const allKeys = (): string => projectsError() || projects().some(row => !row.keys) ? 'Unknown' : String(projects().reduce((sum, row) => sum + keyTotal(row), 0))
+const canPlanClusters = (): boolean => can('clusters.manage') && context().plan.features.includes('byoc_clusters')
 
 function isActive(key: any): boolean {
   if (key.revokedAt)
@@ -93,6 +98,9 @@ async function load(): Promise<void> {
       const counts = await Promise.all(rows.map(row => keysOf(row.uuid)))
       projects.set(rows.map((row, index) => ({ ...row, keys: counts[index] ?? null })))
     }
+    else {
+      projectsError.set(responseMessage(list.data, 'Your projects could not be loaded.'))
+    }
     if (clist.status === 200 && Array.isArray(clist.data?.data)) {
       const active = clist.data.data.filter((c: any) => c.status !== 'deleted')
       clusterSummary.set({
@@ -116,8 +124,8 @@ load()
 <div :if="view() === 'forbidden'" class="mt-6 p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-overview="forbidden">{{ pageError() }}</div>
 
 <div :if="view() === 'ready'" class="flex flex-col">
-  <div class="flex flex-wrap gap-3 items-center justify-between mt-6 px-4 py-3 text-accent-soft-ink text-sm bg-accent-soft border border-line rounded-panel" role="note" data-status="ready">
-    <p>Shared-pool namespaces provision automatically on zig-search. Create collections, test hybrid search in the playground, or spin up a dedicated cluster.</p>
+  <div class="flex flex-wrap gap-3 items-center justify-between mt-6 px-4 py-3 text-accent-soft-ink text-sm bg-accent-soft border border-line rounded-panel" role="note" data-status="ready" :if="can('keys.view')">
+    <p>Every project has its own namespace on the shared pool. Create a collection and try searches in the playground.<span :if="canPlanClusters()"> Your plan also includes <a href="/dashboard/clusters" class="underline underline-offset-4">planning dedicated clusters</a>.</span></p>
     <div class="flex gap-2">
       <a href="/dashboard/collections" class="px-3 py-1 font-medium text-fg text-xs bg-surface border border-border rounded-control">Collections</a>
       <a href="/dashboard/playground" class="px-3 py-1 font-medium text-accent-ink text-xs bg-accent-solid rounded-control">Playground</a>
@@ -130,28 +138,29 @@ load()
       <dd class="mt-1 font-semibold text-fg text-xl truncate">{{ context().team.name }}</dd>
       <dd class="mt-1 text-fg-muted text-xs">You are {{ roleLabel(context().role).toLowerCase() }}</dd>
     </div>
-    <div class="p-5 bg-panel border border-line rounded-panel">
+    <div :if="can('keys.view')" class="p-5 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-sm">Active projects</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ projects().length }}</dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ projectCount() }}</dd>
       <dd class="mt-1 text-xs"><a href="/dashboard/projects" class="text-link underline underline-offset-4 hover:text-link-hover">Manage projects</a></dd>
     </div>
-    <div class="p-5 bg-panel border border-line rounded-panel">
+    <div :if="can('keys.view')" class="p-5 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-sm">Active API keys</dt>
       <dd class="mt-1 font-semibold text-fg text-xl">{{ allKeys() }}</dd>
       <dd class="mt-1 text-xs"><a href="/dashboard/keys" class="text-link underline underline-offset-4 hover:text-link-hover">Manage keys</a></dd>
     </div>
-    <div class="p-5 bg-panel border border-line rounded-panel">
+    <div :if="can('keys.view')" class="p-5 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-sm">BYOC clusters</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ clusterSummary().total }} <span :if="clusterSummary().raft > 0" class="font-mono font-normal text-success text-xs">({{ clusterSummary().raft }} Raft)</span></dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ clusterSummary()?.total ?? 'Unknown' }} <span :if="(clusterSummary()?.raft ?? 0) > 0" class="font-mono font-normal text-success text-xs">({{ clusterSummary()?.raft }} Raft)</span></dd>
       <dd class="mt-1 text-xs"><a href="/dashboard/clusters" class="text-link underline underline-offset-4 hover:text-link-hover">Manage clusters</a></dd>
     </div>
   </dl>
 
   <Section title="Projects" description="One per app or environment. Each has its own keys.">
     <div :if="!can('keys.view')" class="p-6 text-fg text-sm bg-panel border border-line rounded-panel" data-requires="keys.view">Your role does not see the team's projects and keys.</div>
-    <div :if="can('keys.view') && projects().length === 0" data-overview="empty">
+    <div :if="projectsError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ projectsError() }}</div>
+    <div :if="can('keys.view') && !projectsError() && projects().length === 0" data-overview="empty">
       <EmptyState title="No projects yet" description="Create a project for each app or environment, then give it API keys.">
-        <a href="/dashboard/projects" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Create a project</a>
+        <a :if="can('projects.manage')" href="/dashboard/projects" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Create a project</a>
       </EmptyState>
     </div>
     <ul :if="projects().length > 0" class="grid gap-3 md:grid-cols-2" data-overview="projects">
