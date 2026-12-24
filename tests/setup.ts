@@ -7,8 +7,9 @@
  */
 
 // Env vars that config reads at module-evaluation time.
-if (!Bun.env.STRIPE_SECRET_KEY)
-  Bun.env.STRIPE_SECRET_KEY = 'sk_test_fake_key_for_testing'
+// Always the fake one: Bun loads .env before this, and a real key there would
+// let a test charge or change a real Stripe account.
+Bun.env.STRIPE_SECRET_KEY = 'sk_test_fake_key_for_testing'
 
 // Loaded with import(), not `import` statements: those are hoisted above the
 // assignment, so @stacksjs/config (which @stacksjs/testing pulls in) was
