@@ -31,7 +31,7 @@ jobs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       # Always execute the current verifier. Historical source is retained data.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
@@ -60,7 +60,7 @@ jobs:
         run: bun buddy release:accept --tag "$RELEASE_TAG" --directory storage/framework/runtime/accepted-library-release
       - name: Retain accepted candidate and source receipt
         if: steps.library.outputs.accepted == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: stacks-accepted-library
           path: storage/framework/runtime/accepted-library-release/
@@ -77,7 +77,7 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
@@ -87,7 +87,7 @@ jobs:
           version: '0.11.231'
           install: 'false'
       - run: bun install --frozen-lockfile --ignore-scripts
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: stacks-accepted-library
           path: storage/framework/runtime/library-release/
@@ -105,7 +105,7 @@ jobs:
           chmod 600 .npmrc
           bun buddy release:publish
       - name: Retain registry receipt
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: stacks-library-registry-receipt
           path: |
@@ -123,7 +123,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
@@ -135,7 +135,7 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Fetch durable release receipts
         if: needs.accept.outputs.accepted == 'true'
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: stacks-library-registry-receipt
           path: storage/framework/runtime/library-release-receipts/
