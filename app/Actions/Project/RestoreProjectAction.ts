@@ -1,5 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
+import { db } from '@stacksjs/database'
 import { response } from '@stacksjs/router'
+import { forUpdate, run } from '../../Billing/sql'
 import { findTeamProject, requireRoomForProject } from '../../Support/projects'
 import { requestProjectNamespace } from '../../Support/zigSearchPool'
 
@@ -16,8 +18,12 @@ export default new Action({
   async handle(request) {
     const project = await findTeamProject(request, String(request.getParam('project')))
     if (project.archivedAt) {
-      await requireRoomForProject(Number(project.team_id))
-      await project.update({ archivedAt: null })
+      // Restores of one team wait for each other, so together they cannot pass its limit.
+      await db.transaction(async () => {
+        run(`SELECT id FROM teams WHERE id = ?${forUpdate()}`, [Number(project.team_id)])
+        await requireRoomForProject(Number(project.team_id))
+        await project.update({ archivedAt: null })
+      })
     }
     await requestProjectNamespace(project)
     return response.json({ data: project })
