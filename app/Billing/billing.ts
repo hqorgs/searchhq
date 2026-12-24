@@ -1,6 +1,6 @@
 import type { PoolTierId } from '../Support/zigSearchPool'
 import { config } from '@stacksjs/config'
-import { db, getDatabaseDialect, parseSqlDateTime } from '@stacksjs/database'
+import { db, parseSqlDateTime } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import BillingPeriod from '../Models/BillingPeriod'
@@ -11,7 +11,9 @@ import TeamBilling from '../Models/TeamBilling'
 import { auditBilling } from '../Support/audit'
 import { sendOpsAlert } from '../Support/opsAlerts'
 import { provisionProjectNamespace } from '../Support/zigSearchPool'
-import { run, sql, sqlNow } from './sql'
+import { announceUsage } from './notices'
+import { atomically, forUpdate, run, sqlNow } from './sql'
+import type { Query } from './sql'
 
 export interface InvoiceLineItem {
   /** Unique within the invoice; `code` says what was billed and can repeat. */
@@ -59,8 +61,11 @@ export function getTierSpec(tier: string) {
 
 /**
  * The team's billing row for the current period. A first access inserts it
- * (`ON CONFLICT DO NOTHING`, so two at once both get the one row) and an
- * expired period is closed into `billing_periods` before the counters reset.
+ * (`ON CONFLICT DO NOTHING`, so two at once both get the one row). Every
+ * period that has ended since is closed into `billing_periods`, one invoice
+ * each: a team nobody looked at for three months still owes three plan fees
+ * and three months of its clusters. The CloseBillingPeriods job calls this
+ * for every such team, so invoices do not wait for a visit.
  */
 export async function ensureTeamBilling(teamId: number, now = new Date()) {
   let row = await TeamBilling.where('team_id', teamId).first()
@@ -72,7 +77,7 @@ export async function ensureTeamBilling(teamId: number, now = new Date()) {
       uuid: crypto.randomUUID(),
       plan_tier: 'free',
       monthly_searches: 0,
-      dedicated_hours: 0,
+      usage_notice_percent: 0,
       overage_cents: 0,
       period_start: periodStart,
       period_end: periodEnd,
@@ -84,31 +89,52 @@ export async function ensureTeamBilling(teamId: number, now = new Date()) {
       throw new HttpError(500, 'Could not create the team billing record.')
   }
 
-  if (now.getTime() > toMs(row.periodEnd, Number.POSITIVE_INFINITY)) {
+  while (now.getTime() >= periodUntilMs(row)) {
     await closeBillingPeriod(row, now)
-    return (await TeamBilling.find(row.id))!
+    row = (await TeamBilling.find(row.id))!
   }
   return row
 }
 
+/** Close the periods that ended for teams nobody has looked at since. */
+export async function closeEndedPeriods(now = new Date()): Promise<{ teams: number, failed: number }> {
+  const result = { teams: 0, failed: 0 }
+  for (const { team_id: teamId } of run('SELECT team_id FROM team_billings WHERE period_end < ? ORDER BY team_id', [now.toISOString()])) {
+    try {
+      await ensureTeamBilling(Number(teamId), now)
+      result.teams++
+    }
+    catch (error) {
+      result.failed++
+      log.error(`[billing] could not close the ended periods of team ${teamId}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return result
+}
+
+/** The moment after the period: `periodEnd` is its last whole second. */
+function periodUntilMs(billing: any): number {
+  return toMs(billing.periodEnd, Number.POSITIVE_INFINITY) + 1000
+}
+
 /**
- * Store the period that just ended and reset the counters, once: the row is
+ * Store the row's period and open the month after it, once: the row is
  * re-read under a lock and only the caller that still sees the old period
  * writes, so two requests at the turn of the month cannot both roll it over
- * or lose the searches made between the read and the reset.
+ * or lose the searches made between the read and the reset. A plan change
+ * waiting for the period to end takes effect here; ProvisionPendingNamespaces
+ * then brings the engine's quotas in line.
  */
 async function closeBillingPeriod(row: any, now: Date): Promise<void> {
   const teamId = Number(row.team_id)
   const oldStart = String(row.periodStart)
   const oldEnd = String(row.periodEnd)
-  const endMs = toMs(oldEnd, now.getTime())
-  const dedicated = await dedicatedLineItems(teamId, toMs(oldStart, endMs), endMs)
-  const { periodStart, periodEnd } = currentPeriodBounds(now)
-  const postgres = getDatabaseDialect() === 'postgres'
+  const untilMs = periodUntilMs(row)
+  const dedicated = await dedicatedLineItems(teamId, toMs(oldStart, untilMs), untilMs)
+  const { periodStart, periodEnd } = currentPeriodBounds(new Date(untilMs))
 
-  await db.transaction((tx: any) => {
-    const q = (text: string, params: unknown[]) => tx.unsafe(sql(text), params).execute() as Array<Record<string, unknown>>
-    const [current] = q(`SELECT plan_tier, monthly_searches, period_end FROM team_billings WHERE id = ?${postgres ? ' FOR UPDATE' : ''}`, [row.id])
+  await atomically((query) => {
+    const [current] = query(`SELECT plan_tier, pending_plan_tier, monthly_searches, period_end FROM team_billings WHERE id = ?${forUpdate()}`, [row.id])
     if (!current || String(current.period_end) !== oldEnd)
       return
 
@@ -120,10 +146,10 @@ async function closeBillingPeriod(row: any, now: Date): Promise<void> {
     const totalCents = lineItems.reduce((sum, item) => sum + item.amountCents, 0)
     const stamp = sqlNow(now)
 
-    q(`INSERT INTO billing_periods (team_id, period_start, period_end, plan_tier, searches, overage_cents, dedicated_cents, total_cents, line_items, created_at, updated_at)
+    query(`INSERT INTO billing_periods (team_id, period_start, period_end, plan_tier, searches, overage_cents, dedicated_cents, total_cents, line_items, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (team_id, period_start) DO NOTHING`, [teamId, oldStart, oldEnd, tier.id, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), stamp, stamp])
-    q(`UPDATE team_billings SET monthly_searches = 0, dedicated_hours = 0, overage_cents = 0, cap_alert_sent_at = NULL, period_start = ?, period_end = ?, updated_at = ? WHERE id = ?`, [periodStart, periodEnd, stamp, row.id])
-  }, postgres ? {} : { sqliteMode: 'immediate' } as any)
+    query(`UPDATE team_billings SET plan_tier = ?, pending_plan_tier = NULL, monthly_searches = 0, overage_cents = 0, usage_notice_percent = 0, cap_alert_sent_at = NULL, period_start = ?, period_end = ?, updated_at = ? WHERE id = ?`, [current.pending_plan_tier || current.plan_tier, periodStart, periodEnd, stamp, row.id])
+  })
 }
 
 export function computeOverageCents(planTier: PoolTierId, monthlySearches: number): number {
@@ -172,62 +198,91 @@ function clusterRate(cluster: any): { nodes: number, rateCents: number } {
   return { nodes, rateCents: Number(cluster.hourlyCents ?? 0) * nodes }
 }
 
+interface SegmentStart { at: Date, runningSince: string }
+
+/** Insert the cluster's open segment. A second one is refused by the table's unique index. */
+function insertSegment(query: Query, cluster: any, { at, runningSince }: SegmentStart): void {
+  const { nodes, rateCents } = clusterRate(cluster)
+  const stamp = sqlNow()
+  query(
+    'INSERT INTO cluster_usage_segments (cluster_id, team_id, size, nodes, rate_cents, running_since, started_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING',
+    [Number(cluster.id), Number(cluster.team_id), String(cluster.size), nodes, rateCents, runningSince, at.toISOString(), stamp, stamp],
+  )
+}
+
 /** Start billing a cluster at its current size: call once it is running. */
 export async function openClusterSegment(cluster: any, at = new Date()) {
-  const open = await ClusterUsageSegment.where('cluster_id', Number(cluster.id)).whereNull('ended_at').first()
-  if (open)
-    return open
-  const { nodes, rateCents } = clusterRate(cluster)
-  return await ClusterUsageSegment.create({
-    cluster_id: Number(cluster.id),
-    team_id: Number(cluster.team_id),
-    size: String(cluster.size),
-    nodes,
-    rateCents,
-    startedAt: at.toISOString(),
-  })
+  insertSegment(run, cluster, { at, runningSince: at.toISOString() })
+  return (await ClusterUsageSegment.where('cluster_id', Number(cluster.id)).whereNull('ended_at').first())!
 }
 
 /** Stop billing a cluster. A no-op for one that never started. */
 export async function closeClusterSegment(clusterId: number, at = new Date()): Promise<void> {
-  const open = await ClusterUsageSegment.where('cluster_id', clusterId).whereNull('ended_at').get()
-  for (const segment of open)
-    await segment.update({ endedAt: at.toISOString() })
+  run('UPDATE cluster_usage_segments SET ended_at = ?, updated_at = ? WHERE cluster_id = ? AND ended_at IS NULL', [at.toISOString(), sqlNow(), clusterId])
 }
 
-/** After a resize: bill the hours from now at the new price, if it is running. */
+/** After a resize: bill at the new price from now on, if the cluster is running. */
 export async function repriceClusterSegment(cluster: any, at = new Date()): Promise<void> {
-  const open = await ClusterUsageSegment.where('cluster_id', Number(cluster.id)).whereNull('ended_at').first()
-  if (!open)
-    return
   const { nodes, rateCents } = clusterRate(cluster)
-  if (Number(open.rateCents) === rateCents && Number(open.nodes) === nodes && String(open.size) === String(cluster.size))
-    return
-  await closeClusterSegment(Number(cluster.id), at)
-  await openClusterSegment(cluster, at)
+  await atomically((query) => {
+    const [open] = query(`SELECT id, size, nodes, rate_cents, started_at, running_since FROM cluster_usage_segments WHERE cluster_id = ? AND ended_at IS NULL${forUpdate()}`, [Number(cluster.id)])
+    if (!open || (Number(open.rate_cents) === rateCents && Number(open.nodes) === nodes && String(open.size) === String(cluster.size)))
+      return
+    query('UPDATE cluster_usage_segments SET ended_at = ?, updated_at = ? WHERE id = ?', [at.toISOString(), sqlNow(), open.id])
+    insertSegment(query, cluster, { at, runningSince: String(open.running_since ?? open.started_at) })
+  })
 }
 
-/** Hours of a segment inside [fromMs, toMs], a started hour counting as a whole one. */
-function segmentHours(segment: any, fromMs: number, untilMs: number): number {
-  const startMs = Math.max(toMs(segment.startedAt, untilMs), fromMs)
-  const endMs = Math.min(toMs(segment.endedAt, untilMs), untilMs)
-  if (endMs <= startMs)
-    return 0
-  return Math.ceil((endMs - startMs) / HOUR_MS)
+/**
+ * The hours each of a cluster's segments is billed for in [fromMs, untilMs).
+ * Hours are counted from the moment the cluster started. A started hour is
+ * billed once, in the period it starts in, at the highest price the cluster
+ * had during it: three resizes in ten minutes are one hour, not four.
+ */
+function billedHours(segments: any[], fromMs: number, untilMs: number): Map<number, number> {
+  const spans = segments.map(segment => ({
+    id: Number(segment.id),
+    startMs: toMs(segment.startedAt, untilMs),
+    endMs: Math.min(toMs(segment.endedAt, untilMs), untilMs),
+    sinceMs: toMs(segment.runningSince ?? segment.startedAt, untilMs),
+    rate: Number(segment.rateCents),
+  }))
+  const hours = new Map<number, number>()
+  for (const sinceMs of new Set(spans.map(span => span.sinceMs))) {
+    const sameRun = spans.filter(span => span.sinceMs === sinceMs && span.endMs > span.startMs)
+    const stoppedMs = Math.max(...sameRun.map(span => span.endMs))
+    let hourMs = sinceMs + Math.max(0, Math.ceil((fromMs - sinceMs) / HOUR_MS)) * HOUR_MS
+    for (; hourMs < stoppedMs; hourMs += HOUR_MS) {
+      const during = sameRun.filter(span => span.startMs < hourMs + HOUR_MS && span.endMs > hourMs)
+      const dearest = during.reduce<typeof during[number] | null>((best, span) => best && best.rate >= span.rate ? best : span, null)
+      if (dearest)
+        hours.set(dearest.id, (hours.get(dearest.id) ?? 0) + 1)
+    }
+  }
+  return hours
 }
 
 async function dedicatedLineItems(teamId: number, fromMs: number, untilMs: number): Promise<InvoiceLineItem[]> {
-  const segments = await ClusterUsageSegment.where('team_id', teamId).get()
+  // Times are ISO 8601 in UTC, which sort as text.
+  const running = await ClusterUsageSegment.where('team_id', teamId).where('started_at', '<', new Date(untilMs).toISOString()).whereNull('ended_at').get()
+  const ended = await ClusterUsageSegment.where('team_id', teamId).where('ended_at', '>', new Date(fromMs).toISOString()).get()
+  const segments = [...ended, ...running].sort((a: any, b: any) => Number(a.id) - Number(b.id))
   if (!segments.length)
     return []
   const clusters = new Map<number, any>()
   for (const cluster of await Cluster.where('team_id', teamId).get())
     clusters.set(Number(cluster.id), cluster)
 
+  const hours = new Map<number, number>()
+  for (const clusterId of new Set(segments.map((segment: any) => Number(segment.cluster_id)))) {
+    for (const [id, count] of billedHours(segments.filter((segment: any) => Number(segment.cluster_id) === clusterId), fromMs, untilMs))
+      hours.set(id, count)
+  }
+
   const items: InvoiceLineItem[] = []
   for (const segment of segments) {
-    const hours = segmentHours(segment, fromMs, untilMs)
-    if (hours === 0)
+    const quantity = hours.get(Number(segment.id)) ?? 0
+    if (quantity === 0)
       continue
     const cluster = clusters.get(Number(segment.cluster_id))
     const nodes = Number(segment.nodes)
@@ -238,10 +293,10 @@ async function dedicatedLineItems(teamId: number, fromMs: number, untilMs: numbe
       id: `segment.${segment.id}`,
       code: `cluster.${cluster?.slug ?? segment.cluster_id}`,
       description: `Dedicated cluster "${cluster?.name ?? 'deleted'}" (${segment.size} × ${nodes} node${nodes === 1 ? '' : 's'}${cluster?.region ? `, ${cluster.region}` : ''})`,
-      quantity: hours,
+      quantity,
       unit: 'hour',
       unitCents: rate,
-      amountCents: hours * rate,
+      amountCents: quantity * rate,
     })
   }
   return items
@@ -249,8 +304,7 @@ async function dedicatedLineItems(teamId: number, fromMs: number, untilMs: numbe
 
 function periodWindow(billing: any): { fromMs: number, untilMs: number } {
   const now = Date.now()
-  const periodEndMs = toMs(billing.periodEnd, now)
-  return { fromMs: toMs(billing.periodStart, now), untilMs: Math.min(now, periodEndMs) }
+  return { fromMs: toMs(billing.periodStart, now), untilMs: Math.min(now, periodUntilMs(billing)) }
 }
 
 /** Dedicated cluster charges so far this period, in cents. */
@@ -353,8 +407,44 @@ function searchLimit(tier: ReturnType<typeof getTierSpec>, spendCapCents: number
   return { limit: capLimit, by: 'cap' }
 }
 
+export interface UsageLimit {
+  /** What stops the team's searches: the plan's included searches or its own spend cap. */
+  by: 'free' | 'cap'
+  /** How much of it is used, 0 to 100. */
+  percent: number
+  /** The next search is over the limit: the dashboard refuses it, and API searches are reported to ops. */
+  reached: boolean
+  message: string
+}
+
+/** How close the team is to the limit that would stop its searches; null when none can. */
+export function usageLimit(billing: any, dedicatedCents: number): UsageLimit | null {
+  const tier = getTierSpec(String(billing.planTier ?? 'free'))
+  const searches = Number(billing.monthlySearches ?? 0)
+  const spendCapCents = spendCapOf(billing)
+  const { limit, by } = searchLimit(tier, spendCapCents, dedicatedCents)
+  if (limit === null || by === null)
+    return null
+  const reached = searches + 1 > limit
+  if (by === 'free') {
+    const percent = reached ? 100 : Math.floor(searches / tier.includedSearches * 100)
+    return { by, percent, reached, message: reached ? freeLimitReason(tier) : `${percent}% of this month's ${tier.includedSearches.toLocaleString('en-US')} searches are used. Past that, searches may be refused until the next period.` }
+  }
+  const spentCents = tier.monthlyCents + dedicatedCents + computeOverageCents(tier.id as PoolTierId, searches)
+  const percent = reached ? 100 : Math.min(99, Math.floor(spentCents / Math.max(1, Number(spendCapCents)) * 100))
+  return { by, percent, reached, message: reached ? CAP_REASON : `${percent}% of your monthly spend cap is used. Past it, searches may be refused until you raise it or the next period starts.` }
+}
+
+/** Email the team once at 80% and once at 100% of its limit, each period. */
+async function noticeUsage(billing: any, teamId: number, searches: number, dedicatedCents: number, refused = false): Promise<void> {
+  const limit = usageLimit({ planTier: billing.planTier, spendCapCents: billing.spendCapCents, monthlySearches: searches }, dedicatedCents)
+  const percent = refused || limit?.reached ? 100 : limit && limit.percent >= 80 ? 80 : 0
+  if (percent > Number(billing.usageNoticePercent ?? 0))
+    await announceUsage(teamId, Number(billing.id), percent)
+}
+
 function freeLimitReason(tier: ReturnType<typeof getTierSpec>): string {
-  return `Free tier monthly search limit (${tier.includedSearches.toLocaleString()}) reached.`
+  return `Free tier monthly search limit (${tier.includedSearches.toLocaleString('en-US')}) reached.`
 }
 
 const CAP_REASON = 'Monthly spend cap reached. Raise your spend cap in Billing to continue.'
@@ -407,7 +497,8 @@ export async function recordSearchUsage(teamId: number, count = 1): Promise<{ al
 
   const billing = await ensureTeamBilling(teamId)
   const tier = getTierSpec(String(billing.planTier ?? 'free'))
-  const dedicatedCents = await dedicatedCentsSoFar(teamId, billing)
+  // Cluster hours only matter to a spend cap, so a team without one is spared reading them.
+  const dedicatedCents = spendCapOf(billing) === null ? 0 : await dedicatedCentsSoFar(teamId, billing)
   const { limit, by } = searchLimit(tier, spendCapOf(billing), dedicatedCents)
 
   const rows = limit === null
@@ -415,6 +506,8 @@ export async function recordSearchUsage(teamId: number, count = 1): Promise<{ al
     : run('UPDATE team_billings SET monthly_searches = monthly_searches + ?, updated_at = ? WHERE id = ? AND monthly_searches + ? <= ? RETURNING monthly_searches', [count, sqlNow(), billing.id, count, limit])
 
   if (!rows.length) {
+    // Only when this one search is refused: a batch can overshoot a limit that is not used up.
+    await noticeUsage(billing, teamId, Number(billing.monthlySearches ?? 0), dedicatedCents, count === 1)
     if (by === 'cap') {
       await alertSpendCap(billing, teamId, tier, dedicatedCents, Number(billing.monthlySearches ?? 0) + count)
       return { allowed: false, reason: CAP_REASON }
@@ -422,7 +515,9 @@ export async function recordSearchUsage(teamId: number, count = 1): Promise<{ al
     return { allowed: false, reason: freeLimitReason(tier) }
   }
 
-  syncOverage(billing.id, tier.id as PoolTierId, Number(rows[0]?.monthly_searches ?? 0))
+  const searches = Number(rows[0]?.monthly_searches ?? 0)
+  syncOverage(billing.id, tier.id as PoolTierId, searches)
+  await noticeUsage(billing, teamId, searches, dedicatedCents)
   return { allowed: true }
 }
 
@@ -437,25 +532,36 @@ export async function releaseSearchUsage(teamId: number, count = 1): Promise<voi
  * Bill searches the engine already served (API traffic, read by the usage
  * sync). They cannot be refused after the fact, so they are always added, and
  * a team that has gone past its free limit or spend cap is reported to ops.
+ * `claim` runs in the same transaction and says whether these searches are
+ * still unbilled: the engine's counter moves with the bill, or neither does.
  */
-export async function recordServedSearches(teamId: number, count: number): Promise<{ overLimit: boolean }> {
-  if (!Number.isSafeInteger(count) || count < 1)
-    return { overLimit: false }
+export async function recordServedSearches(teamId: number, count: number, claim: (query: Query) => boolean = () => true): Promise<{ recorded: boolean, overLimit: boolean }> {
+  if (!Number.isSafeInteger(count) || count < 0)
+    return { recorded: false, overLimit: false }
   const billing = await ensureTeamBilling(teamId)
   const tier = getTierSpec(String(billing.planTier ?? 'free'))
-  const [row] = run('UPDATE team_billings SET monthly_searches = monthly_searches + ?, updated_at = ? WHERE id = ? RETURNING monthly_searches', [count, sqlNow(), billing.id])
-  const searches = Number(row?.monthly_searches ?? Number(billing.monthlySearches ?? 0) + count)
+  const searches = await atomically((query) => {
+    if (!claim(query))
+      return null
+    const [row] = query('UPDATE team_billings SET monthly_searches = monthly_searches + ?, updated_at = ? WHERE id = ? RETURNING monthly_searches', [count, sqlNow(), billing.id])
+    return Number(row?.monthly_searches ?? 0)
+  })
+  if (searches === null)
+    return { recorded: false, overLimit: false }
+  if (count === 0)
+    return { recorded: true, overLimit: false }
   syncOverage(billing.id, tier.id as PoolTierId, searches)
 
   const dedicatedCents = await dedicatedCentsSoFar(teamId, billing)
+  await noticeUsage(billing, teamId, searches, dedicatedCents)
   const { limit, by } = searchLimit(tier, spendCapOf(billing), dedicatedCents)
   if (limit === null || searches <= limit)
-    return { overLimit: false }
+    return { recorded: true, overLimit: false }
   if (by === 'cap')
     await alertSpendCap(billing, teamId, tier, dedicatedCents, searches)
   else
     log.warn(`[billing] team ${teamId} served ${searches} searches, over the ${tier.name} limit of ${tier.includedSearches}`)
-  return { overLimit: true }
+  return { recorded: true, overLimit: true }
 }
 
 // ---------------------------------------------------------------------------
@@ -463,10 +569,15 @@ export async function recordServedSearches(teamId: number, count: number): Promi
 // ---------------------------------------------------------------------------
 
 /**
- * Move a team to another tier. Every active project's namespace gets the new
- * quotas first; if one fails, the ones already changed go back to the old
- * tier and the plan is left as it was. Paid tiers are only reached through
- * checkout (UpdatePlanAction refuses them); this is also what that will call.
+ * Move a team to another tier. A dearer one starts now, and its fee replaces
+ * the old one for the month. A cheaper one starts with the next period: the
+ * team has this month's plan until then, and owes for it. Choosing the current
+ * plan again cancels a change that is waiting.
+ *
+ * On the way up every active project's namespace gets the new quotas first; if
+ * one fails, the ones already changed go back to the old tier and the plan is
+ * left as it was. Paid tiers are only reached through checkout
+ * (UpdatePlanAction refuses them); this is also what that will call.
  */
 export async function changeTeamPlan(teamId: number, tierId: string) {
   const tiers = config.searchhq.pool.tiers
@@ -476,6 +587,19 @@ export async function changeTeamPlan(teamId: number, tierId: string) {
   const billing = await ensureTeamBilling(teamId)
   const prevTier = String(billing.planTier ?? 'free') as PoolTierId
   const nextTier = tierId as PoolTierId
+
+  if (getTierSpec(nextTier).monthlyCents < getTierSpec(prevTier).monthlyCents || nextTier === prevTier) {
+    const prevPending = billing.pendingPlanTier ? String(billing.pendingPlanTier) : null
+    const pending = nextTier === prevTier ? null : nextTier
+    if (pending !== prevPending) {
+      await billing.update({ pendingPlanTier: pending })
+      await auditBilling('plan_changed', teamId, billing, {
+        properties: { tier: nextTier, startsAt: pending ? new Date(periodUntilMs(billing)).toISOString() : null },
+        changes: { pendingPlanTier: { from: prevPending, to: pending } },
+      })
+    }
+    return (await TeamBilling.find(billing.id))!
+  }
 
   const projects = (await Project.where('team_id', teamId).get()).filter((p: any) => !p.archivedAt)
   const synced: any[] = []
@@ -498,11 +622,11 @@ export async function changeTeamPlan(teamId: number, tierId: string) {
   }
 
   const overageCents = computeOverageCents(nextTier, Number(billing.monthlySearches ?? 0))
-  await billing.update({ planTier: nextTier, overageCents })
+  await billing.update({ planTier: nextTier, pendingPlanTier: null, overageCents, usageNoticePercent: 0 })
 
   await auditBilling('plan_changed', teamId, billing, {
     properties: { tier: nextTier, syncedProjects: projects.length },
-    changes: prevTier === nextTier ? undefined : { planTier: { from: prevTier, to: nextTier } },
+    changes: { planTier: { from: prevTier, to: nextTier } },
   })
 
   return (await TeamBilling.find(billing.id))!
@@ -513,7 +637,7 @@ export async function updateTeamSpendCap(teamId: number, spendCapCents: number |
     throw new HttpError(422, 'spend_cap_cents must be null or a non-negative integer.')
   const billing = await ensureTeamBilling(teamId)
   const prevCap = spendCapOf(billing)
-  await billing.update({ spendCapCents, capAlertSentAt: null })
+  await billing.update({ spendCapCents, capAlertSentAt: null, usageNoticePercent: 0 })
 
   await auditBilling('spend_cap_updated', teamId, billing, {
     properties: { spendCapCents },

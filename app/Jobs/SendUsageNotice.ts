@@ -1,0 +1,26 @@
+import { Job } from '@stacksjs/queue'
+import { dedicatedCentsSoFar, ensureTeamBilling, usageLimit } from '../Billing/billing'
+import { billingRecipients, sendUsageNotice } from '../Billing/notices'
+import Team from '../Models/Team'
+
+export default new Job({
+  name: 'SendUsageNotice',
+  description: 'Tell the people who manage billing that their team is close to its limit, or has reached it',
+  queue: 'emails',
+  tries: 3,
+  backoff: 60,
+  timeout: 60,
+
+  async handle(payload: { teamId: number, percent: number }) {
+    const team = await Team.find(payload.teamId)
+    if (!team)
+      return
+    const billing = await ensureTeamBilling(payload.teamId)
+    const limit = usageLimit(billing, await dedicatedCentsSoFar(payload.teamId, billing))
+    // Raised, upgraded or rolled over since: there is nothing to warn about.
+    if (!limit || limit.percent < 80)
+      return
+    const to = await billingRecipients(payload.teamId, billing.billingEmail as string | null)
+    await sendUsageNotice(to, { team: String(team.name), percent: limit.percent, message: limit.message })
+  },
+})

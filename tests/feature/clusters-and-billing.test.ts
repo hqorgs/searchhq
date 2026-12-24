@@ -13,6 +13,11 @@ let alice: any
 let bob: any
 let aliceTeam: number
 
+/** Put a team on a cheaper plan now, as the end of its period would. */
+async function moveToPlan(teamId: number, plan: string) {
+  await (await ensureTeamBilling(teamId)).update({ planTier: plan, pendingPlanTier: null })
+}
+
 describe('S3 dedicated clusters & S5 billing', () => {
   beforeAll(async () => {
     resetMemoryPool()
@@ -57,7 +62,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect((await actingAs(carol.user).post(`/api/clusters/${cluster.id}/resize`, { consensus: 'raft', replicas: 2 })).status).toBe(402)
 
     // A team that moves down a plan can still remove what it has.
-    await changeTeamPlan(carol.teamId, 'free')
+    await moveToPlan(carol.teamId, 'free')
     expect((await actingAs(carol.user).post(`/api/clusters/${cluster.id}/resize`, { size: 'm-4vcpu-8gb' })).status).toBe(402)
     expect((await actingAs(carol.user).delete(`/api/clusters/${cluster.id}`)).status).toBe(200)
   })
@@ -213,7 +218,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
   })
 
   it('marks paid subscription tiers as coming soon on API while billing engine syncs quotas, spend cap and ops alert', async () => {
-    await changeTeamPlan(aliceTeam, 'free')
+    await moveToPlan(aliceTeam, 'free')
     const proj = await (await actingAs(alice).post('/api/projects', { name: 'Billing Demo' })).json<any>()
     const nsBefore = await PoolNamespace.where('project_id', Number(proj.data.id)).first()
     expect(nsBefore?.planTier).toBe('free')

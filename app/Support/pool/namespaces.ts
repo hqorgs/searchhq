@@ -208,12 +208,18 @@ export async function requestProjectNamespace(project: PoolProject): Promise<Nam
   }
 }
 
-/** Finish every namespace still waiting for the engine. */
+/**
+ * Finish every namespace still waiting for the engine, and give the ones whose
+ * team moved to a cheaper plan at the end of a period that plan's quotas.
+ */
 export async function provisionPendingNamespaces(): Promise<{ provisioned: number, failed: number }> {
   const result = { provisioned: 0, failed: 0 }
   if (poolMode() === 'unavailable')
     return result
-  for (const row of await PoolNamespace.where('status', 'pending').get()) {
+  const waiting = run(`SELECT n.project_id, n.namespace FROM pool_namespaces n
+    LEFT JOIN team_billings b ON b.team_id = n.team_id
+    WHERE n.status = 'pending' OR (n.status = 'provisioned' AND n.plan_tier <> COALESCE(b.plan_tier, 'free'))`)
+  for (const row of waiting) {
     const project = await Project.find(Number(row.project_id))
     if (!project || project.archivedAt)
       continue
