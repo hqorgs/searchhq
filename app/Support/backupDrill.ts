@@ -16,6 +16,14 @@ export interface BackupDrillResult {
   durationMs: number
 }
 
+/** Two ports nothing listens on, asked of the system rather than guessed. */
+async function freePorts(): Promise<[number, number]> {
+  const probes = [0, 0].map(() => Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() }))
+  const ports = probes.map(probe => Number(probe.port))
+  await Promise.all(probes.map(probe => probe.stop(true)))
+  return [ports[0]!, ports[1]!]
+}
+
 async function waitHealthy(url: string, attempts = 60): Promise<void> {
   for (let i = 0; i < attempts; i++) {
     try {
@@ -63,17 +71,16 @@ export async function runBackupRestoreDrill(options: {
   mkdirSync(primaryDir, { recursive: true })
   mkdirSync(join(restoredDir, 'default'), { recursive: true })
 
-  const port1 = 19_600 + Math.floor(Math.random() * 200)
-  const port2 = port1 + 250
+  const [port1, port2] = await freePorts()
   const adminKey = 'drill-root-key'
   const url1 = `http://127.0.0.1:${port1}`
   const url2 = `http://127.0.0.1:${port2}`
   const headers = { Authorization: `Bearer ${adminKey}`, 'Content-Type': 'application/json' }
 
   const proc1 = Bun.spawn([options.binaryPath, 'serve', primaryDir, '--host', '127.0.0.1', '--port', String(port1), '--threads', '1', '--no-sync'], {
-    env: { ...process.env, ZIG_SEARCH_ADMIN_KEY: adminKey },
-    stdout: 'pipe',
-    stderr: 'pipe',
+    env: { ZIG_SEARCH_ADMIN_KEY: adminKey },
+    stdout: 'ignore',
+    stderr: 'ignore',
   })
   let proc2: ReturnType<typeof Bun.spawn> | null = null
 
@@ -122,9 +129,9 @@ export async function runBackupRestoreDrill(options: {
     cpSync(snapDir, join(restoredDir, 'default', collection), { recursive: true })
 
     proc2 = Bun.spawn([options.binaryPath, 'serve', restoredDir, '--host', '127.0.0.1', '--port', String(port2), '--threads', '1', '--no-sync'], {
-      env: { ...process.env, ZIG_SEARCH_ADMIN_KEY: adminKey },
-      stdout: 'pipe',
-      stderr: 'pipe',
+      env: { ZIG_SEARCH_ADMIN_KEY: adminKey },
+      stdout: 'ignore',
+      stderr: 'ignore',
     })
     await waitHealthy(url2)
 
