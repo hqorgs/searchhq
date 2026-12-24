@@ -130,8 +130,8 @@ jobs:
       # The engine the contract tests run against (tests/fixtures/engine.ts):
       # a commit whose own CI passed, and the Zig that commit pins. Built from
       # source because no binary is published.
-      ZIG_SEARCH_REF: 4fa9b1464a608d736287973c7cda198f5600c50d
-      ZIG_SEARCH_ZIG: 0.17.0-dev.1857+3c46da14d
+      ZIG_SEARCH_REF: 50d17a6fa2b15a967b5de7c1d6e58a3a225763fe
+      ZIG_SEARCH_ZIG: 0.17.1
       ZIG_SEARCH_BIN: ${{ github.workspace }}/../zig-search/zig-out/bin/zig-search
 
     steps:
