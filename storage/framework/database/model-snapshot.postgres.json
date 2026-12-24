@@ -2448,10 +2448,127 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "gdpr_requests",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "type",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "enumValues": [
+              "access",
+              "erasure",
+              "retention"
+            ],
+            "enumTypeName": "gdpr_requests_type_type"
+          },
+          {
+            "name": "subject_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "actor",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 120
+          },
+          {
+            "name": "status",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "completed",
+            "enumValues": [
+              "completed",
+              "failed"
+            ],
+            "enumTypeName": "gdpr_requests_status_type"
+          },
+          {
+            "name": "summary",
+            "type": "json",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "occurred_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "uuid",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": true,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "gdpr_requests_subject_lookup",
+            "columns": [
+              "subject_id",
+              "type",
+              "occurred_at"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "gdpr_requests_uuid_unique",
+            "columns": [
+              "uuid"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "7e91825127544e0b43906bb2818c8b005f01ce93a30344f79ce7abd57730a2a4",
+  "hash": "1f4141a66ca37b53d23559c16cfcff5252a43b307b530cffe30228d43ab06ebd",
   "dialect": "postgres",
-  "updatedAt": "2026-12-24T23:31:58.377Z"
+  "updatedAt": "2026-12-24T23:47:46.909Z"
 }

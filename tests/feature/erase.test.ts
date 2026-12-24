@@ -150,6 +150,7 @@ describe('deleting for good', () => {
       await TeamMember.create({ team_id: bob.teamId, user_id: alice.user.id, role: 'member', status: 'active' })
 
       expect((await remove(alice.user)).status).toBe(200)
+      expect(count('gdpr_requests', "type = 'erasure' AND subject_id = ?", [alice.user.id])).toBe(1)
       // The engine is told by the job, outside the account's transaction.
       expect(memNamespaces.has(shop.namespace)).toBe(true)
       await purgeNamespaces()
@@ -157,6 +158,13 @@ describe('deleting for good', () => {
       expect(count('teams', 'id = ?', [alice.teamId])).toBe(0)
       expect(count('projects', 'id = ?', [shared.id])).toBe(1)
       expect(count('team_members', 'team_id = ?', [bob.teamId])).toBe(1)
+    })
+
+    it('can be downloaded first, which is recorded', async () => {
+      const answer = await actingAs(alice.user).get('/me/data-export')
+      expect(answer.status).toBe(200)
+      expect(JSON.stringify(await answer.json())).toContain(String(alice.user.email))
+      expect(count('gdpr_requests', "type = 'access' AND subject_id = ?", [alice.user.id])).toBe(1)
     })
 
     it('is refused, whole, while a team of theirs is on a paid plan', async () => {
