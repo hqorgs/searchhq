@@ -30,7 +30,7 @@ Implementation started on 2026-12-23. An item listed here is done unless it is u
 | Billing and usage | 176-188 |
 | Clusters | 87 (dashboard and status page), 166-171, 206, 207 |
 | Dashboard | 208 |
-| Desktop app | 192, 193 |
+| Desktop app | 100, 189-205 (tested by driving the compiled screens; the signed Mac app has not been built from this yet) |
 
 On 175: the encrypted `engine_admin_key` needs 114 of its 256 characters, ISO dates stored as text sort and compare correctly, and projects are never deleted, so those columns stay as they are. The duplicate index is gone.
 
