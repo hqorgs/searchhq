@@ -55,6 +55,7 @@ describe('teams', () => {
     const expected: Record<Role, { list: number, createProject: number, createKey: number, settings: number, audit: number }> = {
       owner: { list: 200, createProject: 201, createKey: 201, settings: 200, audit: 200 },
       admin: { list: 200, createProject: 201, createKey: 201, settings: 200, audit: 200 },
+      billing: { list: 403, createProject: 403, createKey: 403, settings: 403, audit: 403 },
       member: { list: 200, createProject: 201, createKey: 201, settings: 403, audit: 403 },
       viewer: { list: 200, createProject: 403, createKey: 403, settings: 403, audit: 403 },
     }
@@ -115,6 +116,8 @@ describe('teams', () => {
 
   describe('the audit log', () => {
     it('shows a team only its own entries, newest first, in pages', async () => {
+      for (const name of ['Audited one', 'Audited two', 'Audited three'])
+        await project(acme.people.owner, name)
       const page = await (await actingAs(acme.people.owner).get('/api/audit-log?limit=2')).json<{ data: Array<{ id: number }>, next_before: number | null }>()
       expect(page.data.length).toBe(2)
       expect(page.data[0]!.id).toBeGreaterThan(page.data[1]!.id)
@@ -145,13 +148,13 @@ describe('teams', () => {
   describe('people', () => {
     it('lets an owner invite someone, and keeps a member from doing so', async () => {
       const invited = await actingAs(acme.people.owner).post(`/api/teams/${acme.id}/invitations`, { email: 'newcomer@example.test', role: 'member' })
-      expect(invited.status).toBeLessThan(300)
+      expect(invited.status).toBe(201)
       expect((await actingAs(acme.people.member).post(`/api/teams/${acme.id}/invitations`, { email: 'other@example.test', role: 'member' })).status).toBe(403)
       const people = await actingAs(acme.people.owner).get(`/api/teams/${acme.id}/people`)
       expect(people.status).toBe(200)
       expect(JSON.stringify(await people.json())).toContain('newcomer@example.test')
       // Another team's owner cannot see or change this team's people.
-      expect((await actingAs(globex.people.owner).get(`/api/teams/${acme.id}/people`)).status).toBeGreaterThanOrEqual(403)
+      expect((await actingAs(globex.people.owner).get(`/api/teams/${acme.id}/people`)).status).toBe(404)
     })
   })
 })

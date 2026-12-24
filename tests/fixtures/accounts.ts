@@ -6,8 +6,8 @@ const { default: Team } = await import('../../app/Models/Team.ts' as string) as 
 
 export { Team, TeamMember, User }
 
-export type Role = 'owner' | 'admin' | 'member' | 'viewer'
-export const ROLES: Role[] = ['owner', 'admin', 'member', 'viewer']
+export type Role = 'owner' | 'admin' | 'billing' | 'member' | 'viewer'
+export const ROLES: Role[] = ['owner', 'admin', 'billing', 'member', 'viewer']
 
 export interface Person { id: number, email: string }
 
