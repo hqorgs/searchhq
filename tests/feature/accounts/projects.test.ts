@@ -9,7 +9,6 @@ import { owner, Team, TeamMember, User } from '../../fixtures/accounts'
 
 let alice: Person
 let bob: Person
-let aliceTeam: number
 
 describe('projects', () => {
   beforeAll(async () => {
@@ -18,15 +17,23 @@ describe('projects', () => {
     const b = await owner('Bob')
     alice = a.user
     bob = b.user
-    aliceTeam = a.teamId
   }, 60_000)
 
+  /** A new owner, their team, and a project called `name` in it. */
+  async function withProject(who: string, name: string) {
+    const { user, teamId } = await owner(who)
+    const res = await actingAs(user).post('/api/projects', { name })
+    expect(res.status).toBe(201)
+    const { data } = await res.json<{ data: { uuid: string } }>()
+    return { user, teamId, row: (await Project.where('uuid', data.uuid).first())!, url: `/api/projects/${data.uuid}` }
+  }
+  const slugs = async (user: Person, query = '') =>
+    (await (await actingAs(user).get(`/api/projects${query}`)).json<{ data: Array<{ slug: string }> }>()).data.map(p => p.slug).sort()
+
   it('creates a project in the requester\'s team with a unique slug', async () => {
-    const first = await actingAs(alice).post('/api/projects', { name: 'Product Search' })
-    expect(first.status).toBe(201)
-    const second = await actingAs(alice).post('/api/projects', { name: 'Product Search' })
-    expect(second.status).toBe(201)
-    const rows = await Project.where('team_id', aliceTeam).orderBy('id', 'asc').get()
+    const { user, teamId } = await withProject('Slugs', 'Product Search')
+    expect((await actingAs(user).post('/api/projects', { name: 'Product Search' })).status).toBe(201)
+    const rows = await Project.where('team_id', teamId).orderBy('id', 'asc').get()
     expect(rows.map((r: any) => r.slug)).toEqual(['product-search', 'product-search-2'])
   })
 
@@ -35,46 +42,42 @@ describe('projects', () => {
   })
 
   it('lists the team\'s projects, leaving archived ones out unless asked', async () => {
-    const list = await (await actingAs(alice).get('/api/projects')).json<{ data: Array<{ slug: string }> }>()
-    expect(list.data.map(p => p.slug).sort()).toEqual(['product-search', 'product-search-2'])
-    expect((await (await actingAs(bob).get('/api/projects')).json<{ data: unknown[] }>()).data).toEqual([])
+    const { user, url } = await withProject('Lists', 'Old')
+    expect((await actingAs(user).post('/api/projects', { name: 'Current' })).status).toBe(201)
+    expect(await slugs(user)).toEqual(['current', 'old'])
+    expect((await actingAs(user).post(`${url}/archive`)).status).toBe(200)
+    expect(await slugs(user)).toEqual(['current'])
+    expect(await slugs(user, '?archived=1')).toEqual(['current', 'old'])
+    // Someone else's team sees neither.
+    expect(await slugs((await owner('Elsewhere')).user, '?archived=1')).toEqual([])
   })
 
-  it('renames and archives, and an archived project cannot be changed', async () => {
-    const project = await Project.where('team_id', aliceTeam).first()
-    const renamed = await actingAs(alice).patch(`/api/projects/${project!.uuid}`, { name: 'Docs Search' })
-    expect(renamed.status).toBe(200)
-    expect((await Project.find(project!.id))?.slug).toBe('docs-search')
-    expect((await actingAs(alice).post(`/api/projects/${project!.uuid}/archive`)).status).toBe(200)
-    expect((await Project.find(project!.id))?.archivedAt).toBeTruthy()
-    expect((await actingAs(alice).patch(`/api/projects/${project!.uuid}`, { name: 'Again' })).status).toBe(409)
+  it('renames and archives, and an archived project changes again only once restored', async () => {
+    const { user, row, url } = await withProject('Archives', 'Product Search')
+    expect((await actingAs(user).patch(url, { name: 'Docs Search' })).status).toBe(200)
+    expect((await Project.find(row.id))?.slug).toBe('docs-search')
+    expect((await actingAs(user).post(`${url}/archive`)).status).toBe(200)
+    expect((await Project.find(row.id))?.archivedAt).toBeTruthy()
+    expect((await actingAs(user).patch(url, { name: 'Again' })).status).toBe(409)
 
-    const active = await (await actingAs(alice).get('/api/projects')).json<{ data: Array<{ slug: string }> }>()
-    expect(active.data.map(p => p.slug)).toEqual(['product-search-2'])
-    const all = await (await actingAs(alice).get('/api/projects?archived=1')).json<{ data: unknown[] }>()
-    expect(all.data.length).toBe(2)
+    expect((await actingAs(user).post(`${url}/restore`)).status).toBe(200)
+    expect((await Project.find(row.id))?.archivedAt).toBeFalsy()
+    expect((await actingAs(user).patch(url, { name: 'Docs Search Again' })).status).toBe(200)
   })
 
   it('records who created a project in the team\'s activity feed', async () => {
-    const project = await Project.where('team_id', aliceTeam).first()
-    const feed = await db.selectFrom('activities').selectAll().where('subject_type', '=', 'Project').where('subject_id', '=', project!.id).execute() as Array<{ type: string, causer: string | null }>
+    const { user, row } = await withProject('Feeds', 'Recorded')
+    const feed = await db.selectFrom('activities').selectAll().where('subject_type', '=', 'Project').where('subject_id', '=', row.id).execute() as Array<{ type: string, causer: string | null }>
     expect(feed[0]!.type).toBe('project.created')
-    expect(feed[0]!.causer).toBe(`User:${alice.id}`)
+    expect(feed[0]!.causer).toBe(`User:${user.id}`)
   })
 
   it('hides another team\'s project (404) and requires sign-in (401)', async () => {
-    const project = await Project.where('team_id', aliceTeam).first()
-    expect((await actingAs(bob).patch(`/api/projects/${project!.uuid}`, { name: 'Mine now' })).status).toBe(404)
-    expect((await actingAs(bob).post(`/api/projects/${project!.uuid}/archive`)).status).toBe(404)
-    expect((await actingAs(bob).post(`/api/projects/${project!.uuid}/restore`)).status).toBe(404)
+    const { url } = await withProject('Hidden', 'Private')
+    expect((await actingAs(bob).patch(url, { name: 'Mine now' })).status).toBe(404)
+    expect((await actingAs(bob).post(`${url}/archive`)).status).toBe(404)
+    expect((await actingAs(bob).post(`${url}/restore`)).status).toBe(404)
     expect((await featureTest().post('/api/projects', { name: 'Anon' })).status).toBe(401)
-  })
-
-  it('restores an archived project, which then accepts changes again', async () => {
-    const project = await Project.where('team_id', aliceTeam).where('slug', 'docs-search').first()
-    expect((await actingAs(alice).post(`/api/projects/${project!.uuid}/restore`)).status).toBe(200)
-    expect((await Project.find(project!.id))?.archivedAt).toBeFalsy()
-    expect((await actingAs(alice).patch(`/api/projects/${project!.uuid}`, { name: 'Docs Search Again' })).status).toBe(200)
   })
 
   it('gives a new user a personal team with a default project', async () => {
@@ -91,7 +94,7 @@ describe('projects', () => {
     const projects = await Project.where('team_id', membership.team_id).get()
     expect(projects.map((p: any) => p.name)).toEqual([DEFAULT_PROJECT_NAME])
     const { data } = await (await actingAs(carol).get('/api/team')).json<{ data: { team: { default_project: string | null } } }>()
-    expect(data.team.default_project).toBe(String(projects[0].uuid))
+    expect(data.team.default_project).toBe(String(projects[0]!.uuid))
 
     // Running it again changes nothing.
     await ensureDefaultProject(Number(carol.id))

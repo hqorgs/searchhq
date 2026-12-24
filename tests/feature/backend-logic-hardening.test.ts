@@ -25,6 +25,8 @@ describe('Backend logic hardening', () => {
     const a = await owner('HardeningAlice')
     alice = a.user
     aliceTeam = a.teamId
+    // Clusters and spend caps are plan features.
+    await changeTeamPlan(aliceTeam, 'starter')
   }, 60_000)
 
   describe('Billing rollover, invoice clamping, and spend-cap safety', () => {
@@ -43,7 +45,6 @@ describe('Backend logic hardening', () => {
     })
 
     it('does not mutate monthlySearches or overageCents when blocked by spend cap', async () => {
-      await changeTeamPlan(aliceTeam, 'starter')
       await updateTeamSpendCap(aliceTeam, 100) // $1.00 cap
       const before = await ensureTeamBilling(aliceTeam)
       const beforeSearches = Number(before.monthlySearches ?? 0)
@@ -62,12 +63,14 @@ describe('Backend logic hardening', () => {
     })
 
     it('rolls over billing period automatically once periodEnd passes', async () => {
-      await recordSearchUsage(aliceTeam, 500)
-      const current = await ensureTeamBilling(aliceTeam)
+      // A team of its own: this one ends up in next month.
+      const { teamId: rolling } = await owner('HardeningRollover')
+      await recordSearchUsage(rolling, 500)
+      const current = await ensureTeamBilling(rolling)
       expect(Number(current.monthlySearches ?? 0)).toBeGreaterThanOrEqual(500)
 
       const nextMonth = new Date(new Date(String(current.periodEnd)).getTime() + 60_000)
-      const rolled = await ensureTeamBilling(aliceTeam, nextMonth)
+      const rolled = await ensureTeamBilling(rolling, nextMonth)
       expect(Number(rolled.monthlySearches ?? 0)).toBe(0)
       expect(Number(rolled.overageCents ?? 0)).toBe(0)
       expect(Number(rolled.dedicatedHours ?? 0)).toBe(0)
@@ -93,7 +96,7 @@ describe('Backend logic hardening', () => {
       // Running since 90 days ago, well before the current periodStart
       const row = await Cluster.where('uuid', cluster.id).first()
       expect(row).toBeDefined()
-      await markClusterRunning(row, new Date(new Date(periodStart).getTime() - 90 * 86_400_000))
+      await markClusterRunning(row!, new Date(new Date(periodStart).getTime() - 90 * 86_400_000))
 
       const refreshedBilling = await ensureTeamBilling(aliceTeam)
       const preview = await calculateInvoicePreview(refreshedBilling, aliceTeam)

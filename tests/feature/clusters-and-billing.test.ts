@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { actingAs, featureTest } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
-import { changeTeamPlan, dedicatedCentsSoFar, ensureTeamBilling, recordSearchUsage } from '../../app/Billing/billing'
+import { changeTeamPlan, ensureTeamBilling, recordSearchUsage } from '../../app/Billing/billing'
 import Activity from '@stacksjs/defaults/app/Models/Activity.ts'
 import Cluster from '../../app/Models/Cluster'
 import PoolNamespace from '../../app/Models/PoolNamespace'
@@ -85,7 +85,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
     // Nothing has brought its nodes up yet, so it is neither healthy nor billed.
     expect(cluster.status).toBe('provisioning')
     expect((await (await actingAs(alice).get('/api/billing')).json<any>()).data.upcomingInvoice.lineItems.some((l: any) => l.code === `cluster.${cluster.slug}`)).toBe(false)
-    await markClusterRunning(await Cluster.where('uuid', cluster.id).first())
+    await markClusterRunning((await Cluster.where('uuid', cluster.id).first())!)
 
     // Team isolation: Bob gets 404
     expect((await actingAs(bob).get(`/api/clusters/${cluster.id}`)).status).toBe(404)
@@ -230,48 +230,46 @@ describe('S3 dedicated clusters & S5 billing', () => {
   })
 
   it('marks paid subscription tiers as coming soon on API while billing engine syncs quotas, spend cap and ops alert', async () => {
-    await moveToPlan(aliceTeam, 'free')
-    const proj = await (await actingAs(alice).post('/api/projects', { name: 'Billing Demo' })).json<any>()
+    // A team of its own: the cluster tests need Alice's to stay on Growth.
+    const { user: dana, teamId: danaTeam } = await owner('BillingDana')
+    const proj = await (await actingAs(dana).post('/api/projects', { name: 'Billing Demo' })).json<any>()
     const nsBefore = await PoolNamespace.where('project_id', Number(proj.data.id)).first()
     expect(nsBefore?.planTier).toBe('free')
     expect(Number(nsBefore?.searchesPerSecond)).toBe(10)
 
     // Paid subscription tiers are coming soon via the public API.
-    const gated = await actingAs(alice).post('/api/billing/plan', { plan: 'starter' })
+    const gated = await actingAs(dana).post('/api/billing/plan', { plan: 'starter' })
     expect(gated.status).toBe(409)
     const gatedBody = await gated.json<any>()
     expect(String(gatedBody.message ?? gatedBody.error)).toContain('coming soon')
 
-    const summary = (await (await actingAs(alice).get('/api/billing')).json<any>()).data
+    const summary = (await (await actingAs(dana).get('/api/billing')).json<any>()).data
     expect(summary.paidTiersEnabled).toBe(false)
     expect(summary.availablePlans.find((p: any) => p.id === 'starter').comingSoon).toBe(true)
 
     // Verify underlying plan upgrade + quota sync + spend cap + ops alerting
-    await changeTeamPlan(aliceTeam, 'starter')
+    await changeTeamPlan(danaTeam, 'starter')
     const nsAfter = await PoolNamespace.where('project_id', Number(proj.data.id)).first()
     expect(nsAfter?.planTier).toBe('starter')
     expect(Number(nsAfter?.searchesPerSecond)).toBe(100)
 
-    // The cap counts the dedicated cluster hours this team ran above, so it is
-    // set to the starter fee (2900) + one overage block (150) + those + 50 cents:
-    // room for one block and not two.
-    const dedicated = await dedicatedCentsSoFar(aliceTeam, await ensureTeamBilling(aliceTeam))
-    const capRes = await actingAs(alice).patch('/api/billing/spend-cap', { spend_cap_cents: 3100 + dedicated })
+    // The starter fee (2900), one overage block (150) and 50 cents: room for one block, not two.
+    const capRes = await actingAs(dana).patch('/api/billing/spend-cap', { spend_cap_cents: 3100 })
     expect(capRes.status).toBe(200)
 
     // Recording 1,050,000 searches pushes overage to 150 cents (total 3050 <= 3100 cap) -> allowed and invoiced
-    const withinCap = await recordSearchUsage(aliceTeam, 1_050_000)
+    const withinCap = await recordSearchUsage(danaTeam, 1_050_000)
     expect(withinCap.allowed).toBe(true)
 
     // Recording another 100,000 pushes projected total to 3200 > 3100 cap -> blocked + ops alert emitted without inflating overage
-    const metered = await recordSearchUsage(aliceTeam, 100_000)
+    const metered = await recordSearchUsage(danaTeam, 100_000)
     expect(metered.allowed).toBe(false)
     expect(metered.reason).toContain('spend cap')
-    const alerts = listRecentOpsAlerts(aliceTeam)
+    const alerts = listRecentOpsAlerts(danaTeam)
     expect(alerts.some(a => a.category === 'billing' && a.to.includes('@'))).toBe(true)
 
     // Invoices endpoint lists upcoming invoice with overage line item from the allowed usage
-    const inv = await (await actingAs(alice).get('/api/billing/invoices')).json<any>()
+    const inv = await (await actingAs(dana).get('/api/billing/invoices')).json<any>()
     expect(inv.data.length).toBe(1)
     expect(inv.data[0].lineItems.some((l: any) => l.code === 'pool.overage')).toBe(true)
   })

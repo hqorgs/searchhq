@@ -135,9 +135,15 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
   })
 
   it('leaves an archived project no key at all', async () => {
-    const { key } = await make({ type: 'admin' })
-    expect((await actingAs(alice).post(`/api/projects/${project.uuid}/archive`)).status).toBe(200)
+    const before = (await listEngineKeys()).length
+    // A project of its own: the other tests use the shared one's keys.
+    const url = `/api/projects/${(await (await actingAs(alice).post('/api/projects', { name: 'Closing' })).json<any>()).data.uuid}`
+    const { key } = (await (await actingAs(alice).post(`${url}/keys`, { name: 'Last', type: 'admin' })).json<any>()).data
+    expect((await listEngineKeys()).length).toBeGreaterThan(before)
+    // Known to the engine, which has no such collection in this project.
+    expect(await search(key)).toBe(404)
+    expect((await actingAs(alice).post(`${url}/archive`)).status).toBe(200)
     expect(await search(key)).toBe(401)
-    expect(await listEngineKeys()).toEqual([])
+    expect(await listEngineKeys()).toHaveLength(before)
   })
 })

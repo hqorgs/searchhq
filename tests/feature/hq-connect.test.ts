@@ -34,14 +34,14 @@ async function teamProjects(teamId: number): Promise<Array<Record<string, unknow
   return await db.selectFrom('projects').where('team_id', '=', teamId).selectAll().execute() as Array<Record<string, unknown>>
 }
 
-describe('HQ connect', () => {
-  beforeAll(async () => {
-    await refreshDatabase()
-    const created = await owner('Alice')
-    alice = created.user
-    aliceTeam = created.teamId
-  }, 60_000)
+beforeAll(async () => {
+  await refreshDatabase()
+  const created = await owner('Alice')
+  alice = created.user
+  aliceTeam = created.teamId
+}, 60_000)
 
+describe('HQ connect', () => {
   it('issues a pending code, keeping only its hash', async () => {
     const started = await start('Storefront API')
     expect(started.approveUrl).toContain(`/cli/connect?code=${encodeURIComponent(started.code)}`)
@@ -96,9 +96,10 @@ describe('HQ connect', () => {
   })
 
   it('reuses the team project for the same app name', async () => {
+    const { data: first } = await (await actingAs(alice).post('/api/projects', { name: 'Reused API' })).json<{ data: { uuid: string } }>()
     const before = (await teamProjects(aliceTeam)).length
-    const grant = await connected('storefront api')
-    expect(grant.project.name).toBe('Storefront API')
+    const grant = await connected('reused api')
+    expect(grant.project).toMatchObject({ id: first.uuid, name: 'Reused API' })
     expect((await teamProjects(aliceTeam)).length).toBe(before)
   })
 

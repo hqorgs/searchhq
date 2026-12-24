@@ -218,9 +218,13 @@ describe('API keys', () => {
   })
 
   it('revokes every key when the project is archived', async () => {
-    const data = await created({ name: 'Last', type: 'admin' })
-    expect((await actingAs(alice).post(`/api/projects/${project}/archive`)).status).toBe(200)
+    // A project of its own: the other tests make keys in the shared one.
+    const { data: { uuid } } = await (await actingAs(alice).post('/api/projects', { name: 'Closing' })).json<{ data: { uuid: string } }>()
+    const url = `/api/projects/${uuid}`
+    const { data } = await (await actingAs(alice).post(`${url}/keys`, { name: 'Last', type: 'admin' })).json<{ data: Key }>()
+    expect((await verifyApiKey(keyed(data.key))).ok).toBe(true)
+    expect((await actingAs(alice).post(`${url}/archive`)).status).toBe(200)
     expect(await verifyApiKey(keyed(data.key))).toMatchObject({ ok: false, reason: 'revoked' })
-    expect((await create({ name: 'After', type: 'admin' })).status).toBe(409)
+    expect((await actingAs(alice).post(`${url}/keys`, { name: 'After', type: 'admin' })).status).toBe(409)
   })
 })

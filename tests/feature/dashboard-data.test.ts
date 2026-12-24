@@ -10,7 +10,7 @@ import { owner } from '../fixtures/accounts'
 /** What the dashboard's pages are told by the API: numbers, filters, and changes that change nothing. */
 let alice: Awaited<ReturnType<typeof owner>>
 
-const json = async (response: Response) => (await response.json()) as any
+const json = async (response: { json: () => Promise<unknown> }) => (await response.json()) as any
 
 beforeAll(async () => {
   resetMemoryPool()
@@ -20,9 +20,16 @@ beforeAll(async () => {
 }, 60_000)
 
 describe('analytics of playground searches', () => {
-  let project: { id: number, uuid: string }
+  type Measured = { id: number, uuid: string }
 
-  async function logged(rows: Array<{ query: string, hits: number, ms: number, mode?: string, daysAgo?: number }>) {
+  /** A project whose searches no other test counts. */
+  async function measured(name: string): Promise<Measured> {
+    const { data } = await json(await actingAs(alice.user).post('/api/projects', { name }))
+    const row = await db.selectFrom('projects').select(['id']).where('uuid', '=', data.uuid).executeTakeFirst() as { id: number }
+    return { id: Number(row.id), uuid: data.uuid }
+  }
+
+  async function logged(project: Measured, rows: Array<{ query: string, hits: number, ms: number, mode?: string, daysAgo?: number }>) {
     await db.insertInto('search_query_logs').values(rows.map(row => ({
       project_id: project.id,
       team_id: alice.teamId,
@@ -36,16 +43,10 @@ describe('analytics of playground searches', () => {
     }))).execute()
   }
 
-  const analytics = async (query = '') => await actingAs(alice.user).get(`/api/projects/${project.uuid}/analytics${query}`)
-
-  beforeAll(async () => {
-    const { data } = await json(await actingAs(alice.user).post('/api/projects', { name: 'Measured' }))
-    const row = await db.selectFrom('projects').select(['id']).where('uuid', '=', data.uuid).executeTakeFirst() as { id: number }
-    project = { id: Number(row.id), uuid: data.uuid }
-  })
+  const analytics = async (project: Measured, query = '') => await actingAs(alice.user).get(`/api/projects/${project.uuid}/analytics${query}`)
 
   it('answers zeros before the first search', async () => {
-    const { data } = await json(await analytics())
+    const { data } = await json(await analytics(await measured('Quiet')))
     expect(data.summary).toEqual({ totalSearches: 0, zeroResultCount: 0, zeroResultRate: 0, p50LatencyMs: 0, p95LatencyMs: 0, p99LatencyMs: 0, avgLatencyMs: 0 })
     expect(data.topQueries).toEqual([])
     expect(data.range.days).toBe(30)
@@ -53,16 +54,17 @@ describe('analytics of playground searches', () => {
   })
 
   it('counts every search in the period, however many', async () => {
+    const project = await measured('Busy')
     // More than the 5,000 rows it once stopped at.
     for (let batch = 0; batch < 12; batch++)
-      await logged(Array.from({ length: 500 }, (_, i) => ({ query: 'shoes', hits: 4, ms: i < 250 ? 2 : 10 })))
-    await logged([
+      await logged(project, Array.from({ length: 500 }, (_, i) => ({ query: 'shoes', hits: 4, ms: i < 250 ? 2 : 10 })))
+    await logged(project, [
       { query: '', hits: 9, ms: 1, mode: 'vector' },
       { query: 'nothing', hits: 0, ms: 3 },
       { query: 'nothing', hits: 0, ms: 5 },
       { query: 'old', hits: 1, ms: 1, daysAgo: 40 },
     ])
-    const { data } = await json(await analytics())
+    const { data } = await json(await analytics(project))
     expect(data.summary).toMatchObject({ totalSearches: 6003, zeroResultCount: 2, zeroResultRate: 0, p50LatencyMs: 3, p95LatencyMs: 10 })
     expect(data.modes).toEqual({ lexical: 6002, vector: 1, hybrid: 0 })
     expect(data.topQueries[0]).toEqual({ query: 'shoes', count: 6000, avgHits: 4, avgLatencyMs: 6 })
@@ -71,11 +73,14 @@ describe('analytics of playground searches', () => {
   })
 
   it('looks back as far as it is asked to, up to 90 days', async () => {
-    const { data } = await json(await analytics('?days=90'))
-    expect(data.summary.totalSearches).toBe(6004)
+    const project = await measured('Long ago')
+    await logged(project, [{ query: 'new', hits: 1, ms: 1 }, { query: 'old', hits: 1, ms: 1, daysAgo: 40 }, { query: 'older', hits: 1, ms: 1, daysAgo: 100 }])
+    expect((await json(await analytics(project))).data.summary.totalSearches).toBe(1)
+    const { data } = await json(await analytics(project, '?days=90'))
+    expect(data.summary.totalSearches).toBe(2)
     expect(data.traffic.days).toHaveLength(90)
     for (const days of ['0', '91', '1.5', 'week'])
-      expect((await analytics(`?days=${days}`)).status, days).toBe(422)
+      expect((await analytics(project, `?days=${days}`)).status, days).toBe(422)
   })
 })
 
