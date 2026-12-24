@@ -1,0 +1,72 @@
+{{-- How the checks of the last 90 days went, day by day (`/api/health/history`).
+  Blue and red, because green and red look the same to many people. --}}
+<script client>
+import type { HealthDay, ServiceHistory } from './ServiceHealth'
+import { barPart, loadServiceHistory } from './ServiceHealth'
+
+const services = state<ServiceHistory[]>([])
+const message = state('Loading...')
+// The day under the pointer.
+const pointed = state<{ service: string, day: HealthDay } | null>(null)
+
+const dayName = (iso: string): string => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const count = (n: number, what: string): string => `${n.toLocaleString()} ${what}`
+
+function daySummary(day: HealthDay): string {
+  return [count(day.passed, 'passed'), ...(day.failed ? [count(day.failed, 'failed')] : []), ...(day.missed ? [count(day.missed, 'missed')] : [])].join(', ')
+}
+
+function readout(service: ServiceHistory): string {
+  const at = pointed()
+  return at?.service === service.name ? `${dayName(at.day.day)}: ${daySummary(at.day)}` : `${service.uptime} of checks passed`
+}
+
+onMount(async () => {
+  try {
+    services.set(await loadServiceHistory())
+    message.set(services().length ? '' : 'No checks have been recorded yet.')
+  }
+  catch {
+    message.set('The history could not be loaded. Reload the page to try again.')
+  }
+})
+</script>
+
+<section class="mt-12" aria-labelledby="history-title" data-status="history">
+  <h2 id="history-title" class="font-semibold text-fg text-lg">Last 90 days</h2>
+  <p class="mt-1 text-fg-muted text-sm">Every minute, SearchHQ checks that its database and its search engine answer. A check is missed when SearchHQ itself was not running to make it. Days are in UTC.</p>
+  <ul class="flex flex-wrap gap-4 mt-3 text-fg-muted text-xs" aria-hidden="true">
+    <li class="flex gap-1.5 items-center"><span class="size-2.5 bg-info-solid rounded-sm"></span>Passed</li>
+    <li class="flex gap-1.5 items-center"><span class="size-2.5 bg-danger-solid rounded-sm"></span>Failed</li>
+    <li class="flex gap-1.5 items-center"><span class="size-2.5 bg-fg-subtle rounded-sm"></span>Missed</li>
+  </ul>
+
+  <p :if="message()" role="status" class="mt-4 text-fg-muted text-sm">{{ message() }}</p>
+  <div :for="service in services()" :key="service.name" class="mt-4 p-5 bg-panel border border-line rounded-panel">
+    <div class="flex flex-wrap gap-2 items-baseline justify-between">
+      <h3 class="font-semibold text-base text-fg">{{ service.name }}</h3>
+      <p class="text-fg-muted text-sm tabular-nums">{{ readout(service) }}</p>
+    </div>
+    <div class="flex gap-0.5 justify-end mt-4 h-12" aria-hidden="true" @mouseleave="pointed.set(null)">
+      <div :for="day in service.days" :key="day.day" class="flex flex-1 flex-col gap-0.5 min-w-0 max-w-3 hover:opacity-70" @mouseenter="pointed.set({ service: service.name, day })">
+        <div :if="day.missed > 0" class="shrink-0 bg-fg-subtle rounded-sm" :style="`height: ${barPart(day, 'missed')}`"></div>
+        <div :if="day.failed > 0" class="shrink-0 bg-danger-solid rounded-sm" :style="`height: ${barPart(day, 'failed')}`"></div>
+        <div :if="day.passed > 0" class="flex-1 min-h-0 bg-info-solid rounded-sm"></div>
+      </div>
+    </div>
+    <div class="flex justify-between mt-1.5 text-fg-muted text-xs">
+      <span>Checked since {{ dayName(service.days[0]?.day ?? '') }}</span>
+      <span aria-hidden="true">Today</span>
+    </div>
+    <p :if="service.troubled.length === 0" class="mt-3 text-fg-muted text-sm">Every check passed.</p>
+    <details :if="service.troubled.length > 0" class="mt-3 text-sm">
+      <summary class="text-fg-muted cursor-pointer">Days with a failed or missed check ({{ service.troubled.length }})</summary>
+      <table class="mt-2 text-left text-xs">
+        <thead><tr><th scope="col" class="pr-6 py-1 font-medium text-fg-muted">Day</th><th scope="col" class="pr-6 py-1 font-medium text-fg-muted text-right">Passed</th><th scope="col" class="pr-6 py-1 font-medium text-fg-muted text-right">Failed</th><th scope="col" class="py-1 font-medium text-fg-muted text-right">Missed</th></tr></thead>
+        <tbody>
+          <tr :for="day in service.troubled" :key="day.day"><td class="pr-6 py-0.5 text-fg">{{ dayName(day.day) }}</td><td class="pr-6 py-0.5 text-fg text-right tabular-nums">{{ day.passed.toLocaleString() }}</td><td class="pr-6 py-0.5 text-fg text-right tabular-nums">{{ day.failed.toLocaleString() }}</td><td class="py-0.5 text-fg text-right tabular-nums">{{ day.missed.toLocaleString() }}</td></tr>
+        </tbody>
+      </table>
+    </details>
+  </div>
+</section>

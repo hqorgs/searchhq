@@ -68,3 +68,43 @@ export async function loadServiceHealth(): Promise<ServiceHealth> {
     return describeHealth(null)
   }
 }
+
+export interface HealthDay { day: string, passed: number, failed: number, missed: number }
+
+export interface ServiceHistory {
+  name: string
+  /** Share of the checks that were due and passed, rounded down so 100% means all of them. */
+  uptime: string
+  days: HealthDay[]
+  /** The days something was wrong, the latest first. */
+  troubled: HealthDay[]
+}
+
+const total = (days: HealthDay[], read: (day: HealthDay) => number) => days.reduce((sum, day) => sum + read(day), 0)
+
+export function uptimeOf(days: HealthDay[]): string {
+  const due = total(days, day => day.passed + day.failed + day.missed)
+  return due ? `${Math.floor((total(days, day => day.passed) / due) * 10_000) / 100}%` : 'No checks yet'
+}
+
+/** What `/api/health/history` says, for the services in the order the page lists them. */
+export function describeHistory(body: unknown): ServiceHistory[] {
+  const history = (body as { data?: Record<string, HealthDay[]> } | null)?.data ?? {}
+  return [['Accounts and dashboard', history.database], ['Search on the shared pool', history.search]].flatMap(([name, days]) =>
+    Array.isArray(days) && days.length
+      ? [{ name: name as string, uptime: uptimeOf(days), days, troubled: days.filter(day => day.failed + day.missed > 0).reverse() }]
+      : [])
+}
+
+/** A part of a day's bar. One bad minute still shows. */
+export function barPart(day: HealthDay, part: 'failed' | 'missed'): string {
+  const due = day.passed + day.failed + day.missed
+  return day[part] && due ? `max(3px, ${(day[part] / due) * 100}%)` : '0'
+}
+
+export async function loadServiceHistory(): Promise<ServiceHistory[]> {
+  const response = await fetch('/api/health/history', { headers: { Accept: 'application/json' } })
+  if (!response.ok)
+    throw new Error(`The history answered ${response.status}`)
+  return describeHistory(await response.json())
+}

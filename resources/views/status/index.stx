@@ -3,7 +3,7 @@
 <script server>
 /** The public status page: what `/api/health` checked just now, and nothing it did not check. */
 const pageTitle = 'System status'
-const pageDescription = 'Whether SearchHQ accounts, the dashboard and search on the shared pool are working right now, from a live check of each.'
+const pageDescription = 'Whether SearchHQ accounts, the dashboard and search on the shared pool are working right now, from a live check of each, and how the last 90 days went.'
 const canonicalPath = '/status'
 </script>
 
@@ -82,6 +82,8 @@ onMount(() => check())
     </li>
   </ul>
   <noscript><p class="text-fg-muted text-sm">This page needs JavaScript. The same report is at <a class="underline" href="/api/health">/api/health</a>.</p></noscript>
+
+  <StatusHistory />
 
   <div class="flex flex-wrap gap-4 items-center justify-between mt-10 p-6 bg-surface border border-line rounded-panel">
     <div>
