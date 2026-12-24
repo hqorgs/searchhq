@@ -85,6 +85,9 @@ jobs:
       - name: Typecheck
         run: bun buddy test:types
 
+      - name: Typecheck views
+        run: bun run typecheck:views
+
   security:
     name: Security scan
     runs-on: ubuntu-latest
