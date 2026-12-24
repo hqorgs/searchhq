@@ -38,8 +38,9 @@ const headDescription = typeof pageDescription !== 'undefined' && pageDescriptio
 const headPath = typeof canonicalPath !== 'undefined' && canonicalPath ? canonicalPath : ''
 const canonicalUrl = siteUrl && headPath ? `${siteUrl}${headPath}` : ''
 // Drawn from public/og-card.svg, which no social network renders. After editing
-// that: `sips -s format png public/og-card.svg --out public/og-card.png`.
-const ogImageUrl = `${siteUrl}/og-card.png`
+// that: `sips -s format jpeg -s formatOptions 88 public/og-card.svg --out public/og-card.jpg`.
+// A JPEG, because chat apps skip a preview image that is slow to load.
+const ogImageUrl = `${siteUrl}/og-card.jpg`
 const isNoIndex = typeof noindex !== 'undefined' && Boolean(noindex)
 const robots = isNoIndex ? 'noindex, nofollow' : 'index, follow'
 const pageData = typeof structuredData !== 'undefined' && structuredData ? structuredData : []
@@ -52,6 +53,7 @@ const jsonLd = !isNoIndex && pageData.length > 0
 <meta name="robots" content="{{ robots }}">
 <meta name="theme-color" content="{{ THEME_COLORS.light }}" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="{{ THEME_COLORS.dark }}" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 @if(canonicalUrl)
   <link rel="canonical" href="{{ canonicalUrl }}">
   <meta property="og:url" content="{{ canonicalUrl }}">
@@ -61,7 +63,7 @@ const jsonLd = !isNoIndex && pageData.length > 0
 <meta property="og:title" content="{{ headTitle }}">
 <meta property="og:description" content="{{ headDescription }}">
 <meta property="og:image" content="{{ ogImageUrl }}">
-<meta property="og:image:type" content="image/png">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:alt" content="SearchHQ: search that keeps its index on disk, not in RAM.">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">

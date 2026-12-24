@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { config } from '@stacksjs/config'
 import { loadStxConfig, renderTemplate } from '@stacksjs/stx'
@@ -85,13 +85,16 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
 
     const home = await renderView('index.stx')
     expect(home.html).toContain('property="og:image"')
-    expect(home.html).toContain('/og-card.png')
+    expect(home.html).toContain('/og-card.jpg')
     expect(home.html).toContain('application/ld+json')
     expect(home.html).toContain('aria-label="Search site"')
 
     expect(existsSync(resolve('public/robots.txt'))).toBe(true)
     expect(existsSync(resolve('public/llms.txt'))).toBe(true)
-    expect(existsSync(resolve('public/og-card.png'))).toBe(true)
+    // Chat apps leave out a preview image that is large.
+    expect(statSync(resolve('public/og-card.jpg')).size).toBeLessThan(200_000)
+    expect(home.html).toContain('href="/apple-touch-icon.png"')
+    expect(existsSync(resolve('public/apple-touch-icon.png'))).toBe(true)
   })
 })
 
