@@ -150,6 +150,8 @@ export const tsCloud: TsCloudConfig = {
       queues: [
         { connection: 'database', queue: 'emails,default', processes: 1, timeout: 120, tries: 5, memory: 256, stopWaitSecs: 60 },
       ],
+      // Runs app/Scheduler.ts: usage metering and namespace provisioning.
+      scheduler: true,
       env: {
         APP_ENV: 'production',
         NODE_ENV: 'production',
