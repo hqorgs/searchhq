@@ -1,11 +1,12 @@
 import { config } from '@stacksjs/config'
 import { parseSqlDateTime } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
+import type { NamespaceCounters } from '../Support/zigSearchPool'
 import type { NamespaceRow } from '../Support/rows'
 import PoolNamespace from '../Models/PoolNamespace'
 import { sendOpsAlert } from '../Support/opsAlerts'
 import { addSearches } from '../Support/searchDays'
-import { namespaceCounters } from '../Support/zigSearchPool'
+import { forgetEngineNamespace, namespaceCounters } from '../Support/zigSearchPool'
 import { recordServedSearches } from './billing'
 import { noticeDocuments } from './notices'
 import { run } from './sql'
@@ -35,12 +36,8 @@ export interface UsageSyncResult {
  * the transaction that bills them: two syncs at once bill each search once,
  * and an error in between bills it next time instead of never. A counter that
  * went down means the engine restarted: everything it counted since is new.
- * Null when the engine does not have the namespace.
  */
-export async function syncNamespaceUsage(ns: NamespaceRow): Promise<number | null> {
-  const counters = await namespaceCounters(String(ns.namespace))
-  if (counters === null)
-    return null
+export async function syncNamespaceUsage(ns: NamespaceRow, counters: NamespaceCounters): Promise<number> {
   await noticeDocuments(ns, counters.documents)
   const current = counters.searches
   run('UPDATE pool_namespaces SET metered_at = ?, metering_alerted_at = NULL WHERE id = ?', [new Date().toISOString(), ns.id])
@@ -86,26 +83,56 @@ async function alertUnmetered(failed: NamespaceRow[]): Promise<void> {
     run('UPDATE pool_namespaces SET metering_alerted_at = ? WHERE id = ?', [alert.createdAt, ns.id])
 }
 
+/**
+ * Tell ops the engine no longer has namespaces it had, with the documents in
+ * them, and have them made again so that their projects work.
+ */
+async function reportLost(lost: NamespaceRow[]): Promise<void> {
+  for (const ns of lost)
+    forgetEngineNamespace(String(ns.namespace))
+  await sendOpsAlert({
+    severity: 'critical',
+    category: 'pool',
+    subject: `The search engine lost ${lost.length} ${lost.length === 1 ? 'namespace' : 'namespaces'}`,
+    message: 'These projects had a namespace on the engine and it no longer knows them, so their documents and API keys are gone from it. Restore the engine\'s data from a backup. They are being made again, empty.',
+    details: { namespaces: lost.slice(0, 20).map(ns => String(ns.namespace)) },
+  })
+}
+
 /** Bill every provisioned namespace's searches since the last sync. */
 export async function syncPoolUsage(): Promise<UsageSyncResult> {
   const result: UsageSyncResult = { namespaces: 0, billedSearches: 0, failed: 0 }
+  const rows = await PoolNamespace.where('status', 'provisioned').get() as NamespaceRow[]
   const failed: NamespaceRow[] = []
+  const lost: NamespaceRow[] = []
 
-  for (const ns of await PoolNamespace.where('status', 'provisioned').get()) {
+  let counters: Awaited<ReturnType<typeof namespaceCounters>> | null = null
+  try {
+    counters = await namespaceCounters()
+  }
+  catch (error) {
+    log.error('[usage-sync] could not read the engine\'s counters', error)
+    failed.push(...rows)
+  }
+  for (const ns of counters ? rows : []) {
+    const counted = counters!.get(String(ns.namespace))
+    if (!counted) {
+      lost.push(ns)
+      continue
+    }
     try {
-      const billed = await syncNamespaceUsage(ns)
-      if (billed === null)
-        continue
+      result.billedSearches += await syncNamespaceUsage(ns, counted)
       result.namespaces++
-      result.billedSearches += billed
     }
     catch (error) {
       failed.push(ns)
-      log.error(`[usage-sync] could not sync namespace ${String(ns.namespace)}: ${error instanceof Error ? error.message : String(error)}`)
+      log.error(`[usage-sync] could not bill the searches of ${String(ns.namespace)}`, error)
     }
   }
 
   result.failed = failed.length
   await alertUnmetered(failed)
+  if (lost.length)
+    await reportLost(lost)
   return result
 }

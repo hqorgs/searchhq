@@ -13,8 +13,7 @@
  *   collections.
  * - **Scoped** keys (`searchhq_sk_`) do a chosen list of actions on a chosen
  *   list of collections: an indexer that may only write `products`, or a
- *   backend that may only read usage. Some actions come together
- *   (`ACTION_NEEDS`).
+ *   backend that may only read usage.
  *
  * A key's actions and its collection patterns are both stored as its scopes:
  * an action is `documents:write`, a collection limit is `collection:products`
@@ -27,7 +26,6 @@
  */
 
 import type { ApiKeyKind, ApiKeyRecord, TeamAuthRequest } from '@stacksjs/auth'
-import type { EngineRole } from './pool/keys'
 import { listApiKeys } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { sqlDateTime } from '@stacksjs/database'
@@ -48,41 +46,35 @@ export const KEY_ACTIONS = [
   'aliases:write',
   'synonyms:write',
   'curation:write',
-  'keys:manage',
   'usage:read',
 ] as const
 export type KeyAction = typeof KEY_ACTIONS[number]
 
-const READ: KeyAction[] = ['search', 'collections:read']
-const DOCUMENTS: KeyAction[] = [...READ, 'documents:read', 'documents:write']
-const MANAGE: KeyAction[] = [...DOCUMENTS, 'collections:write', 'aliases:write', 'synonyms:write', 'curation:write']
-
 /**
- * The actions that come together, because the engine has three roles
- * (`EngineRole`) and nothing between them: a key that may write documents can
- * read them too. A key has to name all of them, so that what the dashboard
- * lists is what the key can really do.
+ * What each action lets a key do on the engine, by the engine's own names for
+ * it (the Typesense ones, and the Meilisearch ones where no Typesense action
+ * covers the request). The engine checks every request against these, so a key
+ * can do what the dashboard lists and nothing else. None of them reaches
+ * `/keys`: a key made on the engine would be in no dashboard.
  */
-export const ACTION_NEEDS: Record<KeyAction, KeyAction[]> = {
-  'search': [],
-  'collections:read': READ,
-  'documents:read': DOCUMENTS,
-  'documents:write': DOCUMENTS,
-  'collections:write': MANAGE,
-  'aliases:write': MANAGE,
-  'synonyms:write': MANAGE,
-  'curation:write': MANAGE,
-  'keys:manage': [],
+const ENGINE_ACTIONS: Record<KeyAction, readonly string[]> = {
+  'search': ['documents:search'],
+  'documents:read': ['documents:get', 'documents:export'],
+  'documents:write': ['documents:create', 'documents:upsert', 'documents:update', 'documents:emplace', 'documents:import', 'documents:delete'],
+  'collections:read': ['collections:get', 'collections:list', 'aliases:get', 'aliases:list'],
+  'collections:write': ['collections:create', 'collections:update', 'collections:delete', 'indexes.*', 'settings.*', 'tasks.get', 'presets:*', 'stopwords:*'],
+  'aliases:write': ['aliases:*'],
+  'synonyms:write': ['synonyms:*'],
+  'curation:write': ['overrides:*'],
+  // Read through SearchHQ's own API.
   'usage:read': [],
 }
 
-/** The engine role a key's actions add up to. Null for one that only uses SearchHQ's own API. */
-export function engineRole(actions: readonly string[]): EngineRole | null {
-  if (actions.includes(ALL_ACTIONS) || actions.includes('collections:write'))
-    return 'admin'
-  if (actions.includes('documents:write'))
-    return 'write'
-  return actions.includes('search') ? 'search' : null
+/** The engine actions a key's actions add up to. None for a key that only uses SearchHQ's own API. */
+export function engineActions(actions: readonly string[]): string[] {
+  if (actions.includes(ALL_ACTIONS))
+    return [ALL_ACTIONS]
+  return [...new Set(actions.flatMap(action => ENGINE_ACTIONS[action as KeyAction] ?? []))]
 }
 
 /** The scope an admin key holds: everything, now and as actions are added. */
@@ -96,6 +88,13 @@ export const ANY_ORIGIN = '*'
 
 /** The prefix that marks a scope as a collection limit rather than an action. */
 export const COLLECTION_SCOPE = 'collection:'
+
+/**
+ * Marks a key that a rotation has replaced. It works until its overlap ends,
+ * and its expiry is that moment rather than one anybody chose, so it cannot be
+ * rotated again.
+ */
+export const REPLACED_SCOPE = 'replaced'
 
 /** A collection name (`COLLECTION_NAME` in pool/collections.ts), or a prefix ending in `*`. */
 const COLLECTION_PATTERN = /^[\w-]{1,64}\*?$|^\*$/
@@ -117,7 +116,11 @@ export function keyType(key: Pick<ApiKeyRecord, 'kind' | 'scopes'>): KeyType {
 
 /** The actions among a key's scopes. */
 export function keyActions(key: Pick<ApiKeyRecord, 'scopes'>): string[] {
-  return key.scopes.filter(scope => !scope.startsWith(COLLECTION_SCOPE))
+  return key.scopes.filter(scope => !scope.startsWith(COLLECTION_SCOPE) && scope !== REPLACED_SCOPE)
+}
+
+export function isReplaced(key: Pick<ApiKeyRecord, 'scopes'>): boolean {
+  return key.scopes.includes(REPLACED_SCOPE)
 }
 
 /** The collection patterns a key is limited to; empty means every collection. */
@@ -287,11 +290,6 @@ export function checkKeyRules(rules: KeyRules): KeyRules {
       if (!(KEY_ACTIONS as readonly string[]).includes(action))
         throw new HttpError(422, `Unknown action "${action}"; one of ${KEY_ACTIONS.join(', ')}.`)
     }
-    for (const action of actions) {
-      const missing = ACTION_NEEDS[action as KeyAction].filter(needed => !actions.includes(needed))
-      if (missing.length)
-        throw new HttpError(422, `A key with ${action} can also do ${missing.join(', ')}; add ${missing.length === 1 ? 'it' : 'them'} to the actions.`)
-    }
   }
 
   const max = config.searchhq.keys.maxCollectionsPerKey
@@ -335,6 +333,16 @@ export function scopesFor(rules: Pick<KeyRules, 'actions' | 'collections'>): str
   return [...rules.actions, ...rules.collections.map(collection => `${COLLECTION_SCOPE}${collection}`)]
 }
 
+/** An `expires_at` from a request body: a date in the future, or null for none. */
+export function expiryDate(raw: unknown): Date | null {
+  if (raw === undefined || raw === null || raw === '')
+    return null
+  const date = new Date(String(raw))
+  if (Number.isNaN(date.getTime()) || date.getTime() <= Date.now())
+    throw new HttpError(422, 'expires_at must be a date in the future.')
+  return date
+}
+
 /** A list field from a request body: an array of non-empty strings, or a comma-separated string. */
 export function stringList(raw: unknown): string[] {
   const items = Array.isArray(raw) ? raw : typeof raw === 'string' && raw.trim() ? raw.split(',') : []
@@ -363,7 +371,7 @@ export function presentKey(key: ApiKeyRecord) {
     allowedOrigins: keyOrigins(key),
     allowedIps: key.allowedIps,
     expiresAt: key.expiresAt,
-    lastUsedAt: key.lastUsedAt,
+    replaced: isReplaced(key),
     revokedAt: key.revokedAt,
     createdAt: key.createdAt,
   }

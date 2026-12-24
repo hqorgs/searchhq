@@ -1,6 +1,6 @@
 import type { KeyRules } from '../../app/Support/apiKeys'
 import { describe, expect, it } from 'bun:test'
-import { ALL_ACTIONS, checkKeyRules, engineRole, isKeyActive, KEY_ACTIONS, keyActions, keyCollections, keyOrigins, keyType, kindFor, originsFor, scopesFor, stringList } from '../../app/Support/apiKeys'
+import { ALL_ACTIONS, checkKeyRules, engineActions, isKeyActive, isReplaced, KEY_ACTIONS, keyActions, keyCollections, keyOrigins, keyType, kindFor, originsFor, REPLACED_SCOPE, scopesFor, stringList } from '../../app/Support/apiKeys'
 
 const rules = (over: Partial<KeyRules>): KeyRules => ({ type: 'scoped', actions: [], collections: [], allowedOrigins: [], allowedIps: [], ...over })
 const refusal = (over: Partial<KeyRules>): string => {
@@ -39,19 +39,21 @@ describe('key types', () => {
     expect(refusal({ actions: ['*'] })).toContain('admin key')
   })
 
-  it('names the actions that come with the ones chosen', () => {
-    expect(refusal({ actions: ['documents:read'] })).toContain('search, collections:read, documents:write')
-    expect(refusal({ actions: ['collections:read'] })).toContain('add it to')
-    expect(refusal({ actions: ['search', 'collections:read', 'documents:read', 'documents:write', 'synonyms:write'] })).toContain('collections:write')
-    expect(checkKeyRules(rules({ actions: ['usage:read'] })).actions).toEqual(['usage:read'])
+  it('gives a key the engine actions it names, and no others', () => {
+    expect(engineActions(['*'])).toEqual(['*'])
+    expect(engineActions(['search'])).toEqual(['documents:search'])
+    expect(engineActions(['documents:read', 'usage:read'])).toEqual(['documents:get', 'documents:export'])
+    expect(engineActions(['usage:read'])).toEqual([])
+    // Not one of them can reach the engine's own list of keys.
+    for (const action of engineActions([...KEY_ACTIONS]))
+      expect(['*', 'keys'].includes(action.split(/[:.]/)[0]!)).toBe(false)
   })
 
-  it('maps actions to the engine\'s roles', () => {
-    expect(engineRole(['*'])).toBe('admin')
-    expect(engineRole([...KEY_ACTIONS])).toBe('admin')
-    expect(engineRole(['search', 'collections:read', 'documents:read', 'documents:write'])).toBe('write')
-    expect(engineRole(['search', 'usage:read'])).toBe('search')
-    expect(engineRole(['usage:read', 'keys:manage'])).toBeNull()
+  it('tells a replaced key from its actions', () => {
+    const scopes = ['search', 'collection:products', REPLACED_SCOPE]
+    expect(isReplaced({ scopes })).toBe(true)
+    expect(keyActions({ scopes })).toEqual(['search'])
+    expect(isReplaced({ scopes: ['search'] })).toBe(false)
   })
 
   it('keeps admin keys whole and search-only keys to searching', () => {

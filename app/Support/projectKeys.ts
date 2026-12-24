@@ -7,9 +7,9 @@ import { db, sqlDateTime } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { run } from '../Billing/sql'
-import PoolNamespace from '../Models/PoolNamespace'
-import { engineRole, kindFor, originsFor, projectOwner, requireRoomForKey, scopesFor } from './apiKeys'
-import { dropEngineKey, engineKeyId, listEngineKeys, projectEngineKey, registerEngineKey } from './zigSearchPool'
+import { engineActions, kindFor, originsFor, projectOwner, REPLACED_SCOPE, requireRoomForKey, scopesFor } from './apiKeys'
+import { sendOpsAlert } from './opsAlerts'
+import { dropEngineKey, engineKeyId, forgetEngineNamespace, listEngineKeys, projectEngineKey, registerEngineKey } from './zigSearchPool'
 
 /**
  * The life of a project's API key, in the two places that know it: this
@@ -47,14 +47,14 @@ export async function issueProjectKey(project: ProjectRef, { name, rules, expire
     allowedIps: rules.allowedIps,
     expiresAt,
   })
-  const role = engineRole(rules.actions)
+  const actions = engineActions(rules.actions)
   try {
     // Checked again: two requests at once both saw room for one more.
     await requireRoomForKey(Number(project.id), Number(created.key.id))
-    if (role) {
+    if (actions.length) {
       await registerEngineKey(namespace, {
         plaintext: created.plaintext,
-        role,
+        actions,
         collections: rules.collections,
         expiresAt: created.key.expiresAt,
         description: `searchhq key ${created.key.uuid}`,
@@ -103,50 +103,89 @@ export async function retireProjectKey(key: ApiKeyRecord, overlapSeconds: number
   }
   const until = new Date(Date.now() + overlapSeconds * 1000)
   const stops = key.expiresAt && key.expiresAt < until ? key.expiresAt : until
-  await updateApiKey(key.id, { expiresAt: stops })
+  await updateApiKey(key.id, { expiresAt: stops, scopes: [...key.scopes, REPLACED_SCOPE] })
   return stops
 }
 
-/** The key ids each of our namespaces should have on the engine. */
-async function wantedEngineKeys(): Promise<Map<string, Set<string>>> {
-  const wanted = new Map<string, Set<string>>()
-  const byProject = new Map<string, Set<string>>()
-  for (const row of await PoolNamespace.all()) {
-    const ids = new Set([String(row.engineKeyId ?? '')])
-    wanted.set(String(row.namespace), ids)
-    byProject.set(String(row.project_id), ids)
+interface WantedKeys {
+  /** The namespace's own key, which the dashboard uses. Empty while it has none. */
+  own: string
+  /** Customers' keys. */
+  customers: Set<string>
+}
+
+/** The keys each of our namespaces should have on the engine. An archived project should have none. */
+function wantedEngineKeys(): Map<string, WantedKeys> {
+  const wanted = new Map<string, WantedKeys>()
+  const byProject = new Map<string, WantedKeys>()
+  for (const row of run('SELECT n.project_id, n.namespace, n.engine_key_id, p.archived_at FROM pool_namespaces n JOIN projects p ON p.id = n.project_id')) {
+    const keys: WantedKeys = { own: row.archived_at ? '' : String(row.engine_key_id ?? ''), customers: new Set() }
+    wanted.set(String(row.namespace), keys)
+    if (!row.archived_at)
+      byProject.set(String(row.project_id), keys)
   }
   const keys = run(
-    'SELECT owner_id, key_hash FROM api_keys WHERE owner_type = ? AND revoked_at IS NULL AND suspended_at IS NULL AND (expires_at IS NULL OR expires_at > ?)',
+    'SELECT owner_id, key_hash, scopes FROM api_keys WHERE owner_type = ? AND revoked_at IS NULL AND suspended_at IS NULL AND (expires_at IS NULL OR expires_at > ?)',
     [projectOwner(0).type, sqlDateTime()],
   )
-  for (const key of keys)
-    byProject.get(String(key.owner_id))?.add(engineKeyId(String(key.key_hash)))
+  for (const key of keys) {
+    const scopes = (typeof key.scopes === 'string' ? JSON.parse(key.scopes) : key.scopes ?? []) as string[]
+    // A key for SearchHQ's own API only was never sent to the engine.
+    if (engineActions(scopes).length)
+      byProject.get(String(key.owner_id))?.customers.add(engineKeyId(String(key.key_hash)))
+  }
   return wanted
 }
 
 /** Longer than minting a namespace's own key takes to reach the database. */
 const SETTLE_MS = 2000
 
+/** Lost keys ops has heard of, so that one loss is one alert. */
+const reportedLost = new Set<string>()
+
+async function reportLostKeys(lost: string[], namespaces: Set<string>): Promise<void> {
+  const fresh = lost.filter(id => !reportedLost.has(id))
+  if (!fresh.length)
+    return
+  const alert = await sendOpsAlert({
+    severity: 'critical',
+    category: 'pool',
+    subject: `The search engine lost ${fresh.length} API ${fresh.length === 1 ? 'key' : 'keys'}`,
+    message: 'These keys are active in the dashboard and the engine refuses them. Only a hash of each is stored here, so they cannot be put back: restore the engine\'s data from a backup, or ask these teams to rotate their keys.',
+    details: { keys: fresh.length, namespaces: [...namespaces].slice(0, 20) },
+  })
+  if (alert.delivered)
+    fresh.forEach(id => reportedLost.add(id))
+}
+
 /**
  * Drop every key the engine accepts in a project's namespace that this app
  * does not list as active: revoked while the engine was down, past the end of
  * a rotation's overlap, suspended, or made on the engine with an admin key,
  * where no dashboard would show it. Namespaces that are not ours are left
- * alone.
+ * alone. The other way round, a namespace whose own key the engine has lost
+ * gets a new one, and ops hears of lost customer keys, which nobody can remake.
  */
-export async function reconcileEngineKeys(settleMs = SETTLE_MS): Promise<{ dropped: number, failed: number }> {
-  const stray = (keys: Awaited<ReturnType<typeof listEngineKeys>>, wanted: Map<string, Set<string>>) =>
-    keys.filter(({ id, namespace }) => wanted.has(namespace) && !wanted.get(namespace)!.has(id))
+export async function reconcileEngineKeys(settleMs = SETTLE_MS): Promise<{ dropped: number, lost: number, failed: number }> {
+  const compare = (onEngine: Awaited<ReturnType<typeof listEngineKeys>>, wanted: Map<string, WantedKeys>) => {
+    const has = new Set(onEngine.map(key => key.id))
+    return {
+      strays: onEngine.filter(({ id, namespace }) => wanted.has(namespace) && wanted.get(namespace)!.own !== id && !wanted.get(namespace)!.customers.has(id)),
+      keyless: [...wanted].filter(([, keys]) => keys.own && !has.has(keys.own)).map(([namespace]) => namespace),
+      lost: [...wanted].flatMap(([namespace, keys]) => [...keys.customers].filter(id => !has.has(id)).map(id => ({ id, namespace }))),
+    }
+  }
 
-  const result = { dropped: 0, failed: 0 }
-  let strays = stray(await listEngineKeys(), await wantedEngineKeys())
-  if (!strays.length)
+  const result = { dropped: 0, lost: 0, failed: 0 }
+  const first = compare(await listEngineKeys(), wantedEngineKeys())
+  if (!first.strays.length && !first.keyless.length && !first.lost.length)
     return result
-  // A key can be on the engine moments before the database says whose it is.
+  // One side can know a key moments before the other: only what still differs counts.
   await Bun.sleep(settleMs)
-  strays = stray(strays, await wantedEngineKeys())
-  for (const { id, namespace } of strays) {
+  const { strays, keyless, lost } = compare(await listEngineKeys(), wantedEngineKeys())
+  const before = new Set([...first.strays, ...first.lost].map(key => key.id))
+
+  for (const { id, namespace } of strays.filter(key => before.has(key.id))) {
     try {
       await dropEngineKey(id)
       result.dropped++
@@ -156,5 +195,10 @@ export async function reconcileEngineKeys(settleMs = SETTLE_MS): Promise<{ dropp
       log.error(`[keys] could not drop key ${id} of ${namespace}`, error)
     }
   }
+  for (const namespace of keyless.filter(name => first.keyless.includes(name)))
+    forgetEngineNamespace(namespace)
+  const missing = lost.filter(key => before.has(key.id))
+  result.lost = missing.length
+  await reportLostKeys(missing.map(key => key.id), new Set(missing.map(key => key.namespace)))
   return result
 }

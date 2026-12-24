@@ -33,7 +33,7 @@ export interface MemNamespace {
 }
 
 export const memNamespaces = new Map<string, MemNamespace>()
-export const memKeys = new Map<string, { id: string, key: string, namespace: string, role: string, collections: string }>()
+export const memKeys = new Map<string, { id: string, key: string, namespace: string, actions: string[], collections: string }>()
 
 export function resetMemoryPool(): void {
   memNamespaces.clear()
@@ -209,8 +209,9 @@ function compareValues(a: unknown, b: unknown, descending: boolean): number {
 
 export function memSearch(ns: MemNamespace, collection: string, query: SearchQueryInput): SearchResponse {
   const started = performance.now()
-  const col = memCollection(ns.name, collection)
+  // Counted first, as the engine does.
   ns.searches++
+  const col = memCollection(ns.name, collection)
 
   const typesense = query.api === 'typesense'
   const columns = new Set((col.schema.columns ?? []).map(column => column.name))

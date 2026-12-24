@@ -20,7 +20,7 @@ export default new Job({
     if (!project || !namespace)
       return
     const team = await Team.find(Number(project.team_id))
-    const counters = await namespaceCounters(String(namespace.namespace))
+    const counters = (await namespaceCounters()).get(String(namespace.namespace))
     const maxDocuments = Number(namespace.maxDocuments)
     const percent = counters ? documentPercent(counters.documents, maxDocuments) : null
     // Deleted some or moved to a larger plan since: there is nothing to warn about.

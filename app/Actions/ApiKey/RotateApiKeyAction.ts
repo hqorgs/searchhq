@@ -2,14 +2,15 @@ import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
-import { checkKeyRules, findTeamKey, isKeyActive, keyActions, keyCollections, keyOrigins, keyType, presentKey, requireRoomForKey, stringList } from '../../Support/apiKeys'
+import { checkKeyRules, expiryDate, findTeamKey, isKeyActive, isReplaced, keyActions, keyCollections, keyOrigins, keyType, presentKey, requireRoomForKey, stringList } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
 import { issueProjectKey, retireProjectKey } from '../../Support/projectKeys'
 
 /**
  * Replace a key with a new one of the same type, and the same actions,
- * collections and restrictions unless the request names others: this is how
- * what a key may do changes, since the engine cannot change a key in place.
+ * collections, restrictions and expiry unless the request names others: this
+ * is how what a key may do changes, since the engine cannot change a key in
+ * place, and how one with an expiry is renewed (`expires_at`, null for none).
  * The old key keeps working for the overlap the member chose
  * (`overlap_seconds`, one of `config.searchhq.keys.rotationOverlapChoices`),
  * or `rotationOverlapSeconds` when none is given, so clients can move without
@@ -30,6 +31,8 @@ export default new Action({
       throw new HttpError(409, 'The key has expired; create a new one.')
     if (key.suspendedAt)
       throw new HttpError(409, 'The key is suspended; contact support before rotating it.')
+    if (isReplaced(key))
+      throw new HttpError(409, 'This key was already rotated and stops when its overlap ends. Rotate the key that replaced it.')
     // The successor is one more active key until the old one's overlap ends.
     await requireRoomForKey(Number(project.id))
     const overlapSeconds = rotationOverlap(request.get('overlap_seconds'))
@@ -41,7 +44,7 @@ export default new Action({
       allowedOrigins: given('allowed_origins', keyOrigins(key)),
       allowedIps: given('allowed_ips', key.allowedIps),
     })
-    const { plaintext, key: successor } = await issueProjectKey(project, { name: key.name, rules, expiresAt: key.expiresAt })
+    const { plaintext, key: successor } = await issueProjectKey(project, { name: key.name, rules, expiresAt: request.has('expires_at') ? expiryDate(request.get('expires_at')) : key.expiresAt })
     const validUntil = (await retireProjectKey(key, overlapSeconds)).toISOString()
     await auditKey('rotated', project, key, { properties: { successor: successor.uuid, successor_hint: successor.hint, overlap_seconds: overlapSeconds, actions: rules.actions, collections: rules.collections } })
     return response.json({ data: { ...presentKey(successor), key: plaintext, previousKeyValidUntil: validUntil } }, 201)

@@ -5,15 +5,15 @@ import { poolMode } from '../Support/zigSearchPool'
 
 export default new Job({
   name: 'ReconcileEngineKeys',
-  description: 'Drop API keys from the search engine once they are revoked, replaced or expired',
+  description: 'Drop API keys from the search engine once they are revoked, replaced or expired, and notice ones it lost',
   tries: 1,
   timeout: 55,
 
   async handle() {
     if (poolMode() === 'unavailable')
       return
-    const { dropped, failed } = await reconcileEngineKeys()
-    if (dropped > 0 || failed > 0)
-      log.info(`[job] ReconcileEngineKeys: ${dropped} dropped, ${failed} failed`)
+    const { dropped, lost, failed } = await reconcileEngineKeys()
+    if (dropped > 0 || lost > 0 || failed > 0)
+      log.info(`[job] ReconcileEngineKeys: ${dropped} dropped, ${lost} lost, ${failed} failed`)
   },
 })

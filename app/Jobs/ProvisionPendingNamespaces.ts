@@ -4,13 +4,13 @@ import { provisionPendingNamespaces } from '../Support/zigSearchPool'
 
 export default new Job({
   name: 'ProvisionPendingNamespaces',
-  description: 'Create the search namespaces of projects made while the engine was unavailable',
+  description: 'Create, resize or shut the search namespaces the engine is behind on',
   tries: 1,
   timeout: 240,
 
   async handle() {
-    const { provisioned, failed } = await provisionPendingNamespaces()
-    if (provisioned > 0 || failed > 0)
-      log.info(`[job] ProvisionPendingNamespaces: ${provisioned} provisioned, ${failed} failed`)
+    const { provisioned, suspended, failed } = await provisionPendingNamespaces()
+    if (provisioned > 0 || suspended > 0 || failed > 0)
+      log.info(`[job] ProvisionPendingNamespaces: ${provisioned} provisioned, ${suspended} suspended, ${failed} failed`)
   },
 })

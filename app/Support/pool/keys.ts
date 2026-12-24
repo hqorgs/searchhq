@@ -9,22 +9,6 @@ import { engineFetch, enginePathPart, getPoolRuntime, isLivePool } from './runti
  * the engine has it and stops only when the engine drops it.
  */
 
-/**
- * What a key may do on the engine, which has three roles and nothing between:
- *
- * - `search`: search, and list and describe collections.
- * - `write`: that, and read, add, change and delete documents.
- * - `admin`: that, and collections, aliases, synonyms, curations and keys.
- */
-export type EngineRole = 'search' | 'write' | 'admin'
-
-/** The Typesense actions the engine reads each role from. */
-const ROLE_ACTIONS: Record<EngineRole, string[]> = {
-  search: ['documents:search', 'collections:get', 'collections:list'],
-  write: ['documents:*', 'collections:get', 'collections:list'],
-  admin: ['*'],
-}
-
 export interface EngineKey { id: string, namespace: string }
 
 /** The engine names a key by the start of its hash, so the hash the app stores names it too. */
@@ -38,7 +22,8 @@ export function hashKey(plaintext: string): string {
 
 export interface EngineKeyInput {
   plaintext: string
-  role: EngineRole
+  /** The engine's own names (`engineActions` in ../apiKeys.ts). */
+  actions: string[]
   /** Names, or prefixes ending in `*`. Empty is every collection. */
   collections: string[]
   expiresAt: Date | null
@@ -50,7 +35,7 @@ export async function registerEngineKey(namespace: string, key: EngineKeyInput):
   const collections = key.collections.length ? key.collections : ['*']
   if (!isLivePool()) {
     const id = engineKeyId(hashKey(key.plaintext))
-    memKeys.set(id, { id, key: key.plaintext, namespace, role: key.role, collections: collections.join(',') })
+    memKeys.set(id, { id, key: key.plaintext, namespace, actions: key.actions, collections: collections.join(',') })
     return
   }
   await engineFetch('/keys', {
@@ -60,7 +45,7 @@ export async function registerEngineKey(namespace: string, key: EngineKeyInput):
     body: JSON.stringify({
       value: key.plaintext,
       description: key.description,
-      actions: ROLE_ACTIONS[key.role],
+      actions: key.actions,
       collections,
       expires_at: key.expiresAt ? Math.floor(key.expiresAt.getTime() / 1000) : 0,
     }),

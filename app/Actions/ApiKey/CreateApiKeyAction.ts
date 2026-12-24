@@ -3,7 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
-import { checkKeyRules, KEY_TYPES, presentKey, requireRoomForKey, stringList } from '../../Support/apiKeys'
+import { checkKeyRules, expiryDate, KEY_TYPES, presentKey, requireRoomForKey, stringList } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
 import { issueProjectKey } from '../../Support/projectKeys'
 import { findTeamProject } from '../../Support/projects'
@@ -36,11 +36,11 @@ export default new Action({
       allowedOrigins: stringList(request.get('allowed_origins')),
       allowedIps: stringList(request.get('allowed_ips')),
     })
-    const expires = request.get('expires_at') ? new Date(String(request.get('expires_at'))) : null
-    if (expires && (Number.isNaN(expires.getTime()) || expires.getTime() <= Date.now()))
-      throw new HttpError(422, 'expires_at must be a date in the future.')
+    const name = String(request.get('name')).trim()
+    if (!name)
+      throw new HttpError(422, 'A key needs a name of at most 100 characters.')
 
-    const { plaintext, key } = await issueProjectKey(project, { name: String(request.get('name')).trim(), rules, expiresAt: expires })
+    const { plaintext, key } = await issueProjectKey(project, { name, rules, expiresAt: expiryDate(request.get('expires_at')) })
     await auditKey('created', project, key, { properties: { actions: rules.actions, collections: rules.collections } })
     return response.json({ data: { ...presentKey(key), key: plaintext } }, 201)
   },

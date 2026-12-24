@@ -171,20 +171,19 @@ export async function provisionProjectNamespace(project: PoolProject, tierOverri
     if (!row.engineAdminKey) {
       const id = `mem_${nsName}`
       const key = `zs_mem_${nsName}`
-      memKeys.set(id, { id, key, namespace: nsName, role: 'admin', collections: '*' })
+      memKeys.set(id, { id, key, namespace: nsName, actions: ['*'], collections: '*' })
       await storeEngineKey(row, { engineKeyId: id, engineAdminKey: key })
     }
   }
 
-  const fresh = (await PoolNamespace.find(row.id))!
-  await fresh.update({
-    planTier: quota.tier,
-    maxCollections: quota.maxCollections,
-    maxDocuments: quota.maxDocuments,
-    searchesPerSecond: quota.searchesPerSecond,
-    status: 'provisioned',
-    lastSyncedAt: new Date().toISOString(),
-  })
+  const finished = run(
+    `UPDATE pool_namespaces SET plan_tier = ?, max_collections = ?, max_documents = ?, searches_per_second = ?, status = 'provisioned', last_synced_at = ?
+     WHERE id = ? AND status <> 'suspended' RETURNING id`,
+    [quota.tier, quota.maxCollections, quota.maxDocuments, quota.searchesPerSecond, new Date().toISOString(), row.id],
+  )
+  // Archived while this ran: the key it made here must not outlive that.
+  if (!finished.length)
+    await suspendProjectNamespace(project)
   return (await PoolNamespace.find(row.id))! as NamespaceRow
 }
 
@@ -210,30 +209,53 @@ export async function requestProjectNamespace(project: PoolProject): Promise<Nam
 }
 
 /**
- * Finish every namespace still waiting for the engine, and give the ones whose
- * team moved to a cheaper plan at the end of a period that plan's quotas.
+ * Bring the engine in line with what the database says: finish every namespace
+ * still waiting for it, give each its plan's quotas (the team may have changed
+ * plans, or the plan its limits), and shut the ones of archived projects that
+ * it could not be told about at the time.
  */
-export async function provisionPendingNamespaces(): Promise<{ provisioned: number, failed: number }> {
-  const result = { provisioned: 0, failed: 0 }
+export async function provisionPendingNamespaces(): Promise<{ provisioned: number, suspended: number, failed: number }> {
+  const result = { provisioned: 0, suspended: 0, failed: 0 }
   if (poolMode() === 'unavailable')
     return result
-  const waiting = run(`SELECT n.project_id, n.namespace FROM pool_namespaces n
-    LEFT JOIN team_billings b ON b.team_id = n.team_id
-    WHERE n.status = 'pending' OR (n.status = 'provisioned' AND n.plan_tier <> COALESCE(b.plan_tier, 'free'))`)
-  for (const row of waiting) {
-    const project = await Project.find(Number(row.project_id))
-    if (!project || project.archivedAt)
+  const rows = run(`SELECT n.project_id, n.namespace, n.status, n.plan_tier, n.max_collections, n.max_documents, n.searches_per_second, p.archived_at, b.plan_tier AS team_tier
+    FROM pool_namespaces n JOIN projects p ON p.id = n.project_id LEFT JOIN team_billings b ON b.team_id = n.team_id
+    WHERE n.status <> 'suspended'`)
+  for (const row of rows) {
+    const quota = resolveTierQuota(String(row.team_tier ?? 'free'))
+    const settled = row.status === 'provisioned' && row.plan_tier === quota.tier && Number(row.max_collections) === quota.maxCollections
+      && Number(row.max_documents) === quota.maxDocuments && Number(row.searches_per_second) === quota.searchesPerSecond
+    if (settled && !row.archived_at)
       continue
     try {
-      await provisionProjectNamespace(project)
-      result.provisioned++
+      const project = (await Project.find(Number(row.project_id)))!
+      if (project.archivedAt) {
+        await suspendProjectNamespace(project)
+        result.suspended++
+      }
+      else {
+        await provisionProjectNamespace(project)
+        result.provisioned++
+      }
     }
     catch (error) {
       result.failed++
-      log.error(`[pool] could not provision ${String(row.namespace)}`, error)
+      log.error(`[pool] could not bring ${String(row.namespace)} up to date`, error)
+      // An engine that is down fails for every one of them, slowly.
+      if (error instanceof HttpError && error.status === 502)
+        break
     }
   }
   return result
+}
+
+/**
+ * The engine no longer has this namespace, or its key: it lost data, or was
+ * replaced by another. The next use, or ProvisionPendingNamespaces, makes them
+ * again.
+ */
+export function forgetEngineNamespace(namespace: string): void {
+  run('UPDATE pool_namespaces SET status = ?, engine_key_id = ?, engine_admin_key = ? WHERE namespace = ? AND status = ?', ['pending', '', '', namespace, 'provisioned'])
 }
 
 /** The project's namespace, provisioned now if it was still waiting. */
@@ -285,29 +307,28 @@ export async function suspendProjectNamespace(project: PoolProject) {
   return existing
 }
 
+export interface NamespaceCounters {
+  /** Searches since the engine started. */
+  searches: number
+  /** Documents it holds now. */
+  documents: number
+}
+
 /**
- * The engine's lifetime search counter for a namespace and the documents it
- * holds now, read without creating it. Null when the engine does not have the
- * namespace.
+ * The counters of every namespace on the engine, in one request: asking for
+ * each in turn would keep the queue waiting for as long as an engine that
+ * hangs has customers. A namespace missing here is missing on the engine.
  */
-export async function namespaceCounters(namespace: string): Promise<{ searches: number, documents: number } | null> {
-  if (isLivePool()) {
-    const { adminKey } = getPoolRuntime()
-    try {
-      const described = await engineFetch(`/v1/namespaces/${encodeURIComponent(namespace)}`, { method: 'GET', apiKey: adminKey })
-      return {
-        searches: engineCount((described.usage as { searches?: unknown } | undefined)?.searches),
-        documents: engineCount(described.documents),
-      }
-    }
-    catch (error) {
-      if (error instanceof HttpError && error.status === 404)
-        return null
-      throw error
-    }
-  }
-  const ns = memNamespaces.get(namespace)
-  return ns ? { searches: ns.searches, documents: memDescribeNamespace(ns).documents } : null
+export async function namespaceCounters(): Promise<Map<string, NamespaceCounters>> {
+  if (!isLivePool())
+    return new Map([...memNamespaces.values()].map(ns => [ns.name, { searches: ns.searches, documents: memDescribeNamespace(ns).documents }]))
+  const { namespaces } = await engineFetch('/v1/namespaces', { method: 'GET', apiKey: getPoolRuntime().adminKey })
+  if (!Array.isArray(namespaces))
+    throw new HttpError(502, 'The search engine sent an answer that could not be read.')
+  return new Map((namespaces as Array<{ name: unknown, documents: unknown, usage?: { searches?: unknown } }>).map(ns => [
+    String(ns.name),
+    { searches: engineCount(ns.usage?.searches), documents: engineCount(ns.documents) },
+  ]))
 }
 
 export async function getNamespaceUsage(project: PoolProject): Promise<NamespaceUsage> {
