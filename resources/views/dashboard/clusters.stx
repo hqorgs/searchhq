@@ -270,8 +270,8 @@ load()
 
   <div :if="canManage() && !canProvision()" role="status" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel" data-clusters="plan-gate">Dedicated clusters are not included in the {{ planName() }} plan. <a href="/dashboard/billing" class="underline underline-offset-4">Compare plans in Billing</a> to plan, resize or replace clusters. Existing clusters can still be viewed and deleted.</div>
 
-  <form :if="canProvision()" @submit="createCluster" class="grid gap-4 md:grid-cols-7 p-5 bg-panel border border-line rounded-panel" data-clusters="create">
-    <div class="md:col-span-2">
+  <form :if="canProvision()" @submit="createCluster" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 p-5 bg-panel border border-line rounded-panel" data-clusters="create">
+    <div>
       <label for="cluster-name" class="block mb-1 font-medium text-fg-muted text-xs">Cluster name</label>
       <input id="cluster-name" type="text" required maxlength="100" placeholder="mapshq-us-prod" :model="name" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
     </div>
@@ -306,12 +306,12 @@ load()
       </select>
       <p :if="consensus() === 'raft' && !hasPlan('raft_quorum')" class="mt-1 text-danger text-xs">Raft clusters need Pool Growth or higher.</p>
     </div>
-    <div class="flex gap-2 items-end">
-      <div class="w-16">
-        <label for="cluster-replicas" class="block mb-1 font-medium text-fg-muted text-xs">Replicas</label>
-        <input id="cluster-replicas" type="number" :min="consensus() === 'raft' ? 2 : 0" :step="consensus() === 'raft' ? 2 : 1" :max="consensus() === 'raft' ? 4 : maxReplicas" :model="replicas" class="px-2 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
-      </div>
-      <button type="submit" :disabled="busy()" class="flex-1 px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Plan</button>
+    <div>
+      <label for="cluster-replicas" class="block mb-1 font-medium text-fg-muted text-xs">Replicas</label>
+      <input id="cluster-replicas" type="number" :min="consensus() === 'raft' ? 2 : 0" :step="consensus() === 'raft' ? 2 : 1" :max="consensus() === 'raft' ? 4 : maxReplicas" :model="replicas" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+    </div>
+    <div class="sm:col-span-2 xl:col-span-3">
+      <button type="submit" :disabled="busy()" class="px-5 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Plan cluster</button>
     </div>
   </form>
 

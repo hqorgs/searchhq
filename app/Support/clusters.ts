@@ -480,14 +480,14 @@ export function buildClusterPlan(input: {
   const steps: string[] = []
   if (input.action === 'create') {
     if (consensusMode === 'raft') {
-      steps.push(`Provision ${totalRaftVoters} Raft voter nodes (${inst.type}, ${providerSpec.arch}) ${spread} (${providerSpec.name}) with ${storageDesc}`)
+      steps.push(`Provision ${totalRaftVoters} Raft voter nodes (${inst.type}, ${providerSpec.arch}) ${spread} on ${providerSpec.name} with ${storageDesc}`)
       steps.push('Apply Linux kernel tuning (vm.max_map_count=262144, vm.swappiness=1, BBR TCP, THP=madvise) and format/mount XFS NVMe volume')
       steps.push(`Install ${software.join(', ')} for ${providerSpec.arch} with Raft peer mesh (quorum ${quorumSize}/${totalRaftVoters}) and hardened systemd unit`)
       steps.push(`Configure tuned ${proxyEngine} TLS (HTTP/3, Zstd/Gzip), private VPC isolation for /v1/raft/* + /metrics, default-deny firewall, and idle-IO zero-copy snapshots to ${backupBucket}`)
       steps.push(`Verify Raft leader election (/v1/raft/status), follower write forwarding, and upsert DNS A records for ${input.hostname} (TTL 60s)`)
     }
     else {
-      steps.push(`Provision primary ${inst.type} (${providerSpec.arch}) in ${topology[0]!.az} (${providerSpec.name}) with ${storageDesc}`)
+      steps.push(`Provision primary ${inst.type} (${providerSpec.arch}) in ${topology[0]!.az} on ${providerSpec.name} with ${storageDesc}`)
       if (effectiveReplicas > 0)
         steps.push(`Provision ${effectiveReplicas} read ${effectiveReplicas === 1 ? 'replica' : 'replicas'} ${spread} on private VPC ${privateCidr}`)
       steps.push('Apply Linux kernel tuning (vm.max_map_count=262144, vm.swappiness=1, BBR TCP, THP=madvise) and format/mount XFS NVMe volume')
