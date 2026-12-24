@@ -1,0 +1,12 @@
+<script server>
+import { privacySections } from '../data/legal'
+
+const pageTitle = 'Privacy policy'
+const pageDescription = 'What SearchHQ stores about you and your projects, why, and who else handles it.'
+const canonicalPath = '/privacy'
+</script>
+
+@extends('default')
+@section('content')
+<LegalPage title="Privacy policy" :intro="pageDescription" :sections="privacySections" />
+@endsection

@@ -1,0 +1,106 @@
+/**
+ * What /privacy and /terms say. Every statement describes what the code does:
+ * change the behaviour and this together, and move `legalVersion` when the
+ * meaning changes. Somebody signing up agrees to that version, and the date is
+ * filed with their account (app/Listeners/Accounts/RecordTermsAcceptance.ts).
+ */
+export const legalVersion = '2026-12-23'
+
+export interface LegalSection {
+  heading: string
+  body?: string[]
+  points?: string[]
+}
+
+export const privacySections: LegalSection[] = [
+  {
+    heading: 'What we store about you',
+    points: [
+      'Your account: your name, your email address and a one-way hash of your password. We cannot read the password.',
+      'Your sessions: one record for each browser you are signed in with, so you can stay signed in and sign out.',
+      'Your team: who is in it, their roles and the invitations sent.',
+      'An audit log of changes to projects, API keys, members, clusters and billing, with who made each change, when, and from which IP address. Your team\'s owners and admins can read it.',
+    ],
+  },
+  {
+    heading: 'What we store for your projects',
+    points: [
+      'The documents you index and the settings of your collections. We use them to answer your searches and for nothing else.',
+      'API keys as a one-way hash with a short hint, so a full key is shown once and cannot be recovered.',
+      'The number of searches each project serves a day. We use it for your analytics, your plan\'s allowance and billing.',
+      'The text, result count and duration of searches you run in the dashboard playground. The engine does not report the text of searches sent through the API, so we do not have it.',
+    ],
+  },
+  {
+    heading: 'Cookies',
+    body: [
+      'Signing in sets a session cookie, and forms use a second one to stop other sites from submitting them. Both are needed for the site to work. We set no advertising or tracking cookies.',
+      'Your browser also remembers your light or dark theme and that you have signed in before. That stays in your browser.',
+    ],
+  },
+  {
+    heading: 'Who else handles it',
+    points: [
+      'Our servers and database run on infrastructure we rent from hosting providers.',
+      'Cloudflare answers for our domain name and passes requests on to our servers.',
+      'When you choose a password, we check whether it appears in known data breaches. Only the first five characters of its SHA-1 hash leave our server, never the password.',
+      'Errors and logs may go to the monitoring services we run ourselves.',
+      'A dedicated cluster runs in your own cloud account. What it stores stays there.',
+    ],
+  },
+  {
+    heading: 'What we do not do',
+    body: ['We do not sell your data, show advertising or use your documents to train models.'],
+  },
+  {
+    heading: 'Changing or removing it',
+    body: [
+      'You can revoke keys and delete documents and collections at any time. Deleting a collection removes its documents from the engine.',
+      'The dashboard cannot delete an account or change its name and email address yet. Ask us, and we will do it by hand. Backups made before that keep a copy until they are replaced.',
+    ],
+  },
+]
+
+export const termsSections: LegalSection[] = [
+  {
+    heading: 'The service',
+    body: [
+      'SearchHQ hosts search on zig-search, an open-source engine. These terms cover the website, the dashboard, the shared pool and the API. The engine itself is under the MIT licence, and you may run it without us.',
+    ],
+  },
+  {
+    heading: 'Your account',
+    points: [
+      'Give a working email address, and keep your password and API keys to yourself.',
+      'You are responsible for what is done with your account and keys. Revoke a key as soon as you think somebody else has it.',
+      'Owners decide who is in a team and what they may do.',
+    ],
+  },
+  {
+    heading: 'Your data',
+    body: [
+      'What you index stays yours. You allow us to store and process it to run the service for you. Only index what you have the right to use. The privacy policy says what we keep.',
+      'Keep your own copy of everything you index. A search index is not a backup.',
+    ],
+  },
+  {
+    heading: 'Fair use',
+    body: ['Do not use the service to break the law, attack or overload it or anybody else, get around a plan\'s limits, or reach data that is not yours. We may suspend a project that does.'],
+  },
+  {
+    heading: 'Plans and payment',
+    points: [
+      'The Free plan costs nothing, and its limits are on the pricing page.',
+      'Paid plans are not open yet. When they are, the pricing page states what each costs, and nothing is charged unless your team picks one.',
+      'A dedicated cluster runs in your own cloud account. Your cloud provider bills you for it.',
+    ],
+  },
+  {
+    heading: 'Availability and changes',
+    body: [
+      'We provide the service as it is and do not promise a level of uptime. The status page shows how it is doing.',
+      'We may change the service or these terms. The date at the top says when they last changed.',
+      'You may stop using the service at any time.',
+    ],
+  },
+]

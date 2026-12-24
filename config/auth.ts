@@ -1,5 +1,6 @@
 import type { AuthConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
+import { legalVersion } from '../resources/data/legal'
 
 const tokenExpiry = env.AUTH_TOKEN_EXPIRY || 60 * 60 * 1000
 
@@ -98,6 +99,8 @@ export default {
    */
   registration: {
     personalTeams: true,
+    /** What somebody signing up agrees to; app/Listeners/Accounts files that they did. */
+    terms: { url: '/terms', privacyUrl: '/privacy', version: legalVersion },
   },
 
   /**

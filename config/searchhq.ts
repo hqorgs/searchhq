@@ -260,6 +260,9 @@ const searchhq = {
     ],
   },
 
+  /** Where /privacy and /terms tell people to write. Unset, they name no address. */
+  contactEmail: process.env.SEARCHHQ_CONTACT_EMAIL || '',
+
   ops: {
     alertEmail: process.env.SEARCHHQ_OPS_EMAIL || 'ops@searchhq.org',
   },

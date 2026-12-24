@@ -1,0 +1,12 @@
+<script server>
+import { termsSections } from '../data/legal'
+
+const pageTitle = 'Terms of service'
+const pageDescription = 'The rules for using SearchHQ.'
+const canonicalPath = '/terms'
+</script>
+
+@extends('default')
+@section('content')
+<LegalPage title="Terms of service" :intro="pageDescription" :sections="termsSections" />
+@endsection
