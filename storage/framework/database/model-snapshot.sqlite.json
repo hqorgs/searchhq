@@ -2152,10 +2152,81 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "email_suppressions",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "email",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 320
+          },
+          {
+            "name": "type",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "enumValues": [
+              "bounce",
+              "complaint",
+              "unsubscribe",
+              "manual"
+            ]
+          },
+          {
+            "name": "reason",
+            "type": "text",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "email_suppressions_email_type_unique",
+            "columns": [
+              "email",
+              "type"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "3ca7d73c29e0ddd895a134dd03d58c41057bcb5e9f7836d48bfa197fa7ac3077",
+  "hash": "17dc6255bbee0c657df4c53f31816073b3f7ebc79929fd96a1a4c9c6844feee4",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-24T04:42:31.243Z"
+  "updatedAt": "2026-12-24T04:51:34.466Z"
 }
