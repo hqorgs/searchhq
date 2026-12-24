@@ -5,10 +5,12 @@
 
 import type { TeamAuthRequest } from '@stacksjs/auth'
 import { resolveAuthenticatedTeamId } from '@stacksjs/auth'
+import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { slugify } from '@stacksjs/strings'
 import Project from '../Models/Project'
+import { resolveTeamPlanTier } from './pool/namespaces'
 
 /**
  * URL-safe slug from a project name, at most 100 characters: letters, digits
@@ -69,4 +71,21 @@ export async function withUniqueSlug<T>(pick: () => Promise<string>, save: (slug
         throw error
     }
   }
+}
+
+/**
+ * Refuses a project past the plan's `maxProjects`; archived ones do not count.
+ * With `madeId`, a project just made: two requests at once can both see room
+ * for one more, so the one past the limit is taken back again.
+ */
+export async function requireRoomForProject(teamId: number, madeId?: number): Promise<void> {
+  const tier = await resolveTeamPlanTier(teamId)
+  const { maxProjects } = config.searchhq.pool.tiers[tier]
+  const active = (await Project.where('team_id', teamId).get()).filter(project => !project.archivedAt)
+  const counted = madeId === undefined ? active.length + 1 : active.filter(project => Number(project.id) <= madeId).length
+  if (counted <= maxProjects)
+    return
+  if (madeId !== undefined)
+    await Project.delete(madeId)
+  throw new HttpError(402, `Your plan has room for ${maxProjects} projects. Archive one you no longer need, or change your plan.`)
 }

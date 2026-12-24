@@ -1,10 +1,12 @@
 import type { Person } from '../../fixtures/accounts'
 import { beforeAll, describe, expect, it } from 'bun:test'
+import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
 import { actingAs, featureTest } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import Project from '../../../app/Models/Project'
+import { requireRoomForProject } from '../../../app/Support/projects'
 import { owner, Team, TeamMember, User } from '../../fixtures/accounts'
 
 let alice: Person
@@ -99,6 +101,36 @@ describe('projects', () => {
     // Running it again changes nothing.
     await ensureDefaultProject(Number(carol.id))
     expect((await Project.where('team_id', membership.team_id).get()).length).toBe(1)
+  })
+
+  it('gives it one project however the work of signing up overlaps', async () => {
+    const { ensureDefaultProject } = await import('../../../app/Listeners/Projects/CreateDefaultProject')
+    const { user, teamId } = await owner('Overlap')
+    expect(await Promise.all([1, 2, 3].map(() => ensureDefaultProject(user.id)))).toEqual([teamId, teamId, teamId])
+    expect(await Project.where('team_id', teamId).get()).toHaveLength(1)
+  })
+
+  it('holds a team to its plan\'s number of projects, archived ones aside', async () => {
+    const { user, teamId } = await owner('Limits')
+    const create = (name: string) => actingAs(user).post('/api/projects', { name })
+    const max = config.searchhq.pool.tiers.free.maxProjects
+    for (let i = 0; i < max; i++)
+      expect((await create(`P${i}`)).status).toBe(201)
+    expect((await create('One more')).status).toBe(402)
+    // Two requests that both saw room: the later one is taken back.
+    const late = await Project.create({ name: 'Late', slug: 'late', team_id: teamId })
+    await expect(requireRoomForProject(teamId, Number(late.id))).rejects.toThrow(`${max} projects`)
+    expect(await Project.where('team_id', teamId).get()).toHaveLength(max)
+    const [first] = await Project.where('team_id', teamId).get()
+    expect((await actingAs(user).post(`/api/projects/${first!.uuid}/archive`)).status).toBe(200)
+    expect((await create('In its place')).status).toBe(201)
+    expect((await actingAs(user).post(`/api/projects/${first!.uuid}/restore`)).status).toBe(402)
+  })
+
+  it('creates none for an address nobody has confirmed', async () => {
+    const { user } = await owner('Unconfirmed')
+    await db.updateTable('users').set({ email_verified_at: null } as never).where('id', '=', user.id).execute()
+    expect((await actingAs(user).post('/api/projects', { name: 'Too early' })).status).toBe(403)
   })
 
   it('creates projects in the team a member switched to', async () => {

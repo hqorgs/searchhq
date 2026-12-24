@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
-import { findTeamProject } from '../../Support/projects'
+import { findTeamProject, requireRoomForProject } from '../../Support/projects'
 import { requestProjectNamespace } from '../../Support/zigSearchPool'
 
 /**
@@ -15,8 +15,10 @@ export default new Action({
 
   async handle(request) {
     const project = await findTeamProject(request, String(request.getParam('project')))
-    if (project.archivedAt)
+    if (project.archivedAt) {
+      await requireRoomForProject(Number(project.team_id))
       await project.update({ archivedAt: null })
+    }
     await requestProjectNamespace(project)
     return response.json({ data: project })
   },

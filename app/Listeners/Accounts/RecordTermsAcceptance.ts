@@ -1,6 +1,6 @@
 import { defineListener } from '@stacksjs/events'
 import { logActivity } from '@stacksjs/orm'
-import { ensureDefaultProject } from '../Projects/CreateDefaultProject'
+import { signUpTeam } from '../Projects/CreateDefaultProject'
 
 /**
  * Keep proof of what a new account agreed to: the version of the terms it was
@@ -13,7 +13,7 @@ export default defineListener({
     const { id, termsVersion, termsAcceptedAt } = event as { id?: unknown, termsVersion?: string, termsAcceptedAt?: string }
     if (!id || !termsVersion || !termsAcceptedAt)
       return
-    const teamId = await ensureDefaultProject(Number(id))
+    const teamId = await signUpTeam(Number(id))
     await logActivity({
       type: 'account.terms_accepted',
       description: `Agreed to the terms of service and privacy policy of ${termsVersion}`,

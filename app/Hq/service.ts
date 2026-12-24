@@ -7,12 +7,13 @@ import { config } from '@stacksjs/config'
 import { db, getDatabaseDialect } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
 import { createHqService, sqlConnectCodeStore } from '@stacksjs/hq/service'
+import { isUniqueViolation } from '@stacksjs/orm'
 import { ensureTeamBilling, getTierSpec } from '../Billing/billing'
 import Project from '../Models/Project'
 import { activeKeyCount, checkKeyRules, projectOwner } from '../Support/apiKeys'
 import { auditKey } from '../Support/audit'
-import { issueProjectKey } from '../Support/projectKeys'
-import { uniqueSlug, withUniqueSlug } from '../Support/projects'
+import { issueProjectKey, revokeProjectKey } from '../Support/projectKeys'
+import { requireRoomForProject, uniqueSlug } from '../Support/projects'
 import { getNamespaceUsage, requestProjectNamespace } from '../Support/zigSearchPool'
 import { createSearchhqAdapter } from './adapter'
 
@@ -31,11 +32,9 @@ import { createSearchhqAdapter } from './adapter'
 export const INGEST_ACTIONS = ['search', 'documents:read', 'documents:write', 'collections:read', 'collections:write', 'aliases:write', 'synonyms:write', 'curation:write']
 
 /**
- * What the read key may do: search, and read collections and usage. Not single
- * documents: on the engine a key that reads them can also change them.
- * `usage:read` is what
- * makes a key a read key for `GET /api/v1/usage`, so the ingest key, which
- * lacks it, is refused there.
+ * What the read key may do: search, and read collections and usage. `usage:read`
+ * is what makes a key a read key for `GET /api/v1/usage`, so the ingest key,
+ * which lacks it, is refused there.
  */
 export const READ_ACTIONS = ['search', 'collections:read', 'usage:read']
 
@@ -56,9 +55,9 @@ async function findActiveProject(ownerId: string, uuid: string): Promise<Project
 
 async function issueKey(project: ProjectRow, name: string, actions: string[]) {
   const rules = checkKeyRules({ type: 'scoped', actions, collections: [], allowedOrigins: [], allowedIps: [] })
-  const { plaintext, key } = await issueProjectKey(project, { name, rules })
-  await auditKey('created', project, key, { properties: { actions: rules.actions, collections: [], via: 'hq:connect' } })
-  return plaintext
+  const created = await issueProjectKey(project, { name, rules })
+  await auditKey('created', project, created.key, { properties: { actions: rules.actions, collections: [], via: 'hq:connect' } })
+  return created
 }
 
 export const sqlProjectStore: ProjectStore = {
@@ -75,18 +74,24 @@ export const sqlProjectStore: ProjectStore = {
   async create(ownerId, name) {
     const teamId = Number(ownerId)
     const trimmed = name.trim().slice(0, 100)
-    let project: ProjectRow
-    try {
-      project = await withUniqueSlug(() => uniqueSlug(teamId, trimmed), slug => Project.create({ name: trimmed, slug, team_id: teamId })) as ProjectRow
-    }
-    catch (error) {
-      // Two approvals racing for one name: the unique (team_id, slug) lets
-      // one insert win, and the other reuses its project.
+    await requireRoomForProject(teamId)
+    let project: ProjectRow | undefined
+    while (!project) {
+      // The slug before the name: of two approvals racing for one name, the
+      // later either finds the project here or loses the slug and looks again.
+      const slug = await uniqueSlug(teamId, trimmed)
       const existing = await sqlProjectStore.findOwnedByName(ownerId, trimmed)
       if (existing)
         return existing
-      throw error
+      try {
+        project = await Project.create({ name: trimmed, slug, team_id: teamId }) as ProjectRow
+      }
+      catch (error) {
+        if (!isUniqueViolation(error))
+          throw error
+      }
     }
+    await requireRoomForProject(teamId, Number(project.id))
     await requestProjectNamespace(project)
     return toHqProject(project)
   },
@@ -98,9 +103,16 @@ export const sqlProjectStore: ProjectStore = {
     const max = config.searchhq.keys.maxPerProject
     if (await activeKeyCount(Number(project.id)) + 2 > max)
       throw new HttpError(409, `${project.name} already has the most active keys a project may have (${max}); revoke one in the dashboard and run the command again.`)
-    const ingestKey = await issueKey(project, `${project.name} (hq:connect ingest)`, INGEST_ACTIONS)
-    const readKey = await issueKey(project, `${project.name} (hq:connect read)`, READ_ACTIONS)
-    return { ingestKey, readKey }
+    const ingest = await issueKey(project, `${project.name} (hq:connect ingest)`, INGEST_ACTIONS)
+    try {
+      return { ingestKey: ingest.plaintext, readKey: (await issueKey(project, `${project.name} (hq:connect read)`, READ_ACTIONS)).plaintext }
+    }
+    catch (error) {
+      // Nobody will ever be shown the first key, so it must not stay valid.
+      await revokeProjectKey(ingest.key)
+      await auditKey('revoked', project, ingest.key, { properties: { reason: 'connect_failed' } })
+      throw error
+    }
   },
 
   async findByReadKey(readKey) {

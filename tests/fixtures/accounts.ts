@@ -1,3 +1,4 @@
+import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 
 const { default: User } = await import('@stacksjs/defaults/app/Models/User.ts' as string) as { default: any }
@@ -39,4 +40,14 @@ export async function teamWithRoles(teamName: string): Promise<{ id: number, peo
     await TeamMember.create({ team_id: team.id, user_id: people[role].id, role, status: 'active' })
   }
   return { id: Number(team.id), people }
+}
+
+/** Lift the Free plan's project limit for a file whose tests share one team. Returns what puts it back. */
+export function allowManyProjects(): () => void {
+  const free = config.searchhq.pool.tiers.free as { maxProjects: number }
+  const { maxProjects } = free
+  free.maxProjects = 1000
+  return () => {
+    free.maxProjects = maxProjects
+  }
 }

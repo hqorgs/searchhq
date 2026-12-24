@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import process from 'node:process'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
@@ -6,7 +6,7 @@ import PoolNamespace from '../../app/Models/PoolNamespace'
 import Project from '../../app/Models/Project'
 import { configurePoolRuntime, provisionPendingNamespaces, provisionProjectNamespace, resetMemoryPool } from '../../app/Support/zigSearchPool'
 import type { Person } from '../fixtures/accounts'
-import { owner } from '../fixtures/accounts'
+import { allowManyProjects, owner } from '../fixtures/accounts'
 
 const APP_ENV = process.env.APP_ENV
 
@@ -36,6 +36,7 @@ function fakeEngine() {
 describe('project namespaces', () => {
   let alice: Person
 
+  afterAll(allowManyProjects())
   beforeAll(async () => {
     await refreshDatabase()
     alice = (await owner('Alice')).user

@@ -149,6 +149,8 @@ const searchhq = {
     adminKey: process.env.ZIG_SEARCH_POOL_ADMIN_KEY || '',
     /** Where the pool's host keeps that key instead, made there by scripts/pool/provision.sh. */
     adminKeyFile: process.env.ZIG_SEARCH_POOL_ADMIN_KEY_FILE || '',
+    /** The pool's data directory when it is on this host, for the disk alert in RecordServiceHealth. */
+    dataPath: process.env.ZIG_SEARCH_POOL_DATA_PATH || '',
     /**
      * Whether the pool refuses a key used from an origin or address it is not
      * limited to. zig-search 0.1.1 cannot, so such limits are not offered.
@@ -174,6 +176,7 @@ const searchhq = {
         name: 'Free',
         comingSoon: false,
         monthlyCents: 0,
+        maxProjects: 3,
         maxCollections: 5,
         maxDocuments: 50_000,
         searchesPerSecond: 10,
@@ -187,6 +190,7 @@ const searchhq = {
         name: 'Pool Starter',
         comingSoon: true,
         monthlyCents: 2900,
+        maxProjects: 10,
         maxCollections: 25,
         maxDocuments: 1_000_000,
         searchesPerSecond: 100,
@@ -200,6 +204,7 @@ const searchhq = {
         name: 'Pool Growth',
         comingSoon: true,
         monthlyCents: 9900,
+        maxProjects: 50,
         maxCollections: 100,
         maxDocuments: 10_000_000,
         searchesPerSecond: 500,
@@ -213,6 +218,7 @@ const searchhq = {
         name: 'Pool Scale',
         comingSoon: true,
         monthlyCents: 29900,
+        maxProjects: 200,
         maxCollections: 500,
         maxDocuments: 50_000_000,
         searchesPerSecond: 2_000,

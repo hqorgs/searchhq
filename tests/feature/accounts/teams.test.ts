@@ -1,10 +1,10 @@
 import type { Role } from '../../fixtures/accounts'
-import { beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { actingAs, featureTest } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
-import { ROLES, TeamMember, teamWithRoles } from '../../fixtures/accounts'
+import { allowManyProjects, ROLES, TeamMember, teamWithRoles } from '../../fixtures/accounts'
 
 let acme: Awaited<ReturnType<typeof teamWithRoles>>
 let globex: Awaited<ReturnType<typeof teamWithRoles>>
@@ -16,6 +16,7 @@ async function project(as: { id: number }, name: string): Promise<string> {
 }
 
 describe('teams', () => {
+  afterAll(allowManyProjects())
   beforeAll(async () => {
     await refreshDatabase()
     acme = await teamWithRoles('Acme')

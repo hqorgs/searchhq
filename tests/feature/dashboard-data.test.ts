@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { db, sqlDateTime } from '@stacksjs/database'
 import { pruneRetainedData } from '@stacksjs/orm'
 import { actingAs } from '@stacksjs/testing'
@@ -6,13 +6,14 @@ import { refreshDatabase } from '@stacksjs/testing/database'
 import { changeTeamPlan } from '../../app/Billing/billing'
 import { configurePoolRuntime, resetMemoryPool } from '../../app/Support/zigSearchPool'
 import { settingsApi } from '../../resources/components/SettingsApi'
-import { owner } from '../fixtures/accounts'
+import { allowManyProjects, owner } from '../fixtures/accounts'
 
 /** What the dashboard's pages are told by the API: numbers, filters, and changes that change nothing. */
 let alice: Awaited<ReturnType<typeof owner>>
 
 const json = async (response: { json: () => Promise<unknown> }) => (await response.json()) as any
 
+afterAll(allowManyProjects())
 beforeAll(async () => {
   resetMemoryPool()
   configurePoolRuntime(null)

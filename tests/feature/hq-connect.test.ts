@@ -1,9 +1,9 @@
 import type { Person } from '../fixtures/accounts'
-import { beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { db } from '@stacksjs/database'
 import { actingAs, featureTest } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
-import { owner, person, teamWithRoles, TeamMember } from '../fixtures/accounts'
+import { allowManyProjects, owner, person, teamWithRoles, TeamMember } from '../fixtures/accounts'
 
 interface Started { code: string, approveUrl: string, confirmCode: string }
 interface Grant { status: string, project: { id: string, name: string }, ingestKey: string, readKey: string, dashboardUrl: string }
@@ -34,6 +34,7 @@ async function teamProjects(teamId: number): Promise<Array<Record<string, unknow
   return await db.selectFrom('projects').where('team_id', '=', teamId).selectAll().execute() as Array<Record<string, unknown>>
 }
 
+afterAll(allowManyProjects())
 beforeAll(async () => {
   await refreshDatabase()
   const created = await owner('Alice')
