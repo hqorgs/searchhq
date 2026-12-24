@@ -25,15 +25,15 @@ permissions:
   contents: read
 
 jobs:
-  # CI on main failed, so nothing ships. Say so in red: a skipped deploy shows
+  # CI on main failed, timed out or was cancelled, so nothing ships. Say so in red: a skipped deploy shows
   # as a green run, which is how main went days without shipping unnoticed.
   blocked:
-    name: CI failed, not deploying
+    name: CI did not pass, not deploying
     if: >-
       github.event_name == 'workflow_run' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      github.event.workflow_run.conclusion == 'failure'
+      !contains(fromJSON('["success", "skipped"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -41,7 +41,7 @@ jobs:
           SHA: ${{ github.event.workflow_run.head_sha }}
           RUN: ${{ github.event.workflow_run.html_url }}
         run: |
-          echo "::error::CI failed for ${SHA:0:8}, so production still runs an older commit. See $RUN"
+          echo "::error::CI did not pass for ${SHA:0:8}, so production still runs an older commit. See $RUN"
           exit 1
 
   # Is this commit the newest one on main that CI passed?
@@ -163,8 +163,8 @@ jobs:
       - name: Smoke check
         id: smoke
         if: steps.check.outputs.configured == 'true'
-        timeout-minutes: 3
-        run: bun run scripts/smoke.ts --url https://searchhq.org --api https://api.searchhq.org
+        timeout-minutes: 6
+        run: bun run scripts/smoke.ts --url https://searchhq.org --api https://api.searchhq.org --pool https://pool.searchhq.org
 
       # A deploy that failed half way must not leave the half it finished live.
       #

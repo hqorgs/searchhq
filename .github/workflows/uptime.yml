@@ -1,0 +1,28 @@
+name: Uptime
+
+# Ask production from outside whether it works. The app's own alerts
+# (app/Support/watch.ts) need its server, database and queue worker, so they
+# cannot say that one of those is gone. GitHub emails whoever watches the
+# repository's Actions when a scheduled run fails.
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: uptime
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  uptime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - run: bun run scripts/smoke.ts --url https://searchhq.org --api https://api.searchhq.org --pool https://pool.searchhq.org
