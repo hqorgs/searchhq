@@ -56,6 +56,7 @@ import {
   parseSuggestions,
   queryEndpoint,
   saveRecentQuery,
+  resolveProtocol,
 } from './search-client'
 
 interface SearchItem {
@@ -417,6 +418,12 @@ function pickSuggestion(event: Event): void {
   this.runRemoteSearch(term)
 }
 
+/** The demo searches with or without stems; a real collection has it set. */
+function canToggleStem(): boolean {
+  const endpoint = String(this.endpoint || '')
+  return endpoint !== '' && resolveProtocol(endpoint, this.protocol) === 'demo'
+}
+
 function toggleStem(): void {
   this.stemEnabled = !this.stemEnabled
   if (this.query.trim())
@@ -529,7 +536,7 @@ function onKeydown(event: KeyboardEvent): void {
           @if(this.tookMs >= 0 && !this.pending)
             <span class="shq-metric">{{ this.tookMs }} ms</span>
           @endif
-          @if(this.endpoint)
+          @if(this.canToggleStem())
             <button
               type="button"
               class="{{ this.stemEnabled ? 'shq-stem shq-stem-on' : 'shq-stem' }}"

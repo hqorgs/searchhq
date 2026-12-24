@@ -18,6 +18,7 @@ export interface SearchQueryOptions {
   protocol?: string
   query: string
   limit?: number
+  /** The demo endpoint only: on the engine, stemming is a setting of the collection. */
   stem?: string
   typos?: number
   queryBy?: string
@@ -275,12 +276,11 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
     init.method = 'POST'
     headers['Content-Type'] = 'application/json'
     if (opts.apiKey)
-      headers['x-searchhq-api-key'] = opts.apiKey
+      headers.Authorization = `Bearer ${opts.apiKey}`
     init.body = JSON.stringify({
       q: opts.query,
       limit,
       typos: opts.typos ?? 1,
-      stem: opts.stem && opts.stem !== 'none' ? opts.stem : undefined,
     })
   }
 

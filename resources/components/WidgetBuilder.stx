@@ -1,14 +1,12 @@
 {{-- Interactive Web Component Builder: lets developers configure
   <searchhq-search> (modal) or <searchhq-search-box> (inline), test the live
-  Shadow DOM element directly against /api/demo/search, and copy the CDN
-  script tag or npm/Pantry package import. Pure STX signals. --}}
+  Shadow DOM element directly against /api/demo/search, and copy the
+  script tag. Pure STX signals. --}}
 <script client>
 const mode = state<'modal' | 'inline'>('modal')
 const protocol = state<'native' | 'typesense' | 'meilisearch'>('native')
 const theme = state<'auto' | 'light' | 'dark'>('auto')
-const stem = state<'en' | 'fr' | 'de' | 'none'>('en')
 const shortcut = state<'k' | '/' | ''>('k')
-const installTab = state<'cdn' | 'npm'>('cdn')
 const copiedEmbed = state(false)
 
 const cdnSnippet = derived(() => {
@@ -20,9 +18,8 @@ const cdnSnippet = derived(() => {
     '  endpoint="https://pool.searchhq.org"',
     '  collection="docs"',
     `  protocol="${protocol()}"`,
-    '  api-key="shq_pub_your_scoped_key"',
+    '  api-key="searchhq_pk_your_search_only_key"',
     `  theme="${theme()}"`,
-    `  stem="${stem()}"`,
   ]
   if (mode() === 'modal' && shortcut())
     lines.push(`  shortcut="${shortcut()}"`)
@@ -30,25 +27,9 @@ const cdnSnippet = derived(() => {
   return lines.join('\n')
 })
 
-const npmSnippet = derived(() => {
-  const tag = mode() === 'modal' ? 'searchhq-search' : 'searchhq-search-box'
-  return [
-    '# Install from npm or Pantry (framework-agnostic ESM custom elements)',
-    'bun add @searchhq/elements',
-    '',
-    '// Register <searchhq-search> and <searchhq-search-box> once at startup',
-    "import '@searchhq/elements'",
-    '',
-    `// Render <${tag}> in React, Vue, Svelte, Astro, Stacks or plain HTML`,
-    `// Listen for "searchhq:select" and "searchhq:results" custom events`,
-  ].join('\n')
-})
-
-const activeSnippet = () => (installTab() === 'cdn' ? cdnSnippet() : npmSnippet())
-
 async function copySnippet(): Promise<void> {
   try {
-    await navigator.clipboard.writeText(activeSnippet())
+    await navigator.clipboard.writeText(cdnSnippet())
     copiedEmbed.set(true)
     setTimeout(() => copiedEmbed.set(false), 1800)
   }
@@ -95,16 +76,6 @@ async function copySnippet(): Promise<void> {
             <button type="button" @click="protocol.set('meilisearch')" :class="protocol() === 'meilisearch' ? 'flex-1 py-1.5 font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 text-fg-muted hover:text-fg rounded-md'">Meili</button>
           </div>
         </div>
-
-        <div>
-          <p class="mb-1.5 font-mono text-[11px] text-fg-muted tracking-wide uppercase">Stemming</p>
-          <div class="inline-flex gap-1 p-1 w-full text-xs bg-surface border border-line rounded-control">
-            <button type="button" @click="stem.set('en')" :class="stem() === 'en' ? 'flex-1 py-1.5 font-mono font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 font-mono text-fg-muted hover:text-fg rounded-md'">EN</button>
-            <button type="button" @click="stem.set('fr')" :class="stem() === 'fr' ? 'flex-1 py-1.5 font-mono font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 font-mono text-fg-muted hover:text-fg rounded-md'">FR</button>
-            <button type="button" @click="stem.set('de')" :class="stem() === 'de' ? 'flex-1 py-1.5 font-mono font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 font-mono text-fg-muted hover:text-fg rounded-md'">DE</button>
-            <button type="button" @click="stem.set('none')" :class="stem() === 'none' ? 'flex-1 py-1.5 font-mono font-medium bg-accent-solid text-accent-ink rounded-md' : 'flex-1 py-1.5 font-mono text-fg-muted hover:text-fg rounded-md'">Off</button>
-          </div>
-        </div>
       </div>
 
       <div :if="mode() === 'modal'" class="flex flex-wrap gap-2 items-center text-xs">
@@ -126,7 +97,6 @@ async function copySnippet(): Promise<void> {
             aria-label="Preview SearchHQ search modal"
             shortcut=""
             :theme="theme()"
-            :stem="stem()"
             suggestions="hopeman c,connections,raft quorum,typesnse"
           ></searchhq-search>
         </div>
@@ -136,7 +106,6 @@ async function copySnippet(): Promise<void> {
             protocol="demo"
             placeholder="Try: hopeman c, connections, raft quorum..."
             :theme="theme()"
-            :stem="stem()"
             suggestions="hopeman c,connections,raft quorum,typesnse"
           ></searchhq-search-box>
         </div>
@@ -147,15 +116,12 @@ async function copySnippet(): Promise<void> {
     <div class="flex flex-col lg:col-span-6 min-w-0">
       <div class="flex overflow-hidden flex-1 flex-col text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-md">
         <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-[#18181b] border-b border-white/10">
-          <div class="flex gap-1 items-center" role="tablist" aria-label="Install method">
-            <button type="button" role="tab" :aria-selected="installTab() === 'cdn' ? 'true' : 'false'" @click="installTab.set('cdn')" :class="installTab() === 'cdn' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">CDN Script</button>
-            <button type="button" role="tab" :aria-selected="installTab() === 'npm' ? 'true' : 'false'" @click="installTab.set('npm')" :class="installTab() === 'npm' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">npm / Pantry</button>
-          </div>
+          <span class="font-mono text-[11px] text-zinc-400">HTML</span>
           <button type="button" @click="copySnippet()" class="px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
             {{ copiedEmbed() ? 'Copied' : 'Copy snippet' }}
           </button>
         </div>
-        <pre class="overflow-x-auto flex-1 px-5 py-4 break-words font-mono leading-6 text-xs text-zinc-100 whitespace-pre-wrap">{{ activeSnippet() }}</pre>
+        <pre class="overflow-x-auto flex-1 px-5 py-4 break-words font-mono leading-6 text-xs text-zinc-100 whitespace-pre-wrap">{{ cdnSnippet() }}</pre>
         <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 font-mono text-[10.5px] text-zinc-400 bg-[#0a0a0c] border-t border-white/10">
           <span>Custom Elements v1 · Shadow DOM · Top-Layer Dialog</span>
           <a href="/elements/manifest.json" class="text-[#fb923c] hover:underline">SRI manifest.json</a>

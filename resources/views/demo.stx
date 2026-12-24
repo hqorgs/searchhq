@@ -31,7 +31,6 @@ const copiedWire = state(false)
 const wireSnippet = derived(() => {
   const q = query().trim() || 'hopeman c'
   const cat = category()
-  const stem = stemEnabled() ? 'en' : 'none'
   const typos = maxTypos()
   const tab = wireTab()
   if (tab === 'json')
@@ -40,8 +39,6 @@ const wireSnippet = derived(() => {
     const params = new URLSearchParams({ q, query_by: 'title,subtitle', num_typos: String(typos) })
     if (cat)
       params.set('filter_by', `category:=${cat}`)
-    if (stem !== 'none')
-      params.set('stem', 'true')
     return `curl -fsS -H "X-TYPESENSE-API-KEY: $SEARCHHQ_KEY" \\\n  "https://pool.searchhq.org/collections/demo/documents/search?${params.toString()}"`
   }
   if (tab === 'meilisearch') {
@@ -51,11 +48,9 @@ const wireSnippet = derived(() => {
     return `curl -fsS -X POST -H "Authorization: Bearer $SEARCHHQ_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(payload)}' \\\n  "https://pool.searchhq.org/indexes/demo/search"`
   }
   const nativeBody: Record<string, unknown> = { q, typos, limit: 10 }
-  if (stem !== 'none')
-    nativeBody.stem = stem
   if (cat)
     nativeBody.filter = `category = ${cat}`
-  return `curl -fsS -X POST -H "x-searchhq-api-key: $SEARCHHQ_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(nativeBody)}' \\\n  "https://pool.searchhq.org/v1/collections/demo/search"`
+  return `curl -fsS -X POST -H "Authorization: Bearer $SEARCHHQ_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(nativeBody)}' \\\n  "https://pool.searchhq.org/v1/collections/demo/search"`
 })
 
 async function copyWireSnippet(): Promise<void> {
