@@ -15,7 +15,6 @@ export default defineModel({
   },
 
   indexes: [
-    { name: 'hq_connect_codes_code_hash_unique', columns: ['code_hash'], unique: true },
     { name: 'hq_connect_codes_expires_at', columns: ['expires_at'] },
   ],
 

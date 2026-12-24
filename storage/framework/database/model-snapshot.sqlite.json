@@ -1558,13 +1558,6 @@
               "code_hash"
             ],
             "type": "unique"
-          },
-          {
-            "name": "hq_connect_codes_code_hash_unique",
-            "columns": [
-              "code_hash"
-            ],
-            "type": "unique"
           }
         ]
       },
@@ -2080,7 +2073,7 @@
       }
     ]
   },
-  "hash": "c0e19b5a5d70fc1dbf1175fbbdc7caca7bf34e298bc213db056a0c2d3fb1f657",
+  "hash": "69bcdd62e46dc734c89525421559b8017f51c1e8eaeb181587198cfb9fbc972a",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-24T04:24:57.257Z"
+  "updatedAt": "2026-12-24T04:41:28.923Z"
 }

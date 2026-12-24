@@ -547,13 +547,6 @@
               "code_hash"
             ],
             "type": "unique"
-          },
-          {
-            "name": "hq_connect_codes_code_hash_unique",
-            "columns": [
-              "code_hash"
-            ],
-            "type": "unique"
           }
         ]
       },
@@ -2081,7 +2074,7 @@
       }
     ]
   },
-  "hash": "2feefb133876bec5059c09c59cdd92e6bc6ddef4b7ecab129f7277fc3bf23f1c",
+  "hash": "9b530d49f2110867ef2aa359038f66e4c52b1449a6972b6f7a25733bcda3635c",
   "dialect": "postgres",
-  "updatedAt": "2026-12-24T04:24:57.463Z"
+  "updatedAt": "2026-12-24T04:41:28.979Z"
 }
