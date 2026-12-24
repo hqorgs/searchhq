@@ -1,0 +1,29 @@
+{{-- The documentation's pages by category, with the one in `current` marked. --}}
+<script server>
+import { docPages } from '~/resources/data/docs'
+
+export const current = String($props.current || '')
+const categories = ['Getting Started', 'APIs', 'Engine', 'Cloud & HA', 'SDKs'] as const
+export const groups = categories
+  .map(category => ({ category, pages: docPages.filter(page => page.category === category) }))
+  .filter(group => group.pages.length > 0)
+</script>
+
+<nav aria-label="Documentation" class="space-y-5">
+  @foreach(groups as group)
+    <div>
+      <p class="px-3 font-mono font-semibold text-[11px] text-fg-soft tracking-[0.12em] uppercase">{{ group.category }}</p>
+      <ul class="flex flex-col gap-0.5 mt-2 text-sm">
+        @foreach(group.pages as item)
+          <li>
+            <a
+              href="/docs/{{ item.slug }}"
+              class="block px-3 py-1.5 rounded-control transition-colors {{ item.slug === current ? 'bg-accent-soft text-accent-soft-ink font-medium border border-accent/25' : 'text-fg-muted hover:text-fg hover:bg-surface' }}"
+              @if(item.slug === current)aria-current="page"@endif
+            >{{ item.title }}</a>
+          </li>
+        @endforeach
+      </ul>
+    </div>
+  @endforeach
+</nav>

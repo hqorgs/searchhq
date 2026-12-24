@@ -22,7 +22,7 @@ export const docPages: DocPage[] = [
     sections: [
       {
         heading: '1. Create an account and API key',
-        body: 'Signing up creates your personal team, a default project and an isolated namespace on the shared zig-search pool automatically. Open Dashboard -> API keys to mint an admin key for indexing and a search-only key for browsers.',
+        body: 'Signing up creates your personal team, a default project and an isolated namespace on the shared zig-search pool automatically. Open API keys in the dashboard to create an admin key for indexing and a search-only key for browsers.',
       },
       {
         heading: '2. Create a collection with stemming and index documents',
