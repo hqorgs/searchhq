@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import SearchQueryLog from '../../Models/SearchQueryLog'
 import { findTeamProject } from '../../Support/projects'
+import { searchDays } from '../../Support/searchDays'
 import { getNamespaceUsage } from '../../Support/zigSearchPool'
 
 const ANALYTICS_ROW_LIMIT = 5_000
@@ -15,7 +16,7 @@ function percentile(sorted: number[], p: number): number {
 
 export default new Action({
   name: 'AnalyticsAction',
-  description: 'Return top queries, zero-result queries, latency percentiles and pool usage for a project',
+  description: 'Return daily searches, pool usage, and the queries and latency of playground searches for a project',
   method: 'GET',
 
   async handle(request) {
@@ -26,6 +27,7 @@ export default new Action({
       query = query.where('collection', collectionFilter)
     const rows = await query.orderBy('id', 'desc').limit(ANALYTICS_ROW_LIMIT).get()
     const poolUsage = await getNamespaceUsage(project)
+    const days = await searchDays(Number(project.id))
 
     const latencies = rows.map((r: any) => Number(r.latencyMs ?? 0)).sort((a: number, b: number) => a - b)
     const totalSearches = rows.length
@@ -75,6 +77,9 @@ export default new Action({
 
     return response.json({
       data: {
+        // Every search the engine served for the project, API and playground.
+        traffic: { days, total: days.reduce((sum, day) => sum + day.searches, 0) },
+        // The rest is known for playground searches only.
         summary: {
           totalSearches,
           zeroResultCount: zeroResults.length,

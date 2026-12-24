@@ -3,6 +3,7 @@ import { parseSqlDateTime } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import PoolNamespace from '../Models/PoolNamespace'
 import { sendOpsAlert } from '../Support/opsAlerts'
+import { addSearches } from '../Support/searchDays'
 import { namespaceSearchCount } from '../Support/zigSearchPool'
 import { recordServedSearches } from './billing'
 import { run } from './sql'
@@ -46,10 +47,16 @@ export async function syncNamespaceUsage(ns: any): Promise<number | null> {
     return 0
   const alreadyBilled = Math.min(Number(ns.pendingAppSearches ?? 0), delta)
   const served = delta - alreadyBilled
-  const { recorded } = await recordServedSearches(Number(ns.team_id), served, query => query(
-    'UPDATE pool_namespaces SET engine_searches_seen = ?, pending_app_searches = pending_app_searches - ? WHERE id = ? AND engine_searches_seen = ? RETURNING id',
-    [current, alreadyBilled, ns.id, seen],
-  ).length > 0)
+  const { recorded } = await recordServedSearches(Number(ns.team_id), served, (query) => {
+    const claimed = query(
+      'UPDATE pool_namespaces SET engine_searches_seen = ?, pending_app_searches = pending_app_searches - ? WHERE id = ? AND engine_searches_seen = ? RETURNING id',
+      [current, alreadyBilled, ns.id, seen],
+    ).length > 0
+    // The project's traffic is every search the engine served, whoever billed it.
+    if (claimed)
+      addSearches(query, { id: Number(ns.project_id), teamId: Number(ns.team_id) }, delta)
+    return claimed
+  })
   return recorded ? served : 0
 }
 

@@ -2071,10 +2071,92 @@
             "where": "ended_at IS NULL"
           }
         ]
+      },
+      {
+        "table": "project_search_days",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "day",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 10
+          },
+          {
+            "name": "searches",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": 0
+          },
+          {
+            "name": "project_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "projects",
+              "column": "id"
+            }
+          },
+          {
+            "name": "team_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "references": {
+              "table": "teams",
+              "column": "id"
+            }
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "project_search_days_project_day_unique",
+            "columns": [
+              "project_id",
+              "day"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "9b530d49f2110867ef2aa359038f66e4c52b1449a6972b6f7a25733bcda3635c",
+  "hash": "e2e5a6defd797e5671a883a455cc561e7e093128d56e62bbe035b9b328744a87",
   "dialect": "postgres",
-  "updatedAt": "2026-12-24T04:41:28.979Z"
+  "updatedAt": "2026-12-24T04:42:31.442Z"
 }

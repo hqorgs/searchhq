@@ -407,6 +407,21 @@ describe('Billing and metering', () => {
       expect(Number((await billingOf(teamId)).monthlySearches)).toBe(start + 5)
     })
 
+    it('counts a project\'s searches by day, whoever made them', async () => {
+      const { user, project, projectRef } = await seededProject('PoolDays')
+      await syncPoolUsage()
+      const traffic = async () => (await (await actingAs(user).get(`/api/projects/${projectRef}/analytics`)).json<any>()).data.traffic
+      const { total } = await traffic()
+      // One through the engine's own API, one through the playground.
+      await searchCollection(project, 'items', { q: 'widget' })
+      expect((await actingAs(user).post(`/api/projects/${projectRef}/collections/items/search`, { q: 'widget' })).status).toBe(200)
+      await syncPoolUsage()
+      const after = await traffic()
+      expect(after.total).toBe(total + 2)
+      expect(after.days.length).toBe(30)
+      expect(after.days.at(-1)).toEqual({ day: new Date().toISOString().slice(0, 10), searches: total + 2 })
+    })
+
     it('leaves the counter alone when the bill cannot be written', async () => {
       const { teamId, project } = await seededProject('PoolAtomic')
       await syncPoolUsage()
