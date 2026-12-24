@@ -103,6 +103,11 @@ route.get('/team', 'Actions/Team/TeamContextAction').middleware(['auth', 'team']
 route.get('/team/settings', 'Actions/Team/TeamSettingsAction').middleware(['auth', 'team'])
 route.patch('/team/settings', 'Actions/Team/UpdateTeamSettingsAction').middleware(['auth', 'team', teamCan('members.manage')])
 
+// The Mac app's one read. Its sign-in has no page to take a CSRF token from, so
+// it asks for one here.
+route.get('/desktop/overview', 'Actions/Desktop/OverviewAction').middleware(['auth', 'team'])
+route.get('/csrf-token', 'Actions/Auth/CsrfTokenAction')
+
 // The current team's audit log: owners and admins only. Entries are appended
 // by the application; nothing edits one.
 route.get('/audit-log', 'Actions/Audit/ListAuditLogAction').middleware(['auth', 'team', teamCan('audit.view')])
