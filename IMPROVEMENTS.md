@@ -26,10 +26,10 @@ Implementation started on 2026-12-23. An item listed here is done unless it is u
 |---|---|
 | CI, deploys and production config | 43-46, 137-141, 149-152, 231, 260-270, 278 |
 | Search engine integration | 42, 47, 49, 154-164, 165, 182, 184 |
-| Data safety and database | 173 (CI restores a real Postgres dump), 174, 175 (see below) |
+| Data safety and database | 173 (CI restores a real Postgres dump, and a failure holds back the release), 174, 175 (see below) |
 | Billing and usage | 176-188 |
 | Clusters | 87 (dashboard and status page), 166-171, 206, 207 |
-| Dashboard | 208 |
+| Dashboard | 90-93, 98, 99, 208-230 |
 | Desktop app | 100, 189-205 (tested by driving the compiled screens; the signed Mac app has not been built from this yet) |
 
 On 175: the encrypted `engine_admin_key` needs 114 of its 256 characters, ISO dates stored as text sort and compare correctly, and projects are never deleted, so those columns stay as they are. The duplicate index is gone.
