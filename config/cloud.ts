@@ -19,10 +19,9 @@ const API_PORT = 3088
  * The search nodes are not here. The shared pool and the dedicated clusters
  * are separate machines that run zig-search, and search requests go to them
  * directly, never through this app. They are added with the ts-cloud
- * `zigSearch` service once it exists.
- *
- * Nothing has been deployed from this file yet: the domain's DNS, the deploy
- * key and the production env are the owner's to set up first.
+ * `zigSearch` service once it exists. Until ZIG_SEARCH_POOL_URL and
+ * ZIG_SEARCH_POOL_ADMIN_KEY name a running pool, production refuses every
+ * search operation with a 503 (`poolMode` in app/Support/zigSearchPool.ts).
  */
 export const tsCloud: TsCloudConfig = {
   project: {
@@ -140,6 +139,17 @@ export const tsCloud: TsCloudConfig = {
         // the previous release live.
         'bun node_modules/@stacksjs/buddy/dist/cli.js migrate:verify',
       ],
+      // A release that cannot reach its database is put back.
+      healthCheck: { path: '/api/health' },
+      // Restarting does not fix a database, so liveness only asks whether this
+      // process still answers.
+      liveness: { path: '/robots.txt' },
+      // What runs the jobs the app dispatches. Production queues every job to
+      // the database, password reset and verification emails included, and
+      // with no worker they are accepted and never run. `emails` goes first.
+      queues: [
+        { connection: 'database', queue: 'emails,default', processes: 1, timeout: 120, tries: 5, memory: 256, stopWaitSecs: 60 },
+      ],
       env: {
         APP_ENV: 'production',
         NODE_ENV: 'production',
@@ -157,6 +167,8 @@ export const tsCloud: TsCloudConfig = {
       memoryHigh: '256M',
       memoryMax: '512M',
       preStart: ['bun install --frozen-lockfile'],
+      healthCheck: { path: '/api/health' },
+      liveness: { path: '/api/openapi.json' },
       env: {
         HOST: '127.0.0.1',
         PORT_API: String(API_PORT),
