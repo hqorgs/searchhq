@@ -6,144 +6,98 @@ const navActive = '/demo'
 </script>
 
 <script client>
-interface DemoHit {
-  id: string
-  score: number
-  match_kinds?: string[]
-  matched_tokens?: string[]
-  document: { id: string, title: string, subtitle: string, category: string, tags: string[] }
-}
+import type { CopyState } from '~/resources/functions/copyText'
+import type { DemoAnswer, DemoHit } from '~/resources/functions/demoSearch'
+import type { SearchApi } from '~/resources/functions/searchCurl'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
+import { demoSession, hitCount, typoBadge } from '~/resources/functions/demoSearch'
+import { searchCurl } from '~/resources/functions/searchCurl'
 
 const query = state('')
 const category = state('')
 const stemEnabled = state(true)
 const maxTypos = state<0 | 1 | 2>(1)
-const loading = state(false)
-const tookMs = state(0)
-const found = state(0)
-const hits = state<DemoHit[]>([])
-const facets = state<Array<{ value: string, count: number }>>([])
-const rawResponse = state('')
-const wireTab = state<'native' | 'typesense' | 'meilisearch' | 'json'>('native')
+const loading = state(true)
+const failed = state(false)
+const answer = state<DemoAnswer | null>(null)
+const wireTab = state<SearchApi | 'json'>('native')
 const showWire = state(false)
-const copiedWire = state(false)
+const copied = state<CopyState>('idle')
 
-const wireSnippet = derived(() => {
-  const q = query().trim() || 'hopeman c'
-  const cat = category()
-  const typos = maxTypos()
-  const tab = wireTab()
-  if (tab === 'json')
-    return rawResponse() || '{\n  "found": 0,\n  "took_ms": 0,\n  "hits": []\n}'
-  if (tab === 'typesense') {
-    const params = new URLSearchParams({ q, query_by: 'title,subtitle', num_typos: String(typos) })
-    if (cat)
-      params.set('filter_by', `category:=${cat}`)
-    return `curl -fsS -H "X-TYPESENSE-API-KEY: $SEARCHHQ_KEY" \\\n  "https://pool.searchhq.org/collections/demo/documents/search?${params.toString()}"`
-  }
-  if (tab === 'meilisearch') {
-    const payload: Record<string, unknown> = { q, limit: 10, attributesToHighlight: ['title', 'subtitle'] }
-    if (cat)
-      payload.filter = `category = "${cat}"`
-    return `curl -fsS -X POST -H "Authorization: Bearer $SEARCHHQ_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(payload)}' \\\n  "https://pool.searchhq.org/indexes/demo/search"`
-  }
-  const nativeBody: Record<string, unknown> = { q, typos, limit: 10 }
-  if (cat)
-    nativeBody.filter = `category = ${cat}`
-  return `curl -fsS -X POST -H "Authorization: Bearer $SEARCHHQ_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(nativeBody)}' \\\n  "https://pool.searchhq.org/v1/collections/demo/search"`
+const hits = derived<DemoHit[]>(() => answer()?.hits ?? [])
+const facets = derived(() => answer()?.facets.category ?? [])
+
+const summary = derived(() => {
+  const latest = answer()
+  if (failed())
+    return ''
+  return latest ? `${hitCount(latest.found)} in ${latest.took_ms} ms` : 'Searching'
 })
 
-async function copyWireSnippet(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(wireSnippet())
-    copiedWire.set(true)
-    setTimeout(() => copiedWire.set(false), 1800)
-  }
-  catch {}
-}
+/** The same search, for a collection of the reader's own. */
+const wireSnippet = derived(() => {
+  const tab = wireTab()
+  const q = query().trim()
+  const cat = category()
+  if (tab === 'json')
+    return JSON.stringify(answer(), null, 2)
+  if (tab === 'typesense')
+    return searchCurl({ api: tab, collection: 'articles', request: { q: q || '*', query_by: 'title,subtitle', num_typos: maxTypos(), ...(cat ? { filter_by: `category:=${cat}` } : {}) } })
+  if (tab === 'meilisearch')
+    return searchCurl({ api: tab, collection: 'articles', request: { q, limit: 10, attributesToHighlight: ['title', 'subtitle'], ...(cat ? { filter: `category = "${cat}"` } : {}) } })
+  return searchCurl({ api: tab, collection: 'articles', request: { q, typos: maxTypos(), limit: 10, ...(cat ? { filter: `category = ${cat}` } : {}) } })
+})
 
-async function runSearch(q: string, cat: string, stem: boolean, typos: number): Promise<void> {
-  loading.set(true)
-  try {
-    const params = new URLSearchParams()
-    if (q.trim())
-      params.set('q', q.trim())
-    if (cat)
-      params.set('category', cat)
-    params.set('stem', stem ? 'en' : 'none')
-    params.set('typos', String(typos))
-    const res = await fetch(`/api/demo/search?${params.toString()}`, { headers: { Accept: 'application/json' } })
-    const body = await res.json().catch(() => ({}))
-    const data = body?.data
-    if (data) {
-      found.set(Number(data.found ?? 0))
-      tookMs.set(Number(data.took_ms ?? 0))
-      hits.set(Array.isArray(data.hits) ? data.hits : [])
-      facets.set(Array.isArray(data.facets?.category) ? data.facets.category : [])
-      rawResponse.set(JSON.stringify({
-        found: data.found,
-        took_ms: data.took_ms,
-        stem: stem ? 'en' : 'none',
-        typos,
-        hits: (Array.isArray(data.hits) ? data.hits : []).slice(0, 3).map((h: DemoHit) => ({
-          id: h.id,
-          score: h.score,
-          match_kinds: h.match_kinds,
-          title: h.document.title,
-        })),
-      }, null, 2))
-    }
-  }
-  finally {
+const session = demoSession({
+  onAnswer(next) {
+    answer.set(next)
+    failed.set(false)
     loading.set(false)
-  }
+  },
+  onError() {
+    failed.set(true)
+    loading.set(false)
+  },
+})
+
+function runSearch(when: 'now' | 'typing' = 'now'): void {
+  loading.set(true)
+  session.search({ q: query(), category: category(), stem: stemEnabled(), typos: maxTypos() }, when)
 }
 
 function onQueryInput(event: Event): void {
-  const next = (event.target as HTMLInputElement).value
-  query.set(next)
-  runSearch(next, category(), stemEnabled(), maxTypos())
+  query.set((event.target as HTMLInputElement).value)
+  runSearch('typing')
 }
 
 function selectCategory(next: string): void {
-  const updated = category() === next ? '' : next
-  category.set(updated)
-  runSearch(query(), updated, stemEnabled(), maxTypos())
+  category.set(category() === next ? '' : next)
+  runSearch()
 }
 
-function toggleStem(): void {
-  const next = !stemEnabled()
-  stemEnabled.set(next)
-  runSearch(query(), category(), next, maxTypos())
+function setStem(on: boolean): void {
+  stemEnabled.set(on)
+  runSearch()
 }
 
 function setTypos(next: 0 | 1 | 2): void {
   maxTypos.set(next)
-  runSearch(query(), category(), stemEnabled(), next)
+  runSearch()
 }
 
 function tryPreset(text: string): void {
   query.set(text)
   category.set('')
-  runSearch(text, '', stemEnabled(), maxTypos())
+  runSearch()
 }
 
-function badgeLabel(kind: string): string {
-  if (kind === 'stemmed')
-    return 'Stemmed (Porter2)'
-  if (kind === 'typo')
-    return 'Typo-tolerant'
-  if (kind === 'prefix')
-    return 'Prefix FST'
-  return 'Exact match'
+function copyWireSnippet(): void {
+  copyText(wireSnippet(), next => copied.set(next))
 }
 
-const routeInfo = useRoute()
-const initialParams = new URLSearchParams(routeInfo.query || '')
-const initialQ = initialParams.get('q') || ''
-if (initialQ)
-  query.set(initialQ)
-runSearch(initialQ, '', true, 1)
+query.set(new URLSearchParams(useRoute().query || '').get('q') ?? '')
+runSearch()
+onDestroy(() => session.cancel())
 </script>
 
 @extends('default')
@@ -152,9 +106,8 @@ runSearch(initialQ, '', true, 1)
   <div class="site-grid" aria-hidden="true"></div>
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-10 pt-12 px-4 sm:pb-12 sm:pt-16 sm:px-6 max-w-5xl">
-    <p class="font-medium font-mono text-accent text-xs tracking-wide uppercase">Interactive playground</p>
-    <h1 class="mt-2 font-bold text-4xl text-fg tracking-tight sm:text-5xl">Instant-search demo</h1>
-    <p class="mt-3 max-w-2xl text-fg-muted text-lg">Test live prefix FST lookup, Porter2 stemming, Levenshtein typo tolerance and Roaring-bitmap category faceting in real time.</p>
+    <h1 class="font-bold text-4xl text-fg tracking-tight sm:text-5xl">Instant-search demo</h1>
+    <p class="mt-3 max-w-2xl text-fg-muted text-lg">Search sixteen sample documents as you type. Switch stemming and typo tolerance on and off to see what each one finds.</p>
   </div>
 </section>
 
@@ -177,86 +130,94 @@ runSearch(initialQ, '', true, 1)
       <div class="flex flex-wrap gap-1.5 items-center">
         <span class="font-medium text-fg-muted">Try:</span>
         <button type="button" @click="tryPreset('hopeman c')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">hopeman c</button>
-        <button type="button" @click="tryPreset('connections')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">connections (stem)</button>
+        <button type="button" @click="tryPreset('connections')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">connections</button>
         <button type="button" @click="tryPreset('raft quorum')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">raft quorum</button>
-        <button type="button" @click="tryPreset('typesnse')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">typesnse (typo)</button>
+        <button type="button" @click="tryPreset('typesnse')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">typesnse</button>
         <button type="button" @click="tryPreset('vector')" class="px-2.5 py-1 bg-surface hover:bg-surface-hover border border-line rounded-control">vector</button>
       </div>
 
       <div class="flex flex-wrap gap-2 items-center">
         <button
           type="button"
-          @click="toggleStem()"
-          :class="stemEnabled() ? 'px-2.5 py-1 font-mono bg-accent-soft text-accent-soft-ink border border-accent/30 rounded-control' : 'px-2.5 py-1 font-mono bg-surface text-fg-muted border border-line rounded-control'"
-        >
-          Stemming (EN): {{ stemEnabled() ? 'ON' : 'OFF' }}
-        </button>
-        <div class="inline-flex items-center p-0.5 bg-surface border border-line rounded-control">
-          <span class="px-2 font-mono text-fg-muted">Typos:</span>
-          <button type="button" @click="setTypos(0)" :class="maxTypos() === 0 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">0</button>
-          <button type="button" @click="setTypos(1)" :class="maxTypos() === 1 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">1</button>
-          <button type="button" @click="setTypos(2)" :class="maxTypos() === 2 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">2</button>
+          @click="setStem(!stemEnabled())"
+          :aria-pressed="stemEnabled()"
+          :class="stemEnabled() ? 'px-2.5 py-1 bg-accent-soft text-accent-soft-ink border border-accent/30 rounded-control' : 'px-2.5 py-1 bg-surface text-fg-muted border border-line rounded-control'"
+        >English stemming: {{ stemEnabled() ? 'on' : 'off' }}</button>
+        <div class="inline-flex items-center p-0.5 bg-surface border border-line rounded-control" role="group" aria-label="Typos allowed">
+          <span class="px-2 text-fg-muted" aria-hidden="true">Typos</span>
+          <button type="button" @click="setTypos(0)" :aria-pressed="maxTypos() === 0" aria-label="No typos" :class="maxTypos() === 0 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">0</button>
+          <button type="button" @click="setTypos(1)" :aria-pressed="maxTypos() === 1" aria-label="Up to 1 typo" :class="maxTypos() === 1 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">1</button>
+          <button type="button" @click="setTypos(2)" :aria-pressed="maxTypos() === 2" aria-label="Up to 2 typos" :class="maxTypos() === 2 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">2</button>
         </div>
       </div>
     </div>
 
-    <!-- Pipeline status & category facets -->
+    <!-- Categories, the result count and the request behind it -->
     <div class="flex flex-wrap gap-3 items-center justify-between mt-4 pt-4 text-xs border-line border-t">
       <div class="flex flex-wrap gap-2 items-center">
         <button
           :for="f in facets()" :key="f.value"
           type="button"
           @click="selectCategory(f.value)"
+          :aria-pressed="category() === f.value"
           :class="category() === f.value ? 'px-2.5 py-1 font-medium bg-accent-solid text-accent-ink rounded-pill' : 'px-2.5 py-1 bg-surface text-fg border border-line rounded-pill hover:border-accent'"
         >
           {{ f.value }} ({{ f.count }})
         </button>
       </div>
-      <div class="flex flex-wrap gap-2 items-center font-mono text-fg-muted">
-        <span class="px-2 py-0.5 bg-surface border border-line rounded-control">FST → {{ stemEnabled() ? 'Porter2 → ' : '' }}WAND → Facets</span>
-        <span class="font-semibold text-fg">{{ found() }} hits · {{ tookMs() }} ms</span>
+      <div class="flex flex-wrap gap-2 items-center text-fg-muted">
+        <span role="status" class="font-semibold text-fg tabular-nums" data-demo="summary">{{ summary() }}</span>
         <button
           type="button"
           @click="showWire.set(!showWire())"
-          :class="showWire() ? 'px-2.5 py-0.5 font-mono text-accent-ink bg-accent-solid rounded-control' : 'px-2.5 py-0.5 font-mono text-fg bg-surface hover:bg-surface-hover border border-line rounded-control'"
-        >{{ showWire() ? 'Hide wire API' : 'Inspect wire API' }}</button>
+          :aria-expanded="showWire()"
+          aria-controls="demo-wire"
+          class="px-2.5 py-0.5 text-fg bg-surface hover:bg-surface-hover border border-line rounded-control"
+        >{{ showWire() ? 'Hide request' : 'Show request' }}</button>
       </div>
     </div>
 
-    <div :if="showWire()" class="overflow-hidden mt-4 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-md">
+    <p :if="answer()?.engine === 'in-process'" class="mt-3 text-fg-muted text-xs">No zig-search engine is connected to this site right now, so a small built-in search answers instead. Its times and ranking differ from the engine's.</p>
+
+    <div id="demo-wire" :show="showWire()" style="display: none" class="overflow-hidden mt-4 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-md">
       <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 bg-[#18181b] border-b border-white/10">
-        <div class="flex flex-wrap gap-1 items-center" role="tablist" aria-label="Wire protocol">
-          <button type="button" role="tab" @click="wireTab.set('native')" :class="wireTab() === 'native' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Native v1</button>
-          <button type="button" role="tab" @click="wireTab.set('typesense')" :class="wireTab() === 'typesense' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Typesense</button>
-          <button type="button" role="tab" @click="wireTab.set('meilisearch')" :class="wireTab() === 'meilisearch' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Meilisearch</button>
-          <button type="button" role="tab" @click="wireTab.set('json')" :class="wireTab() === 'json' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Live JSON</button>
+        <div class="flex flex-wrap gap-1 items-center" role="group" aria-label="Show as">
+          <button type="button" @click="wireTab.set('native')" :aria-pressed="wireTab() === 'native'" :class="wireTab() === 'native' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Native</button>
+          <button type="button" @click="wireTab.set('typesense')" :aria-pressed="wireTab() === 'typesense'" :class="wireTab() === 'typesense' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Typesense</button>
+          <button type="button" @click="wireTab.set('meilisearch')" :aria-pressed="wireTab() === 'meilisearch'" :class="wireTab() === 'meilisearch' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Meilisearch</button>
+          <button type="button" @click="wireTab.set('json')" :aria-pressed="wireTab() === 'json'" :class="wireTab() === 'json' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 text-xs text-zinc-400 hover:text-white rounded-control'">Response</button>
         </div>
         <button type="button" @click="copyWireSnippet()" class="px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
-          {{ copiedWire() ? 'Copied' : (wireTab() === 'json' ? 'Copy JSON' : 'Copy cURL') }}
+          {{ copyLabel(copied()) }}
         </button>
       </div>
       <pre class="overflow-x-auto px-4 py-3.5 break-words font-mono leading-5 text-xs text-zinc-100 whitespace-pre-wrap">{{ wireSnippet() }}</pre>
     </div>
   </div>
 
-  <p :if="hits().length === 0" class="mt-6 p-6 text-center text-fg-muted text-sm bg-panel border border-line rounded-panel">
-    No matches with current settings. Try enabling <button type="button" @click="toggleStem()" class="font-medium text-link underline">English stemming</button> or raising typo tolerance.
-  </p>
+  <div :if="failed()" role="alert" class="mt-6 p-6 text-center text-fg-muted text-sm bg-panel border border-line rounded-panel">
+    <p>The demo is not answering right now.</p>
+    <button type="button" @click="runSearch()" class="mt-2 font-medium text-link hover:text-link-hover underline">Try again</button>
+  </div>
+  <div :if="!failed() && !loading() && hits().length === 0" class="mt-6 p-6 text-center text-fg-muted text-sm bg-panel border border-line rounded-panel">
+    <p>Nothing matches these settings.</p>
+    <div class="flex flex-wrap gap-x-4 gap-y-1 justify-center mt-2">
+      <button :if="category() !== ''" type="button" @click="selectCategory(category())" class="font-medium text-link hover:text-link-hover underline">Search every category</button>
+      <button :if="!stemEnabled()" type="button" @click="setStem(true)" class="font-medium text-link hover:text-link-hover underline">Turn stemming on</button>
+      <button :if="maxTypos() < 2" type="button" @click="setTypos(2)" class="font-medium text-link hover:text-link-hover underline">Allow 2 typos</button>
+    </div>
+  </div>
 
-  <ul class="flex flex-col gap-3 mt-6" data-demo="hits">
+  <ul :if="!failed()" class="flex flex-col gap-3 mt-6" data-demo="hits">
     <li :for="hit in hits()" :key="hit.document.id" class="p-5 bg-panel border border-line rounded-panel hover:border-line-strong transition-colors">
       <div class="flex flex-wrap gap-2 items-center justify-between">
         <div class="flex flex-wrap gap-2 items-center">
           <h2 class="font-semibold text-base text-fg">{{ hit.document.title }}</h2>
-          <span :for="kind in (hit.match_kinds || [])" :key="kind" class="px-2 py-0.5 font-mono text-[10.5px] text-accent-soft-ink bg-accent-soft rounded-pill">{{ badgeLabel(kind) }}</span>
+          <span :if="hit.typos > 0" class="px-2 py-0.5 text-accent-soft-ink text-xs bg-accent-soft rounded-pill">{{ typoBadge(hit) }}</span>
         </div>
         <span class="px-2 py-0.5 font-mono text-[11px] text-fg-muted bg-surface border border-line rounded-pill">{{ hit.document.category }}</span>
       </div>
       <p class="mt-1.5 leading-relaxed text-fg-muted text-sm">{{ hit.document.subtitle }}</p>
-      <div :if="hit.matched_tokens && hit.matched_tokens.length > 0" class="flex flex-wrap gap-1.5 items-center mt-3">
-        <span class="font-mono text-[10.5px] text-fg-soft">Matched:</span>
-        <mark :for="tok in hit.matched_tokens" :key="tok" class="px-1.5 py-0.5 font-mono text-[11px] text-accent-soft-ink bg-accent-soft rounded-control">{{ tok }}</mark>
-      </div>
     </li>
   </ul>
 

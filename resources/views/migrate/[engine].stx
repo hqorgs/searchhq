@@ -24,11 +24,13 @@ const engineId = engine?.id ?? 'typesense'
 </script>
 
 <script client>
+import type { CopyState } from '~/resources/functions/copyText'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
 const currentEngine = '{{ engineId }}'
 const sourceHost = state(currentEngine === 'meilisearch' ? 'https://ms-prod.meilisearch.io' : 'https://xyz.a1.typesense.net')
 const targetHost = state('https://pool.searchhq.org')
 const indexName = state('products')
-const copiedScript = state(false)
+const copiedScript = state<CopyState>('idle')
 
 const generatedScript = derived(() => {
   const src = sourceHost().replace(/\/+$/, '') || 'https://old-search.example.com'
@@ -66,13 +68,8 @@ curl -fsS -X POST -H "X-TYPESENSE-API-KEY: $SEARCHHQ_ADMIN_KEY" \\
   "${dst}/collections/${idx}/documents/import?action=upsert"`
 })
 
-async function copyMigrationScript(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(generatedScript())
-    copiedScript.set(true)
-    setTimeout(() => copiedScript.set(false), 1800)
-  }
-  catch {}
+function copyMigrationScript(): void {
+  copyText(generatedScript(), next => copiedScript.set(next))
 }
 </script>
 
@@ -144,8 +141,8 @@ async function copyMigrationScript(): Promise<void> {
           <h3 class="mt-1 font-semibold text-fg text-xl">Generate your {{ name }} migration script</h3>
         </div>
         <button type="button" @click="copyMigrationScript()" class="inline-flex gap-1.5 items-center px-3.5 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control transition-colors">
-          <span class="size-3.5 {{ copiedScript() ? 'i-hugeicons-tick-02' : 'i-hugeicons-copy-01' }}" aria-hidden="true"></span>
-          <span>{{ copiedScript() ? 'Copied script' : 'Copy shell script' }}</span>
+          <span class="size-3.5 {{ copiedScript() === 'copied' ? 'i-hugeicons-tick-02' : 'i-hugeicons-copy-01' }}" aria-hidden="true"></span>
+          <span>{{ copyLabel(copiedScript(), 'Copy shell script') }}</span>
         </button>
       </div>
       <div class="grid gap-4 sm:grid-cols-3 mt-5">
@@ -166,7 +163,7 @@ async function copyMigrationScript(): Promise<void> {
         <div class="flex gap-2 items-center justify-between px-4 py-2.5 font-mono text-[11px] text-zinc-400 bg-[#18181b] border-b border-white/10">
           <span class="flex gap-2 items-center"><span class="size-2 bg-[#fb923c] rounded-full" aria-hidden="true"></span><span>migrate-{{ engine.id }}.sh</span></span>
           <button type="button" @click="copyMigrationScript()" class="px-2 py-0.5 text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded">
-            {{ copiedScript() ? 'Copied' : 'Copy' }}
+            {{ copyLabel(copiedScript()) }}
           </button>
         </div>
         <pre class="overflow-x-auto px-5 py-4 font-mono leading-6 text-xs text-zinc-100 whitespace-pre">{{ generatedScript() }}</pre>

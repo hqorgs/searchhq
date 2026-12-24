@@ -2,8 +2,10 @@
   Typesense-compatible, Meilisearch-compatible, and Raft cluster requests
   with live response payloads and one-click copy. Obsidian terminal framing. --}}
 <script client>
+import type { CopyState } from '~/resources/functions/copyText'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
 const apiTab = state<'native' | 'typesense' | 'meilisearch' | 'raft'>('native')
-const copied = state(false)
+const copied = state<CopyState>('idle')
 
 const snippets = {
   native: {
@@ -38,13 +40,8 @@ const snippets = {
 
 const active = () => snippets[apiTab()]
 
-async function copyActive(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(active().request)
-    copied.set(true)
-    setTimeout(() => copied.set(false), 1800)
-  }
-  catch {}
+function copyActive(): void {
+  copyText(active().request, next => copied.set(next))
 }
 </script>
 
@@ -84,7 +81,7 @@ async function copyActive(): Promise<void> {
     <div class="flex gap-2 items-center">
       <span class="inline-flex gap-1.5 items-center px-2 py-0.5 font-mono text-[11px] text-emerald-300 bg-emerald-500/15 border border-emerald-500/25 rounded-pill">{{ active().badge }}</span>
       <button type="button" @click="copyActive()" class="px-2 py-0.5 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
-        {{ copied() ? 'Copied' : 'Copy' }}
+        {{ copyLabel(copied()) }}
       </button>
     </div>
   </div>

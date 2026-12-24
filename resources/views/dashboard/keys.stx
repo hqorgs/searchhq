@@ -56,6 +56,9 @@ defineClientPayload({ keyRules, overlapOptions })
 </script>
 
 <script client>
+import type { CopyState } from '~/resources/functions/copyText'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
+import { POOL_URL } from '~/resources/functions/searchCurl'
 import { loadProjectPage, projectPath, rememberProject } from '../../components/ProjectPage'
 import { responseMessage, sendSettingsRequest } from '../../components/SettingsApi'
 import { newestOnly } from '~/resources/functions/newestOnly'
@@ -149,20 +152,15 @@ const revoking = state<ApiKey | null>(null)
 
 // The full key from a create or rotate response, until its dialog closes.
 const issued = state({ open: false, name: '', type: '', hint: '', key: '', previousValidUntil: '', overlap: 0 })
-const copiedEmbed = state(false)
+const copiedEmbed = state<CopyState>('idle')
 
 function embedSnippet(): string {
   const key = issued().key || 'searchhq_pk_...'
-  return `<script type="module" src="https://searchhq.org/searchhq-elements.js"></scr` + `ipt>\n<searchhq-search endpoint="https://pool.searchhq.org" collection="documents" api-key="${key}"></searchhq-search>`
+  return `<script type="module" src="https://searchhq.org/searchhq-elements.js"></scr` + `ipt>\n<searchhq-search endpoint="${POOL_URL}" collection="documents" api-key="${key}"></searchhq-search>`
 }
 
-async function copyEmbedSnippet(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(embedSnippet())
-    copiedEmbed.set(true)
-    setTimeout(() => copiedEmbed.set(false), 1800)
-  }
-  catch {}
+function copyEmbedSnippet(): void {
+  copyText(embedSnippet(), next => copiedEmbed.set(next))
 }
 
 const routeInfo = useRoute()
@@ -669,7 +667,7 @@ load()
       <div class="flex gap-2 items-center justify-between px-3 py-2 bg-[#18181b] border-b border-white/10">
         <span class="font-mono text-[11px] text-zinc-400">Drop-in &lt;searchhq-search&gt; Web Component</span>
         <button type="button" @click="copyEmbedSnippet()" class="px-2 py-0.5 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded">
-          {{ copiedEmbed() ? 'Copied' : 'Copy HTML' }}
+          {{ copyLabel(copiedEmbed(), 'Copy HTML') }}
         </button>
       </div>
       <pre class="overflow-x-auto px-3 py-2.5 break-words font-mono leading-5 text-[11px] text-zinc-200 whitespace-pre-wrap">{{ embedSnippet() }}</pre>

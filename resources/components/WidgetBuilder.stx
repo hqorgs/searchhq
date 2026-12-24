@@ -9,12 +9,14 @@ defineClientPayload({ pinned })
 </script>
 
 <script client>
+import type { CopyState } from '~/resources/functions/copyText'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
 const mode = state<'modal' | 'inline'>('modal')
 const protocol = state<'native' | 'typesense' | 'meilisearch'>('native')
 const theme = state<'auto' | 'light' | 'dark'>('auto')
 const shortcut = state<'k' | '/' | 'none'>('k')
 const version = state<'latest' | 'pinned'>('latest')
-const copiedEmbed = state(false)
+const copiedEmbed = state<CopyState>('idle')
 
 const cdnSnippet = derived(() => {
   const tag = mode() === 'modal' ? 'searchhq-search' : 'searchhq-search-box'
@@ -36,13 +38,8 @@ const cdnSnippet = derived(() => {
   return lines.join('\n')
 })
 
-async function copySnippet(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(cdnSnippet())
-    copiedEmbed.set(true)
-    setTimeout(() => copiedEmbed.set(false), 1800)
-  }
-  catch {}
+function copySnippet(): void {
+  copyText(cdnSnippet(), next => copiedEmbed.set(next))
 }
 </script>
 
@@ -136,7 +133,7 @@ async function copySnippet(): Promise<void> {
         <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-[#18181b] border-b border-white/10">
           <span class="font-mono text-[11px] text-zinc-400">HTML</span>
           <button type="button" @click="copySnippet()" class="px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
-            {{ copiedEmbed() ? 'Copied' : 'Copy snippet' }}
+            {{ copyLabel(copiedEmbed(), 'Copy snippet') }}
           </button>
         </div>
         <pre class="overflow-x-auto flex-1 px-5 py-4 break-words font-mono leading-6 text-xs text-zinc-100 whitespace-pre-wrap">{{ cdnSnippet() }}</pre>

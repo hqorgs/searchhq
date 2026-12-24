@@ -19,6 +19,8 @@ defineClientPayload({ catalog })
 </script>
 
 <script client>
+import type { CopyState } from '~/resources/functions/copyText'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
 import { estimatePricing, formatCents, formatCompact } from '../data/pricing-estimate'
 
 const hosting = state<'pool' | 'dedicated'>('pool')
@@ -29,7 +31,7 @@ const vectorDims = state<0 | 128 | 768 | 1536>(0)
 const clusters = state(1)
 const replicas = state(1)
 const consensus = state<'single-writer' | 'raft'>('single-writer')
-const copied = state(false)
+const copied = state<CopyState>('idle')
 
 const docSteps = [10_000, 50_000, 250_000, 1_000_000, 5_000_000, 10_000_000, 25_000_000, 50_000_000, 100_000_000]
 const searchSteps = [10_000, 50_000, 250_000, 1_000_000, 2_500_000, 5_000_000, 10_000_000, 25_000_000, 100_000_000]
@@ -64,7 +66,7 @@ function onSearchSlide(event: Event): void {
   searchStep.set(Number((event.target as HTMLInputElement).value))
 }
 
-async function copySummary(): Promise<void> {
+function copySummary(): void {
   const est = estimate()
   const lines = [
     `SearchHQ estimate: ${est.tier.name}${est.hosting === 'dedicated' ? ' with a dedicated cluster' : ' on the shared pool'}`,
@@ -74,12 +76,7 @@ async function copySummary(): Promise<void> {
     ...(est.hosting === 'dedicated' ? [`- Cluster fee (${est.totalNodes} x ${est.size?.id}): ${formatCents(est.clusterFeeCents)}`, `- ${est.provider?.shortName} servers, paid to them (disks and traffic extra): $${est.cloudUsd}`] : []),
     `- Total: about $${Math.round(est.totalUsd).toLocaleString('en-US')} a month`,
   ]
-  try {
-    await navigator.clipboard.writeText(lines.join('\n'))
-    copied.set(true)
-    setTimeout(() => copied.set(false), 1800)
-  }
-  catch {}
+  copyText(lines.join('\n'), next => copied.set(next))
 }
 </script>
 
@@ -346,8 +343,8 @@ async function copySummary(): Promise<void> {
             <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
           </a>
           <button type="button" @click="copySummary()" class="flex gap-1.5 items-center justify-center mt-2.5 px-4 py-2 w-full font-mono text-fg-muted text-xs hover:text-fg bg-panel hover:bg-surface-hover border border-line rounded-control transition-colors">
-            <span :class="copied() ? 'size-3.5 text-success i-hugeicons-tick-02' : 'size-3.5 i-hugeicons-copy-01'" aria-hidden="true"></span>
-            <span>{{ copied() ? 'Estimate copied' : 'Copy estimate' }}</span>
+            <span :class="copied() === 'copied' ? 'size-3.5 text-success i-hugeicons-tick-02' : 'size-3.5 i-hugeicons-copy-01'" aria-hidden="true"></span>
+            <span>{{ copyLabel(copied(), 'Copy estimate') }}</span>
           </button>
           <p class="mt-2.5 text-center text-fg-soft text-xs">An estimate, not a quote. Billing in the dashboard shows what you are charged.</p>
         </div>

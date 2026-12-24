@@ -8,15 +8,12 @@ export const year = new Date().getFullYear()
 </script>
 
 <script client>
-const copiedInstall = state(false)
+import type { CopyState } from '~/resources/functions/copyText'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
+const copiedInstall = state<CopyState>('idle')
 
-async function copyInstall(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText('git clone https://github.com/zig-utils/zig-search')
-    copiedInstall.set(true)
-    setTimeout(() => copiedInstall.set(false), 1800)
-  }
-  catch {}
+function copyInstall(): void {
+  copyText('git clone https://github.com/zig-utils/zig-search', next => copiedInstall.set(next))
 }
 </script>
 
@@ -32,8 +29,8 @@ async function copyInstall(): Promise<void> {
         title="Copy the clone command"
       >
         <span class="text-accent" aria-hidden="true">$</span>
-        <span>git clone zig-utils/zig-search</span>
-        <span class="size-3.5 text-fg-muted {{ copiedInstall() ? 'text-success i-hugeicons-tick-02' : 'i-hugeicons-copy-01' }}" aria-hidden="true"></span>
+        <span>{{ copyLabel(copiedInstall(), 'git clone zig-utils/zig-search') }}</span>
+        <span class="size-3.5 text-fg-muted {{ copiedInstall() === 'copied' ? 'text-success i-hugeicons-tick-02' : 'i-hugeicons-copy-01' }}" aria-hidden="true"></span>
       </button>
     </div>
     @foreach(groups as group)

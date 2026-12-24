@@ -1,20 +1,17 @@
 {{-- Tabbed developer quickstart strip: a local server, Bun FFI Embedded,
   Raft, and GitHub Actions, with one-click copy. --}}
 <script client>
+import type { CopyState } from '~/resources/functions/copyText'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
 import { quickSnippets } from '~/resources/data/quickstart'
 
 const quickTab = state<'local' | 'embedded' | 'ci' | 'raft'>('local')
-const copiedQuick = state(false)
+const copiedQuick = state<CopyState>('idle')
 
 const activeQuick = () => quickSnippets[quickTab()]
 
-async function copyQuick(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(activeQuick().code)
-    copiedQuick.set(true)
-    setTimeout(() => copiedQuick.set(false), 1800)
-  }
-  catch {}
+function copyQuick(): void {
+  copyText(activeQuick().code, next => copiedQuick.set(next))
 }
 </script>
 
@@ -29,7 +26,7 @@ async function copyQuick(): Promise<void> {
     <div class="flex gap-2 items-center">
       <span class="hidden sm:inline font-mono text-[11px] text-zinc-400">{{ activeQuick().label }}</span>
       <button type="button" @click="copyQuick()" class="px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
-        {{ copiedQuick() ? 'Copied' : 'Copy' }}
+        {{ copyLabel(copiedQuick()) }}
       </button>
     </div>
   </div>

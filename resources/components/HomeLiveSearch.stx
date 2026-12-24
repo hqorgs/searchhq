@@ -1,61 +1,47 @@
-{{-- Inline instant-search strip for the home page: lets first-time visitors
-  feel prefix FST, Porter2 stemming and typo tolerance immediately against
-  /api/demo/search without leaving the landing page. Pure STX signals. --}}
+{{-- The home page's search strip: the sample documents of /demo, searched as
+  the visitor types. --}}
 <script client>
-interface QuickHit {
-  id: string
-  match_kinds?: string[]
-  document: { id: string, title: string, subtitle: string, category: string }
-}
+import type { DemoAnswer } from '~/resources/functions/demoSearch'
+import { demoSession, hitCount, typoBadge } from '~/resources/functions/demoSearch'
 
 const q = state('')
 const stemOn = state(true)
-const tookMs = state<number | null>(null)
-const totalFound = state(0)
-const results = state<QuickHit[]>([])
-const hasSearched = state(false)
+const failed = state(false)
+const answer = state<DemoAnswer | null>(null)
+const results = derived(() => answer()?.hits.slice(0, 4) ?? [])
 
-async function runQuickSearch(text: string, stem: boolean): Promise<void> {
-  const trimmed = text.trim()
-  if (!trimmed) {
-    results.set([])
-    totalFound.set(0)
-    tookMs.set(null)
-    hasSearched.set(false)
+const session = demoSession({
+  onAnswer(next) {
+    answer.set(next)
+    failed.set(false)
+  },
+  onError() {
+    answer.set(null)
+    failed.set(true)
+  },
+})
+
+function searchFor(text: string, when: 'now' | 'typing' = 'now'): void {
+  q.set(text)
+  if (text.trim()) {
+    session.search({ q: text, stem: stemOn(), typos: 1 }, when)
     return
   }
-  hasSearched.set(true)
-  try {
-    const params = new URLSearchParams({ q: trimmed, stem: stem ? 'en' : 'none', typos: '1' })
-    const res = await fetch(`/api/demo/search?${params.toString()}`, { headers: { Accept: 'application/json' } })
-    const body = await res.json().catch(() => ({}))
-    const data = body?.data
-    if (data) {
-      totalFound.set(Number(data.found ?? 0))
-      tookMs.set(Number(data.took_ms ?? 0))
-      results.set(Array.isArray(data.hits) ? data.hits.slice(0, 4) : [])
-    }
-  }
-  catch {}
+  session.cancel()
+  answer.set(null)
+  failed.set(false)
 }
 
 function onInput(event: Event): void {
-  const val = (event.target as HTMLInputElement).value
-  q.set(val)
-  runQuickSearch(val, stemOn())
-}
-
-function pickChip(term: string): void {
-  q.set(term)
-  runQuickSearch(term, stemOn())
+  searchFor((event.target as HTMLInputElement).value, 'typing')
 }
 
 function flipStem(): void {
-  const next = !stemOn()
-  stemOn.set(next)
-  if (q().trim())
-    runQuickSearch(q(), next)
+  stemOn.set(!stemOn())
+  searchFor(q())
 }
+
+onDestroy(() => session.cancel())
 </script>
 
 <section class="bg-content border-b border-line" aria-labelledby="live-try-title">
@@ -63,16 +49,15 @@ function flipStem(): void {
     <div class="p-4 sm:p-5 bg-panel border border-line rounded-panel shadow-sm">
       <div class="flex flex-wrap gap-3 items-center justify-between mb-3">
         <div class="flex gap-2 items-center">
-          <span class="size-2 bg-success rounded-full" aria-hidden="true"></span>
-          <h2 id="live-try-title" class="font-semibold text-fg text-sm">Try instant search live</h2>
-          <span class="hidden sm:inline font-mono text-[11px] text-fg-soft">prefix · Porter2 stemming · typo tolerance</span>
+          <h2 id="live-try-title" class="font-semibold text-fg text-sm">Try it: search sixteen sample documents</h2>
         </div>
         <div class="flex flex-wrap gap-2.5 items-center text-xs">
           <button
             type="button"
             @click="flipStem()"
+            :aria-pressed="stemOn()"
             :class="stemOn() ? 'px-2 py-0.5 font-mono text-[11px] bg-accent-soft text-accent-soft-ink border border-accent/30 rounded-control' : 'px-2 py-0.5 font-mono text-[11px] bg-surface text-fg-muted border border-line rounded-control'"
-          >Stem (EN): {{ stemOn() ? 'ON' : 'OFF' }}</button>
+          >English stemming: {{ stemOn() ? 'on' : 'off' }}</button>
           <a href="/features/web-component" class="hidden sm:inline font-mono text-[11px] text-fg-muted hover:text-fg">Embed widget</a>
           <a href="/demo" class="font-medium text-link hover:text-link-hover">Full demo</a>
         </div>
@@ -91,24 +76,22 @@ function flipStem(): void {
           >
         </div>
         <div class="flex flex-wrap gap-1.5 items-center text-xs">
-          <button type="button" @click="pickChip('hopeman c')" class="px-2.5 py-1.5 font-mono text-fg-muted hover:text-fg bg-surface hover:bg-surface-hover border border-line rounded-control">hopeman c</button>
-          <button type="button" @click="pickChip('connections')" class="px-2.5 py-1.5 font-mono text-fg-muted hover:text-fg bg-surface hover:bg-surface-hover border border-line rounded-control">connections</button>
-          <button type="button" @click="pickChip('raft quorum')" class="px-2.5 py-1.5 font-mono text-fg-muted hover:text-fg bg-surface hover:bg-surface-hover border border-line rounded-control">raft quorum</button>
-          <button type="button" @click="pickChip('typesnse')" class="px-2.5 py-1.5 font-mono text-fg-muted hover:text-fg bg-surface hover:bg-surface-hover border border-line rounded-control">typesnse</button>
+          <button type="button" @click="searchFor('hopeman c')" class="px-2.5 py-1.5 font-mono text-fg-muted hover:text-fg bg-surface hover:bg-surface-hover border border-line rounded-control">hopeman c</button>
+          <button type="button" @click="searchFor('connections')" class="px-2.5 py-1.5 font-mono text-fg-muted hover:text-fg bg-surface hover:bg-surface-hover border border-line rounded-control">connections</button>
+          <button type="button" @click="searchFor('raft quorum')" class="px-2.5 py-1.5 font-mono text-fg-muted hover:text-fg bg-surface hover:bg-surface-hover border border-line rounded-control">raft quorum</button>
+          <button type="button" @click="searchFor('typesnse')" class="px-2.5 py-1.5 font-mono text-fg-muted hover:text-fg bg-surface hover:bg-surface-hover border border-line rounded-control">typesnse</button>
         </div>
       </div>
 
-      <div :if="hasSearched()" class="mt-3 pt-3 border-line border-t">
-        <div class="flex items-center justify-between mb-2 font-mono text-[11px] text-fg-muted">
-          <span>{{ totalFound() }} hit(s)</span>
-          <span :if="tookMs() !== null">{{ tookMs() }} ms</span>
-        </div>
-        <p :if="results().length === 0" class="text-fg-muted text-xs">No matches found. Try enabling English stemming or opening the full demo.</p>
+      <p :if="failed()" role="alert" class="mt-3 pt-3 text-fg-muted text-xs border-line border-t">The demo is not answering right now. Try again in a moment.</p>
+      <div :if="answer() !== null" class="mt-3 pt-3 border-line border-t">
+        <p role="status" class="mb-2 text-fg-muted text-xs tabular-nums">{{ hitCount(answer()?.found ?? 0) }} in {{ answer()?.took_ms ?? 0 }} ms</p>
+        <p :if="results().length === 0" class="text-fg-muted text-xs">Nothing matches. {{ stemOn() ? 'Try another word, or open the full demo.' : 'Turning stemming on finds more forms of a word.' }}</p>
         <ul :if="results().length > 0" class="grid gap-2 sm:grid-cols-2">
           <li :for="hit in results()" :key="hit.document.id" class="p-3 bg-surface border border-line rounded-control">
             <div class="flex gap-2 items-center justify-between">
               <span class="font-semibold text-fg text-xs truncate">{{ hit.document.title }}</span>
-              <span class="shrink-0 px-1.5 py-0.5 font-mono text-[10px] text-accent-soft-ink bg-accent-soft rounded-pill">{{ (hit.match_kinds && hit.match_kinds[0]) || hit.document.category }}</span>
+              <span class="shrink-0 px-1.5 py-0.5 font-mono text-[10px] text-accent-soft-ink bg-accent-soft rounded-pill">{{ typoBadge(hit) || hit.document.category }}</span>
             </div>
             <p class="mt-1 line-clamp-1 text-fg-muted text-xs">{{ hit.document.subtitle }}</p>
           </li>

@@ -6,6 +6,9 @@ const navActive = '/dashboard/playground'
 </script>
 
 <script client>
+import type { CopyState } from '~/resources/functions/copyText'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
+import { searchCurl } from '~/resources/functions/searchCurl'
 import { newestOnly } from '~/resources/functions/newestOnly'
 import { loadProjectPage, projectPath, rememberProject, withFacet } from '../../components/ProjectPage'
 import { responseMessage, sendSettingsRequest } from '../../components/SettingsApi'
@@ -39,7 +42,7 @@ const activeApi = derived(() => mode() === 'lexical' ? api() : 'native')
 const vectorField = state('embedding')
 const vectorJson = state('[0.9, 0.1, 0.0, 0.0]')
 const showCurl = state(false)
-const copiedCurl = state(false)
+const copiedCurl = state<CopyState>('idle')
 
 const result = state<{ found: number, took_ms: number, hits: Array<{ id: string, score: number | null, ranking?: Record<string, number>, curated?: boolean, document: Record<string, unknown> }>, facets?: Record<string, Array<{ value: string, count: number }>> } | null>(null)
 
@@ -60,16 +63,21 @@ function parsedVector(): number[] | null {
 
 /** What runs the same search from a terminal, in the chosen API's own words. */
 const curlCommand = derived(() => {
-  const col = encodeURIComponent(selectedCollection() || 'products')
+  const collection = selectedCollection() || 'products'
   if (activeApi() === 'typesense') {
-    const params = new URLSearchParams({ q: query().trim() || '*', query_by: activeCollectionObj()?.fields.join(',') || 'title', num_typos: String(typos()), per_page: '20' })
-    if (filter().trim())
-      params.set('filter_by', filter().trim())
-    if (sort().trim())
-      params.set('sort_by', sort().trim())
-    if (facetList().length)
-      params.set('facet_by', facetList().join(','))
-    return `curl -fsS "https://pool.searchhq.org/collections/${col}/documents/search?${params.toString()}" \\\n  -H "X-TYPESENSE-API-KEY: $SEARCHHQ_SEARCH_KEY"`
+    return searchCurl({
+      api: 'typesense',
+      collection,
+      request: {
+        q: query().trim() || '*',
+        query_by: activeCollectionObj()?.fields.join(',') || 'title',
+        num_typos: typos(),
+        per_page: 20,
+        ...(filter().trim() ? { filter_by: filter().trim() } : {}),
+        ...(sort().trim() ? { sort_by: sort().trim() } : {}),
+        ...(facetList().length ? { facet_by: facetList().join(',') } : {}),
+      },
+    })
   }
   const payload: Record<string, unknown> = { q: mode() === 'vector' ? '' : query(), limit: 20, typos: Number(typos()) }
   if (filter().trim())
@@ -82,9 +90,7 @@ const curlCommand = derived(() => {
     payload.vector = { field: vectorField().trim() || 'embedding', values: parsedVector() ?? [], k: 20 }
   if (mode() === 'hybrid')
     payload.hybrid = { rrf_k: 60 }
-  // Quotes inside a single-quoted shell string.
-  const json = JSON.stringify(payload, null, 2).replaceAll('\'', '\'\\\'\'')
-  return `curl -fsS -X POST "https://pool.searchhq.org/v1/collections/${col}/search" \\\n  -H "Authorization: Bearer $SEARCHHQ_SEARCH_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${json}'`
+  return searchCurl({ api: 'native', collection, request: payload })
 })
 
 const routeInfo = useRoute()
@@ -193,13 +199,8 @@ async function applyFacetChip(field: string, value: string): Promise<void> {
   await executeSearch()
 }
 
-async function copyCurl(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(curlCommand())
-    copiedCurl.set(true)
-    setTimeout(() => copiedCurl.set(false), 1800)
-  }
-  catch {}
+function copyCurl(): void {
+  copyText(curlCommand(), next => copiedCurl.set(next))
 }
 
 function selectProject(event: Event): void {
@@ -340,7 +341,7 @@ load()
     <div :if="showCurl()" class="p-4 bg-surface border border-line rounded-control">
       <div class="flex items-center justify-between mb-2">
         <span class="font-mono text-accent text-xs uppercase">Generated cURL</span>
-        <button type="button" @click="copyCurl()" class="px-2 py-0.5 font-mono text-fg-muted text-xs hover:text-fg bg-panel border border-line rounded-control">{{ copiedCurl() ? 'Copied' : 'Copy' }}</button>
+        <button type="button" @click="copyCurl()" class="px-2 py-0.5 font-mono text-fg-muted text-xs hover:text-fg bg-panel border border-line rounded-control">{{ copyLabel(copiedCurl()) }}</button>
       </div>
       <pre class="overflow-x-auto font-mono text-fg text-xs whitespace-pre">{{ curlCommand() }}</pre>
     </div>
