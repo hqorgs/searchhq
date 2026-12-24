@@ -127,7 +127,7 @@ describe()
 
 @extends('default')
 @section('content')
-  <main class="flex items-center justify-center px-6 py-16 min-h-[70dvh]">
+  <div class="flex items-center justify-center px-6 py-16 min-h-[70dvh]">
     <div class="max-w-md w-full">
       <p :if="status() === 'loading'" class="text-center text-fg-muted text-sm">Checking the connection request…</p>
 
@@ -170,5 +170,5 @@ describe()
         <p id="connect-confirm-help" class="mt-4 text-center text-fg-muted text-xs">The command you ran printed this code. If you did not just run a connect command yourself, or you were sent this link, close this page.</p>
       </div>
     </div>
-  </main>
+  </div>
 @endsection

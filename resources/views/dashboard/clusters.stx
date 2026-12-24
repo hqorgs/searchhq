@@ -360,7 +360,7 @@ load()
         </div>
         <div class="flex flex-wrap gap-2 items-center">
           <a :href="`/status/${encodeURIComponent(cluster.id)}`" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Status page</a>
-          <button :if="cluster.plan?.iamPolicy" type="button" @click="toggleIam(cluster.id)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">{{ expandedIam()[cluster.id] ? 'Hide IAM policy' : 'IAM policy' }}</button>
+          <button :if="cluster.plan?.iamPolicy" type="button" @click="toggleIam(cluster.id)" :aria-expanded="expandedIam()[cluster.id] === true" :aria-controls="`iam-${cluster.id}`" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">{{ expandedIam()[cluster.id] ? 'Hide IAM policy' : 'IAM policy' }}</button>
           <select :if="canProvision()" :aria-label="`New size for ${cluster.name}`" :value="resizeSize()[cluster.id] || cluster.size" @change="setClusterResizeSize(cluster.id, $event)" class="px-2.5 py-1.5 text-fg text-xs bg-surface border border-line-strong rounded-control">
             @foreach(sizes as spec)
               <option value="{{ spec.id }}">{{ spec.id }}</option>
@@ -395,7 +395,7 @@ load()
       </div>
 
       <!-- IAM policy -->
-      <div :if="expandedIam()[cluster.id] && cluster.plan?.iamPolicy" class="mt-3.5 p-3.5 bg-surface border border-line rounded-control">
+      <div :if="cluster.plan?.iamPolicy" :id="`iam-${cluster.id}`" :show="expandedIam()[cluster.id] === true" class="mt-3.5 p-3.5 bg-surface border border-line rounded-control">
         <p class="font-medium text-fg text-xs">{{ cluster.plan.iamPolicy.summary }}</p>
         <pre class="overflow-x-auto mt-2 font-mono text-[11px] text-fg-muted whitespace-pre-wrap">{{ JSON.stringify(cluster.plan.iamPolicy.document, null, 2) }}</pre>
       </div>

@@ -94,13 +94,13 @@ load()
 
     <div :if="status() === 'verified'">
       <h1 class="font-semibold text-2xl text-fg tracking-tight">Your email is verified</h1>
-      <p class="mt-3 text-fg-muted text-sm">You can create and rotate API keys now.</p>
+      <p class="mt-3 text-fg-muted text-sm">You can create projects and API keys and add documents now.</p>
       <a href="/dashboard/keys" class="inline-block mt-6 px-4 py-2.5 font-semibold text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Go to API keys</a>
     </div>
 
     <div :if="status() === 'pending'">
       <h1 class="font-semibold text-2xl text-fg tracking-tight">Check your inbox</h1>
-      <p class="mt-3 text-fg-muted text-sm">We sent a link to <strong :if="email()" class="text-fg">{{ email() }}</strong><span :if="!email()">your email address</span> Open it to verify the address. Creating and rotating API keys wait for that.</p>
+      <p class="mt-3 text-fg-muted text-sm">We sent a link to <strong :if="email()" class="text-fg">{{ email() }}</strong><span :if="!email()">your email address</span>. Open it to verify the address. Creating projects and API keys and adding documents wait for that.</p>
     </div>
 
     <div :if="status() === 'invalid'">

@@ -12,6 +12,9 @@ const noindex = true
 // A cluster that was planned but has no machines yet is not a broken one.
 const stateLabel = status?.status === 'provisioning' ? 'Not running yet' : status?.status ?? ''
 const isRaft = status?.consensus?.mode === 'raft'
+/** The page is the same for everybody, so its time names UTC instead of the reader's zone. */
+const checked = status?.checkedAt ? new Date(status.checkedAt) : null
+const checkedText = checked?.toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' })
 const pageTitle = status ? `${status.name} status` : 'Cluster not found'
 const pageDescription = status
   ? `Live operational health, ${isRaft ? 'Raft consensus quorum' : 'replica topology'} and TLS status for the dedicated SearchHQ cluster ${status.name}.`
@@ -59,7 +62,7 @@ const pageDescription = status
     <div class="mt-6 p-6 bg-panel border border-line rounded-panel">
       <div class="flex flex-wrap gap-2 items-center justify-between">
         <h2 class="font-semibold text-base text-fg">Nodes ({{ status.nodes.total }})</h2>
-        <span class="font-mono text-fg-muted text-xs">{{ status.checkedAt ? `Checked ${status.checkedAt}` : 'Not checked yet' }}</span>
+        <span class="font-mono text-fg-muted text-xs">@if(checked)Checked <time datetime="{{ checked.toISOString() }}">{{ checkedText }}</time>@else Not checked yet @endif</span>
       </div>
       <ul class="flex flex-col gap-2.5 mt-4 text-sm">
         <li class="flex flex-wrap gap-3 items-center justify-between p-4 bg-surface border border-line rounded-control">

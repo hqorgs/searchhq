@@ -145,6 +145,20 @@ describe('the menu bar', () => {
     await screen.waitFor(() => shows(screen, 'Worth a look'), 'the headline')
     expect(updates.at(-1)).toMatchObject({ id: 'searchhq', title: '1' })
   })
+
+  it('drops the count when the server cannot be read', async () => {
+    const updates: any[] = []
+    let show = () => {}
+    let fail = false
+    const statusItem = { update: async (options: unknown) => { updates.push(options) }, onPopoverShow: (listener: () => void) => { show = listener; return () => {} }, hide: async () => {} }
+    const alerts = [{ id: 'a', severity: 'warning', subject: 'Close to your search limit', message: '84%' }]
+    const screen = open('Tray', { 'GET /api/desktop/overview': () => fail ? status(503, {}) : { data: { ...OVERVIEW, alerts } } }, { desktop: { statusItem, onMessage: () => () => {} } })
+    await screen.waitFor(() => updates.at(-1)?.title === '1', 'the count')
+    fail = true
+    show()
+    await screen.waitFor(() => String(updates.at(-1)?.tooltip).includes('Status unknown'), 'the unknown state')
+    expect(updates.at(-1).title).not.toBe('1')
+  })
 })
 
 describe('Settings', () => {
