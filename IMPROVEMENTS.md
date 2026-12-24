@@ -1,9 +1,95 @@
-# SearchHQ improvement backlog (audits 2026-12-19 and 2026-12-23)
+# SearchHQ improvement backlog (audits 2026-12-19, 2026-12-23 and 2026-12-24)
 
-Items 1-147 come from the 2026-12-19 audit, and 148-289 from the 2026-12-23 one.
+Items 1-147 come from the 2026-12-19 audit, 148-289 from the 2026-12-23 one and 290-341 from the 2026-12-24 one.
 The first read-only audit covered the backend, the frontend, and tests, config and CI. Overlapping findings have been merged.
 Each entry gives a severity (H/M/L), a rough effort (S/M/L) and where the problem is.
 The top findings in each section were checked by hand against the code.
+
+---
+
+## Audit 2026-12-24
+
+Three passes over the backend, the frontend and operations, followed by using every dashboard page signed in, on a desktop and a phone size. Unless it is listed under "Still open", an item is done.
+
+### Done
+
+**Search in production**
+
+290. zig-search `c444cdf` runs at `pool.searchhq.org` (this closes 43 and 148). It has a 1 GB disk image of its own, so a full index cannot fill the server. The README says how to grow it.
+291. The search data is backed up every night, and the restore was tried.
+292. Operators are told about an outage of search or the database, a filling disk, an old backup, failed jobs and webhooks that switched themselves off.
+293. Namespaces and keys the engine lost are noticed and made again. Archiving, revoking and deleting finish once an engine that was down answers.
+294. The deploy checks the live site, a scheduled check watches it from outside, and health says when a background job last ran.
+
+**Accounts, projects and keys**
+
+295. Deleting an account left its projects, keys and documents live without an owner. It now erases them, on the engine too.
+296. Teams and archived projects can be deleted for good.
+297. An account page: name, email, password, sessions, two-factor sign-in, data download and deletion.
+298. A limit on projects per plan (3, 10, 50 and 200), without which the Free plan's other limits meant nothing.
+299. Keys have exact permissions. A key for collections could manage keys on the engine.
+300. Rotating a key during its overlap made a key that died with the old one.
+301. Teams are emailed 14 and 3 days before a key expires.
+302. A team's first project becomes its default.
+303. Accepting the terms at sign-up was not recorded.
+
+**Billing**
+
+304. Searches the engine refuses in the playground are not billed.
+305. Searches made just before the end of a month are billed in that month.
+306. Everything an engine counted since a restart is billed, also when it passed the old count.
+307. A spend cap left over from a paid plan can be raised or removed.
+308. Notices can go to a billing address.
+309. A notice is tried for a day when the mail service is down, not three minutes.
+310. Operators hear about a Free team at three times its limit.
+311. The overage shown is worked out from the searches, never an old stored figure.
+312. Two clusters planned at once cannot pass the team's limit.
+
+**Dashboard and widgets**
+
+313. The audit log records changes to search data and downloads, and says which project was renamed, archived or restored. Its filter offers those events.
+314. Imports continue after a lost connection. Collections show their schema. A search can be shared by its address.
+315. Billing shows plan limits and invoice lines, and the overview leads to a first search.
+316. Collections no longer scroll sideways on phones, and the Revoke button is not cut off.
+317. The widgets say what is wrong with a key or collection, take a limit and a link to all results, and highlight what the engine matched.
+
+**Site, security and tests**
+
+318. Pages enforce a content security policy. It had only been reported, and nothing read the reports.
+319. Cloudflare adds a script that measures visits, which the privacy page does not mention. The policy blocks it. Turning it off in Cloudflare would stop the reports it causes.
+320. Docs for the whole API, plan limits and moving from Algolia. Clusters of several nodes are called experimental, as the engine's own README does.
+321. The preview image is smaller, and there is a touch icon.
+322. More raw SQL runs on Postgres in CI. The documentation and billing tests no longer depend on their order.
+
+### Still open
+
+**Needs a decision, an account or money**
+
+323. The backups of the database and the search data are on the same machine as the data. Both need somewhere else to go (`DB_BACKUP_DESTINATION`, see 172).
+324. The production server's system disk is 90% full.
+325. The app runs as root on a server shared with other apps. Turning on isolation in ts-cloud changes how every release starts, so it needs a quiet moment and a way back.
+326. The production database backup is never restored as a test.
+327. The site shows no way to contact anybody until `SEARCHHQ_CONTACT_EMAIL` is set.
+
+**Belongs in another repository**
+
+328. zig-search: a failed search through the API is counted, and so billed.
+329. zig-search: every use of a scoped key costs work in proportion to all keys that begin alike, and ours all do.
+330. zig-search: no quota in bytes, no "last used" for keys, and no highlights in the native API.
+331. Stacks: the page server sets the CSRF cookie without `Secure`; the API server sets it right.
+332. Stacks: the sign-in card has an empty binding, which the content policy reports on three pages.
+333. ts-cloud: the memory limit of a queue worker is ignored.
+
+**Worth doing next**
+
+334. Aliases and moving to a new version of a collection, in the dashboard.
+335. Changing a collection's schema, and deleting documents by filter.
+336. Import and export of synonyms and curations.
+337. Webhooks for limits and billing, and invoices older than 24 months.
+338. Finding a document by its id in the dashboard. The API route exists.
+339. Block the engine's admin paths at the proxy for everybody but the app.
+340. The key check and the project list read more rows than they need. This matters with thousands of keys.
+341. The in-memory engine that tests use has fewer limits than the real one.
 
 ---
 
@@ -26,7 +112,6 @@ Everything in this file is done, except what this section lists. Items 48-70 wer
 
 | Item | What is missing |
 |---|---|
-| 43, 148 | A search engine for production: zig-search at commit `c444cdf`, the one CI tests against, started with `--cors-origins '*'`, a DNS record for `pool.searchhq.org`, and `ZIG_SEARCH_POOL_URL` and `ZIG_SEARCH_POOL_ADMIN_KEY`. Until then production answers every search operation with a 503 instead of keeping data in memory. |
 | 153 | Credentials of a mail provider. Mail is queued and a worker sends it, but nothing accepts it yet. |
 | 172 | `DB_BACKUP_DESTINATION`, so the nightly dump leaves the database's own host. |
 | 135 | Branch protection on `main`. |
