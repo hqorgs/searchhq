@@ -3,9 +3,8 @@
   (Cmd or Ctrl and K), theme toggle and user menu, and a toast outlet.
 
   Pages fill the content section and may declare in their server script:
-  pageTitle, navActive (the href of the current page), and shell, an object
-  { team, teams: [{ name, href }], user: { name, email } } describing the
-  signed-in user. Dashboard pages are never indexed.
+  pageTitle and navActive (the href of the current page). The switcher and the
+  user menu ask the API who is signed in. Dashboard pages are never indexed.
 
   Directive names are spelled without their at sign in this comment on
   purpose: stx reads directives inside comments too. --}}
@@ -13,11 +12,6 @@
 /** What the pages this layout wraps may declare in their own server script. */
 interface InheritedContext {
   navActive?: string
-  shell?: {
-    team?: string
-    teams?: Array<{ name: string, href: string }>
-    user?: { name?: string, email?: string }
-  }
 }
 </script>
 <!DOCTYPE html>
@@ -34,17 +28,12 @@ interface InheritedContext {
         <Logo href="/dashboard" />
       </div>
       <div class="flex overflow-y-auto flex-1 flex-col gap-6 p-4">
-        <TeamSwitcher :team="typeof shell !== 'undefined' ? shell.team : ''" :teams="typeof shell !== 'undefined' ? shell.teams : []" />
+        <TeamSwitcher />
         <AppSidebar :active="typeof navActive !== 'undefined' ? navActive : ''" />
       </div>
     </aside>
     <div class="flex flex-col lg:pl-64 min-h-screen">
-      <AppTopbar
-        :active="typeof navActive !== 'undefined' ? navActive : ''"
-        :team="typeof shell !== 'undefined' ? shell.team : ''"
-        :teams="typeof shell !== 'undefined' ? shell.teams : []"
-        :user="typeof shell !== 'undefined' ? shell.user : {}"
-      />
+      <AppTopbar :active="typeof navActive !== 'undefined' ? navActive : ''" />
       <main id="main" tabindex="-1" class="flex-1 mx-auto px-4 py-8 sm:px-6 max-w-6xl w-full">
         @yield('content')
       </main>

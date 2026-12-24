@@ -2,18 +2,11 @@
   navigation drawer below 1024 px, the command palette, the theme toggle and
   the user menu.
 
-  Props: `active` (the current page's href), `team` and `teams` for the team
-  switcher (names), and `user` ({ name, email }). --}}
+  Prop: `active`, the current page's href. --}}
 <script server>
 import { dashboardGroups } from '~/resources/data/navigation'
 
 export const active = $props.active || ''
-export const team = $props.team || ''
-export const teams = Array.isArray($props.teams) ? $props.teams : []
-const user = $props.user || {}
-export const userName = user.name || 'Account'
-export const userEmail = user.email || ''
-export const initials = userName.split(/\s+/).filter(Boolean).slice(0, 2).map((part: string) => part[0]?.toUpperCase() ?? '').join('') || '?'
 
 // Every page the sidebar links to is a command; the palette filters them as
 // the query is typed.
@@ -34,10 +27,14 @@ const paletteOpen = state(false)
 const query = state('')
 const matches = derived(() => commands.filter(command => isMatch(command.search, command.requires)))
 const permissions = state<Record<string, boolean>>({})
+const user = state({ name: '', email: '' })
+const initials = () => (user().name || user().email).split(/[\s@]+/).filter(Boolean).slice(0, 2).map(part => part.charAt(0).toUpperCase()).join('')
 
 sendSettingsRequest(settingsApi.teamContext()).then(({ status, data }) => {
-  if (status === 200 && data?.data)
-    permissions.set(data.data.permissions)
+  if (status !== 200 || !data?.data)
+    return
+  permissions.set(data.data.permissions)
+  user.set(data.data.user)
 })
 
 function isMatch(text: string, requires: string) {
@@ -125,15 +122,13 @@ useHotkey(['meta+k', 'ctrl+k'], (event: KeyboardEvent) => {
 
     <Dropdown className="relative">
       <DropdownButton className="inline-flex gap-2 items-center p-1 hover:bg-surface-hover rounded-pill focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
-        <span class="inline-flex items-center justify-center size-8 font-semibold text-accent-soft-ink text-xs bg-accent-soft rounded-pill" aria-hidden="true">{{ initials }}</span>
+        <span class="inline-flex items-center justify-center size-8 font-semibold text-accent-soft-ink text-xs bg-accent-soft rounded-pill" aria-hidden="true"><span :if="initials()">{{ initials() }}</span><span :if="!initials()" class="size-4 i-hugeicons-user"></span></span>
         <span class="sr-only">Open user menu</span>
       </DropdownButton>
       <DropdownItems className="right-0 w-56">
         <div class="px-4 py-3">
-          <p class="font-medium text-fg text-sm truncate">{{ userName }}</p>
-          @if(userEmail)
-            <p class="text-fg-soft text-xs truncate">{{ userEmail }}</p>
-          @endif
+          <p class="font-medium text-fg text-sm truncate" data-user="name">{{ user().name || 'Account' }}</p>
+          <p class="text-fg-soft text-xs truncate" data-user="email">{{ user().email }}</p>
         </div>
         <div class="py-1">
           <DropdownItem as="a" href="/dashboard/settings" className="block px-4 py-2 text-fg text-sm hover:bg-surface-hover">Team settings</DropdownItem>
@@ -148,9 +143,7 @@ useHotkey(['meta+k', 'ctrl+k'], (event: KeyboardEvent) => {
 
   <Drawer id="app-navigation" :open="navOpen()" @close="navOpen.set(false)" position="left" size="sm" title="Navigation">
     <div class="flex flex-col gap-6 p-4">
-      @if(team)
-        <TeamSwitcher :team="team" :teams="teams" />
-      @endif
+      <TeamSwitcher />
       <AppSidebar :active="active" />
     </div>
   </Drawer>

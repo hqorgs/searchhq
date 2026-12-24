@@ -1,5 +1,5 @@
 /**
- * Who the signed-in person is in their current team: the team, their
+ * Who the signed-in person is, and what in their current team: the team, their
  * role, what that role may do (config/searchhq.ts `teamPermissions`), and every
  * team they belong to, for the team switcher. Pages ask once and show only the
  * controls the role holds; the API still checks each request.
@@ -12,6 +12,7 @@ import { teamPlan } from './plan-features'
 import { roleCan } from './team-permissions'
 
 export interface TeamContext {
+  user: { name: string, email: string }
   team: { id: number, name: string, default_project: string | null }
   role: string
   permissions: Record<TeamPermission, boolean>
@@ -33,6 +34,7 @@ export async function teamContext(userId: number, teamId: number, role: string):
   const team = await db.selectFrom('teams').select(['id', 'name', 'default_project_id']).where('id', '=', teamId).executeTakeFirst() as { id: number, name: string, default_project_id: number | null } | undefined
   if (!team)
     return null
+  const user = await db.selectFrom('users').select(['name', 'email']).where('id', '=', userId).executeTakeFirst() as { name: string | null, email: string } | undefined
   const project = team.default_project_id
     ? await db.selectFrom('projects').select(['uuid']).where('id', '=', Number(team.default_project_id)).where('team_id', '=', teamId).where('archived_at', 'is', null).executeTakeFirst() as { uuid: string } | undefined
     : undefined
@@ -43,6 +45,7 @@ export async function teamContext(userId: number, teamId: number, role: string):
     .where('team_members.status', '=', 'active')
     .execute() as Array<{ id: number, name: string, role: string | null }>
   return {
+    user: { name: String(user?.name ?? ''), email: String(user?.email ?? '') },
     team: { id: Number(team.id), name: String(team.name), default_project: project?.uuid ?? null },
     role,
     permissions: permissionsOf(role),
