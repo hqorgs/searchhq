@@ -58,7 +58,7 @@ A file under `app/` or `resources/` replaces the framework default of the same p
 
 A green CI run on `main` deploys to production (`.github/workflows/deploy.yml`, `config/cloud.ts`). `.env.example` describes every setting. Production needs at least:
 
-- `ZIG_SEARCH_POOL_URL` and `ZIG_SEARCH_POOL_ADMIN_KEY`. Without them every search operation answers 503.
+- The search pool, which is installed separately (see [Search pool](#search-pool)). Without it every search operation answers 503.
 - Credentials for a mail provider, for password resets, invitations and notices.
 - `DB_BACKUP_DESTINATION`, for example `s3://my-bucket/searchhq`.
 
@@ -69,3 +69,36 @@ A green CI run on `main` deploys to production (`.github/workflows/deploy.yml`, 
 Production dumps its database every night and before each deploy, and `./buddy db:backup` takes a dump by hand. Without `DB_BACKUP_DESTINATION` the dumps stay on the database's own machine and are lost with it.
 
 `./buddy db:restore-test` restores the newest dump into a scratch database and compares the row counts. CI does the same on Postgres for every push.
+
+## Search pool
+
+The engine behind `https://pool.searchhq.org` runs on the production host as `searchhq-pool.service`, and the app's own deploys never restart it. Install or update it with:
+
+```bash
+bun run scripts/pool/deploy.ts
+```
+
+That installs the zig-search commit named by `ZIG_SEARCH_REF` in `.github/workflows/ci.yml`, so production runs what the tests ran against. GitHub's Engine workflow builds it. Add `--rotate-key` to replace the root key; the app picks up the new one by itself.
+
+The data lives on a filesystem of its own, in `/data/searchhq/pool.img`, so the pool cannot fill the disk it shares. Monitoring warns at 70% and again at 85%. To grow it to 2 GB, on the host:
+
+```bash
+sudo truncate -s 2G /data/searchhq/pool.img
+dev=$(findmnt -no SOURCE /data/searchhq/pool)
+sudo losetup -c "$dev" && sudo resize2fs "$dev"
+```
+
+`searchhq-pool-backup.timer` copies the data every night, opens the copy with an engine to check it, and keeps the newest three in `/data/searchhq/backups`. They are on the same machine and are lost with it. To put one back, on the host:
+
+```bash
+sudo systemctl stop searchhq-pool
+sudo mv /data/searchhq/pool/data /data/searchhq/pool/data.before
+sudo tar -C /data/searchhq/pool -xzf /data/searchhq/backups/pool-<time>.tar.gz
+sudo systemctl start searchhq-pool
+```
+
+Delete `data.before` once searches answer. Both copies must fit, so grow the filesystem first if it is more than half full.
+
+## Alerts
+
+Outages, a filling pool, an old backup and failed jobs are mailed to `SEARCHHQ_OPS_EMAIL` and, if `ALERTS_DISCORD_WEBHOOK_URL` is set, posted to Discord.
