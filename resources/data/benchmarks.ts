@@ -1,8 +1,209 @@
 /**
- * Measured, reproducible benchmark data from `zig-search/bench/head-to-head.ts`
- * and `zig-search/bench/main.zig` (vector ANN). Every number below comes from
- * an actual recorded run with its exact hardware, dataset size and command.
+ * Recorded runs of the harnesses in `zig-search/bench/`. Every number on
+ * /benchmarks comes from here, with its hardware, dataset size and command.
  */
+
+export interface EngineRun {
+  engine: string
+  version: string
+  importDocsPerSec: number
+  rssAfterImportMb: number
+  diskMb: number
+  /** 200 different searches, one after another. */
+  mixed: { p50Ms: number, p95Ms: number }
+  /** The same searches from 8 clients at once. */
+  concurrentQps: number
+  /** One document changed, until the engine reports it done. */
+  liveUpsert: { p50Ms: number, p95Ms: number }
+  queries: ReadonlyArray<{ label: string, p50Ms: number, p95Ms: number }>
+}
+
+/**
+ * zig-search on each of its three APIs, Typesense and Meilisearch, one at a
+ * time on one laptop with the same documents. Release builds, no result cache.
+ * These are the tables in the README of zig-search at `harnessCommit`, which
+ * rounds its numbers.
+ */
+export const engineComparison = {
+  recordedOn: '2026-12-17',
+  machine: { cpuModel: 'Apple M3 Pro', memoryGb: 18 },
+  documents: 100_000,
+  mixedQueries: 200,
+  clients: 8,
+  threads: 4,
+  harnessCommit: '53bd2ed',
+  reportUrl: 'https://github.com/zig-utils/zig-search/blob/53bd2ed/README.md#benchmarks-zig-search-vs-typesense--meilisearch',
+  command: 'bun run bench/head-to-head.ts --docs 100000 --iters 40 --threads 4 --engines zig-search,zig-search-typesense,zig-search-meilisearch,typesense,meilisearch --markdown',
+  zigSearch: {
+    engine: 'zig-search',
+    version: '0.1.1',
+    importDocsPerSec: 154_097,
+    rssAfterImportMb: 40.9,
+    diskMb: 32.1,
+    mixed: { p50Ms: 0.12, p95Ms: 0.85 },
+    concurrentQps: 17_132,
+    liveUpsert: { p50Ms: 3, p95Ms: 18.1 },
+    queries: [
+      { label: 'Exact phrase ("hopeman close")', p50Ms: 0.13, p95Ms: 0.19 },
+      { label: 'Prefix ("hopeman")', p50Ms: 0.12, p95Ms: 0.13 },
+      { label: 'One-letter prefix ("r")', p50Ms: 0.11, p95Ms: 0.13 },
+      { label: 'Two-letter prefix ("ru")', p50Ms: 0.1, p95Ms: 0.12 },
+      { label: 'Rare word + trailing letter ("hopeman c")', p50Ms: 0.08, p95Ms: 0.1 },
+      { label: 'Common word + trailing letter ("rue d")', p50Ms: 0.25, p95Ms: 0.32 },
+      { label: 'Common word (~12.5% of corpus: "rue")', p50Ms: 0.09, p95Ms: 0.1 },
+      { label: 'Two common words ("rue street")', p50Ms: 0.33, p95Ms: 0.4 },
+      { label: '1-typo multi-word ("hopman clse")', p50Ms: 0.09, p95Ms: 0.1 },
+      { label: '2-typo long word ("friedrychstrasze")', p50Ms: 0.1, p95Ms: 0.14 },
+      { label: 'Equality filter ("rue", country = FR)', p50Ms: 0.08, p95Ms: 0.1 },
+      { label: 'Numeric range ("rue", importance 500..800)', p50Ms: 0.08, p95Ms: 0.1 },
+      { label: 'Negation filter ("rue", country != FR)', p50Ms: 0.07, p95Ms: 0.07 },
+      { label: 'Sorted ("rue", importance desc)', p50Ms: 0.1, p95Ms: 0.15 },
+      { label: 'Facet low-card ("rue", country: 5 vals)', p50Ms: 0.08, p95Ms: 0.09 },
+      { label: 'Facet high-card ("hopeman", city: ~36k vals)', p50Ms: 0.04, p95Ms: 0.07 },
+      { label: 'Geo radius (15 km around Paris)', p50Ms: 0.07, p95Ms: 0.08 },
+      { label: 'Geo distance sort (nearest to Copenhagen)', p50Ms: 0.11, p95Ms: 0.13 },
+      { label: 'Deep pagination ("rue", offset=200)', p50Ms: 0.08, p95Ms: 0.09 },
+    ],
+  },
+  zigSearchTypesense: {
+    engine: 'zig-search',
+    version: '0.1.1',
+    importDocsPerSec: 132_535,
+    rssAfterImportMb: 27.6,
+    diskMb: 18.4,
+    mixed: { p50Ms: 0.11, p95Ms: 0.53 },
+    concurrentQps: 25_228,
+    liveUpsert: { p50Ms: 3, p95Ms: 8.1 },
+    queries: [
+      { label: 'Exact phrase ("hopeman close")', p50Ms: 0.1, p95Ms: 0.15 },
+      { label: 'Prefix ("hopeman")', p50Ms: 0.1, p95Ms: 0.13 },
+      { label: 'One-letter prefix ("r")', p50Ms: 0.11, p95Ms: 0.15 },
+      { label: 'Two-letter prefix ("ru")', p50Ms: 0.1, p95Ms: 0.14 },
+      { label: 'Rare word + trailing letter ("hopeman c")', p50Ms: 0.08, p95Ms: 0.09 },
+      { label: 'Common word + trailing letter ("rue d")', p50Ms: 0.16, p95Ms: 0.23 },
+      { label: 'Common word (~12.5% of corpus: "rue")', p50Ms: 0.06, p95Ms: 0.07 },
+      { label: 'Two common words ("rue street")', p50Ms: 0.26, p95Ms: 0.34 },
+      { label: '1-typo multi-word ("hopman clse")', p50Ms: 0.05, p95Ms: 0.06 },
+      { label: '2-typo long word ("friedrychstrasze")', p50Ms: 0.06, p95Ms: 0.09 },
+      { label: 'Equality filter ("rue", country = FR)', p50Ms: 0.07, p95Ms: 0.08 },
+      { label: 'Numeric range ("rue", importance 500..800)', p50Ms: 0.07, p95Ms: 0.08 },
+      { label: 'Negation filter ("rue", country != FR)', p50Ms: 0.07, p95Ms: 0.11 },
+      { label: 'Sorted ("rue", importance desc)', p50Ms: 0.1, p95Ms: 0.1 },
+      { label: 'Facet low-card ("rue", country: 5 vals)', p50Ms: 0.08, p95Ms: 0.1 },
+      { label: 'Facet high-card ("hopeman", city: ~36k vals)', p50Ms: 0.04, p95Ms: 0.06 },
+      { label: 'Geo radius (15 km around Paris)', p50Ms: 0.06, p95Ms: 0.06 },
+      { label: 'Geo distance sort (nearest to Copenhagen)', p50Ms: 0.1, p95Ms: 0.13 },
+      { label: 'Deep pagination ("rue", offset=200)', p50Ms: 0.07, p95Ms: 0.07 },
+    ],
+  },
+  zigSearchMeilisearch: {
+    engine: 'zig-search',
+    version: '0.1.1',
+    importDocsPerSec: 133_751,
+    rssAfterImportMb: 28,
+    diskMb: 18,
+    mixed: { p50Ms: 0.1, p95Ms: 0.55 },
+    concurrentQps: 23_918,
+    liveUpsert: { p50Ms: 2.9, p95Ms: 4.5 },
+    queries: [
+      { label: 'Exact phrase ("hopeman close")', p50Ms: 0.12, p95Ms: 0.14 },
+      { label: 'Prefix ("hopeman")', p50Ms: 0.1, p95Ms: 0.11 },
+      { label: 'One-letter prefix ("r")', p50Ms: 0.09, p95Ms: 0.12 },
+      { label: 'Two-letter prefix ("ru")', p50Ms: 0.08, p95Ms: 0.09 },
+      { label: 'Rare word + trailing letter ("hopeman c")', p50Ms: 0.07, p95Ms: 0.08 },
+      { label: 'Common word + trailing letter ("rue d")', p50Ms: 0.16, p95Ms: 0.2 },
+      { label: 'Common word (~12.5% of corpus: "rue")', p50Ms: 0.05, p95Ms: 0.07 },
+      { label: 'Two common words ("rue street")', p50Ms: 0.25, p95Ms: 0.3 },
+      { label: '1-typo multi-word ("hopman clse")', p50Ms: 0.05, p95Ms: 0.07 },
+      { label: '2-typo long word ("friedrychstrasze")', p50Ms: 0.05, p95Ms: 0.07 },
+      { label: 'Equality filter ("rue", country = FR)', p50Ms: 0.07, p95Ms: 0.07 },
+      { label: 'Numeric range ("rue", importance 500..800)', p50Ms: 0.07, p95Ms: 0.08 },
+      { label: 'Negation filter ("rue", country != FR)', p50Ms: 0.06, p95Ms: 0.07 },
+      { label: 'Sorted ("rue", importance desc)', p50Ms: 0.16, p95Ms: 0.18 },
+      { label: 'Facet low-card ("rue", country: 5 vals)', p50Ms: 0.07, p95Ms: 0.09 },
+      { label: 'Facet high-card ("hopeman", city: ~36k vals)', p50Ms: 0.05, p95Ms: 0.05 },
+      { label: 'Geo radius (15 km around Paris)', p50Ms: 0.05, p95Ms: 0.06 },
+      { label: 'Geo distance sort (nearest to Copenhagen)', p50Ms: 0.1, p95Ms: 0.16 },
+      { label: 'Deep pagination ("rue", offset=200)', p50Ms: 0.06, p95Ms: 0.06 },
+    ],
+  },
+  typesense: {
+    engine: 'Typesense',
+    version: '30.2',
+    importDocsPerSec: 25_839,
+    rssAfterImportMb: 142.9,
+    diskMb: 30.9,
+    mixed: { p50Ms: 1.8, p95Ms: 14.5 },
+    concurrentQps: 1007,
+    liveUpsert: { p50Ms: 0.3, p95Ms: 1.2 },
+    queries: [
+      { label: 'Exact phrase ("hopeman close")', p50Ms: 0.33, p95Ms: 0.4 },
+      { label: 'Prefix ("hopeman")', p50Ms: 0.38, p95Ms: 0.47 },
+      { label: 'One-letter prefix ("r")', p50Ms: 10.9, p95Ms: 12 },
+      { label: 'Two-letter prefix ("ru")', p50Ms: 7.1, p95Ms: 7.5 },
+      { label: 'Rare word + trailing letter ("hopeman c")', p50Ms: 1.6, p95Ms: 2.3 },
+      { label: 'Common word + trailing letter ("rue d")', p50Ms: 25.9, p95Ms: 26.9 },
+      { label: 'Common word (~12.5% of corpus: "rue")', p50Ms: 6.9, p95Ms: 7.2 },
+      { label: 'Two common words ("rue street")', p50Ms: 3.1, p95Ms: 3.4 },
+      { label: '1-typo multi-word ("hopman clse")', p50Ms: 0.31, p95Ms: 0.4 },
+      { label: '2-typo long word ("friedrychstrasze")', p50Ms: 0.32, p95Ms: 0.37 },
+      { label: 'Equality filter ("rue", country = FR)', p50Ms: 3.7, p95Ms: 4.1 },
+      { label: 'Numeric range ("rue", importance 500..800)', p50Ms: 14, p95Ms: 14.5 },
+      { label: 'Negation filter ("rue", country != FR)', p50Ms: 7.7, p95Ms: 8 },
+      { label: 'Sorted ("rue", importance desc)', p50Ms: 5.5, p95Ms: 6.1 },
+      { label: 'Facet low-card ("rue", country: 5 vals)', p50Ms: 7.1, p95Ms: 7.5 },
+      { label: 'Facet high-card ("hopeman", city: ~36k vals)', p50Ms: 0.41, p95Ms: 0.49 },
+      { label: 'Geo radius (15 km around Paris)', p50Ms: 0.35, p95Ms: 0.39 },
+      { label: 'Geo distance sort (nearest to Copenhagen)', p50Ms: 5.3, p95Ms: 6.4 },
+      { label: 'Deep pagination ("rue", offset=200)', p50Ms: 7, p95Ms: 7.4 },
+    ],
+  },
+  meilisearch: {
+    engine: 'Meilisearch',
+    version: '1.60.0',
+    importDocsPerSec: 27_218,
+    rssAfterImportMb: 236.6,
+    diskMb: 92.7,
+    mixed: { p50Ms: 0.9, p95Ms: 2.7 },
+    concurrentQps: 5209,
+    liveUpsert: { p50Ms: 2544.7, p95Ms: 3352.4 },
+    queries: [
+      { label: 'Exact phrase ("hopeman close")', p50Ms: 0.5, p95Ms: 0.72 },
+      { label: 'Prefix ("hopeman")', p50Ms: 0.41, p95Ms: 0.57 },
+      { label: 'One-letter prefix ("r")', p50Ms: 1.2, p95Ms: 1.5 },
+      { label: 'Two-letter prefix ("ru")', p50Ms: 0.6, p95Ms: 0.8 },
+      { label: 'Rare word + trailing letter ("hopeman c")', p50Ms: 0.42, p95Ms: 0.48 },
+      { label: 'Common word + trailing letter ("rue d")', p50Ms: 0.74, p95Ms: 0.91 },
+      { label: 'Common word (~12.5% of corpus: "rue")', p50Ms: 0.59, p95Ms: 0.69 },
+      { label: 'Two common words ("rue street")', p50Ms: 0.64, p95Ms: 0.79 },
+      { label: '1-typo multi-word ("hopman clse")', p50Ms: 0.4, p95Ms: 0.46 },
+      { label: '2-typo long word ("friedrychstrasze")', p50Ms: 0.43, p95Ms: 0.53 },
+      { label: 'Equality filter ("rue", country = FR)', p50Ms: 0.67, p95Ms: 0.76 },
+      { label: 'Numeric range ("rue", importance 500..800)', p50Ms: 0.95, p95Ms: 1.2 },
+      { label: 'Negation filter ("rue", country != FR)', p50Ms: 0.7, p95Ms: 0.83 },
+      { label: 'Sorted ("rue", importance desc)', p50Ms: 0.57, p95Ms: 0.63 },
+      { label: 'Facet low-card ("rue", country: 5 vals)', p50Ms: 0.67, p95Ms: 0.72 },
+      { label: 'Facet high-card ("hopeman", city: ~36k vals)', p50Ms: 0.47, p95Ms: 0.59 },
+      { label: 'Geo radius (15 km around Paris)', p50Ms: 1.8, p95Ms: 2.1 },
+      { label: 'Geo distance sort (nearest to Copenhagen)', p50Ms: 2.1, p95Ms: 2.3 },
+      { label: 'Deep pagination ("rue", offset=200)', p50Ms: 3, p95Ms: 3.4 },
+    ],
+  },
+} satisfies Record<'zigSearch' | 'zigSearchTypesense' | 'zigSearchMeilisearch' | 'typesense' | 'meilisearch', EngineRun> & Record<string, unknown>
+
+/** The vector index alone, called in the same process: `zig-search/bench/main.zig`. */
+export const vectorRun = {
+  generatedAt: '2026-12-17T21:50:41.873Z',
+  cpuModel: 'Apple M3 Pro',
+  command: 'zig build -j1 bench',
+  dataset: '10,000 vectors of 128 dimensions, stored as int8',
+  indexBytes: 2_946_498,
+  bytesPerVector: 281,
+  recallAt10: 0.9641,
+  p50Us: 23.63,
+  p99Us: 39.71,
+  qps: 40_760,
+} as const
 
 export interface QueryBenchmarkRow {
   id: string
@@ -61,7 +262,7 @@ export const benchmarkRun = {
  * real MapsHQ index release: every street of release 2026-12-13.2, indexed by
  * zig-search (native and Typesense-compatible API) and by Typesense 30.2, one
  * engine at a time on the same 4 vCPU AWS instance, uncached, durable writes.
- * The full report is `mapshq-benchmark-2026-12-13.2.json` beside this file.
+ * The full report is `public/benchmark-data/mapshq-2026-12-13.2.json`.
  */
 export const mapshqRun = {
   generatedAt: '2026-12-20T09:24:45.136Z',
