@@ -1,5 +1,6 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, setSystemTime } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setSystemTime } from 'bun:test'
 import { config } from '@stacksjs/config'
+import { resetRateLimiters } from '@stacksjs/router'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { calculateInvoicePreview, changeTeamPlan, closeClusterSegment, closeEndedPeriods, ensureTeamBilling, getTierSpec, openClusterSegment, recordSearchUsage, recordServedSearches, repriceClusterSegment, updateTeamSpendCap, usageLimit } from '../../app/Billing/billing'
@@ -68,6 +69,8 @@ describe('Billing and metering', () => {
   afterAll(() => {
     setSystemTime()
   })
+
+  beforeEach(resetRateLimiters)
 
   afterEach(() => {
     configurePoolRuntime(null)

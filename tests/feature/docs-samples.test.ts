@@ -80,6 +80,12 @@ describe.skipIf(!ENGINE_BIN)('documented requests on a real engine', () => {
       await project(docs)
       await root('PUT', '/v1/collections/streets_v2026_12', { fields: ['name'] }, docs)
     }
+    // The shops the docs search, once more for the tests below that do too.
+    await project('shops')
+    for (const request of docPages.flatMap(page => page.sections).flatMap(section => requestsIn(section.code ?? ''))) {
+      if (/^\/v1\/collections\/shops(?:\/documents)?$/.test(request.path))
+        await send('shops', request)
+    }
     // Snapshots are the root key's, which works in the default namespace.
     await root('PUT', '/v1/collections/streets', { fields: ['name'] })
     await root('POST', '/v1/collections/streets/documents', { id: '1', name: 'Hopeman Close' })
@@ -124,7 +130,7 @@ describe.skipIf(!ENGINE_BIN)('documented requests on a real engine', () => {
   const tableOf = (slug: string, heading: string) =>
     docPages.find(page => page.slug === slug)!.sections.find(section => section.heading === heading)!.table!.rows.map(row => row.map(cell => cell.replaceAll('`', '')))
 
-  const ask = (method: string, path: string, body?: unknown, key = 'docs-admin-key') => fetch(`${node.url}${path}`, {
+  const ask = (method: string, path: string, body?: unknown, key = 'shops-admin-key') => fetch(`${node.url}${path}`, {
     method,
     headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
@@ -172,7 +178,7 @@ describe.skipIf(!ENGINE_BIN)('documented requests on a real engine', () => {
     expect((await ask('GET', '/collections/shops/documents/search?q=*&per_page=251')).status).toBe(422)
     await answers('400 bad_request', await search({ filter: 'nothing = 1' }))
     await answers('401 unauthorized', await ask('GET', '/v1/collections', undefined, 'wrong'))
-    await answers('403 forbidden', await ask('GET', '/v1/collections', undefined, 'docs-search-key'))
+    await answers('403 forbidden', await ask('GET', '/v1/collections', undefined, 'shops-search-key'))
     await answers('404 not_found', await ask('GET', '/v1/collections/nothing'))
     await root('PUT', '/v1/namespaces/small', { max_documents: 1, searches_per_second: 1 })
     await root('POST', '/keys', { value: 'small-admin-key', actions: ['*'], collections: ['*'] }, 'small')
@@ -188,10 +194,11 @@ describe.skipIf(!ENGINE_BIN)('documented requests on a real engine', () => {
   it('says which values do not fit their column', async () => {
     const res = await ask('POST', '/v1/collections/shops/documents', '{"id":"9","name":"Kiosk","rating":"many"}')
     expect(await res.json()).toMatchObject({ put: 1, mistyped: { in: [{ id: '9', field: 'rating' }] } })
+    await ask('DELETE', '/v1/collections/shops/documents/9')
   })
 
   it('counts each search of a multi_search', async () => {
-    const searches = async () => (await (await fetch(`${node.url}/v1/namespaces/docs`, { headers: { Authorization: `Bearer ${node.adminKey}` } })).json()).usage.searches
+    const searches = async () => (await (await fetch(`${node.url}/v1/namespaces/shops`, { headers: { Authorization: `Bearer ${node.adminKey}` } })).json()).usage.searches
     const before = await searches()
     await ask('POST', '/multi_search', { searches: [{ collection: 'shops', q: 'coffee', query_by: 'name' }, { collection: 'shops', q: 'van', query_by: 'name' }] })
     expect(await searches()).toBe(before + 2)
