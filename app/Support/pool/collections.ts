@@ -38,6 +38,8 @@ export async function listCollections(project: PoolProject): Promise<CollectionI
   }))
 }
 
+const FIELD_NAME = /^[a-zA-Z_][\w.-]{0,63}$/
+
 export async function createCollection(
   project: PoolProject,
   input: CollectionSchemaInput,
@@ -47,16 +49,18 @@ export async function createCollection(
   const normalizedFields = (input.fields ?? []).map(f => String(f ?? '').trim()).filter(Boolean)
   if (!normalizedFields.length)
     throw new HttpError(422, 'A collection needs at least one searchable text field.')
+  if (!FIELD_NAME.test(input.id ?? 'id'))
+    throw new HttpError(422, `"${String(input.id)}" cannot be the id field. Use letters, digits, "_", "." or "-", starting with a letter or "_".`)
   const stem = validateStemLanguage(input.stem)
 
   for (const col of input.columns ?? []) {
-    if (!col || !/^[a-zA-Z_][\w.-]{0,63}$/.test(String(col.name ?? '')))
+    if (!col || !FIELD_NAME.test(String(col.name ?? '')))
       throw new HttpError(422, `Invalid column name "${String(col?.name ?? '')}".`)
     if (!VALID_COLUMN_TYPES.has(String(col.type ?? '')))
       throw new HttpError(422, `Invalid column type "${String(col.type ?? '')}". Supported: int, float, keyword, geo.`)
   }
   for (const vec of input.vectors ?? []) {
-    if (!vec || !/^[a-zA-Z_][\w.-]{0,63}$/.test(String(vec.name ?? '')))
+    if (!vec || !FIELD_NAME.test(String(vec.name ?? '')))
       throw new HttpError(422, `Invalid vector field name "${String(vec?.name ?? '')}".`)
     if (!Number.isInteger(vec.dims) || vec.dims < 1 || vec.dims > 4096)
       throw new HttpError(422, `Vector field "${vec.name}" dims must be an integer between 1 and 4096.`)
@@ -110,6 +114,9 @@ export async function deleteCollection(project: PoolProject, name: string): Prom
   return { dropped: getMemNamespace(namespace).collections.delete(name) }
 }
 
+/** The largest request the engine reads. */
+const MAX_BATCH_BYTES = 32 * 1024 * 1024
+
 export async function upsertDocuments(project: PoolProject, collection: string, documents: Array<Record<string, unknown>>): Promise<UpsertResult> {
   if (!documents.length)
     return { put: 0, failed: 0, refused: 0, errors: [] }
@@ -118,11 +125,14 @@ export async function upsertDocuments(project: PoolProject, collection: string, 
   const { namespace, key } = await projectEngineKey(project)
   if (!isLivePool())
     return memPutDocuments(namespace, collection, documents)
+  const body = `${documents.map(doc => JSON.stringify(doc)).join('\n')}\n`
+  if (Buffer.byteLength(body) > MAX_BATCH_BYTES)
+    throw new HttpError(413, 'These documents are larger than 32 MB together. Send them in smaller batches.')
   const stored = await engineFetch(`/v1/collections/${enginePathPart(collection, 'collection name')}/documents`, {
     method: 'POST',
     apiKey: key,
     headers: { 'Content-Type': 'application/x-ndjson' },
-    body: `${documents.map(doc => JSON.stringify(doc)).join('\n')}\n`,
+    body,
   })
   return {
     put: engineCount(stored.put),
@@ -187,6 +197,16 @@ export function checkSearch(query: SearchQueryInput): void {
     throw new HttpError(422, 'Vector and hybrid search use the native API.')
   if (query.api !== 'typesense' && query.fields?.length)
     throw new HttpError(422, 'The native API searches every text field. Choose the Typesense API to search some of them.')
+  for (const near of [query.vector, query.hybrid]) {
+    if (!near)
+      continue
+    if (typeof near.field !== 'string' || !near.field)
+      throw new HttpError(422, 'A vector search names the vector `field` to compare with.')
+    if (!Array.isArray(near.values) || !near.values.length || near.values.length > 4096 || !near.values.every(value => Number.isFinite(value)))
+      throw new HttpError(422, 'A vector search needs `values`: 1 to 4096 numbers.')
+    if (near.k !== undefined && (!Number.isInteger(near.k) || near.k < 1 || near.k > 1000))
+      throw new HttpError(422, '`k` must be a whole number from 1 to 1000.')
+  }
 }
 
 export async function searchCollection(project: PoolProject, collection: string, query: SearchQueryInput): Promise<SearchResponse> {
@@ -295,9 +315,14 @@ export async function listSynonyms(project: PoolProject, collection: string): Pr
   return isLivePool() ? await listRules(key, collection, 'synonym_sets') : [...memCollection(namespace, collection).synonyms.values()]
 }
 
+const MAX_RULE_ITEMS = 100
+const MAX_TERM_LENGTH = 200
+
 export async function upsertSynonym(project: PoolProject, collection: string, rule: SynonymRule): Promise<SynonymRule> {
   if (!rule.id || !rule.synonyms?.length)
     throw new HttpError(422, 'A synonym rule requires an id and at least one synonym term.')
+  if (rule.synonyms.length > MAX_RULE_ITEMS || [rule.root ?? '', ...rule.synonyms].some(word => word.length > MAX_TERM_LENGTH))
+    throw new HttpError(422, `A synonym rule holds at most ${MAX_RULE_ITEMS} terms of ${MAX_TERM_LENGTH} characters each.`)
   enginePathPart(rule.id, 'rule id')
   const { namespace, key } = await projectEngineKey(project)
   if (isLivePool())
@@ -324,6 +349,16 @@ export async function listCurations(project: PoolProject, collection: string): P
 export async function upsertCuration(project: PoolProject, collection: string, rule: CurationRule): Promise<CurationRule> {
   if (!rule.id || !rule.rule?.query)
     throw new HttpError(422, 'A curation rule requires an id and a rule query.')
+  if (rule.rule.query.length > MAX_TERM_LENGTH)
+    throw new HttpError(422, `The query of a curation rule has at most ${MAX_TERM_LENGTH} characters.`)
+  for (const list of [rule.includes ?? [], rule.excludes ?? []]) {
+    if (list.length > MAX_RULE_ITEMS)
+      throw new HttpError(422, `A curation rule pins or hides at most ${MAX_RULE_ITEMS} documents each.`)
+    if (!list.every(item => item && typeof item === 'object' && typeof item.id === 'string' && item.id))
+      throw new HttpError(422, 'Each document a curation rule pins or hides needs its `id`, as text.')
+  }
+  if (!(rule.includes ?? []).every(item => Number.isInteger(item.position) && item.position >= 1))
+    throw new HttpError(422, 'Each pinned document needs a `position`, from 1.')
   enginePathPart(rule.id, 'rule id')
   const { namespace, key } = await projectEngineKey(project)
   if (isLivePool())
