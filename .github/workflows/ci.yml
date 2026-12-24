@@ -187,7 +187,7 @@ jobs:
         run: bun buddy migrate && bun buddy migrate:verify
 
       - name: Billing, projects and accounts on Postgres
-        run: bun test tests/feature/billing-metering.test.ts tests/feature/clusters-and-billing.test.ts tests/feature/pool-namespaces.test.ts tests/feature/hq-connect.test.ts
+        run: bun test tests/feature/billing-metering.test.ts tests/feature/clusters-and-billing.test.ts tests/feature/pool-namespaces.test.ts tests/feature/hq-connect.test.ts tests/feature/erase.test.ts tests/feature/engine-keys.test.ts tests/feature/audit-webhooks.test.ts
 
       # The rows those tests left are the data: a dump nobody has restored is
       # not known to be a backup.
