@@ -83,6 +83,10 @@ export async function addTeamWebhook(teamId: number, url: string) {
     throw new HttpError(422, `A team can have ${MOST_ENDPOINTS} webhooks. Delete one first.`)
   if (known.some(endpoint => endpoint.url === url))
     throw new HttpError(409, 'The team already sends to this address.')
+  // The first address starts from now, not from the start of the log: marked before the address
+  // exists, because the job that sends entries may run in between.
+  if (known.length === 0)
+    await db.updateTable('teams').set({ audit_sent_id: await latestEntry(teamId) } as never).where('id', '=', teamId).execute()
   let created: Awaited<ReturnType<typeof createWebhookEndpoint>>
   try {
     created = await createWebhookEndpoint(ownerOf(teamId), { url, events: [EVENT] })
@@ -92,9 +96,11 @@ export async function addTeamWebhook(teamId: number, url: string) {
       throw new HttpError(422, error.message)
     throw error
   }
-  // The first address starts from now, not from the start of the log.
-  if (known.length === 0)
-    await db.updateTable('teams').set({ audit_sent_id: await latestEntry(teamId) } as never).where('id', '=', teamId).execute()
+  // Checked again: requests made at once all saw room for one more.
+  if ((await webhookEndpoints(ownerOf(teamId))).length > MOST_ENDPOINTS) {
+    await deleteWebhookEndpoint(created.endpoint.id)
+    throw new HttpError(422, `A team can have ${MOST_ENDPOINTS} webhooks. Delete one first.`)
+  }
   await audited(teamId, 'added', 'Added a webhook for audit entries', created.endpoint)
   return { ...await showEndpoint(created.endpoint), secret: created.secret }
 }
