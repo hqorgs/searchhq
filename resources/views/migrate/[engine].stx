@@ -43,10 +43,12 @@ curl -fsS -H "Authorization: Bearer $MEILI_API_KEY" \\
 
 # 2. Apply settings & load documents into SearchHQ
 curl -fsS -X PATCH -H "Authorization: Bearer $SEARCHHQ_ADMIN_KEY" \\
-  -H "Content-Type: application/json" --data @"${idx}-settings.json" \\
+  -H "Content-Type: application/json" --data-binary @"${idx}-settings.json" \\
   "${dst}/indexes/${idx}/settings"
-curl -fsS -X POST -H "Authorization: Bearer $SEARCHHQ_ADMIN_KEY" \\
-  -H "Content-Type: application/json" --data @"${idx}-docs.json" \\
+# Meilisearch wraps the documents in "results"; the import takes the list itself
+jq '.results' "${idx}-docs.json" | curl -fsS -X POST \\
+  -H "Authorization: Bearer $SEARCHHQ_ADMIN_KEY" \\
+  -H "Content-Type: application/json" --data-binary @- \\
   "${dst}/indexes/${idx}/documents"`
   }
   return `# 1. Export collection schema & JSONL documents from Typesense
@@ -57,7 +59,7 @@ curl -fsS -H "X-TYPESENSE-API-KEY: $TYPESENSE_API_KEY" \\
 
 # 2. Create collection & stream JSONL import into SearchHQ
 curl -fsS -X POST -H "X-TYPESENSE-API-KEY: $SEARCHHQ_ADMIN_KEY" \\
-  -H "Content-Type: application/json" --data @"${idx}-schema.json" \\
+  -H "Content-Type: application/json" --data-binary @"${idx}-schema.json" \\
   "${dst}/collections"
 curl -fsS -X POST -H "X-TYPESENSE-API-KEY: $SEARCHHQ_ADMIN_KEY" \\
   -H "Content-Type: text/plain" --data-binary @"${idx}.jsonl" \\
