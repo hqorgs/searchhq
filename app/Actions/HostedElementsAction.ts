@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { extname, resolve } from 'node:path'
 import process from 'node:process'
 import { Action } from '@stacksjs/actions/runtime'
+import { response } from '@stacksjs/router'
 
 const PUBLIC_ROOT = resolve(process.cwd(), 'public')
 const ELEMENTS_ROOT = resolve(PUBLIC_ROOT, 'elements')
@@ -71,13 +72,12 @@ export default new Action({
       })
     }
 
-    const url = new URL(request.url, 'https://searchhq.org')
+    const url = new URL(request.url, 'http://localhost')
     const resolved = resolveHostedElementFile(url.pathname)
     if (!resolved) {
-      return new Response(JSON.stringify({ error: 'Hosted element asset not found' }), {
+      return response.json({ error: 'Hosted element asset not found' }, {
         status: 404,
         headers: {
-          'Content-Type': 'application/json; charset=utf-8',
           'Access-Control-Allow-Origin': '*',
           'Cache-Control': 'no-store',
         },

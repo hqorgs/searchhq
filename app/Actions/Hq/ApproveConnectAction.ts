@@ -1,14 +1,13 @@
+import type { ResponseStatus } from '@stacksjs/bun-router'
 import { Action } from '@stacksjs/actions/runtime'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { HttpError } from '@stacksjs/error-handling'
+import { response } from '@stacksjs/router'
 import { hq } from '../../Hq/service'
 import { requireTeamId } from '../../Support/projects'
 
-function json(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-  })
+function json(data: unknown, status: ResponseStatus = 200) {
+  return response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
 }
 
 /**
@@ -46,7 +45,7 @@ export default new Action({
       // A refusal from provisioning (the project is full of keys, or the
       // member has no team) leaves the code pending, so it can be retried.
       if (error instanceof HttpError)
-        return json({ error: error.message }, error.status)
+        return json({ error: error.message }, error.status as ResponseStatus)
       throw error
     }
   },

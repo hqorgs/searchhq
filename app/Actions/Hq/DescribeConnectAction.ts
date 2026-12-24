@@ -1,11 +1,9 @@
 import { Action } from '@stacksjs/actions/runtime'
+import { response } from '@stacksjs/router'
 import { hq } from '../../Hq/service'
 
-function json(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-  })
+function json(data: unknown, status: 200 | 401 | 404 | 422 | 429 = 200) {
+  return response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
 }
 
 export default new Action({

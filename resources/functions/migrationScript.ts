@@ -1,3 +1,5 @@
+import { POOL_URL } from './searchCurl'
+
 export interface MigrationRequest {
   from: 'typesense' | 'meilisearch'
   source: string
@@ -16,7 +18,7 @@ const host = (url: string, fallback: string) => url.trim().replace(/\/+$/, '') |
 export function migrationScript({ from, source, target, name }: MigrationRequest): string {
   const values = {
     source: host(source, 'https://old-search.example.com'),
-    target: host(target, 'https://pool.searchhq.org'),
+    target: host(target, POOL_URL),
     name: name.trim() || 'products',
   }
   const quoted = (value: string) => `'${value.replaceAll('\'', '\'\\\'\'')}'`

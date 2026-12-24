@@ -4,6 +4,7 @@ import { mail, template } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { job } from '@stacksjs/queue'
 import { run } from './sql'
+import { siteUrl } from '../Support/siteUrl'
 
 /**
  * Queue the email that says a team has used `percent` of its limit, once a
@@ -42,7 +43,6 @@ export async function billingRecipients(teamId: number, billingEmail?: string | 
 export async function sendUsageNotice(to: string[], notice: { team: string, percent: number, message: string }): Promise<void> {
   const reached = notice.percent >= 100
   const subject = reached ? `${notice.team}: your search limit is reached` : `${notice.team}: ${notice.percent}% of your limit is used`
-  const base = String(config.app.url || 'https://searchhq.org').replace(/\/+$/, '')
   const { html, text } = await template('notification', {
     subject,
     variables: {
@@ -50,7 +50,7 @@ export async function sendUsageNotice(to: string[], notice: { team: string, perc
       level: reached ? 'error' : 'warning',
       headingParts: [{ text: subject }],
       paragraphs: [[{ text: notice.message }]],
-      actionUrl: `${/^https?:/.test(base) ? base : `https://${base}`}/dashboard/billing`,
+      actionUrl: siteUrl('/dashboard/billing'),
       actionLabel: 'Open Billing',
       footerNote: 'Sent to the people who manage billing for this team.',
     },

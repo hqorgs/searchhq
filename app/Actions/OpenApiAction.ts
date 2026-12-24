@@ -2,6 +2,8 @@ import type { OpenApiSpec } from '@stacksjs/api'
 import { Action } from '@stacksjs/actions/runtime'
 import { generateOpenApi } from '@stacksjs/api'
 import { engineOpenApiPaths } from '../../resources/data/engineApi'
+import { POOL_URL } from '../../resources/functions/searchCurl'
+import { siteUrl } from '../Support/siteUrl'
 
 /**
  * The routes of routes/api.ts that are nobody's API: the handshakes of our own
@@ -20,7 +22,7 @@ async function describe(): Promise<Record<string, unknown>> {
     // The list routes are registered as `/api/projects/`; clients call them without the slash.
     paths[path.replace(/\/$/, '')] = Object.fromEntries(Object.entries(item).map(([method, operation]) => [method, {
       ...operation,
-      servers: [{ url: 'https://searchhq.org' }],
+      servers: [{ url: siteUrl() }],
       security: PUBLIC.test(path) ? [] : [{ Session: [] }],
     }]))
   }
@@ -32,7 +34,7 @@ async function describe(): Promise<Record<string, unknown>> {
       description: 'The engine\'s endpoints take a project API key. The `/api` endpoints are the dashboard\'s own: they take a signed-in session, and a write needs its CSRF token.',
       license: { name: 'MIT', url: 'https://github.com/zig-utils/zig-search/blob/main/LICENSE' },
     },
-    servers: [{ url: 'https://pool.searchhq.org', description: 'The shared pool' }],
+    servers: [{ url: POOL_URL, description: 'The shared pool' }],
     components: {
       schemas: generated.components.schemas,
       securitySchemes: {

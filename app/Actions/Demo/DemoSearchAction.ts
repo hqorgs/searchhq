@@ -1,4 +1,5 @@
 import { Action } from '@stacksjs/actions/runtime'
+import { response } from '@stacksjs/router'
 import { DEMO_CATEGORIES, searchDemo } from '../../Support/demo'
 
 export default new Action({
@@ -14,7 +15,7 @@ export default new Action({
     const typos = Number.isFinite(asked) ? Math.max(0, Math.min(2, Math.trunc(asked))) : 1
 
     const { hits, found, facets, took_ms, engine } = await searchDemo({ q, category: DEMO_CATEGORIES.includes(category) ? category : '', stem, typos })
-    return new Response(JSON.stringify({
+    return response.json({
       data: {
         query: q,
         engine,
@@ -25,10 +26,8 @@ export default new Action({
         facets: { category: facets?.category ?? [] },
         hits: hits.map(({ id, ranking, document: { keywords, ...document } }) => ({ id, typos: ranking?.typos ?? 0, document })),
       },
-    }), {
-      status: 200,
+    }, {
       headers: {
-        'Content-Type': 'application/json; charset=utf-8',
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, OPTIONS',
         'Cross-Origin-Resource-Policy': 'cross-origin',

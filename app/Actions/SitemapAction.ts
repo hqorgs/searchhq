@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions/runtime'
-import { config } from '@stacksjs/config'
 import { dynamicPages, fixedPages } from '../../resources/data/publicPages'
+import { siteUrl } from '../Support/siteUrl'
 
 function escapeXml(value: string): string {
   return value
@@ -17,11 +17,8 @@ export default new Action({
   method: 'GET',
 
   handle() {
-    const rawUrl = String(config.app.url || 'https://searchhq.org').replace(/\/+$/, '')
-    const base = /^https?:\/\//.test(rawUrl) ? rawUrl : `https://${rawUrl}`
-
     const urls = [...fixedPages, ...dynamicPages]
-      .map(path => `  <url>\n    <loc>${escapeXml(`${base}${path}`)}</loc>\n  </url>`)
+      .map(path => `  <url>\n    <loc>${escapeXml(siteUrl(path))}</loc>\n  </url>`)
       .join('\n')
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`

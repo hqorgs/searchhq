@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database'
+import { response } from '@stacksjs/router'
 import type { PoolHealth } from '../Support/zigSearchPool'
 import { poolHealth } from '../Support/zigSearchPool'
 
@@ -88,10 +89,9 @@ export default new Action({
       },
     }
 
-    return new Response(JSON.stringify(payload, null, 2), {
+    return response.json(payload, {
       status: status === 'down' ? 503 : 200,
       headers: {
-        'Content-Type': 'application/json; charset=utf-8',
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
         'Cross-Origin-Resource-Policy': 'cross-origin',
