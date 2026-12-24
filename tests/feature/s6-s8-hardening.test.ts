@@ -8,7 +8,7 @@ import { runBackupRestoreDrill } from '../../app/Support/backupDrill'
 import { clearOpsAlerts, listRecentOpsAlerts, sendOpsAlert } from '../../app/Support/opsAlerts'
 import desktopConfig from '../../config/desktop'
 import mobileConfig from '../../config/mobile'
-import { benchmarkRun, mapshqRun } from '../../resources/data/benchmarks'
+import { engineComparison, mapshqRun } from '../../resources/data/benchmarks'
 import { docPages } from '../../resources/data/docs'
 import { ENGINE_BIN } from '../fixtures/engine'
 
@@ -19,12 +19,26 @@ async function renderView(view: string, params: Record<string, string> = {}) {
 }
 
 describe('S6 benchmarks, instant-search demo & docs', () => {
-  it('renders /benchmarks with reproducible command and verified numbers', async () => {
+  it('renders /benchmarks with zig-search, Typesense and Meilisearch, and the command to repeat it', async () => {
     const { status, html } = await renderView('benchmarks.stx')
     expect(status).toBe(200)
-    expect(html).toContain(benchmarkRun.command)
-    expect(html).toContain('One-letter last word')
-    expect(html).toContain('Vector ANN benchmark')
+    expect(html).toContain(engineComparison.command)
+    expect(html).toContain('data-comparison="vector"')
+    for (const id of ['mixed', 'throughput', 'import', 'memory', 'disk', 'write']) {
+      const card = html.split(`data-measure="${id}"`)[1]?.split('</figure>')[0] ?? ''
+      for (const name of ['zig-search', `Typesense ${engineComparison.typesense.version}`, `Meilisearch ${engineComparison.meilisearch.version}`])
+        expect(card, id).toContain(`>${name}</dt>`)
+    }
+  })
+
+  it('says when and on what the engines were compared, and shows every search of each', async () => {
+    const { html } = await renderView('benchmarks.stx')
+    expect(html).toContain('recorded on December 17, 2026')
+    expect(html).toContain(`href="${engineComparison.reportUrl}"`)
+    for (const run of [engineComparison.zigSearch, engineComparison.zigSearchTypesense, engineComparison.zigSearchMeilisearch, engineComparison.typesense, engineComparison.meilisearch]) {
+      expect(run.queries.map(query => query.label)).toEqual(engineComparison.zigSearch.queries.map(query => query.label))
+      expect(run.queries).toHaveLength(19)
+    }
   })
 
   it('renders the MapsHQ release run beside the gates it is measured against', async () => {
@@ -33,6 +47,8 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
     expect(html).toContain(`data-dataset="${mapshqRun.dataset.name}"`)
     expect(html).toContain(`${mapshqRun.dataset.documents.toLocaleString()} real streets`)
     expect(html).toContain('Typesense 30.2')
+    expect(html).toContain(`href="/benchmark-data/mapshq-${mapshqRun.release}.json"`)
+    expect(existsSync(resolve(`public/benchmark-data/mapshq-${mapshqRun.release}.json`))).toBe(true)
     expect(html).toContain(`zig-search measured (${mapshqRun.release})`)
     expect(html).toContain(`${mapshqRun.engines[0].importDocsPerSec.toLocaleString()} docs/s`)
     expect(mapshqRun.engines.map(e => e.engine)).toEqual(['zig-search', 'zig-search (Typesense API)', 'Typesense'])

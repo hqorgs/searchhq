@@ -1,66 +1,96 @@
 <script server>
-import { benchmarkRun, mapshqRun } from '~/resources/data/benchmarks'
+import { engineComparison, mapshqRun, vectorRun } from '~/resources/data/benchmarks'
+import { fileSize, milliseconds, twoDigits, wholeNumber } from '~/resources/functions/measurements'
 
 const pageTitle = 'Benchmarks'
-const pageDescription = 'Reproducible latency, memory, disk and ANN recall benchmarks for zig-search, with exact commands to run them yourself.'
+const pageDescription = 'zig-search, Typesense and Meilisearch measured on the same documents: search time, throughput, memory, disk and writes, with the commands to repeat it.'
 const canonicalPath = '/benchmarks'
 const navActive = '/benchmarks'
 
-const rssMb = (benchmarkRun.zigSearch.rssBytes / (1024 * 1024)).toFixed(1)
-const diskMb = (benchmarkRun.zigSearch.diskBytes / (1024 * 1024)).toFixed(2)
-const vecMb = (benchmarkRun.vectorAnn.indexBytes / (1024 * 1024)).toFixed(2)
-const recallPct = Number((benchmarkRun.vectorAnn.recallAt10 * 100).toFixed(2))
-const recallDashOffset = Number((251.2 * (1 - benchmarkRun.vectorAnn.recallAt10)).toFixed(1))
+const recallPct = Number((vectorRun.recallAt10 * 100).toFixed(1))
 
-const maxP99 = Math.max(...benchmarkRun.zigSearch.queries.map(q => q.p99Ms), 1)
-const maxQps = Math.max(...benchmarkRun.zigSearch.queries.map(q => q.qps), 1)
+const { zigSearch, zigSearchTypesense, zigSearchMeilisearch, typesense, meilisearch } = engineComparison
+const comparisonColumns = [
+  { name: 'zig-search', api: 'Native API', run: zigSearch },
+  { name: 'Typesense', api: typesense.version, run: typesense },
+  { name: 'Meilisearch', api: meilisearch.version, run: meilisearch },
+  { name: 'zig-search', api: 'Typesense API', run: zigSearchTypesense },
+  { name: 'zig-search', api: 'Meilisearch API', run: zigSearchMeilisearch },
+]
+const comparisonQueries = zigSearch.queries.map((query, index) => {
+  const cells = comparisonColumns.map(column => column.run.queries[index]!)
+  const lowest = Math.min(...cells.map(cell => cell.p50Ms))
+  return {
+    label: query.label,
+    cells: cells.map(cell => ({ p50: twoDigits(cell.p50Ms), p95: twoDigits(cell.p95Ms), lowest: twoDigits(cell.p50Ms) === twoDigits(lowest) })),
+  }
+})
 
-const chartRows = benchmarkRun.zigSearch.queries.map(row => ({
-  ...row,
-  p50Pct: Math.max(4, Math.min(100, Math.round((row.p50Ms / maxP99) * 100))),
-  p95Pct: Math.max(7, Math.min(100, Math.round((row.p95Ms / maxP99) * 100))),
-  p99Pct: Math.max(10, Math.min(100, Math.round((row.p99Ms / maxP99) * 100))),
-  qpsPct: Math.max(10, Math.min(100, Math.round((row.qps / maxQps) * 100))),
-}))
+const pageLinks = [
+  { label: 'Three engines', href: '#engines-title' },
+  { label: `${(mapshqRun.dataset.documents / 1e6).toFixed(1)} million streets`, href: '#mapshq-title' },
+  { label: 'Vector search', href: '#vector-title' },
+  { label: 'How it was measured', href: '#method-title' },
+]
+
+const vectorFigures = [
+  { label: 'Recall@10', value: `${recallPct}%`, about: 'of the ten nearest vectors found' },
+  { label: 'Typical search', value: `${vectorRun.p50Us} µs`, about: `${vectorRun.p99Us} µs p99` },
+  { label: 'Searches a second', value: wholeNumber(vectorRun.qps), about: 'one after another' },
+  { label: 'Index size', value: fileSize(vectorRun.indexBytes), about: `${vectorRun.bytesPerVector} bytes a vector` },
+]
+const reproduce = `zig build -Doptimize=fast\n${engineComparison.command}`
+const recordedOn = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(engineComparison.recordedOn))
+
+const method = [
+  { title: 'Same work for each engine', body: `Each engine ran alone with the same ${wholeNumber(engineComparison.documents)} generated streets, the same searchable, filterable and sortable fields, and ${engineComparison.threads} threads. The next one started only after it had stopped. The search within 15 km of Paris finds a single document in this data.` },
+  { title: 'Release builds, no result cache', body: 'zig-search ran with --cache-mb 0 and Typesense with its search cache off. Meilisearch has no result cache. zig-search flushed each write to the drive before answering.' },
+  { title: 'One laptop, one day', body: `This is a single run on the version of zig-search from ${recordedOn}. Expect different times on your machine, above all when other programs keep it busy. Compare the engines with each other, not with another computer.` },
+  { title: 'Where the engines differ', body: 'zig-search and Typesense count every match. Meilisearch estimates the count and stops at 1,000 by default, which is less work for it. Its write time runs until the task reports success, and nearly all of it goes to the index of locations, which this data has and yours may not.' },
+]
 
 // MapsHQ release run: every street of a real index release, zig-search vs Typesense on one 4 vCPU box.
-const gb = (bytes: number) => `${(bytes / (1024 ** 3)).toFixed(2)} GB`
-const ms = (value: number) => `${value < 10 ? value.toFixed(2) : value < 100 ? value.toFixed(1) : Math.round(value).toLocaleString()} ms`
 const engineName = (e: { engine: string, version: string }) => e.engine === 'Typesense' ? `Typesense ${e.version}` : e.engine
 const mapshqEngines = mapshqRun.engines.map(e => engineName(e))
 const zigRun = mapshqRun.engines[0]
 const typesenseRun = mapshqRun.engines.find(e => e.engine === 'Typesense')!
 const queryOf = (e: typeof mapshqRun.engines[number], id: string) => e.queries.find(q => q.id === id)!
+// The numbers the page opens with. Each says what it was measured on.
+const measuredOn = `${(mapshqRun.dataset.documents / 1e6).toFixed(1)}M streets · ${mapshqRun.machine.cpuCount} vCPU, ${Math.round(mapshqRun.machine.memoryGb)} GB`
+const headline = [
+  { label: 'Bulk import', value: wholeNumber(zigRun.importDocsPerSec), unit: 'documents a second' },
+  { label: 'Peak memory', value: fileSize(zigRun.peakRssBytes), unit: 'import and searches' },
+  { label: 'Index on disk', value: fileSize(zigRun.diskBytes), unit: 'every street' },
+  { label: 'Mixed searches', value: milliseconds(zigRun.mixed.p95Ms), unit: `p95 · ${milliseconds(zigRun.mixed.p50Ms)} p50` },
+]
+const reportUrl = `/benchmark-data/mapshq-${mapshqRun.release}.json`
 const mapshqFootprint = [
-  { metric: 'Bulk import (all streets)', values: mapshqRun.engines.map(e => `${Math.round(e.importTimeMs / 1000)} s · ${e.importDocsPerSec.toLocaleString()} docs/s`) },
-  { metric: 'Peak RSS (import + queries)', values: mapshqRun.engines.map(e => gb(e.peakRssBytes)) },
-  { metric: 'RSS after queries', values: mapshqRun.engines.map(e => gb(e.rssAfterQueriesBytes)) },
-  { metric: 'Index on disk', values: mapshqRun.engines.map(e => gb(e.diskBytes)) },
-  { metric: `Mixed workload (${mapshqRun.config.mixedQueries} queries, p50 / p95)`, values: mapshqRun.engines.map(e => `${ms(e.mixed.p50Ms)} / ${ms(e.mixed.p95Ms)}`) },
-  { metric: `Concurrent (${zigRun.concurrent.clients} clients, q/s · p95)`, values: mapshqRun.engines.map(e => `${e.concurrent.qps.toLocaleString()} q/s · ${ms(e.concurrent.p95Ms)}`) },
-  { metric: 'Live 1-doc upsert (p50)', values: mapshqRun.engines.map(e => ms(e.liveUpsert.p50Ms)) },
+  { metric: 'Bulk import (all streets)', values: mapshqRun.engines.map(e => `${Math.round(e.importTimeMs / 1000)} s · ${wholeNumber(e.importDocsPerSec)} docs/s`) },
+  { metric: 'Peak RSS (import + queries)', values: mapshqRun.engines.map(e => fileSize(e.peakRssBytes)) },
+  { metric: 'RSS after queries', values: mapshqRun.engines.map(e => fileSize(e.rssAfterQueriesBytes)) },
+  { metric: 'Index on disk', values: mapshqRun.engines.map(e => fileSize(e.diskBytes)) },
+  { metric: `Mixed workload (${mapshqRun.config.mixedQueries} queries, p50 / p95)`, values: mapshqRun.engines.map(e => `${milliseconds(e.mixed.p50Ms)} / ${milliseconds(e.mixed.p95Ms)}`) },
+  { metric: `Concurrent (${zigRun.concurrent.clients} clients, q/s · p95)`, values: mapshqRun.engines.map(e => `${wholeNumber(e.concurrent.qps)} q/s · ${milliseconds(e.concurrent.p95Ms)}`) },
+  { metric: 'Live 1-doc upsert (p50)', values: mapshqRun.engines.map(e => milliseconds(e.liveUpsert.p50Ms)) },
 ]
 const mapshqQueries = zigRun.queries.map(q => ({
   label: q.label,
   values: mapshqRun.engines.map((e) => {
     const row = queryOf(e, q.id)
-    return `${ms(row.p50Ms)} / ${ms(row.p95Ms)}`
+    return `${milliseconds(row.p50Ms)} / ${milliseconds(row.p95Ms)}`
   }),
 }))
 
+const gateWord = { met: 'Met', partial: 'Partly met', missed: 'Missed', open: 'Open' } as const
 const gateTone = { met: 'text-success', partial: 'text-warning', missed: 'text-danger', open: 'text-fg-muted' } as const
 const productionGates = [
-  { metric: 'Steady resident RAM (15.2M streets)', baseline: '3.5 GB heap', target: '<= 1 GB RSS (page cache)', measured: `${gb(zigRun.rssAfterQueriesBytes)} RSS`, status: zigRun.rssAfterQueriesBytes <= 1024 ** 3 ? 'met' : 'missed' },
-  { metric: 'Bulk import memory & speed', baseline: '> 2x steady · 28-42k docs/s', target: '<= 1 GB · >= 100k docs/s', measured: `${gb(zigRun.peakRssBytes)} peak · ${zigRun.importDocsPerSec.toLocaleString()} docs/s`, status: zigRun.importDocsPerSec >= 100_000 ? (zigRun.peakRssBytes <= 1024 ** 3 ? 'met' : 'partial') : 'missed' },
-  { metric: 'One-letter last-word prefix ("hopeman c")', baseline: '300-1,300 ms', target: '< 10 ms (precomputed top-K)', measured: `${ms(queryOf(zigRun, 'one_letter_last').p95Ms)} p95 (Typesense ${ms(queryOf(typesenseRun, 'one_letter_last').p95Ms)})`, status: queryOf(zigRun, 'one_letter_last').p95Ms < 10 ? 'met' : 'missed' },
-  { metric: 'High-frequency word ("rue", 917k hits)', baseline: '400 ms uncached', target: '< 10 ms (block-max WAND)', measured: `${ms(queryOf(zigRun, 'common_word').p95Ms)} p95 (Typesense ${ms(queryOf(typesenseRun, 'common_word').p95Ms)})`, status: queryOf(zigRun, 'common_word').p95Ms < 10 ? 'met' : 'missed' },
-  { metric: 'Load mix on 4 vCPU box', baseline: 'p95 111-173 ms · 80-140 q/s', target: 'p95 < 20 ms · >= 1,000 q/s', measured: `p95 ${ms(zigRun.concurrent.p95Ms)} · ${zigRun.concurrent.qps.toLocaleString()} q/s`, status: zigRun.concurrent.p95Ms < 20 && zigRun.concurrent.qps >= 1000 ? 'met' : 'missed' },
+  { metric: 'Steady resident RAM (15.2M streets)', baseline: '3.5 GB heap', target: '<= 1 GB RSS (page cache)', measured: `${fileSize(zigRun.rssAfterQueriesBytes)} RSS`, status: zigRun.rssAfterQueriesBytes <= 1024 ** 3 ? 'met' : 'missed' },
+  { metric: 'Bulk import memory & speed', baseline: '> 2x steady · 28-42k docs/s', target: '<= 1 GB · >= 100k docs/s', measured: `${fileSize(zigRun.peakRssBytes)} peak · ${wholeNumber(zigRun.importDocsPerSec)} docs/s`, status: zigRun.importDocsPerSec >= 100_000 ? (zigRun.peakRssBytes <= 1024 ** 3 ? 'met' : 'partial') : 'missed' },
+  { metric: 'One-letter last-word prefix ("hopeman c")', baseline: '300-1,300 ms', target: '< 10 ms (precomputed top-K)', measured: `${milliseconds(queryOf(zigRun, 'one_letter_last').p95Ms)} p95 (Typesense ${milliseconds(queryOf(typesenseRun, 'one_letter_last').p95Ms)})`, status: queryOf(zigRun, 'one_letter_last').p95Ms < 10 ? 'met' : 'missed' },
+  { metric: 'High-frequency word ("rue", 917k hits)', baseline: '400 ms uncached', target: '< 10 ms (block-max WAND)', measured: `${milliseconds(queryOf(zigRun, 'common_word').p95Ms)} p95 (Typesense ${milliseconds(queryOf(typesenseRun, 'common_word').p95Ms)})`, status: queryOf(zigRun, 'common_word').p95Ms < 10 ? 'met' : 'missed' },
+  { metric: 'Load mix on 4 vCPU box', baseline: 'p95 111-173 ms · 80-140 q/s', target: 'p95 < 20 ms · >= 1,000 q/s', measured: `p95 ${milliseconds(zigRun.concurrent.p95Ms)} · ${wholeNumber(zigRun.concurrent.qps)} q/s`, status: zigRun.concurrent.p95Ms < 20 && zigRun.concurrent.qps >= 1000 ? 'met' : 'missed' },
   { metric: 'Build new release beside live index', baseline: 'OOM (does not fit)', target: 'Zero dropped searches (atomic alias)', measured: 'Not measured in this run', status: 'open' },
-].map(gate => ({ ...gate, tone: gateTone[gate.status as keyof typeof gateTone] }))
-</script>
-
-<script client>
-const chartView = state<'latency' | 'throughput'>('latency')
+].map(gate => ({ ...gate, tone: gateTone[gate.status as keyof typeof gateTone], word: gateWord[gate.status as keyof typeof gateWord] }))
 </script>
 
 @extends('default')
@@ -69,209 +99,86 @@ const chartView = state<'latency' | 'throughput'>('latency')
   <div class="site-grid" aria-hidden="true"></div>
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
-    <div class="site-pill-live">
-      <span class="site-pulse-dot" aria-hidden="true"></span>
-      <span>Reproducible measurements · uncached (--cache-mb 0)</span>
-    </div>
-    <h1 id="bench-title" class="mt-5 font-bold text-4xl text-fg tracking-tight sm:text-5xl">Live benchmarks</h1>
-    <p class="mt-4 max-w-2xl text-fg-muted text-lg">
-      Every chart and figure below comes straight from a recorded run of the open-source harness in <code class="px-1.5 py-0.5 font-mono text-fg text-sm whitespace-nowrap bg-surface border border-line rounded-md">zig-search/bench/</code> with result caching disabled (<code class="px-1.5 py-0.5 font-mono text-fg text-sm whitespace-nowrap bg-surface border border-line rounded-md">--cache-mb 0</code>).
-    </p>
+    <h1 id="bench-title" class="font-bold text-4xl text-fg tracking-tight sm:text-5xl">Benchmarks</h1>
+    <p class="mt-4 max-w-2xl text-fg-muted text-lg">zig-search, Typesense and Meilisearch on the same documents and the same hardware. Every figure comes from a recorded run you can repeat.</p>
+    <nav aria-label="On this page" class="flex flex-wrap gap-2 mt-6">
+      @foreach(pageLinks as link)
+        <a href="{{ link.href }}" class="inline-flex items-center px-3.5 py-1.5 font-medium text-fg-muted text-sm hover:text-fg bg-panel border border-line rounded-pill hover:border-accent transition-colors">{{ link.label }}</a>
+      @endforeach
+    </nav>
 
     <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mt-8">
-      <div class="p-5 bg-panel border border-line rounded-panel shadow-sm">
-        <dt class="font-mono text-fg-muted text-xs uppercase">Resident RAM (RSS)</dt>
-        <dd class="mt-1.5 font-bold font-mono text-3xl text-fg tracking-tight">{{ rssMb }} MB</dd>
-        <p class="mt-1 text-fg-soft text-xs">OS page cache + runtime</p>
-      </div>
-      <div class="p-5 bg-panel border border-line rounded-panel shadow-sm">
-        <dt class="font-mono text-fg-muted text-xs uppercase">On-disk index</dt>
-        <dd class="mt-1.5 font-bold font-mono text-3xl text-fg tracking-tight">{{ diskMb }} MB</dd>
-        <p class="mt-1 text-fg-soft text-xs">Immutable .zseg files</p>
-      </div>
-      <div class="p-5 bg-panel border border-line rounded-panel shadow-sm">
-        <dt class="font-mono text-fg-muted text-xs uppercase">Bulk import</dt>
-        <dd class="mt-1.5 font-bold font-mono text-3xl text-accent tracking-tight">{{ benchmarkRun.zigSearch.importDocsPerSec.toLocaleString() }}</dd>
-        <p class="mt-1 text-fg-soft text-xs">docs / second</p>
-      </div>
-      <div class="p-5 bg-panel border border-line rounded-panel shadow-sm">
-        <dt class="font-mono text-fg-muted text-xs uppercase">Vector recall@10</dt>
-        <dd class="mt-1.5 font-bold font-mono text-3xl text-success tracking-tight">{{ recallPct }}%</dd>
-        <p class="mt-1 text-fg-soft text-xs">int8 HNSW · {{ benchmarkRun.vectorAnn.p50Us }} µs p50</p>
-      </div>
+      @foreach(headline as figure)
+        <div class="p-5 bg-panel border border-line rounded-panel shadow-sm">
+          <dt class="font-mono text-fg-muted text-xs uppercase">{{ figure.label }}</dt>
+          <dd class="mt-1.5 font-bold font-mono text-3xl text-fg tracking-tight">{{ figure.value }}</dd>
+          <dd class="mt-1 text-fg-soft text-xs">{{ figure.unit }}</dd>
+          <dd class="mt-0.5 text-fg-soft text-xs">{{ measuredOn }}</dd>
+        </div>
+      @endforeach
     </dl>
   </div>
 </section>
 
 <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
-  <!-- Visual Charts Grid (100% responsive HTML/CSS bars, zero SVG clipping) -->
-  <div class="grid gap-6 lg:grid-cols-12">
-    <figure class="overflow-hidden lg:col-span-7 bg-panel border border-line rounded-panel site-diagram">
-      <div class="flex flex-wrap gap-3 items-center justify-between px-6 py-4 bg-surface/80 border-b border-line">
-        <div>
-          <p class="font-medium font-mono text-accent text-xs uppercase">Uncached HTTP Benchmark</p>
-          <h2 class="mt-0.5 font-semibold text-base text-fg">
-            {{ chartView() === 'latency' ? 'p50 vs p95 vs p99 latency per query (ms)' : 'Single-client sequential throughput (q/s)' }}
-          </h2>
-        </div>
-        <div class="inline-flex gap-1 p-1 text-xs bg-panel border border-line rounded-control" role="tablist" aria-label="Benchmark chart metric">
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="chartView() === 'latency' ? 'true' : 'false'"
-            @click="chartView.set('latency')"
-            :class="chartView() === 'latency' ? 'px-2.5 py-1 font-medium bg-accent-solid text-accent-ink rounded-md' : 'px-2.5 py-1 text-fg-muted hover:text-fg rounded-md'"
-          >Latency (ms)</button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="chartView() === 'throughput' ? 'true' : 'false'"
-            @click="chartView.set('throughput')"
-            :class="chartView() === 'throughput' ? 'px-2.5 py-1 font-medium bg-accent-solid text-accent-ink rounded-md' : 'px-2.5 py-1 text-fg-muted hover:text-fg rounded-md'"
-          >Throughput (q/s)</button>
-        </div>
-      </div>
+  <!-- Three engines, one laptop -->
+  <section class="mb-14" aria-labelledby="engines-title" data-comparison="engines">
+    <h2 id="engines-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl scroll-mt-24">zig-search, Typesense and Meilisearch</h2>
+    <p class="mt-3 max-w-3xl text-fg-muted">
+      {{ wholeNumber(engineComparison.documents) }} streets on an {{ engineComparison.machine.cpuModel }} with {{ engineComparison.machine.memoryGb }} GB of memory, recorded on {{ recordedOn }}.
+    </p>
 
-      <!-- Latency view -->
-      <div :if="chartView() === 'latency'" class="p-6">
-        <div class="flex flex-wrap gap-4 items-center justify-between mb-5 font-mono text-[11px] text-fg-muted">
-          <div class="flex gap-3">
-            <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-accent-solid rounded-sm"></span>p50</span>
-            <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-chart-p95 rounded-sm"></span>p95</span>
-            <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-chart-p99 rounded-sm"></span>p99</span>
-          </div>
-          <span>Lower is better</span>
-        </div>
+    <div class="mt-6"><EngineMeasures /></div>
 
-        <ul class="space-y-4">
-          @foreach(chartRows as bar)
-            <li>
-              <div class="flex gap-3 items-baseline justify-between mb-1.5">
-                <span class="font-medium text-fg text-xs truncate sm:text-sm">{{ bar.label }}</span>
-                <span class="shrink-0 font-mono text-[11.5px] text-fg-muted">
-                  <strong class="text-fg">{{ bar.p50Ms }}</strong> / {{ bar.p95Ms }} / {{ bar.p99Ms }} ms
-                </span>
-              </div>
-              <div class="overflow-hidden relative h-5 w-full bg-surface border border-line rounded-md">
-                <div class="absolute inset-y-0 left-0 bg-chart-p99 rounded-md" style="width:{{ bar.p99Pct }}%"></div>
-                <div class="absolute inset-y-0 left-0 bg-chart-p95 rounded-md" style="width:{{ bar.p95Pct }}%"></div>
-                <div class="absolute inset-y-0 left-0 bg-accent-solid rounded-md" style="width:{{ bar.p50Pct }}%"></div>
-              </div>
-            </li>
-          @endforeach
-        </ul>
-      </div>
-
-      <!-- Throughput view -->
-      <div :if="chartView() === 'throughput'" class="p-6">
-        <div class="flex items-center justify-between mb-5 font-mono text-[11px] text-fg-muted">
-          <span class="inline-flex gap-1.5 items-center"><span class="size-2.5 bg-success rounded-sm"></span>Sequential HTTP q/s</span>
-          <span class="px-2 py-0.5 text-success-soft-ink bg-success-soft rounded-pill">Higher is better</span>
-        </div>
-
-        <ul class="space-y-4">
-          @foreach(chartRows as bar)
-            <li>
-              <div class="flex gap-3 items-baseline justify-between mb-1.5">
-                <span class="font-medium text-fg text-xs truncate sm:text-sm">{{ bar.label }}</span>
-                <span class="shrink-0 font-mono font-semibold text-success text-xs">{{ bar.qps.toLocaleString() }} q/s</span>
-              </div>
-              <div class="overflow-hidden h-5 w-full bg-surface border border-line rounded-md">
-                <div class="h-full bg-success/85 rounded-md" style="width:{{ bar.qpsPct }}%"></div>
-              </div>
-            </li>
-          @endforeach
-        </ul>
-      </div>
-    </figure>
-
-    <!-- Vector ANN Recall Gauge + Reproducible Harness -->
-    <div class="flex flex-col gap-6 lg:col-span-5">
-      <figure class="overflow-hidden bg-panel border border-line rounded-panel site-diagram">
-        <div class="px-6 py-4 bg-surface/80 border-b border-line">
-          <p class="font-medium font-mono text-accent text-xs uppercase">Vector ANN benchmark (int8 HNSW)</p>
-          <h2 class="mt-0.5 font-semibold text-base text-fg">Recall@10 &amp; memory-mapped footprint</h2>
-        </div>
-        <div class="flex gap-6 items-center p-6">
-          <svg class="shrink-0 size-28" viewBox="0 0 100 100" fill="none" role="img" aria-label="Vector ANN recall@10 gauge showing {{ recallPct }} percent">
-            <circle cx="50" cy="50" r="40" stroke="var(--shq-color-line)" stroke-width="8" />
-            <circle cx="50" cy="50" r="40" stroke="var(--shq-color-success)" stroke-width="8" stroke-linecap="round" stroke-dasharray="251.2" stroke-dashoffset="{{ recallDashOffset }}" transform="rotate(-90 50 50)" />
-            <text x="50" y="48" text-anchor="middle" fill="var(--shq-color-fg)" font-size="15" font-weight="700" font-family="var(--shq-font-mono)">{{ recallPct }}%</text>
-            <text x="50" y="63" text-anchor="middle" fill="var(--shq-color-fg-soft)" font-size="8.5" font-family="var(--shq-font-mono)">RECALL@10</text>
-          </svg>
-          <dl class="flex flex-col gap-2 min-w-0 text-xs">
-            <div><dt class="text-fg-soft">Dataset</dt><dd class="font-mono text-fg">{{ benchmarkRun.vectorAnn.dataset }}</dd></div>
-            <div><dt class="text-fg-soft">Mapped size</dt><dd class="font-mono text-fg">{{ vecMb }} MB ({{ benchmarkRun.vectorAnn.bytesPerVector }} B/vec)</dd></div>
-            <div><dt class="text-fg-soft">p50 / p99</dt><dd class="font-mono text-fg">{{ benchmarkRun.vectorAnn.p50Us }} µs / {{ benchmarkRun.vectorAnn.p99Us }} µs</dd></div>
-            <div><dt class="text-fg-soft">Throughput</dt><dd class="font-mono font-semibold text-success">{{ benchmarkRun.vectorAnn.qps.toLocaleString() }} q/s</dd></div>
-          </dl>
-        </div>
-      </figure>
-
-      <div class="p-6 bg-panel border border-line rounded-panel">
-        <p class="font-medium font-mono text-accent text-xs uppercase">Reproduce locally</p>
-        <div class="mt-3">
-          <CodeSample label="Benchmark harness" :code="benchmarkRun.command" />
-        </div>
-        <p class="mt-3 text-fg-muted text-xs">
-          Recorded {{ benchmarkRun.generatedAt }} · {{ benchmarkRun.machine.cpuModel }} ({{ benchmarkRun.machine.cpuCount }} cores, {{ benchmarkRun.machine.platform }}/{{ benchmarkRun.machine.arch }}) · {{ benchmarkRun.dataset.documents.toLocaleString() }} docs · {{ benchmarkRun.dataset.buildMode }}
-        </p>
-      </div>
-    </div>
-  </div>
-
-  <!-- Full-text & prefix table -->
-  <section class="mt-8 p-6 bg-panel border border-line rounded-panel">
-    <h2 class="font-semibold text-fg text-lg">Full-text &amp; prefix query latencies (uncached HTTP)</h2>
-    <div class="overflow-x-auto mt-4">
-      <table class="w-full text-sm">
-        <thead class="text-fg-muted text-left text-xs border-b border-line">
-          <tr>
-            <th class="pr-4 py-2.5 font-medium">Query</th>
-            <th class="px-3 py-2.5 font-medium text-right">Hits</th>
-            <th class="px-3 py-2.5 font-medium text-right">p50</th>
-            <th class="px-3 py-2.5 font-medium text-right">p95</th>
-            <th class="px-3 py-2.5 font-medium text-right">p99</th>
-            <th class="pl-3 py-2.5 font-medium text-right">Seq q/s</th>
-          </tr>
-        </thead>
-        <tbody class="divide-line divide-y">
-          @foreach(benchmarkRun.zigSearch.queries as row)
+    <div class="mt-6 p-6 bg-panel border border-line rounded-panel">
+      <h3 id="queries-title" class="font-semibold text-fg text-lg">Every kind of search</h3>
+      <p class="mt-1 max-w-3xl text-fg-muted text-sm">Milliseconds: the typical time (p50), then the time 95% of searches stay under (p95). The lowest p50 in each row is bold.</p>
+      <div class="overflow-x-auto mt-4" role="region" aria-labelledby="queries-title" tabindex="0">
+        <table class="w-full text-sm">
+          <thead class="text-fg-muted text-left text-xs border-b border-line">
             <tr>
-              <td class="pr-4 py-2.5 font-medium text-fg">{{ row.label }}</td>
-              <td class="px-3 py-2.5 font-mono text-fg-muted text-right">{{ row.found }}</td>
-              <td class="px-3 py-2.5 font-mono text-fg text-right">{{ row.p50Ms }} ms</td>
-              <td class="px-3 py-2.5 font-mono text-fg text-right">{{ row.p95Ms }} ms</td>
-              <td class="px-3 py-2.5 font-mono text-fg text-right">{{ row.p99Ms }} ms</td>
-              <td class="pl-3 py-2.5 font-mono font-semibold text-right text-success">{{ row.qps.toLocaleString() }}</td>
+              <th scope="col" class="pr-4 py-2.5 min-w-[14rem] font-medium">Search</th>
+              @foreach(comparisonColumns as column)
+                <th scope="col" class="px-3 py-2.5 font-medium text-right whitespace-nowrap"><span class="block text-fg">{{ column.name }}</span>{{ column.api }}</th>
+              @endforeach
             </tr>
-          @endforeach
-        </tbody>
-      </table>
+          </thead>
+          <tbody class="divide-line divide-y">
+            @foreach(comparisonQueries as row)
+              <tr>
+                <th scope="row" class="pr-4 py-2.5 font-medium text-fg text-left">{{ row.label }}</th>
+                @foreach(row.cells as cell)
+                  <td class="px-3 py-2.5 font-mono text-right text-xs whitespace-nowrap"><span class="{{ cell.lowest ? 'font-bold text-fg' : 'text-fg' }}">{{ cell.p50 }}</span> <span class="text-fg-muted">/ {{ cell.p95 }}</span></td>
+                @endforeach
+              </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
     </div>
   </section>
 
   <!-- MapsHQ real-release head-to-head -->
-  <section class="mt-8 p-6 bg-panel border border-line rounded-panel" aria-labelledby="mapshq-title" data-dataset="{{ mapshqRun.dataset.name }}">
-    <h2 id="mapshq-title" class="font-semibold text-fg text-lg">MapsHQ release {{ mapshqRun.release }}: {{ mapshqRun.dataset.documents.toLocaleString() }} real streets</h2>
+  <section class="p-6 bg-panel border border-line rounded-panel" aria-labelledby="mapshq-title" data-dataset="{{ mapshqRun.dataset.name }}">
+    <h2 id="mapshq-title" class="font-semibold text-fg text-lg scroll-mt-24">MapsHQ release {{ mapshqRun.release }}: {{ wholeNumber(mapshqRun.dataset.documents) }} real streets</h2>
     <p class="mt-1 max-w-3xl text-fg-muted text-sm">
-      Every street of a production MapsHQ index release (Europe and North America), indexed by each engine in turn on one {{ mapshqRun.machine.instanceType }} ({{ mapshqRun.machine.cpuCount }} vCPU, {{ mapshqRun.machine.memoryGb }} GB, {{ mapshqRun.machine.provider }}). Uncached, durable writes, {{ mapshqRun.config.threads }} server threads; the load client runs on the same box.
+      Every street of a production MapsHQ index release (Europe and North America), indexed by each engine in turn on one {{ mapshqRun.machine.instanceType }} ({{ mapshqRun.machine.cpuCount }} vCPU, {{ mapshqRun.machine.memoryGb }} GB, {{ mapshqRun.machine.provider }}). Uncached, durable writes, {{ mapshqRun.config.threads }} server threads; the load client runs on the same box. Meilisearch was not part of this run.
     </p>
 
     <div class="overflow-x-auto mt-5">
       <table class="w-full text-sm">
         <thead class="text-fg-muted text-left text-xs border-b border-line">
           <tr>
-            <th class="pr-4 py-2.5 font-medium">Footprint &amp; throughput</th>
+            <th scope="col" class="pr-4 py-2.5 font-medium">Footprint &amp; throughput</th>
             @foreach(mapshqEngines as name)
-              <th class="px-3 py-2.5 font-medium text-right">{{ name }}</th>
+              <th scope="col" class="px-3 py-2.5 font-medium text-right">{{ name }}</th>
             @endforeach
           </tr>
         </thead>
         <tbody class="divide-line divide-y">
           @foreach(mapshqFootprint as row)
             <tr>
-              <td class="pr-4 py-2.5 font-medium text-fg">{{ row.metric }}</td>
+              <th scope="row" class="pr-4 py-2.5 font-medium text-fg text-left">{{ row.metric }}</th>
               @foreach(row.values as value)
                 <td class="px-3 py-2.5 font-mono text-fg text-right text-xs whitespace-nowrap">{{ value }}</td>
               @endforeach
@@ -285,16 +192,16 @@ const chartView = state<'latency' | 'throughput'>('latency')
       <table class="w-full text-sm">
         <thead class="text-fg-muted text-left text-xs border-b border-line">
           <tr>
-            <th class="pr-4 py-2.5 font-medium">Query (p50 / p95)</th>
+            <th scope="col" class="pr-4 py-2.5 font-medium">Query (p50 / p95)</th>
             @foreach(mapshqEngines as name)
-              <th class="px-3 py-2.5 font-medium text-right">{{ name }}</th>
+              <th scope="col" class="px-3 py-2.5 font-medium text-right">{{ name }}</th>
             @endforeach
           </tr>
         </thead>
         <tbody class="divide-line divide-y">
           @foreach(mapshqQueries as row)
             <tr>
-              <td class="pr-4 py-2.5 font-medium text-fg">{{ row.label }}</td>
+              <th scope="row" class="pr-4 py-2.5 font-medium text-fg text-left">{{ row.label }}</th>
               @foreach(row.values as value)
                 <td class="px-3 py-2.5 font-mono text-fg text-right text-xs whitespace-nowrap">{{ value }}</td>
               @endforeach
@@ -307,7 +214,7 @@ const chartView = state<'latency' | 'throughput'>('latency')
     <div class="mt-5">
       <CodeSample label="MapsHQ release run" :code="mapshqRun.command" />
     </div>
-    <p class="mt-3 text-fg-muted text-xs">Recorded {{ mapshqRun.generatedAt }} · {{ mapshqRun.machine.cpuModel }} · full report in resources/data/mapshq-benchmark-{{ mapshqRun.release }}.json</p>
+    <p class="mt-3 text-fg-muted text-xs">Recorded {{ mapshqRun.generatedAt }} · {{ mapshqRun.machine.cpuModel }} · <a href="{{ reportUrl }}" class="font-medium text-link hover:text-link-hover">Full report (JSON)</a></p>
   </section>
 
   <!-- The targets the MapsHQ run is held to -->
@@ -323,24 +230,70 @@ const chartView = state<'latency' | 'throughput'>('latency')
       <table class="w-full text-sm">
         <thead class="text-fg-muted text-left text-xs border-b border-line">
           <tr>
-            <th class="pr-4 py-2.5 font-medium">Workload / Gate</th>
-            <th class="px-3 py-2.5 font-medium">Typesense 30.2 (measured)</th>
-            <th class="px-3 py-2.5 font-medium">zig-search gate</th>
-            <th class="pl-3 py-2.5 font-medium">zig-search measured ({{ mapshqRun.release }})</th>
+            <th scope="col" class="pr-4 py-2.5 font-medium">Workload / Gate</th>
+            <th scope="col" class="px-3 py-2.5 font-medium">Typesense 30.2 (measured)</th>
+            <th scope="col" class="px-3 py-2.5 font-medium">zig-search gate</th>
+            <th scope="col" class="pl-3 py-2.5 font-medium">zig-search measured ({{ mapshqRun.release }})</th>
           </tr>
         </thead>
         <tbody class="divide-line divide-y">
           @foreach(productionGates as gate)
             <tr>
-              <td class="pr-4 py-2.5 font-medium text-fg">{{ gate.metric }}</td>
+              <th scope="row" class="pr-4 py-2.5 font-medium text-fg text-left">{{ gate.metric }}</th>
               <td class="px-3 py-2.5 font-mono text-fg-muted text-xs">{{ gate.baseline }}</td>
               <td class="px-3 py-2.5 font-mono text-fg text-xs">{{ gate.target }}</td>
-              <td class="pl-3 py-2.5 font-mono font-semibold text-xs {{ gate.tone }}">{{ gate.measured }}</td>
+              <td class="pl-3 py-2.5 font-mono font-semibold text-xs {{ gate.tone }}">{{ gate.word }}: {{ gate.measured }}</td>
             </tr>
           @endforeach
         </tbody>
       </table>
     </div>
   </section>
+
+  <!-- Vector index -->
+  <section class="mt-14" aria-labelledby="vector-title" data-comparison="vector">
+    <h2 id="vector-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl scroll-mt-24">Vector search</h2>
+    <p class="mt-3 max-w-3xl text-fg-muted">
+      The zig-search vector index alone, called without a server in between: {{ vectorRun.dataset }}, on an {{ vectorRun.cpuModel }}. The other engines were not measured on this.
+    </p>
+    <dl class="grid gap-x-8 gap-y-6 grid-cols-2 lg:grid-cols-4 mt-6">
+      @foreach(vectorFigures as figure)
+        <div>
+          <dt class="text-fg-muted text-sm">{{ figure.label }}</dt>
+          <dd class="mt-1 font-mono font-semibold text-2xl text-fg tracking-tight">{{ figure.value }}</dd>
+          <dd class="mt-1 text-fg-soft text-xs">{{ figure.about }}</dd>
+        </div>
+      @endforeach
+    </dl>
+  </section>
+
+  <!-- Method and how to repeat it -->
+  <section class="grid gap-8 lg:grid-cols-12 mt-14" aria-labelledby="method-title">
+    <div class="lg:col-span-7">
+      <h2 id="method-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl scroll-mt-24">How it was measured</h2>
+      <dl class="flex flex-col gap-5 mt-6">
+        @foreach(method as item)
+          <div>
+            <dt class="font-semibold text-fg">{{ item.title }}</dt>
+            <dd class="mt-1 leading-relaxed text-fg-muted text-sm">{{ item.body }}</dd>
+          </div>
+        @endforeach
+      </dl>
+    </div>
+    <div class="lg:col-span-5 min-w-0">
+      <CodeSample label="In a zig-search checkout" :code="reproduce" />
+      <p class="mt-3 text-fg-muted text-sm">
+        You need <code class="font-mono text-fg">typesense-server</code> and <code class="font-mono text-fg">meilisearch</code> on your path. This was zig-search commit <a href="https://github.com/zig-utils/zig-search/commit/{{ engineComparison.harnessCommit }}" class="font-mono text-link hover:text-link-hover">{{ engineComparison.harnessCommit }}</a>.
+      </p>
+      <p class="mt-3 text-fg-muted text-sm">
+        <a href="{{ engineComparison.reportUrl }}" class="font-medium text-link hover:text-link-hover">Read the full recorded tables</a>, cold starts and program sizes included.
+      </p>
+      <p class="mt-3 text-fg-muted text-sm">
+        Read how the designs differ: <a href="/compare/typesense" class="font-medium text-link hover:text-link-hover">Typesense</a>, <a href="/compare/meilisearch" class="font-medium text-link hover:text-link-hover">Meilisearch</a>.
+      </p>
+    </div>
+  </section>
 </div>
+
+<CallToAction />
 @endsection
