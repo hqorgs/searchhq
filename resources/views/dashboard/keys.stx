@@ -483,7 +483,7 @@ load()
       <form :if="canManage()" @submit="createProject" class="flex flex-wrap gap-3 items-end justify-center">
         <div class="text-left">
           <label for="new-project-name" class="block mb-1.5 font-medium text-fg-muted text-xs">Project name</label>
-          <input id="new-project-name" type="text" required maxlength="100" placeholder="Checkout" :model="newProjectName" class="px-3.5 py-2 w-64 text-fg text-sm bg-surface border border-border rounded-control">
+          <input id="new-project-name" type="text" required maxlength="100" placeholder="Checkout" :model="newProjectName" class="px-3.5 py-2 w-64 text-fg text-sm bg-surface border border-line-strong rounded-control">
         </div>
         <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Create project</button>
       </form>
@@ -495,7 +495,7 @@ load()
     <div class="flex flex-wrap gap-4 items-end justify-between">
       <div>
         <label for="key-project" class="block mb-1.5 font-medium text-fg-muted text-xs">Project</label>
-        <select id="key-project" :value="projectId()" @change="pickProject($event)" class="px-3.5 py-2 min-w-64 text-fg text-sm bg-surface border border-border rounded-control" data-keys="project">
+        <select id="key-project" :value="projectId()" @change="pickProject($event)" class="px-3.5 py-2 min-w-64 text-fg text-sm bg-surface border border-line-strong rounded-control" data-keys="project">
           <option :for="project in projects()" :key="project.uuid" :value="project.uuid" :selected="project.uuid === projectId()">{{ project.name }}</option>
         </select>
       </div>
@@ -547,8 +547,8 @@ load()
               <td class="px-4 py-3 whitespace-nowrap align-top"><Badge size="sm" :variant="stateVariant(key)">{{ stateLabel(key) }}</Badge></td>
               <td class="px-4 py-3 text-right whitespace-nowrap align-top">
                 <div :if="canManage() && !key.revokedAt" class="flex gap-2 justify-end">
-                  <button type="button" @click="openEdit(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Edit</button>
-                  <button :if="keyState(key) === 'active' && !unverified()" type="button" :disabled="atLimit()" @click="openRotate(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control disabled:opacity-60">Rotate</button>
+                  <button type="button" @click="openEdit(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Edit</button>
+                  <button :if="keyState(key) === 'active' && !unverified()" type="button" :disabled="atLimit()" @click="openRotate(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Rotate</button>
                   <button type="button" @click="revoking.set(key)" class="px-3 py-1.5 text-danger text-xs hover:bg-danger-soft border border-danger-line rounded-control">Revoke</button>
                 </div>
               </td>
@@ -573,21 +573,21 @@ load()
 
       <div :if="formMode() !== 'rotate'">
         <label for="key-name" class="block mb-1.5 font-medium text-fg-muted text-xs">Name</label>
-        <input id="key-name" type="text" required maxlength="100" placeholder="Storefront" :value="form().name" @input="setField('name', $event)" class="px-3.5 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+        <input id="key-name" type="text" required maxlength="100" placeholder="Storefront" :value="form().name" @input="setField('name', $event)" class="px-3.5 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
       </div>
 
       <fieldset :if="formMode() === 'create'">
         <legend class="mb-1.5 font-medium text-fg-muted text-xs">Type</legend>
         <div class="grid gap-3">
-          <label class="flex gap-3 items-start p-3 border rounded-control cursor-pointer" :class="form().type === 'search' ? 'border-accent' : 'border-border'">
+          <label class="flex gap-3 items-start p-3 border rounded-control cursor-pointer" :class="form().type === 'search' ? 'border-accent' : 'border-line'">
             <input type="radio" name="key-type" value="search" :checked="form().type === 'search'" @change="setType('search')" class="mt-1">
             <span class="text-sm"><span class="block font-medium text-fg">Search-only</span><span class="block text-fg-muted text-xs">For browsers and apps. It can only search, so it is safe to publish.</span></span>
           </label>
-          <label class="flex gap-3 items-start p-3 border rounded-control cursor-pointer" :class="form().type === 'scoped' ? 'border-accent' : 'border-border'">
+          <label class="flex gap-3 items-start p-3 border rounded-control cursor-pointer" :class="form().type === 'scoped' ? 'border-accent' : 'border-line'">
             <input type="radio" name="key-type" value="scoped" :checked="form().type === 'scoped'" @change="setType('scoped')" class="mt-1">
             <span class="text-sm"><span class="block font-medium text-fg">Scoped</span><span class="block text-fg-muted text-xs">For one job, such as an indexer. Only the actions you choose; shown once, so keep it safe.</span></span>
           </label>
-          <label class="flex gap-3 items-start p-3 border rounded-control cursor-pointer" :class="form().type === 'admin' ? 'border-accent' : 'border-border'">
+          <label class="flex gap-3 items-start p-3 border rounded-control cursor-pointer" :class="form().type === 'admin' ? 'border-accent' : 'border-line'">
             <input type="radio" name="key-type" value="admin" :checked="form().type === 'admin'" @change="setType('admin')" class="mt-1">
             <span class="text-sm"><span class="block font-medium text-fg">Admin</span><span class="block text-fg-muted text-xs">For your servers. Every action on every collection; shown once, so keep it safe.</span></span>
           </label>
@@ -608,37 +608,37 @@ load()
 
       <div :if="form().type !== 'admin' && formMode() !== 'edit'" data-keys="collections">
         <label for="key-collections" class="block mb-1.5 font-medium text-fg-muted text-xs">Collections, one per line (optional)</label>
-        <textarea id="key-collections" rows="2" placeholder="products&#10;docs_*" :value="form().collections" @input="setField('collections', $event)" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-border rounded-control"></textarea>
+        <textarea id="key-collections" rows="2" placeholder="products&#10;docs_*" :value="form().collections" @input="setField('collections', $event)" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-line-strong rounded-control"></textarea>
         <p class="mt-1 text-fg-muted text-xs">A name, or a prefix ending in <code class="font-mono">*</code>. Leave empty for every collection in the project.</p>
         <p :if="tooManyCollections()" role="alert" class="mt-1 text-warning text-xs">A key can be limited to at most {{ keyRules.maxCollections }} collections.</p>
       </div>
 
       <div :if="keyRules.limits && form().type === 'search'">
         <label for="key-origins" class="block mb-1.5 font-medium text-fg-muted text-xs">Allowed origins, one per line (optional)</label>
-        <textarea id="key-origins" rows="3" placeholder="https://www.example.com&#10;https://*.example.com" :value="form().origins" @input="setField('origins', $event)" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-border rounded-control"></textarea>
+        <textarea id="key-origins" rows="3" placeholder="https://www.example.com&#10;https://*.example.com" :value="form().origins" @input="setField('origins', $event)" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-line-strong rounded-control"></textarea>
         <p class="mt-1 text-fg-muted text-xs">A scheme and host, without a path. <code class="font-mono">https://*.example.com</code> allows every subdomain of example.com. Leave empty to accept the key from any site.</p>
       </div>
 
       <div :if="keyRules.limits && form().type !== 'search'">
         <label for="key-ips" class="block mb-1.5 font-medium text-fg-muted text-xs">Allowed IP addresses or ranges, one per line (optional)</label>
-        <textarea id="key-ips" rows="3" placeholder="203.0.113.10&#10;198.51.100.0/24" :value="form().ips" @input="setField('ips', $event)" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-border rounded-control"></textarea>
+        <textarea id="key-ips" rows="3" placeholder="203.0.113.10&#10;198.51.100.0/24" :value="form().ips" @input="setField('ips', $event)" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-line-strong rounded-control"></textarea>
         <p class="mt-1 text-fg-muted text-xs">IPv4 or IPv6, with an optional CIDR range. Leave empty to accept the key from any address.</p>
       </div>
 
       <div :if="formMode() === 'rotate'">
         <label for="rotation-overlap" class="block mb-1.5 font-medium text-fg-muted text-xs">Keep the current key working for</label>
-        <select id="rotation-overlap" data-keys="overlap" @change="rotationOverlap.set(Number($event.target.value))" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+        <select id="rotation-overlap" data-keys="overlap" @change="rotationOverlap.set(Number($event.target.value))" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
           <option :for="option in overlapOptions" :key="option.seconds" :value="option.seconds" :selected="rotationOverlap() === option.seconds">{{ option.label }}</option>
         </select>
       </div>
 
       <div :if="formMode() === 'create'">
         <label for="key-expires" class="block mb-1.5 font-medium text-fg-muted text-xs">Expires (optional)</label>
-        <input id="key-expires" type="date" :value="form().expires" @input="setField('expires', $event)" class="px-3.5 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+        <input id="key-expires" type="date" :value="form().expires" @input="setField('expires', $event)" class="px-3.5 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
       </div>
 
       <div class="flex gap-3 justify-end">
-        <button type="button" @click="closeForm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>
+        <button type="button" @click="closeForm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
         <button type="submit" :disabled="busy() || tooManyCollections()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">{{ FORM_BUTTONS[formMode()] }}</button>
       </div>
     </form>
@@ -655,14 +655,14 @@ load()
     <div class="mt-4">
       <SecretField label="API key" :value="issued().key" once />
     </div>
-    <div :if="issued().type === 'search'" class="overflow-hidden mt-4 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-control">
-      <div class="flex gap-2 items-center justify-between px-3 py-2 bg-[#18181b] border-b border-white/10">
-        <span class="font-mono text-[11px] text-zinc-400">Drop-in &lt;searchhq-search&gt; Web Component</span>
-        <button type="button" @click="copyEmbedSnippet()" class="px-2 py-0.5 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded">
+    <div :if="issued().type === 'search'" class="overflow-hidden mt-4 text-code-fg bg-code-panel border border-code-edge rounded-control">
+      <div class="flex gap-2 items-center justify-between px-3 py-2 bg-code-bar border-b border-code-line">
+        <span class="font-mono text-[11px] text-code-soft">Drop-in &lt;searchhq-search&gt; Web Component</span>
+        <button type="button" @click="copyEmbedSnippet()" class="px-2 py-0.5 font-mono text-[11px] text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded">
           {{ copyLabel(copiedEmbed(), 'Copy HTML') }}
         </button>
       </div>
-      <pre class="overflow-x-auto px-3 py-2.5 break-words font-mono leading-5 text-[11px] text-zinc-200 whitespace-pre-wrap">{{ embedSnippet() }}</pre>
+      <pre class="overflow-x-auto px-3 py-2.5 break-words font-mono leading-5 text-[11px] text-code-fg whitespace-pre-wrap">{{ embedSnippet() }}</pre>
     </div>
     <p :if="issued().previousValidUntil && issued().overlap === 0" class="mt-3 text-fg text-sm">The key it replaces has stopped working. Move your clients to the new key now.</p>
     <p :if="issued().previousValidUntil && issued().overlap > 0" class="mt-3 text-fg text-sm">The key it replaces keeps working until {{ moment(issued().previousValidUntil) }}, then stops. Move your clients to the new key before then.</p>
@@ -680,7 +680,7 @@ load()
       Every request with {{ revoking()?.hint }} is refused from now on, from every client that uses it. This cannot be undone: to restore access, create a new key and deploy it.
     </DialogDescription>
     <div class="flex gap-3 justify-end mt-6">
-      <button type="button" @click="revoking.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Keep it</button>
+      <button type="button" @click="revoking.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Keep it</button>
       <button type="button" :disabled="busy()" @click="revoke" class="px-4 py-2 text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Revoke key</button>
     </div>
   </DialogPanel>

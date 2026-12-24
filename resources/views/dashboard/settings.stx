@@ -230,7 +230,7 @@ load()
       <form :if="canManage()" @submit="rename" class="flex flex-wrap gap-3 items-start mt-4">
         <div>
           <label for="team-name" class="sr-only">Team name</label>
-          <input id="team-name" type="text" required maxlength="100" :model="nameValue" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-border rounded-control" :aria-invalid="nameError() ? 'true' : 'false'">
+          <input id="team-name" type="text" required maxlength="100" :model="nameValue" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control" :aria-invalid="nameError() ? 'true' : 'false'">
           <p :if="nameError()" role="alert" class="mt-1 text-danger text-xs">{{ nameError() }}</p>
         </div>
         <button type="submit" :disabled="busy() !== '' || nameValue().trim() === context().team.name" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save</button>
@@ -243,7 +243,7 @@ load()
       <p class="mt-1 text-fg-muted text-sm">The project the dashboard and API keys open on for everyone on the team.</p>
       <div :if="canManage() && settings().projects.length > 0" class="mt-4">
         <label for="default-project" class="sr-only">Default project</label>
-        <select id="default-project" :disabled="busy() !== ''" @change="chooseDefault($event)" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-border rounded-control">
+        <select id="default-project" :disabled="busy() !== ''" @change="chooseDefault($event)" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control">
           <option value="" :selected="!settings().default_project">No default</option>
           <option :for="project in settings().projects" :key="project.uuid" :value="project.uuid" :selected="project.uuid === settings().default_project">{{ project.name }}</option>
         </select>
@@ -263,7 +263,7 @@ load()
       <p :if="successorsError()" role="alert" class="mt-4 text-danger text-sm">{{ successorsError() }}</p>
       <p :if="!successorsError() && successors().length === 0" class="mt-4 text-fg text-sm">You are the only active member. <a href="/dashboard/members" class="text-link underline underline-offset-4 hover:text-link-hover">Invite someone</a> first.</p>
       <div :if="successors().length > 0" class="flex flex-wrap gap-3 items-center mt-4">
-        <select aria-label="New owner" :value="newOwner()" @change="newOwner.set($event.target.value)" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-border rounded-control">
+        <select aria-label="New owner" :value="newOwner()" @change="newOwner.set($event.target.value)" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control">
           <option value="">Choose a member</option>
           <option :for="person in successors()" :key="person.userId" :value="String(person.userId)">{{ person.name }} ({{ person.email }})</option>
         </select>
@@ -288,11 +288,11 @@ load()
     <form @submit="transfer" class="flex flex-col gap-4 mt-4">
       <div>
         <label for="transfer-password" class="block mb-1.5 font-medium text-fg-muted text-xs">Your password</label>
-        <input id="transfer-password" type="password" required autocomplete="current-password" :model="password" class="px-3.5 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+        <input id="transfer-password" type="password" required autocomplete="current-password" :model="password" class="px-3.5 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
       </div>
       <p :if="transferError()" role="alert" class="text-danger text-sm">{{ transferError() }}</p>
       <div class="flex gap-3 justify-end">
-        <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>
+        <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
         <button type="submit" :disabled="busy() !== '' || !password()" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Transfer ownership</button>
       </div>
     </form>
@@ -305,7 +305,7 @@ load()
     <DialogTitle>Leave {{ context().team.name }}?</DialogTitle>
     <DialogDescription>You lose access to its projects, keys and usage at once.</DialogDescription>
     <div class="flex gap-3 justify-end mt-6">
-      <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Stay</button>
+      <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Stay</button>
       <button type="button" :disabled="busy() !== ''" @click="leave" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Leave team</button>
     </div>
   </DialogPanel>

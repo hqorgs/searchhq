@@ -127,7 +127,7 @@ load()
   <div class="flex flex-wrap gap-3 items-center justify-between mt-6 px-4 py-3 text-accent-soft-ink text-sm bg-accent-soft border border-line rounded-panel" role="note" data-status="ready" :if="can('projects.view')">
     <p>Every project has its own namespace on the shared pool. Create a collection and try searches in the playground.<span :if="canPlanClusters()"> Your plan also includes <a href="/dashboard/clusters" class="underline underline-offset-4">planning dedicated clusters</a>.</span></p>
     <div class="flex gap-2">
-      <a href="/dashboard/collections" class="px-3 py-1 font-medium text-fg text-xs bg-surface border border-border rounded-control">Collections</a>
+      <a href="/dashboard/collections" class="px-3 py-1 font-medium text-fg text-xs bg-surface border border-line rounded-control">Collections</a>
       <a href="/dashboard/playground" class="px-3 py-1 font-medium text-accent-ink text-xs bg-accent-solid rounded-control">Playground</a>
     </div>
   </div>

@@ -36,6 +36,27 @@
 }
 
 :root {
+  /* The dark code panel, the same in both modes. */
+  --shq-code-panel: #111113;
+  --shq-code-bar: #18181b;
+  --shq-code-sunken: #0a0a0c;
+  --shq-code-edge: #27272a;
+  --shq-code-line: rgb(255 255 255 / 0.1);
+  --shq-code-control: rgb(255 255 255 / 0.05);
+  --shq-code-control-hover: rgb(255 255 255 / 0.1);
+  --shq-code-strong: #ffffff;
+  --shq-code-fg: #f4f4f5;
+  --shq-code-muted: #d4d4d8;
+  --shq-code-soft: #a1a1aa;
+  --shq-code-accent: #fb923c;
+  --shq-code-accent-soft: rgb(234 88 12 / 0.15);
+  --shq-code-accent-glow: rgb(251 146 60 / 0.5);
+  --shq-code-success: #34d399;
+
+  /* The two latency bars on /benchmarks. */
+  --shq-chart-p95: rgb(234 88 12 / 0.68);
+  --shq-chart-p99: rgb(251 191 36 / 0.4);
+
   color-scheme: light;
 
   /* Type */
@@ -324,6 +345,7 @@ samp {
 .site-balance { text-wrap: balance; }
 .site-code { box-shadow: 0 24px 60px -30px rgb(24 24 27 / 0.22); }
 .dark .site-code { box-shadow: 0 28px 70px -28px rgb(0 0 0 / 0.72); }
+.site-code-glow { background: linear-gradient(to right, transparent, var(--shq-code-accent-glow), transparent); }
 .site-code-method {
   display: inline-block;
   padding: 0.08rem 0.42rem;

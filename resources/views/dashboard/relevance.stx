@@ -291,10 +291,10 @@ load()
 
 <div :if="view() === 'ready'" class="flex flex-col gap-6 mt-6">
   <div class="flex flex-wrap gap-3 items-center">
-    <select aria-label="Project" :value="selectedProject()" @change="selectProject($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
+    <select aria-label="Project" :value="selectedProject()" @change="selectProject($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line-strong rounded-control">
       <option :for="p in projects()" :key="p.uuid" :value="p.uuid">{{ p.name }}</option>
     </select>
-    <select :if="collections().length > 0" aria-label="Collection" :value="selectedCollection()" @change="selectCollection($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
+    <select :if="collections().length > 0" aria-label="Collection" :value="selectedCollection()" @change="selectCollection($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line rounded-control">
       <option :for="c in collections()" :key="c.name" :value="c.name">{{ c.name }}</option>
     </select>
     <span :if="activeCollectionObj()?.stem && activeCollectionObj()?.stem !== 'none'" class="px-2 py-1 font-mono text-accent-soft-ink text-xs bg-accent-soft rounded-control">Active stemmer: {{ activeCollectionObj()?.stem }}</span>
@@ -314,12 +314,12 @@ load()
         <button :if="canManage()" type="button" @click="fillSynonymExample()" class="text-link text-xs hover:text-link-hover">Fill example</button>
       </div>
       <form :if="canManage()" @submit="saveSynonym" class="flex flex-col gap-3">
-        <input type="text" required aria-label="Synonym rule id" :readonly="editingSynonym() !== ''" placeholder="Rule id (e.g. sneaker-syn)" :model="synId" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
-        <input type="text" aria-label="Root term" placeholder="Optional root term (leave blank for multi-way)" :model="synRoot" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
-        <input type="text" required aria-label="Terms" placeholder="Terms (comma-separated: sneaker, trainer, shoe)" :model="synTerms" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+        <input type="text" required aria-label="Synonym rule id" :readonly="editingSynonym() !== ''" placeholder="Rule id (e.g. sneaker-syn)" :model="synId" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
+        <input type="text" aria-label="Root term" placeholder="Optional root term (leave blank for multi-way)" :model="synRoot" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
+        <input type="text" required aria-label="Terms" placeholder="Terms (comma-separated: sneaker, trainer, shoe)" :model="synTerms" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
         <div class="flex gap-2">
           <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save synonym</button>
-          <button :if="editingSynonym()" type="button" @click="clearSynonymForm()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Cancel</button>
+          <button :if="editingSynonym()" type="button" @click="clearSynonymForm()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Cancel</button>
         </div>
       </form>
       <p :if="synonyms().length === 0 && !loadError()" class="text-fg-muted text-xs">No synonym rules configured on this collection yet.</p>
@@ -340,21 +340,21 @@ load()
         <button :if="canManage()" type="button" @click="fillCurationExample()" class="text-link text-xs hover:text-link-hover">Fill example</button>
       </div>
       <form :if="canManage()" @submit="saveCuration" class="flex flex-col gap-3">
-        <input type="text" required aria-label="Curation rule id" :readonly="editingCuration() !== ''" placeholder="Rule id (e.g. promo-zig)" :model="curId" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+        <input type="text" required aria-label="Curation rule id" :readonly="editingCuration() !== ''" placeholder="Rule id (e.g. promo-zig)" :model="curId" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
         <div class="grid gap-2 grid-cols-3">
-          <input type="text" required aria-label="Query" placeholder="Query match" :model="curQuery" class="col-span-2 px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
-          <select aria-label="How the query matches" :model="curMatch" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+          <input type="text" required aria-label="Query" placeholder="Query match" :model="curQuery" class="col-span-2 px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
+          <select aria-label="How the query matches" :model="curMatch" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
             <option value="exact">Exact</option>
             <option value="contains">Contains</option>
           </select>
         </div>
         <div class="grid gap-2 grid-cols-2">
-          <input type="text" aria-label="Document ids to pin" placeholder="Pin document ids, first on top" :model="curPinId" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
-          <input type="text" aria-label="Document ids to hide" placeholder="Hide document ids" :model="curHideId" class="px-3 py-2 text-fg text-sm bg-surface border border-border rounded-control">
+          <input type="text" aria-label="Document ids to pin" placeholder="Pin document ids, first on top" :model="curPinId" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
+          <input type="text" aria-label="Document ids to hide" placeholder="Hide document ids" :model="curHideId" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
         </div>
         <div class="flex gap-2">
           <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save curation</button>
-          <button :if="editingCuration()" type="button" @click="clearCurationForm()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Cancel</button>
+          <button :if="editingCuration()" type="button" @click="clearCurationForm()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Cancel</button>
         </div>
       </form>
       <p :if="curations().length === 0 && !loadError()" class="text-fg-muted text-xs">No curation overrides configured on this collection yet.</p>

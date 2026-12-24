@@ -22,6 +22,12 @@ const ROLES = [
 
 const roles = Object.fromEntries(ROLES.map(role => [role, `var(--shq-color-${role})`]))
 
+/** Colours outside the roles: the dark code panel and the benchmark bars, also in tokens.css. */
+const colors = {
+  code: Object.fromEntries(['panel', 'bar', 'sunken', 'edge', 'line', 'control', 'control-hover', 'strong', 'fg', 'muted', 'soft', 'accent', 'accent-soft', 'accent-glow', 'success'].map(name => [name, `var(--shq-code-${name})`])),
+  chart: { p95: 'var(--shq-chart-p95)', p99: 'var(--shq-chart-p99)' },
+}
+
 /** The type scale, as `[size, { lineHeight }]` pairs read from the tokens. */
 const TEXT_SIZES = ['xs', 'sm', 'base', 'lg', 'xl', '2xl', '3xl', '4xl', '5xl'] as const
 const fontSize = Object.fromEntries(TEXT_SIZES.map((size): [string, [string, { lineHeight: string }]] => [size, [`var(--shq-text-${size})`, { lineHeight: `var(--shq-leading-${size})` }]]))
@@ -69,6 +75,7 @@ export default {
     pill: 'var(--shq-radius-pill)',
   },
   theme: {
+    extend: { colors },
     fontFamily: {
       sans: ['var(--shq-font-sans)'],
       mono: ['var(--shq-font-mono)'],

@@ -30,7 +30,7 @@ function copyInstall(): void {
       >
         <span class="text-accent" aria-hidden="true">$</span>
         <span>{{ copyLabel(copiedInstall(), 'git clone zig-utils/zig-search') }}</span>
-        <span class="size-3.5 text-fg-muted {{ copiedInstall() === 'copied' ? 'text-success i-hugeicons-tick-02' : 'i-hugeicons-copy-01' }}" aria-hidden="true"></span>
+        <span :class="copiedInstall() === 'copied' ? 'size-3.5 text-success i-hugeicons-tick-02' : 'size-3.5 text-fg-muted i-hugeicons-copy-01'" aria-hidden="true"></span>
       </button>
     </div>
     @foreach(groups as group)

@@ -99,21 +99,21 @@ const allEngines = engines
           </div>
 
           <!-- Right: SearchHQ zig-search Model (Obsidian Anchor Card) -->
-          <div class="flex overflow-hidden relative flex-col justify-between p-5 text-white bg-[#141416] border border-white/10 rounded-[14px] shadow-md">
-            <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent via-[#fb923c]/70" aria-hidden="true"></div>
+          <div class="flex overflow-hidden relative flex-col justify-between p-5 text-code-strong bg-code-panel border border-code-line rounded-[14px] shadow-md">
+            <div class="absolute inset-x-0 top-0 h-px site-code-glow" aria-hidden="true"></div>
             <div>
               <div class="flex gap-2 items-center">
-                <span class="size-2 bg-[#fb923c] rounded-full" aria-hidden="true"></span>
-                <p class="font-mono font-semibold text-[#fb923c] text-[11px] tracking-[0.12em] uppercase">SearchHQ · zig-search architecture</p>
+                <span class="size-2 bg-code-accent rounded-full" aria-hidden="true"></span>
+                <p class="font-mono font-semibold text-code-accent text-[11px] tracking-[0.12em] uppercase">SearchHQ · zig-search architecture</p>
               </div>
               <ul class="mt-4 space-y-2.5 text-xs sm:text-sm">
-                <li class="p-3 font-medium text-white bg-white/5 border border-[#fb923c]/35 rounded-control">
+                <li class="p-3 font-medium text-code-strong bg-code-control border border-code-accent-glow rounded-control">
                   Immutable .zseg segments and HNSW vectors on NVMe (OS page cache)
                 </li>
-                <li class="p-3 text-zinc-200 bg-white/5 border border-white/10 rounded-control">
+                <li class="p-3 text-code-fg bg-code-control border border-code-line rounded-control">
                   Multi-writer Raft quorum and in-place multi-language stemming
                 </li>
-                <li class="p-3 text-zinc-300 bg-white/5 border border-white/10 rounded-control">
+                <li class="p-3 text-code-muted bg-code-control border border-code-line rounded-control">
                   {{ name }}-compatible API, an embeddable library, and clusters in your own cloud
                 </li>
               </ul>

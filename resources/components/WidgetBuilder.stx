@@ -134,17 +134,17 @@ function copySnippet(): void {
 
     <!-- Right Obsidian code output -->
     <div class="flex flex-col lg:col-span-6 min-w-0">
-      <div class="flex overflow-hidden flex-1 flex-col text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-md">
-        <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-[#18181b] border-b border-white/10">
-          <span class="font-mono text-[11px] text-zinc-400">HTML</span>
-          <button type="button" @click="copySnippet()" class="px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
+      <div class="flex overflow-hidden flex-1 flex-col text-code-fg bg-code-panel border border-code-edge rounded-panel shadow-md">
+        <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-code-bar border-b border-code-line">
+          <span class="font-mono text-[11px] text-code-soft">HTML</span>
+          <button type="button" @click="copySnippet()" class="px-2.5 py-1 font-mono text-[11px] text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded-control">
             {{ copyLabel(copiedEmbed(), 'Copy snippet') }}
           </button>
         </div>
-        <pre class="overflow-x-auto flex-1 px-5 py-4 break-words font-mono leading-6 text-xs text-zinc-100 whitespace-pre-wrap">{{ cdnSnippet() }}</pre>
-        <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 font-mono text-[10.5px] text-zinc-400 bg-[#0a0a0c] border-t border-white/10">
+        <pre class="overflow-x-auto flex-1 px-5 py-4 break-words font-mono leading-6 text-xs text-code-fg whitespace-pre-wrap">{{ cdnSnippet() }}</pre>
+        <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-2.5 font-mono text-[10.5px] text-code-soft bg-code-sunken border-t border-code-line">
           <span>{{ version() === 'pinned' ? 'This exact version, checked by the browser' : 'Always the newest version' }}</span>
-          <a href="/elements/manifest.json" class="text-[#fb923c] hover:underline">All file hashes</a>
+          <a href="/elements/manifest.json" class="text-code-accent hover:underline">All file hashes</a>
         </div>
       </div>
     </div>

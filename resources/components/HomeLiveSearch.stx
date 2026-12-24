@@ -72,7 +72,7 @@ onDestroy(() => session.cancel())
             :value="q()"
             @input="onInput($event)"
             placeholder="Type a query: hopeman c, connections, raft quorum, typesnse..."
-            class="px-3.5 py-2.5 w-full text-fg text-sm bg-surface border border-border rounded-control focus:border-accent focus:outline-none"
+            class="px-3.5 py-2.5 w-full text-fg text-sm bg-surface border border-line-strong rounded-control focus:border-accent focus:outline-none"
           >
         </div>
         <div class="flex flex-wrap gap-1.5 items-center text-xs">

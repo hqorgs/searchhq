@@ -254,7 +254,7 @@ load()
   <form :if="canCap()" @submit="saveSpendCap" class="flex flex-wrap gap-3 items-end p-5 bg-panel border border-line rounded-panel">
     <div>
       <label for="spend-cap" class="block mb-1 font-medium text-fg-muted text-xs">Monthly spend cap (USD, blank for none)</label>
-      <input id="spend-cap" type="number" min="0" step="1" placeholder="100" :model="capDollars" class="px-3 py-2 w-48 text-fg text-sm bg-surface border border-border rounded-control">
+      <input id="spend-cap" type="number" min="0" step="1" placeholder="100" :model="capDollars" class="px-3 py-2 w-48 text-fg text-sm bg-surface border border-line-strong rounded-control">
     </div>
     <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Save spend cap</button>
   </form>
@@ -304,7 +304,7 @@ load()
     <DialogTitle>{{ switching()?.id === billing()?.plan.id ? 'Keep' : 'Switch to' }} {{ switching()?.name }}?</DialogTitle>
     <DialogDescription>{{ switchEffect() }}</DialogDescription>
     <div class="flex gap-3 justify-end mt-6">
-      <button type="button" @click="switching.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>
+      <button type="button" @click="switching.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
       <button type="button" :disabled="busy()" @click="switchPlan()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60" data-billing="confirm-plan">{{ switching()?.id === billing()?.plan.id ? 'Keep this plan' : 'Switch plan' }}</button>
     </div>
   </DialogPanel>

@@ -30,7 +30,7 @@ const pageDescription = status
       <div class="flex flex-wrap gap-2 items-center">
         <Badge size="sm" variant="{{ status.operational ? 'success' : 'warning' }}">{{ status.operational ? 'All systems operational' : stateLabel }}</Badge>
         @if(isRaft)
-          <span class="px-2.5 py-1 font-mono text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-pill">RAFT QUORUM {{ status.consensus.quorumSize }}/{{ status.consensus.voters }}</span>
+          <span class="px-2.5 py-1 font-mono text-[11px] text-success-soft-ink bg-success-soft border border-success rounded-pill">RAFT QUORUM {{ status.consensus.quorumSize }}/{{ status.consensus.voters }}</span>
         @endif
       </div>
     </div>

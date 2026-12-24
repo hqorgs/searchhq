@@ -16,7 +16,7 @@ export const markup = (() => {
   const [first = '', ...rest] = source.split('\n')
   const match = /^(GET|POST|PUT|PATCH|DELETE) (\S.*)$/.exec(first)
   const head = match
-    ? `<span class="site-code-method">${match[1]}</span> <span class="text-zinc-300">${escape(match[2]!)}</span>`
+    ? `<span class="site-code-method">${match[1]}</span> <span class="text-code-muted">${escape(match[2]!)}</span>`
     : escape(first)
   return [head, ...rest.map(escape)].join('\n')
 })()
@@ -32,21 +32,21 @@ function copyCode(encoded: string): void {
 }
 </script>
 
-<figure class="overflow-hidden relative min-w-0 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-md site-code">
-  <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent via-[#fb923c]/45" aria-hidden="true"></div>
-  <figcaption class="flex gap-2 items-center justify-between px-4 py-3 font-medium font-mono text-xs text-zinc-400 tracking-wide bg-[#18181b] border-b border-white/10">
+<figure class="overflow-hidden relative min-w-0 text-code-fg bg-code-panel border border-code-edge rounded-panel shadow-md site-code">
+  <div class="absolute inset-x-0 top-0 h-px site-code-glow" aria-hidden="true"></div>
+  <figcaption class="flex gap-2 items-center justify-between px-4 py-3 font-medium font-mono text-xs text-code-soft tracking-wide bg-code-bar border-b border-code-line">
     <span class="flex gap-2 items-center min-w-0">
-      <span class="shrink-0 size-2 bg-[#fb923c] rounded-pill" aria-hidden="true"></span>
+      <span class="shrink-0 size-2 bg-code-accent rounded-pill" aria-hidden="true"></span>
       <span class="truncate">{{ label }}</span>
     </span>
     <button
       type="button"
       @click="copyCode('{{ encodedSource }}')"
-      class="inline-flex gap-1.5 items-center shrink-0 px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control transition-colors"
+      class="inline-flex gap-1.5 items-center shrink-0 px-2.5 py-1 font-mono text-[11px] text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded-control transition-colors"
     >
-      <span class="size-3.5 {{ copied() === 'copied' ? 'text-emerald-400 i-hugeicons-tick-02' : 'i-hugeicons-copy-01' }}" aria-hidden="true"></span>
+      <span :class="copied() === 'copied' ? 'size-3.5 text-code-success i-hugeicons-tick-02' : 'size-3.5 i-hugeicons-copy-01'" aria-hidden="true"></span>
       <span>{{ copyLabel(copied()) }}</span>
     </button>
   </figcaption>
-  <pre tabindex="0" class="overflow-x-auto px-5 py-4 break-words font-mono leading-6 text-xs text-zinc-100 whitespace-pre-wrap sm:text-sm focus-visible:outline-none focus-visible:ring-[#fb923c] focus-visible:ring-2 focus-visible:ring-inset"><code>{!! markup !!}</code></pre>
+  <pre tabindex="0" class="overflow-x-auto px-5 py-4 break-words font-mono leading-6 text-xs text-code-fg whitespace-pre-wrap sm:text-sm focus-visible:outline-none focus-visible:ring-code-accent focus-visible:ring-2 focus-visible:ring-inset"><code>{!! markup !!}</code></pre>
 </figure>

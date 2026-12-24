@@ -135,7 +135,7 @@ describe()
         <p class="mt-3 text-fg-muted text-sm">Your terminal is waiting for you to approve this connection. Sign in and you will come straight back here to enter the confirmation code it is showing.</p>
         <div class="flex flex-col gap-3 mt-6">
           <a :href="signInHref" class="block py-2.5 w-full font-semibold text-accent-ink text-center text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Sign in</a>
-          <a :href="registerHref" class="block py-2.5 w-full font-medium text-center text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Create an account</a>
+          <a :href="registerHref" class="block py-2.5 w-full font-medium text-center text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Create an account</a>
         </div>
       </div>
 
@@ -163,7 +163,7 @@ describe()
         <div :if="error()" role="alert" class="mb-4 px-3 py-2 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-control">{{ error() }}</div>
         <form @submit="approve">
           <label for="connect-confirm" class="block mb-1.5 font-medium text-fg-muted text-xs">Confirmation code from your terminal</label>
-          <input id="connect-confirm" name="confirm" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABC-DEF" :model="confirm" class="mb-4 px-3.5 py-2.5 w-full font-mono text-center text-fg text-sm tracking-[0.2em] uppercase bg-surface border border-border rounded-control" aria-describedby="connect-confirm-help">
+          <input id="connect-confirm" name="confirm" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABC-DEF" :model="confirm" class="mb-4 px-3.5 py-2.5 w-full font-mono text-center text-fg text-sm tracking-[0.2em] uppercase bg-surface border border-line-strong rounded-control" aria-describedby="connect-confirm-help">
           <button type="submit" :disabled="busy()" class="py-2.5 w-full font-semibold text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">{{ busy() ? 'Connecting…' : 'Approve connection' }}</button>
         </form>
         <p id="connect-confirm-help" class="mt-4 text-center text-fg-muted text-xs">The command you ran printed this code. If you did not just run a connect command yourself, or you were sent this link, close this page.</p>

@@ -41,55 +41,55 @@ function copyActive(): void {
 }
 </script>
 
-<div class="overflow-hidden relative min-w-0 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-lg site-code">
-  <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent via-[#fb923c]/50" aria-hidden="true"></div>
-  <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-[#18181b] border-b border-white/10">
+<div class="overflow-hidden relative min-w-0 text-code-fg bg-code-panel border border-code-edge rounded-panel shadow-lg site-code">
+  <div class="absolute inset-x-0 top-0 h-px site-code-glow" aria-hidden="true"></div>
+  <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-code-bar border-b border-code-line">
     <div class="flex flex-wrap gap-1 items-center" role="group" aria-label="API">
       <button
         type="button"
         :aria-pressed="apiTab() === 'native'"
         @click="apiTab.set('native')"
-        :class="apiTab() === 'native' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
+        :class="apiTab() === 'native' ? 'px-2.5 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-2.5 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'"
       >Native</button>
       <button
         type="button"
         :aria-pressed="apiTab() === 'typesense'"
         @click="apiTab.set('typesense')"
-        :class="apiTab() === 'typesense' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
+        :class="apiTab() === 'typesense' ? 'px-2.5 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-2.5 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'"
       >Typesense</button>
       <button
         type="button"
         :aria-pressed="apiTab() === 'meilisearch'"
         @click="apiTab.set('meilisearch')"
-        :class="apiTab() === 'meilisearch' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
+        :class="apiTab() === 'meilisearch' ? 'px-2.5 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-2.5 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'"
       >Meilisearch</button>
       <button
         type="button"
         :aria-pressed="apiTab() === 'raft'"
         @click="apiTab.set('raft')"
-        :class="apiTab() === 'raft' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
+        :class="apiTab() === 'raft' ? 'px-2.5 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-2.5 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'"
       >Raft</button>
     </div>
     <div class="flex gap-2 items-center">
-      <button type="button" @click="copyActive()" class="px-2 py-0.5 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
+      <button type="button" @click="copyActive()" class="px-2 py-0.5 font-mono text-[11px] text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded-control">
         {{ copyLabel(copied()) }}
       </button>
     </div>
   </div>
 
-  <div class="px-4 py-3.5 bg-[#111113] border-b border-white/10">
+  <div class="px-4 py-3.5 bg-code-panel border-b border-code-line">
     <p class="flex gap-2 items-center font-mono text-xs truncate">
-      <span class="px-1.5 py-0.5 font-semibold text-[#fb923c] text-[11px] bg-[#ea580c]/15 rounded">{{ active().method }}</span>
-      <span class="text-zinc-400 truncate">{{ active().path }}</span>
+      <span class="px-1.5 py-0.5 font-semibold text-code-accent text-[11px] bg-code-accent-soft rounded">{{ active().method }}</span>
+      <span class="text-code-soft truncate">{{ active().path }}</span>
     </p>
-    <pre class="overflow-x-auto mt-3 font-mono leading-5 text-xs text-zinc-100 whitespace-pre-wrap">{{ active().request }}</pre>
+    <pre class="overflow-x-auto mt-3 font-mono leading-5 text-xs text-code-fg whitespace-pre-wrap">{{ active().request }}</pre>
   </div>
 
-  <div class="px-4 py-3.5 bg-[#0a0a0c]">
+  <div class="px-4 py-3.5 bg-code-sunken">
     <div class="flex items-center justify-between text-xs">
-      <span class="text-zinc-400">Example response</span>
-      <span class="text-emerald-400">200 OK</span>
+      <span class="text-code-soft">Example response</span>
+      <span class="text-code-success">200 OK</span>
     </div>
-    <pre class="overflow-x-auto mt-2 font-mono leading-5 text-xs text-zinc-300 whitespace-pre-wrap">{{ active().response }}</pre>
+    <pre class="overflow-x-auto mt-2 font-mono leading-5 text-xs text-code-muted whitespace-pre-wrap">{{ active().response }}</pre>
   </div>
 </div>

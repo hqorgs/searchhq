@@ -15,20 +15,20 @@ function copyQuick(): void {
 }
 </script>
 
-<div class="overflow-hidden mt-8 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-md site-code">
-  <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-[#18181b] border-b border-white/10">
+<div class="overflow-hidden mt-8 text-code-fg bg-code-panel border border-code-edge rounded-panel shadow-md site-code">
+  <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-code-bar border-b border-code-line">
     <div class="flex flex-wrap gap-1 items-center" role="tablist" aria-label="Quickstart environment">
-      <button type="button" role="tab" :aria-selected="quickTab() === 'local' ? 'true' : 'false'" @click="quickTab.set('local')" :class="quickTab() === 'local' ? 'px-3 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-3 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">Local server</button>
-      <button type="button" role="tab" :aria-selected="quickTab() === 'embedded' ? 'true' : 'false'" @click="quickTab.set('embedded')" :class="quickTab() === 'embedded' ? 'px-3 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-3 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">Bun FFI Embedded</button>
-      <button type="button" role="tab" :aria-selected="quickTab() === 'raft' ? 'true' : 'false'" @click="quickTab.set('raft')" :class="quickTab() === 'raft' ? 'px-3 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-3 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">Raft 3-Node HA</button>
-      <button type="button" role="tab" :aria-selected="quickTab() === 'ci' ? 'true' : 'false'" @click="quickTab.set('ci')" :class="quickTab() === 'ci' ? 'px-3 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-3 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">GitHub Actions</button>
+      <button type="button" role="tab" :aria-selected="quickTab() === 'local' ? 'true' : 'false'" @click="quickTab.set('local')" :class="quickTab() === 'local' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">Local server</button>
+      <button type="button" role="tab" :aria-selected="quickTab() === 'embedded' ? 'true' : 'false'" @click="quickTab.set('embedded')" :class="quickTab() === 'embedded' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">Bun FFI Embedded</button>
+      <button type="button" role="tab" :aria-selected="quickTab() === 'raft' ? 'true' : 'false'" @click="quickTab.set('raft')" :class="quickTab() === 'raft' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">Raft 3-Node HA</button>
+      <button type="button" role="tab" :aria-selected="quickTab() === 'ci' ? 'true' : 'false'" @click="quickTab.set('ci')" :class="quickTab() === 'ci' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">GitHub Actions</button>
     </div>
     <div class="flex gap-2 items-center">
-      <span class="hidden sm:inline font-mono text-[11px] text-zinc-400">{{ activeQuick().label }}</span>
-      <button type="button" @click="copyQuick()" class="px-2.5 py-1 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
+      <span class="hidden sm:inline font-mono text-[11px] text-code-soft">{{ activeQuick().label }}</span>
+      <button type="button" @click="copyQuick()" class="px-2.5 py-1 font-mono text-[11px] text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded-control">
         {{ copyLabel(copiedQuick()) }}
       </button>
     </div>
   </div>
-  <pre class="overflow-x-auto px-5 py-4 font-mono leading-6 text-xs text-zinc-100 whitespace-pre sm:text-sm">{{ activeQuick().code }}</pre>
+  <pre class="overflow-x-auto px-5 py-4 font-mono leading-6 text-xs text-code-fg whitespace-pre sm:text-sm">{{ activeQuick().code }}</pre>
 </div>

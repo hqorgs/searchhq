@@ -291,11 +291,11 @@ load()
   <form :if="canProvision()" @submit="createCluster" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 p-5 bg-panel border border-line rounded-panel" data-clusters="create">
     <div>
       <label for="cluster-name" class="block mb-1 font-medium text-fg-muted text-xs">Cluster name</label>
-      <input id="cluster-name" type="text" required maxlength="100" placeholder="mapshq-us-prod" :model="name" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      <input id="cluster-name" type="text" required maxlength="100" placeholder="mapshq-us-prod" :model="name" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
     </div>
     <div>
       <label for="cluster-provider" class="block mb-1 font-medium text-fg-muted text-xs">Cloud provider</label>
-      <select id="cluster-provider" :value="provider()" @change="onProviderChange($event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      <select id="cluster-provider" :value="provider()" @change="onProviderChange($event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
         @foreach(providers as prov)
           <option value="{{ prov.id }}">{{ prov.name }}</option>
         @endforeach
@@ -303,13 +303,13 @@ load()
     </div>
     <div>
       <label for="cluster-region" class="block mb-1 font-medium text-fg-muted text-xs">Region</label>
-      <select id="cluster-region" :model="region" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      <select id="cluster-region" :model="region" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
         <option :for="reg in filteredRegions()" :key="reg.id" :value="reg.id">{{ reg.label }}</option>
       </select>
     </div>
     <div>
       <label for="cluster-size" class="block mb-1 font-medium text-fg-muted text-xs">Node size</label>
-      <select id="cluster-size" :model="size" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      <select id="cluster-size" :model="size" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
         @foreach(sizes as spec)
           <option value="{{ spec.id }}">{{ spec.label }}</option>
         @endforeach
@@ -318,7 +318,7 @@ load()
     </div>
     <div>
       <label for="cluster-consensus" class="block mb-1 font-medium text-fg-muted text-xs">Consensus</label>
-      <select id="cluster-consensus" :value="consensus()" @change="onConsensusChange($event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      <select id="cluster-consensus" :value="consensus()" @change="onConsensusChange($event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
         @foreach(consensusModes as mode)
           <option value="{{ mode.id }}">{{ mode.id === 'raft' ? 'Multi-writer Raft' : 'Single-writer' }}</option>
         @endforeach
@@ -327,7 +327,7 @@ load()
     </div>
     <div>
       <label for="cluster-replicas" class="block mb-1 font-medium text-fg-muted text-xs">Replicas</label>
-      <input id="cluster-replicas" type="number" :min="consensus() === 'raft' ? 2 : 0" :step="consensus() === 'raft' ? 2 : 1" :max="consensus() === 'raft' ? 4 : maxReplicas" :model="replicas" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      <input id="cluster-replicas" type="number" :min="consensus() === 'raft' ? 2 : 0" :step="consensus() === 'raft' ? 2 : 1" :max="consensus() === 'raft' ? 4 : maxReplicas" :model="replicas" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
     </div>
     <div class="flex flex-col gap-3 items-start sm:col-span-2 xl:col-span-3">
       <p class="text-fg-muted text-xs" data-clusters="cost">{{ formCost().nodes }} {{ formCost().nodes === 1 ? 'node' : 'nodes' }}: SearchHQ costs {{ formCost().fee }} an hour once the cluster runs.<span :if="formCost().server"> Your cloud provider bills its servers separately ({{ formCost().server }}, disks and traffic extra).</span></p>
@@ -348,7 +348,7 @@ load()
             <Badge :if="cluster.status === 'healthy'" size="sm" variant="success">{{ statusLabel(cluster.status) }}</Badge>
             <Badge :if="cluster.status !== 'healthy'" size="sm" variant="warning">{{ statusLabel(cluster.status) }}</Badge>
             <span class="px-2 py-0.5 font-mono text-[11px] text-accent-soft-ink bg-accent-soft rounded-pill">{{ cluster.provider.toUpperCase() }} · {{ cluster.arch }}</span>
-            <span :if="cluster.consensus?.mode === 'raft'" class="px-2 py-0.5 font-mono text-[11px] text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 rounded-pill">RAFT QUORUM {{ cluster.consensus.quorumSize }}/{{ cluster.consensus.voters }} · WRITE FORWARDING</span>
+            <span :if="cluster.consensus?.mode === 'raft'" class="px-2 py-0.5 font-mono text-[11px] text-success-soft-ink bg-success-soft border border-success rounded-pill">RAFT QUORUM {{ cluster.consensus.quorumSize }}/{{ cluster.consensus.voters }} · WRITE FORWARDING</span>
           </div>
           <p class="mt-1 font-mono text-fg-muted text-xs">{{ cluster.endpoint }}</p>
           <p :if="cluster.readEndpoint" class="mt-0.5 font-mono text-fg-soft text-xs">Read replicas: {{ cluster.readEndpoint }}</p>
@@ -359,15 +359,15 @@ load()
           </p>
         </div>
         <div class="flex flex-wrap gap-2 items-center">
-          <a :href="`/status/${encodeURIComponent(cluster.id)}`" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Status page</a>
-          <button :if="cluster.plan?.iamPolicy" type="button" @click="toggleIam(cluster.id)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">{{ expandedIam()[cluster.id] ? 'Hide IAM policy' : 'IAM policy' }}</button>
-          <select :if="canProvision()" :aria-label="`New size for ${cluster.name}`" :value="resizeSize()[cluster.id] || cluster.size" @change="setClusterResizeSize(cluster.id, $event)" class="px-2.5 py-1.5 text-fg text-xs bg-surface border border-border rounded-control">
+          <a :href="`/status/${encodeURIComponent(cluster.id)}`" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Status page</a>
+          <button :if="cluster.plan?.iamPolicy" type="button" @click="toggleIam(cluster.id)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">{{ expandedIam()[cluster.id] ? 'Hide IAM policy' : 'IAM policy' }}</button>
+          <select :if="canProvision()" :aria-label="`New size for ${cluster.name}`" :value="resizeSize()[cluster.id] || cluster.size" @change="setClusterResizeSize(cluster.id, $event)" class="px-2.5 py-1.5 text-fg text-xs bg-surface border border-line-strong rounded-control">
             @foreach(sizes as spec)
               <option value="{{ spec.id }}">{{ spec.id }}</option>
             @endforeach
           </select>
-          <button :if="canProvision()" type="button" :disabled="busy() || !sizeChanged(cluster)" @click="resizeCluster(cluster)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control disabled:opacity-60">Resize</button>
-          <button :if="canProvision()" type="button" :disabled="busy()" @click="replaceCluster(cluster)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Replace</button>
+          <button :if="canProvision()" type="button" :disabled="busy() || !sizeChanged(cluster)" @click="resizeCluster(cluster)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Resize</button>
+          <button :if="canProvision()" type="button" :disabled="busy()" @click="replaceCluster(cluster)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Replace</button>
           <button :if="canManage()" type="button" :disabled="busy()" @click="deleting.set(cluster)" class="px-3 py-1.5 text-danger text-xs hover:bg-danger-soft border border-danger-line rounded-control">Delete</button>
         </div>
       </div>
@@ -416,7 +416,7 @@ load()
     <DialogTitle>Delete "{{ deleting()?.name }}"?</DialogTitle>
     <DialogDescription>SearchHQ forgets this cluster and its plan, and stops billing for it. Machines you created in your cloud account keep running until you remove them there.</DialogDescription>
     <div class="flex gap-3 justify-end mt-6">
-      <button type="button" @click="deleting.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>
+      <button type="button" @click="deleting.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
       <button type="button" :disabled="busy()" @click="destroyCluster" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Delete cluster</button>
     </div>
   </DialogPanel>
