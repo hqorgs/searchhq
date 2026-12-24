@@ -88,6 +88,7 @@ route.get('/site-search', 'Actions/Site/SiteSearchAction')
 
 // Public operational health and OpenAPI 3.1 specification.
 route.get('/health', 'Actions/HealthAction')
+route.get('/health/history', 'Actions/HealthHistoryAction')
 route.get('/openapi.json', 'Actions/OpenApiAction')
 
 // Billing: shared-pool tiers, dedicated hourly metering, spend caps and invoices.

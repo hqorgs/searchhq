@@ -21,5 +21,7 @@ export default function (): void {
   schedule.job('ReconcileEngineKeys').everyMinute()
   // Send new audit entries to the webhooks teams asked for.
   schedule.job('DispatchAuditWebhooks').everyMinute()
+  // The history on the status page.
+  schedule.job('RecordServiceHealth').everyMinute()
 }
 

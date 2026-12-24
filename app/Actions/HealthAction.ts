@@ -2,10 +2,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { Action } from '@stacksjs/actions/runtime'
-import { db } from '@stacksjs/database'
 import { response } from '@stacksjs/router'
-import type { PoolHealth } from '../Support/zigSearchPool'
-import { poolHealth } from '../Support/zigSearchPool'
+import type { ServiceChecks } from '../Support/serviceHealth'
+import { checkServices, searchWorks } from '../Support/serviceHealth'
 
 const STARTED_AT = Date.now()
 
@@ -29,29 +28,17 @@ function readHostedElementsSummary(): { name: string, version: string, revision:
   return { name: '@searchhq/elements', version: '0.1.0', revision: null, gzip_bytes: null }
 }
 
-type DatabaseHealth = 'ok' | 'unreachable'
-
-async function databaseHealth(): Promise<DatabaseHealth> {
-  try {
-    await db.selectFrom('teams').select(['id']).limit(1).execute()
-    return 'ok'
-  }
-  catch {
-    return 'unreachable'
-  }
-}
-
 /** One answer serves every monitor for this long, so polling cannot load the database. */
 const CHECK_TTL_MS = 5000
-let latest: { at: number, checks: Promise<{ database: DatabaseHealth, search: PoolHealth }> } | null = null
+let latest: { at: number, checks: Promise<ServiceChecks> } | null = null
 
 export function resetHealthChecks(): void {
   latest = null
 }
 
-function currentChecks(): Promise<{ database: DatabaseHealth, search: PoolHealth }> {
+function currentChecks(): Promise<ServiceChecks> {
   if (!latest || Date.now() - latest.at > CHECK_TTL_MS)
-    latest = { at: Date.now(), checks: Promise.all([databaseHealth(), poolHealth()]).then(([database, search]) => ({ database, search })) }
+    latest = { at: Date.now(), checks: checkServices() }
   return latest.checks
 }
 
@@ -71,8 +58,7 @@ export default new Action({
 
   async handle() {
     const checks = await currentChecks()
-    const searchWorks = checks.search === 'ok' || checks.search === 'in_memory'
-    const status = checks.database !== 'ok' ? 'down' : searchWorks ? 'operational' : 'degraded'
+    const status = checks.database !== 'ok' ? 'down' : searchWorks(checks.search) ? 'operational' : 'degraded'
     const payload = {
       ok: status === 'operational',
       service: 'searchhq',

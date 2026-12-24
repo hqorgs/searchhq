@@ -60,6 +60,7 @@ const routes: Access[] = [
   { route: 'get /demo/search', who: 'public' },
   { route: 'get /site-search', who: 'public' },
   { route: 'get /health', who: 'public' },
+  { route: 'get /health/history', who: 'public' },
   { route: 'get /openapi.json', who: 'public' },
   { route: 'get /billing', who: ['owner', 'admin', 'billing'] },
   { route: 'post /billing/plan', who: PAYERS, body: {} },
