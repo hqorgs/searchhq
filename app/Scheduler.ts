@@ -14,5 +14,7 @@ export default function (): void {
   schedule.job('SyncPoolUsage').everyFiveMinutes()
   // Finish the namespaces of projects made while the engine was down.
   schedule.job('ProvisionPendingNamespaces').everyFiveMinutes()
+  // End rotated keys on time, and revocations the engine missed.
+  schedule.job('ReconcileEngineKeys').everyMinute()
 }
 
