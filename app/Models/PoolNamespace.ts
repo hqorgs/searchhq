@@ -39,5 +39,9 @@ export default defineModel({
     // then (app/Billing/usage-sync.ts subtracts them so they bill once).
     engineSearchesSeen: { type: 'bigint', required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
     pendingAppSearches: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
+    // The last time that counter was read, and when ops was told that it
+    // cannot be: searches made meanwhile are unbilled until it can.
+    meteredAt: { required: false, nullable: true, fillable: true, validation: { rule: schema.string().max(64).optional() } },
+    meteringAlertedAt: { required: false, nullable: true, fillable: true, validation: { rule: schema.string().max(64).optional() } },
   },
 } as const)

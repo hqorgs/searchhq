@@ -717,6 +717,24 @@
             "isNullable": false,
             "hasDefault": true,
             "defaultValue": 0
+          },
+          {
+            "name": "metered_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 64
+          },
+          {
+            "name": "metering_alerted_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 64
           }
         ],
         "indexes": [
@@ -1192,6 +1210,24 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "pending_plan_tier",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 32
+          },
+          {
+            "name": "usage_notice_percent",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": 0
           }
         ],
         "indexes": [
@@ -2007,6 +2043,15 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "running_since",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 64
           }
         ],
         "indexes": [
@@ -2023,12 +2068,20 @@
               "cluster_id"
             ],
             "type": "index"
+          },
+          {
+            "name": "cluster_usage_segments_open_unique",
+            "columns": [
+              "cluster_id"
+            ],
+            "type": "unique",
+            "where": "ended_at IS NULL"
           }
         ]
       }
     ]
   },
-  "hash": "ade60b84400b19b23ae69f12592e09dc3218ec1d44166aa3372a9a8fbe714f02",
+  "hash": "2feefb133876bec5059c09c59cdd92e6bc6ddef4b7ecab129f7277fc3bf23f1c",
   "dialect": "postgres",
-  "updatedAt": "2026-12-21T21:09:05.769Z"
+  "updatedAt": "2026-12-24T04:24:57.463Z"
 }

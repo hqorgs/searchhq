@@ -23,14 +23,20 @@ export default defineModel({
 
   attributes: {
     planTier: { required: true, fillable: true, default: 'free', validation: { rule: schema.string().min(1).max(32) } },
+    // A cheaper plan the team chose; it starts with the next period.
+    pendingPlanTier: { required: false, nullable: true, fillable: true, validation: { rule: schema.string().max(32).optional() } },
     spendCapCents: { required: false, fillable: true, validation: { rule: schema.number().min(0) } },
     monthlySearches: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
+    // Unused since usage segments bill clusters. The release before this one
+    // still writes it, so its column can only go in a later one.
     dedicatedHours: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
     overageCents: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
     stripeCustomerId: { required: false, fillable: true, validation: { rule: schema.string().max(128) } },
     stripeSubscriptionId: { required: false, fillable: true, validation: { rule: schema.string().max(128) } },
     billingEmail: { required: false, fillable: true, validation: { rule: schema.string().max(255) } },
     capAlertSentAt: { required: false, fillable: true, validation: { rule: schema.string().max(64) } },
+    // The highest share of a limit (80 or 100 percent) the team was told about this period.
+    usageNoticePercent: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
     periodStart: { required: true, fillable: true, validation: { rule: schema.string().max(64) } },
     periodEnd: { required: true, fillable: true, validation: { rule: schema.string().max(64) } },
   },
