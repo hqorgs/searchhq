@@ -9,7 +9,7 @@ const navActive = '/dashboard/playground'
 import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
 
 interface ProjectRow { uuid: string, name: string }
-interface CollectionRow { name: string, documents: number, stem?: string }
+interface CollectionRow { name: string, documents: number, fields: string[], stem?: string }
 
 const view = state('loading')
 const pageError = state('')
@@ -27,31 +27,58 @@ const sort = state('')
 const facets = state('')
 const typos = state(1)
 const mode = state<'lexical' | 'vector' | 'hybrid'>('lexical')
+/** Both APIs read the same collection; only the Typesense one applies synonyms and curations. */
+const api = state<'native' | 'typesense'>('native')
+const activeApi = derived(() => mode() === 'lexical' ? api() : 'native')
 const vectorField = state('embedding')
 const vectorJson = state('[0.9, 0.1, 0.0, 0.0]')
 const showCurl = state(false)
 const copiedCurl = state(false)
 
-const result = state<{ found: number, took_ms: number, hits: Array<{ id: string, score: number, document: Record<string, unknown> }>, facets?: Record<string, Array<{ value: string, count: number }>> } | null>(null)
+const result = state<{ found: number, took_ms: number, hits: Array<{ id: string, score: number | null, ranking?: Record<string, number>, curated?: boolean, document: Record<string, unknown> }>, facets?: Record<string, Array<{ value: string, count: number }>> } | null>(null)
 
 const activeCollectionObj = derived(() => collections().find(c => c.name === selectedCollection()) ?? null)
 
+const facetList = derived(() => facets().split(',').map(s => s.trim()).filter(Boolean))
+
+/** The vector typed in, or null while it is not a JSON list of numbers. */
+function parsedVector(): number[] | null {
+  try {
+    const values: unknown = JSON.parse(vectorJson())
+    return Array.isArray(values) && values.length > 0 && values.every(v => typeof v === 'number') ? values : null
+  }
+  catch {
+    return null
+  }
+}
+
+/** What runs the same search from a terminal, in the chosen API's own words. */
 const curlCommand = derived(() => {
-  const payload: Record<string, unknown> = { q: query(), limit: 20, typos: Number(typos()) }
+  const col = encodeURIComponent(selectedCollection() || 'products')
+  if (activeApi() === 'typesense') {
+    const params = new URLSearchParams({ q: query().trim() || '*', query_by: activeCollectionObj()?.fields.join(',') || 'title', num_typos: String(typos()), per_page: '20' })
+    if (filter().trim())
+      params.set('filter_by', filter().trim())
+    if (sort().trim())
+      params.set('sort_by', sort().trim())
+    if (facetList().length)
+      params.set('facet_by', facetList().join(','))
+    return `curl -fsS "https://pool.searchhq.org/collections/${col}/documents/search?${params.toString()}" \\\n  -H "X-TYPESENSE-API-KEY: $SEARCHHQ_SEARCH_KEY"`
+  }
+  const payload: Record<string, unknown> = { q: mode() === 'vector' ? '' : query(), limit: 20, typos: Number(typos()) }
   if (filter().trim())
     payload.filter = filter().trim()
   if (sort().trim())
     payload.sort = sort().trim()
-  if (facets().trim())
-    payload.facets = facets().split(',').map(s => s.trim()).filter(Boolean)
-  if (mode() === 'vector' || mode() === 'hybrid') {
-    try {
-      payload[mode()] = { field: vectorField().trim() || 'embedding', values: JSON.parse(vectorJson()), k: 20 }
-    }
-    catch {}
-  }
-  const col = selectedCollection() || 'products'
-  return `curl -fsS -X POST "https://pool.searchhq.org/v1/collections/${encodeURIComponent(col)}/search" \\\n  -H "Authorization: Bearer $SEARCHHQ_SEARCH_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify(payload, null, 2)}'`
+  if (facetList().length)
+    payload.facets = facetList().join(',')
+  if (mode() !== 'lexical')
+    payload.vector = { field: vectorField().trim() || 'embedding', values: parsedVector() ?? [], k: 20 }
+  if (mode() === 'hybrid')
+    payload.hybrid = { rrf_k: 60 }
+  // Quotes inside a single-quoted shell string.
+  const json = JSON.stringify(payload, null, 2).replaceAll('\'', '\'\\\'\'')
+  return `curl -fsS -X POST "https://pool.searchhq.org/v1/collections/${col}/search" \\\n  -H "Authorization: Bearer $SEARCHHQ_SEARCH_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${json}'`
 })
 
 const routeInfo = useRoute()
@@ -94,6 +121,7 @@ async function executeSearch(): Promise<void> {
   searchError.set('')
   try {
     const body: Record<string, unknown> = {
+      api: activeApi(),
       q: query(),
       limit: 20,
       typos: Number(typos()),
@@ -102,10 +130,14 @@ async function executeSearch(): Promise<void> {
       body.filter = filter().trim()
     if (sort().trim())
       body.sort = sort().trim()
-    if (facets().trim())
-      body.facets = facets().split(',').map(s => s.trim()).filter(Boolean)
-    if (mode() === 'vector' || mode() === 'hybrid') {
-      const values = JSON.parse(vectorJson())
+    if (facetList().length)
+      body.facets = facetList()
+    if (mode() !== 'lexical') {
+      const values = parsedVector()
+      if (!values) {
+        searchError.set('The query vector must be a JSON list of numbers, such as [0.9, 0.1].')
+        return
+      }
       body[mode()] = { field: vectorField().trim() || 'embedding', values, k: 20 }
     }
     const res = await send({
@@ -133,7 +165,8 @@ async function runSearch(event: Event): Promise<void> {
 }
 
 async function applyFacetChip(field: string, value: string): Promise<void> {
-  filter.set(`${field} = ${value}`)
+  // Quoted, so a value with a space or a comma in it stays one value.
+  filter.set(activeApi() === 'typesense' ? `${field}:=\`${value}\`` : `${field} = "${value.replace(/["\\]/g, '\\$&')}"`)
   await executeSearch()
 }
 
@@ -149,6 +182,15 @@ async function copyCurl(): Promise<void> {
 async function selectProject(event: Event): Promise<void> {
   selectedProject.set((event.target as HTMLSelectElement).value)
   await loadCollections()
+}
+
+/** A native text search has no score: it compares typos, then closeness, and so on. */
+function hitRank(hit: { score: number | null, ranking?: Record<string, number>, curated?: boolean }): string {
+  if (hit.curated)
+    return 'pinned by a curation'
+  if (hit.score !== null)
+    return `score: ${hit.score}`
+  return Object.entries(hit.ranking ?? {}).filter(([, value]) => value > 0).map(([name, value]) => `${name}: ${value}`).join(', ') || 'exact match'
 }
 
 const facetGroups = derived(() => {
@@ -170,7 +212,7 @@ load()
 
 <div :if="view() === 'ready'" class="flex flex-col gap-6 mt-6">
   <form @submit="runSearch" class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel" data-playground="form">
-    <div class="grid gap-3 md:grid-cols-4">
+    <div class="grid gap-3 md:grid-cols-5">
       <div>
         <label for="pg-project" class="block mb-1 font-medium text-fg-muted text-xs">Project</label>
         <select id="pg-project" :value="selectedProject()" @change="selectProject($event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
@@ -195,6 +237,13 @@ load()
         </select>
       </div>
       <div>
+        <label for="pg-api" class="block mb-1 font-medium text-fg-muted text-xs">API</label>
+        <select id="pg-api" :model="api" :disabled="mode() !== 'lexical'" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control disabled:opacity-60">
+          <option value="native">Native</option>
+          <option value="typesense">Typesense-compatible</option>
+        </select>
+      </div>
+      <div>
         <label for="pg-typos" class="block mb-1 font-medium text-fg-muted text-xs">Typo tolerance</label>
         <select id="pg-typos" :model="typos" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
           <option value="0">0 typos (exact / prefix)</option>
@@ -211,17 +260,19 @@ load()
       </div>
       <div>
         <label for="pg-filter" class="block mb-1 font-medium text-fg-muted text-xs">Filter</label>
-        <input id="pg-filter" type="text" placeholder="category = engine" :model="filter" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+        <input id="pg-filter" type="text" :placeholder="activeApi() === 'typesense' ? 'category:=engine' : 'category = engine'" :model="filter" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
       </div>
       <div>
         <label for="pg-sort" class="block mb-1 font-medium text-fg-muted text-xs">Sort</label>
-        <input id="pg-sort" type="text" placeholder="price:asc" :model="sort" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+        <input id="pg-sort" type="text" :placeholder="activeApi() === 'typesense' ? 'price:desc' : '-price'" :model="sort" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
       </div>
       <div>
         <label for="pg-facets" class="block mb-1 font-medium text-fg-muted text-xs">Facets (comma)</label>
         <input id="pg-facets" type="text" placeholder="category" :model="facets" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
       </div>
     </div>
+
+    <p class="text-fg-muted text-xs">{{ activeApi() === 'typesense' ? 'Synonyms and curations apply.' : 'The native API does not apply synonyms or curations. Choose the Typesense-compatible API to test them.' }} Filters, sorting and facets use columns.</p>
 
     <div :if="mode() !== 'lexical'" class="grid gap-3 md:grid-cols-4">
       <div>
@@ -276,7 +327,7 @@ load()
       <li :for="hit in result()!.hits" :key="hit.id" class="p-3 bg-surface border border-line rounded-control">
         <div class="flex justify-between font-mono text-fg-muted text-xs">
           <span class="text-fg">id: {{ hit.id }}</span>
-          <span>score: {{ hit.score }}</span>
+          <span>{{ hitRank(hit) }}</span>
         </div>
         <pre class="overflow-x-auto mt-1.5 font-mono text-fg text-xs">{{ JSON.stringify(hit.document) }}</pre>
       </li>
