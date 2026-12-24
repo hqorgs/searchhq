@@ -19,6 +19,13 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The engine the contract tests run against (tests/fixtures/engine.ts):
+  # a commit whose own CI passed, and the Zig that commit pins. Built from
+  # source because no binary is published.
+  ZIG_SEARCH_REF: c444cdfca74a45c7d07630c082775a8d5c9082f8
+  ZIG_SEARCH_ZIG: 0.17.1
+
 jobs:
   lint:
     name: Lint
@@ -131,7 +138,7 @@ jobs:
     # The runner's pg_dump and this server must be the same major version, as
     # they are in production: a newer client writes dumps an older server refuses.
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         # The major version whose pg_dump the runner has: an older one refuses
@@ -156,6 +163,7 @@ jobs:
       DB_DATABASE: searchhq_test
       DB_USERNAME: searchhq
       DB_PASSWORD: searchhq
+      ZIG_SEARCH_BIN: ${{ github.workspace }}/../zig-search/zig-out/bin/zig-search
 
     steps:
       - name: Checkout Code
@@ -186,6 +194,9 @@ jobs:
       - name: Migrate
         run: bun buddy migrate && bun buddy migrate:verify
 
+      - name: Install the engine
+        uses: ./.github/actions/engine
+
       - name: Billing, projects and accounts on Postgres
         run: bun test tests/feature/billing-metering.test.ts tests/feature/clusters-and-billing.test.ts tests/feature/pool-namespaces.test.ts tests/feature/hq-connect.test.ts tests/feature/erase.test.ts tests/feature/engine-keys.test.ts tests/feature/audit-webhooks.test.ts tests/feature/metering-edges.test.ts tests/feature/notices.test.ts
 
@@ -202,11 +213,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # The engine the contract tests run against (tests/fixtures/engine.ts):
-      # a commit whose own CI passed, and the Zig that commit pins. Built from
-      # source because no binary is published.
-      ZIG_SEARCH_REF: c444cdfca74a45c7d07630c082775a8d5c9082f8
-      ZIG_SEARCH_ZIG: 0.17.1
       ZIG_SEARCH_BIN: ${{ github.workspace }}/../zig-search/zig-out/bin/zig-search
 
     steps:
@@ -248,28 +254,8 @@ jobs:
         id: library
         run: bun buddy release:prepare
 
-      - name: Use the cached engine
-        id: engine
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ../zig-search/zig-out/bin
-          key: zig-search-${{ runner.os }}-${{ env.ZIG_SEARCH_REF }}
-
-      - name: Setup Zig
-        if: steps.engine.outputs.cache-hit != 'true'
-        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
-        with:
-          version: ${{ env.ZIG_SEARCH_ZIG }}
-
-      - name: Build the engine
-        if: steps.engine.outputs.cache-hit != 'true'
-        run: |
-          git init -q ../zig-search
-          cd ../zig-search
-          git fetch -q --depth 1 https://github.com/zig-utils/zig-search.git "$ZIG_SEARCH_REF"
-          git checkout -q FETCH_HEAD
-          # The runner's CPU can differ between the run that builds and one that reads the cache.
-          zig build -Doptimize=fast -Dcpu=x86_64_v2 -j2
+      - name: Install the engine
+        uses: ./.github/actions/engine
 
       - name: Test Suite
         run: bun run test

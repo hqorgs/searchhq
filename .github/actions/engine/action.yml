@@ -1,0 +1,30 @@
+name: Install the engine
+description: The zig-search commit that ci.yml names, from the cache or built from source, in ../zig-search.
+
+runs:
+  using: composite
+  steps:
+    - name: Use the cached engine
+      id: engine
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ../zig-search/zig-out/bin
+        key: zig-search-${{ runner.os }}-static-${{ env.ZIG_SEARCH_REF }}
+
+    - name: Setup Zig
+      if: steps.engine.outputs.cache-hit != 'true'
+      uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2
+      with:
+        version: ${{ env.ZIG_SEARCH_ZIG }}
+
+    - name: Build the engine
+      if: steps.engine.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        git init -q ../zig-search
+        cd ../zig-search
+        git fetch -q --depth 1 https://github.com/zig-utils/zig-search.git "$ZIG_SEARCH_REF"
+        git checkout -q FETCH_HEAD
+        # Static, as in production, and for any recent x86 processor: the job that
+        # reads the cache may run on another Ubuntu and CPU than the one that built it.
+        zig build -Doptimize=fast -Dtarget=x86_64-linux-musl -Dcpu=x86_64_v2 -j2
