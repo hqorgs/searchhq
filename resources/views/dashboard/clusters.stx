@@ -101,6 +101,22 @@ const filteredRegions = derived(() => regions.filter((r: any) => r.provider === 
 const routeInfo = useRoute()
 const canManage = (): boolean => permissions()['clusters.manage'] === true
 const hasPlan = (feature: string): boolean => planFeatures().includes(feature)
+/** What SearchHQ charges for one node, as "$0.22/h per node". */
+const dollars = (cents: number): string => `$${(cents / 100).toFixed(2)}`
+const nodePrice = (id: string): string => `${dollars(sizes.find(spec => spec.id === id)?.hourlyCents ?? 0)}/h per node`
+/** The cost of the cluster in the form: SearchHQ's fee, and the provider's servers. */
+const formCost = derived(() => {
+  const nodes = 1 + (Number(replicas()) || 0)
+  const instances: Record<string, { type: string, monthlyUsd: number }> = providers.find(p => p.id === provider())?.instances ?? {}
+  const server = instances[size()]
+  return {
+    nodes,
+    fee: dollars((sizes.find(spec => spec.id === size())?.hourlyCents ?? 0) * nodes),
+    server: server ? `${server.type}, about $${(server.monthlyUsd * nodes).toLocaleString()} a month` : '',
+  }
+})
+const sizeChanged = (cluster: ClusterRow): boolean => (resizeSize()[cluster.id] || cluster.size) !== cluster.size
+const deleting = state<ClusterRow | null>(null)
 const canProvision = (): boolean => canManage() && hasPlan('byoc_clusters')
 
 function onProviderChange(event: Event): void {
@@ -230,14 +246,16 @@ async function replaceCluster(cluster: ClusterRow): Promise<void> {
   }
 }
 
-async function destroyCluster(cluster: ClusterRow): Promise<void> {
-  if (busy())
+async function destroyCluster(): Promise<void> {
+  const cluster = deleting()
+  if (!cluster || busy())
     return
   busy.set(true)
   actionError.set('')
   notice.set('')
   try {
     const res = await send({ method: 'DELETE', path: `/api/clusters/${encodeURIComponent(cluster.id)}` })
+    deleting.set(null)
     if (res.status !== 200) {
       actionError.set(responseMessage(res.data, 'Could not delete cluster.'))
       return
@@ -293,9 +311,10 @@ load()
       <label for="cluster-size" class="block mb-1 font-medium text-fg-muted text-xs">Node size</label>
       <select id="cluster-size" :model="size" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
         @foreach(sizes as spec)
-          <option value="{{ spec.id }}">{{ spec.id }}</option>
+          <option value="{{ spec.id }}">{{ spec.label }}</option>
         @endforeach
       </select>
+      <p class="mt-1 text-fg-muted text-xs">{{ nodePrice(size()) }}</p>
     </div>
     <div>
       <label for="cluster-consensus" class="block mb-1 font-medium text-fg-muted text-xs">Consensus</label>
@@ -310,13 +329,14 @@ load()
       <label for="cluster-replicas" class="block mb-1 font-medium text-fg-muted text-xs">Replicas</label>
       <input id="cluster-replicas" type="number" :min="consensus() === 'raft' ? 2 : 0" :step="consensus() === 'raft' ? 2 : 1" :max="consensus() === 'raft' ? 4 : maxReplicas" :model="replicas" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
     </div>
-    <div class="sm:col-span-2 xl:col-span-3">
+    <div class="flex flex-col gap-3 items-start sm:col-span-2 xl:col-span-3">
+      <p class="text-fg-muted text-xs" data-clusters="cost">{{ formCost().nodes }} {{ formCost().nodes === 1 ? 'node' : 'nodes' }}: SearchHQ costs {{ formCost().fee }} an hour once the cluster runs.<span :if="formCost().server"> Your cloud provider bills its servers separately ({{ formCost().server }}, disks and traffic extra).</span></p>
       <button type="submit" :disabled="busy()" class="px-5 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Plan cluster</button>
     </div>
   </form>
 
   <div :if="clusters().length === 0">
-    <EmptyState title="No cloud clusters yet" description="Plan a cluster for your own cloud account, or start right away on the Free shared pool." />
+    <EmptyState title="No cloud clusters yet" :description="canProvision() ? 'Plan a cluster for your own cloud account, or start right away on the shared pool.' : 'Your projects run on the shared pool, which needs no cluster.'" />
   </div>
 
   <ul :if="clusters().length > 0" class="flex flex-col gap-4" data-clusters="list">
@@ -335,19 +355,20 @@ load()
           <p class="mt-1 text-fg-muted text-xs">
             {{ cluster.plan?.providerInstanceType || cluster.size }} · {{ cluster.region }} · {{ cluster.nodes }} {{ cluster.nodes === 1 ? 'node' : 'nodes' }}
             <span :if="cluster.estimatedCloudMonthlyUsd !== null"> · {{ cluster.provider.toUpperCase() }} servers: about ${{ cluster.estimatedCloudMonthlyUsd }}/mo, disks and traffic extra</span>
+            <span> · SearchHQ: {{ dollars(cluster.hourlyCents) }}/h{{ cluster.status === 'healthy' ? '' : ' once it runs' }}</span>
           </p>
         </div>
         <div class="flex flex-wrap gap-2 items-center">
           <a :href="`/status/${encodeURIComponent(cluster.id)}`" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Status page</a>
           <button :if="cluster.plan?.iamPolicy" type="button" @click="toggleIam(cluster.id)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">{{ expandedIam()[cluster.id] ? 'Hide IAM policy' : 'IAM policy' }}</button>
-          <select :if="canProvision()" :value="resizeSize()[cluster.id] || cluster.size" @change="setClusterResizeSize(cluster.id, $event)" class="px-2.5 py-1.5 text-fg text-xs bg-surface border border-border rounded-control">
+          <select :if="canProvision()" :aria-label="`New size for ${cluster.name}`" :value="resizeSize()[cluster.id] || cluster.size" @change="setClusterResizeSize(cluster.id, $event)" class="px-2.5 py-1.5 text-fg text-xs bg-surface border border-border rounded-control">
             @foreach(sizes as spec)
               <option value="{{ spec.id }}">{{ spec.id }}</option>
             @endforeach
           </select>
-          <button :if="canProvision()" type="button" :disabled="busy()" @click="resizeCluster(cluster)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Resize</button>
+          <button :if="canProvision()" type="button" :disabled="busy() || !sizeChanged(cluster)" @click="resizeCluster(cluster)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control disabled:opacity-60">Resize</button>
           <button :if="canProvision()" type="button" :disabled="busy()" @click="replaceCluster(cluster)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Replace</button>
-          <button :if="canManage()" type="button" :disabled="busy()" @click="destroyCluster(cluster)" class="px-3 py-1.5 text-danger text-xs hover:bg-danger-soft border border-danger-line rounded-control">Delete</button>
+          <button :if="canManage()" type="button" :disabled="busy()" @click="deleting.set(cluster)" class="px-3 py-1.5 text-danger text-xs hover:bg-danger-soft border border-danger-line rounded-control">Delete</button>
         </div>
       </div>
 
@@ -388,4 +409,16 @@ load()
     </li>
   </ul>
 </div>
+
+<Dialog :open="deleting() !== null" @close="deleting.set(null)">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Delete "{{ deleting()?.name }}"?</DialogTitle>
+    <DialogDescription>SearchHQ forgets this cluster and its plan, and stops billing for it. Machines you created in your cloud account keep running until you remove them there.</DialogDescription>
+    <div class="flex gap-3 justify-end mt-6">
+      <button type="button" @click="deleting.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>
+      <button type="button" :disabled="busy()" @click="destroyCluster" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Delete cluster</button>
+    </div>
+  </DialogPanel>
+</Dialog>
 @endsection

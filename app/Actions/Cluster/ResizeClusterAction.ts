@@ -27,6 +27,9 @@ export default new Action({
     const before = { size: String(cluster.size), replicas: Number(cluster.replicas ?? 0), consensus: prevPlan?.consensus?.mode ?? 'single-writer' }
     const becomesRaft = consensus === 'raft' && before.consensus !== 'raft'
     const replicas = validateReplicas(request.get('replicas') ?? (becomesRaft ? 2 : before.replicas), consensus)
+    // Nothing to change: no new plan, no new price, and nothing for the audit log.
+    if (sizeSpec.id === before.size && replicas === before.replicas && consensus === before.consensus)
+      return response.json({ data: presentCluster(cluster) })
     // Changing a Raft cluster, or turning one into Raft, needs the plan feature.
     if (consensus === 'raft')
       await requireTeamFeature(Number(cluster.team_id), 'raft_quorum')
