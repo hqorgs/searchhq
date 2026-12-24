@@ -52,12 +52,12 @@ route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
   route.delete('/{project}/collections/{collection}/documents/{doc}', 'Actions/Search/DeleteDocumentAction').middleware(teamCan('projects.manage'))
   // A playground search is billed, so it needs more than read access.
   route.post('/{project}/collections/{collection}/search', 'Actions/Search/PlaygroundSearchAction').middleware(teamCan('keys.manage'))
-  route.get('/{project}/collections/{collection}/synonyms', 'Actions/Search/SynonymsAction').middleware(teamCan('keys.view'))
-  route.put('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/SynonymsAction').middleware(teamCan('projects.manage'))
-  route.delete('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/SynonymsAction').middleware(teamCan('projects.manage'))
-  route.get('/{project}/collections/{collection}/curations', 'Actions/Search/CurationsAction').middleware(teamCan('keys.view'))
-  route.put('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/CurationsAction').middleware(teamCan('projects.manage'))
-  route.delete('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/CurationsAction').middleware(teamCan('projects.manage'))
+  route.get('/{project}/collections/{collection}/synonyms', 'Actions/Search/ListSynonymsAction').middleware(teamCan('keys.view'))
+  route.put('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/UpsertSynonymAction').middleware(teamCan('projects.manage'))
+  route.delete('/{project}/collections/{collection}/synonyms/{rule}', 'Actions/Search/DeleteSynonymAction').middleware(teamCan('projects.manage'))
+  route.get('/{project}/collections/{collection}/curations', 'Actions/Search/ListCurationsAction').middleware(teamCan('keys.view'))
+  route.put('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/UpsertCurationAction').middleware(teamCan('projects.manage'))
+  route.delete('/{project}/collections/{collection}/curations/{rule}', 'Actions/Search/DeleteCurationAction').middleware(teamCan('projects.manage'))
   route.get('/{project}/analytics', 'Actions/Search/AnalyticsAction').middleware(teamCan('keys.view'))
 })
 
