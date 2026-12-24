@@ -21,52 +21,22 @@ const canonicalPath = engine ? `/migrate/${engine.id}` : '/migrate'
 const navActive = '/migrate'
 const steps = (migration?.steps ?? []).map((step, index) => ({ ...step, number: index + 1 }))
 const engineId = engine?.id ?? 'typesense'
+
+defineClientPayload({ engineId })
 </script>
 
 <script client>
 import type { CopyState } from '~/resources/functions/copyText'
 import { copyLabel, copyText } from '~/resources/functions/copyText'
-const currentEngine = '{{ engineId }}'
-const sourceHost = state(currentEngine === 'meilisearch' ? 'https://ms-prod.meilisearch.io' : 'https://xyz.a1.typesense.net')
-const targetHost = state('https://pool.searchhq.org')
+import { migrationScript } from '~/resources/functions/migrationScript'
+import { POOL_URL } from '~/resources/functions/searchCurl'
+
+const sourceHost = state(engineId === 'meilisearch' ? 'https://ms-prod.meilisearch.io' : 'https://xyz.a1.typesense.net')
+const targetHost = state(POOL_URL)
 const indexName = state('products')
 const copiedScript = state<CopyState>('idle')
 
-const generatedScript = derived(() => {
-  const src = sourceHost().replace(/\/+$/, '') || 'https://old-search.example.com'
-  const dst = targetHost().replace(/\/+$/, '') || 'https://pool.searchhq.org'
-  const idx = indexName().trim() || 'products'
-  if (currentEngine === 'meilisearch') {
-    return `# 1. Export settings & documents from Meilisearch
-curl -fsS -H "Authorization: Bearer $MEILI_API_KEY" \\
-  "${src}/indexes/${idx}/settings" -o "${idx}-settings.json"
-curl -fsS -H "Authorization: Bearer $MEILI_API_KEY" \\
-  "${src}/indexes/${idx}/documents?limit=10000" -o "${idx}-docs.json"
-
-# 2. Apply settings & load documents into SearchHQ
-curl -fsS -X PATCH -H "Authorization: Bearer $SEARCHHQ_ADMIN_KEY" \\
-  -H "Content-Type: application/json" --data-binary @"${idx}-settings.json" \\
-  "${dst}/indexes/${idx}/settings"
-# Meilisearch wraps the documents in "results"; the import takes the list itself
-jq '.results' "${idx}-docs.json" | curl -fsS -X POST \\
-  -H "Authorization: Bearer $SEARCHHQ_ADMIN_KEY" \\
-  -H "Content-Type: application/json" --data-binary @- \\
-  "${dst}/indexes/${idx}/documents"`
-  }
-  return `# 1. Export collection schema & JSONL documents from Typesense
-curl -fsS -H "X-TYPESENSE-API-KEY: $TYPESENSE_API_KEY" \\
-  "${src}/collections/${idx}" -o "${idx}-schema.json"
-curl -fsS -H "X-TYPESENSE-API-KEY: $TYPESENSE_API_KEY" \\
-  "${src}/collections/${idx}/documents/export" -o "${idx}.jsonl"
-
-# 2. Create collection & stream JSONL import into SearchHQ
-curl -fsS -X POST -H "X-TYPESENSE-API-KEY: $SEARCHHQ_ADMIN_KEY" \\
-  -H "Content-Type: application/json" --data-binary @"${idx}-schema.json" \\
-  "${dst}/collections"
-curl -fsS -X POST -H "X-TYPESENSE-API-KEY: $SEARCHHQ_ADMIN_KEY" \\
-  -H "Content-Type: text/plain" --data-binary @"${idx}.jsonl" \\
-  "${dst}/collections/${idx}/documents/import?action=upsert"`
-})
+const generatedScript = derived(() => migrationScript({ from: engineId, source: sourceHost(), target: targetHost(), name: indexName() }))
 
 function copyMigrationScript(): void {
   copyText(generatedScript(), next => copiedScript.set(next))
@@ -109,7 +79,7 @@ function copyMigrationScript(): void {
           <li class="p-4 bg-surface border border-line rounded-[12px]">
             <span class="font-mono font-semibold text-[10.5px] text-fg-muted tracking-wider uppercase">Step 02 · Import</span>
             <p class="mt-2 font-semibold text-fg text-sm">Schema &amp; Docs</p>
-            <p class="mt-1 text-fg-muted text-xs">Stream the same JSON payload</p>
+            <p class="mt-1 text-fg-muted text-xs">The same schema and JSON</p>
           </li>
           <li class="p-4 bg-surface border border-line rounded-[12px]">
             <span class="font-mono font-semibold text-[10.5px] text-fg-muted tracking-wider uppercase">Step 03 · Verify</span>
@@ -137,8 +107,8 @@ function copyMigrationScript(): void {
     <div class="mt-10 p-6 sm:p-8 bg-panel border border-line rounded-panel" data-migrate="generator">
       <div class="flex flex-wrap gap-3 items-center justify-between">
         <div>
-          <p class="font-medium font-mono text-accent text-xs uppercase">Interactive command builder</p>
-          <h3 class="mt-1 font-semibold text-fg text-xl">Generate your {{ name }} migration script</h3>
+          <h3 class="font-semibold text-fg text-xl">A script for your {{ name }} data</h3>
+          <p class="mt-1 text-fg-muted text-sm">Copies one {{ engine.id === 'meilisearch' ? 'index with its settings' : 'collection with its schema' }}. Set the two keys as environment variables first; running it again is safe.</p>
         </div>
         <button type="button" @click="copyMigrationScript()" class="inline-flex gap-1.5 items-center px-3.5 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control transition-colors">
           <span class="size-3.5 {{ copiedScript() === 'copied' ? 'i-hugeicons-tick-02' : 'i-hugeicons-copy-01' }}" aria-hidden="true"></span>
