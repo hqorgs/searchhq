@@ -26,7 +26,7 @@ Everything in this file is done, except what this section lists. Items 48-70 wer
 
 | Item | What is missing |
 |---|---|
-| 43, 148 | A search engine for production: zig-search at commit `762103d` or later, started with `--cors-origins '*'`, a DNS record for `pool.searchhq.org`, and `ZIG_SEARCH_POOL_URL` and `ZIG_SEARCH_POOL_ADMIN_KEY`. Until then production answers every search operation with a 503 instead of keeping data in memory. |
+| 43, 148 | A search engine for production: zig-search at commit `c444cdf`, the one CI tests against, started with `--cors-origins '*'`, a DNS record for `pool.searchhq.org`, and `ZIG_SEARCH_POOL_URL` and `ZIG_SEARCH_POOL_ADMIN_KEY`. Until then production answers every search operation with a 503 instead of keeping data in memory. |
 | 153 | Credentials of a mail provider. Mail is queued and a worker sends it, but nothing accepts it yet. |
 | 172 | `DB_BACKUP_DESTINATION`, so the nightly dump leaves the database's own host. |
 | 135 | Branch protection on `main`. |
@@ -40,7 +40,6 @@ Everything in this file is done, except what this section lists. Items 48-70 wer
 - 154: limits on a key's origins and IP addresses. The dashboard refuses them until the engine enforces them.
 - 155: synonyms and curations apply to searches through the Typesense API only.
 - 163: a document cannot have the id `..`.
-- Found while working: adding the first synonym or curation rule to a collection rebuilds it without its vectors, stemming and custom id. The app refuses such a rule (`refuseLossyFirstRule` in `app/Support/pool/collections.ts`) until the engine is fixed.
 
 **Kept as it is, on purpose**
 
@@ -53,6 +52,7 @@ Everything in this file is done, except what this section lists. Items 48-70 wer
 
 **Found and fixed along the way**
 
+- Changing a collection through the engine's Typesense or Meilisearch API could cost it its vectors, stemming and id field when it was made through the native API, as the dashboard does. Fixed in zig-search `c444cdf`; older engines still do it.
 - Account names and emails were sent to a search engine nothing uses.
 - The search boxes on /docs and /features had no height, so nobody could see them.
 - The dashboard showed "Unprocessable Entity" instead of the reason a request was refused.
