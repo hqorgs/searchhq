@@ -14,7 +14,8 @@ const OPENAPI_SPEC = {
   ],
   components: {
     securitySchemes: {
-      SearchHQApiKey: { type: 'apiKey', in: 'header', name: 'x-searchhq-api-key' },
+      SearchHQApiKey: { type: 'http', scheme: 'bearer', bearerFormat: 'searchhq_pk_ or searchhq_sk_ key' },
+      SearchHQApiKeyHeader: { type: 'apiKey', in: 'header', name: 'X-API-Key' },
       TypesenseApiKey: { type: 'apiKey', in: 'header', name: 'X-TYPESENSE-API-KEY' },
       MeilisearchBearer: { type: 'http', scheme: 'bearer', bearerFormat: 'API Key or HS256 Tenant JWT' },
     },
@@ -24,7 +25,7 @@ const OPENAPI_SPEC = {
       post: {
         tags: ['Native v1'],
         summary: 'Full-text, stemmed, filtered, vector or hybrid RRF search',
-        security: [{ SearchHQApiKey: [] }],
+        security: [{ SearchHQApiKey: [] }, { SearchHQApiKeyHeader: [] }],
         parameters: [{ name: 'collection', in: 'path', required: true, schema: { type: 'string' } }],
         requestBody: {
           required: true,
@@ -35,16 +36,28 @@ const OPENAPI_SPEC = {
                 properties: {
                   q: { type: 'string', example: 'hopeman c' },
                   filter: { type: 'string', example: 'country = GB' },
-                  stem: { type: 'string', enum: ['none', 'en', 'fr', 'de', 'es', 'pt', 'it', 'nl'] },
-                  typos: { type: 'integer', minimum: 0, maximum: 2, default: 1 },
+                  sort: { type: 'string', description: 'Columns, comma separated; a leading - sorts descending', example: '-price' },
+                  facets: { type: 'string', description: 'Columns, comma separated', example: 'category,brand' },
+                  typos: { type: 'integer', minimum: 0, maximum: 2, default: 2 },
+                  offset: { type: 'integer', default: 0 },
                   limit: { type: 'integer', default: 10 },
                   timeout_ms: { type: 'integer', description: 'Soft deadline returning best partial results if exceeded' },
-                  hybrid: {
+                  vector: {
                     type: 'object',
+                    description: 'With q this is a hybrid search; with an empty q the vector ranks alone',
+                    required: ['field', 'values'],
                     properties: {
                       field: { type: 'string' },
-                      vector: { type: 'array', items: { type: 'number' } },
-                      k: { type: 'integer', default: 10 },
+                      values: { type: 'array', items: { type: 'number' } },
+                      k: { type: 'integer', description: 'Neighbours to consider; the limit by default' },
+                    },
+                  },
+                  hybrid: {
+                    type: 'object',
+                    description: 'How the two rankings are fused',
+                    properties: {
+                      alpha: { type: 'number', default: 0.5 },
+                      rrf_k: { type: 'number', default: 60 },
                     },
                   },
                 },
@@ -61,15 +74,20 @@ const OPENAPI_SPEC = {
       get: {
         tags: ['Raft Consensus (Private VPC)'],
         summary: 'Inspect Raft term, leader role, commit index and quorum state',
-        security: [{ SearchHQApiKey: [] }],
+        security: [{ SearchHQApiKey: [] }, { SearchHQApiKeyHeader: [] }],
         responses: { 200: { description: 'Current node Raft consensus status' } },
       },
     },
-    '/v1/snapshots': {
+    '/v1/collections/{collection}/snapshot': {
       post: {
         tags: ['Native v1'],
-        summary: 'Create an instant copy-on-write hard-link snapshot',
-        security: [{ SearchHQApiKey: [] }],
+        summary: 'Create an instant hard-link snapshot (root key of a node you run)',
+        security: [{ SearchHQApiKey: [] }, { SearchHQApiKeyHeader: [] }],
+        parameters: [{ name: 'collection', in: 'path', required: true, schema: { type: 'string' } }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', required: ['path'], properties: { path: { type: 'string', description: 'A name for the snapshot, not a path', example: 'nightly' } } } } },
+        },
         responses: { 200: { description: 'Snapshot manifest and file checksums' } },
       },
     },

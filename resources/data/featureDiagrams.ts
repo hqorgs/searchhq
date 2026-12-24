@@ -804,7 +804,7 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
 
       <rect x="634" y="76" width="152" height="74" rx="8" ${ACCENT_BOX}/>
       <text x="646" y="98" fill="var(--shq-color-accent-soft-ink)" font-size="11.5" font-weight="700" ${SANS}>Ops &amp; Replication</text>
-      <text x="646" y="118" fill="var(--shq-color-fg)" font-size="10" ${MONO}>/v1/snapshots</text>
+      <text x="646" y="118" fill="var(--shq-color-fg)" font-size="10" ${MONO}>/v1/collections/…</text>
       <text x="646" y="134" fill="var(--shq-color-fg)" font-size="10" ${MONO}>/manifest + /files</text>
     `,
   },
