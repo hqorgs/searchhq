@@ -25,7 +25,7 @@ import { withConnectReturn } from '@stacksjs/hq/connect-return'
  * terminal at all.
  */
 const code = new URLSearchParams(useRoute().query).get('code') || ''
-const status = state('loading') // loading | signed-out | invalid | ready | connected
+const status = state('loading') // loading | signed-out | invalid | failed | ready | connected
 const appName = state('')
 const connected = state('')
 const confirm = state('')
@@ -49,17 +49,28 @@ async function describe(): Promise<void> {
       status.set('signed-out')
       return
     }
+    // Only a 404 says the code is spent. Anything else (a server that is
+    // restarting, too many requests) leaves it good, and asking again works.
+    if (res.status === 404) {
+      status.set('invalid')
+      return
+    }
     const data = await res.json().catch(() => ({}))
     if (!res.ok || !data.app) {
-      status.set('invalid')
+      status.set('failed')
       return
     }
     appName.set(String(data.app))
     status.set('ready')
   }
   catch {
-    status.set('invalid')
+    status.set('failed')
   }
+}
+
+function retry(): void {
+  status.set('loading')
+  describe()
 }
 
 // Somebody who signs in elsewhere (another tab, a password manager's window)
@@ -131,6 +142,12 @@ describe()
       <div :if="status() === 'invalid'" class="text-center">
         <h1 class="font-semibold text-2xl text-fg tracking-tight">This link is no longer valid</h1>
         <p class="mt-3 text-fg-muted text-sm">A connection request lasts ten minutes and can be approved once. Run the connect command again to get a new one.</p>
+      </div>
+
+      <div :if="status() === 'failed'" class="text-center" role="alert">
+        <h1 class="font-semibold text-2xl text-fg tracking-tight">Could not check this request</h1>
+        <p class="mt-3 text-fg-muted text-sm">SearchHQ did not answer. Your link may still be good, so try again before running the command a second time.</p>
+        <button type="button" @click="retry()" class="mt-6 px-4 py-2.5 font-semibold text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Try again</button>
       </div>
 
       <div :if="status() === 'connected'" class="text-center" role="status">
