@@ -1,40 +1,36 @@
-{{-- Interactive hero API console: lets visitors toggle between Native,
-  Typesense-compatible, Meilisearch-compatible, and Raft cluster requests
-  with live response payloads and one-click copy. Obsidian terminal framing. --}}
+{{-- The home page's request console: one search in each API, and Raft's status,
+  with the answer beside it. --}}
 <script client>
 import type { CopyState } from '~/resources/functions/copyText'
 import { copyLabel, copyText } from '~/resources/functions/copyText'
 const apiTab = state<'native' | 'typesense' | 'meilisearch' | 'raft'>('native')
 const copied = state<CopyState>('idle')
 
+// Each answer is the engine's own, cut to the fields that fit.
 const snippets = {
   native: {
     method: 'POST',
     path: '/v1/collections/streets/search',
     request: `{\n  "q": "hopeman c",\n  "filter": "country = GB",\n  "facets": "city",\n  "timeout_ms": 25\n}`,
-    response: `{\n  "found": 30, "partial": false,\n  "hits": [\n    { "document": { "id": "1", "name": "Hopeman Close" } },\n    { "document": { "id": "2", "name": "Hopeman Crescent" } }\n  ]\n}`,
-    badge: '1.6 ms · uncached',
+    response: `{\n  "found": 2, "partial": false,\n  "hits": [\n    { "document": { "id": "1", "name": "Hopeman Close" } },\n    { "document": { "id": "2", "name": "Hopeman Crescent" } }\n  ],\n  "facets": [{ "column": "city", "values": [{ "value": "Elgin", "count": 2 }] }]\n}`,
   },
   typesense: {
     method: 'GET',
     path: '/collections/streets/documents/search?q=hopeman%20c&query_by=name,city',
-    request: `// Drop-in Typesense JS client (change host and key only)\nnew Typesense.Client({\n  nodes: [{ host: 'pool.searchhq.org', port: 443, protocol: 'https' }],\n  apiKey: process.env.SEARCHHQ_KEY\n})`,
-    response: `{\n  "found": 30, "search_time_ms": 1,\n  "hits": [\n    { "document": { "id": "1", "name": "Hopeman Close" } }\n  ]\n}`,
-    badge: 'Stemming + Scoped keys',
+    request: `// Your Typesense client, with a new host and key\nnew Typesense.Client({\n  nodes: [{ host: 'pool.searchhq.org', port: 443, protocol: 'https' }],\n  apiKey: process.env.SEARCHHQ_KEY\n})`,
+    response: `{\n  "found": 2,\n  "hits": [{\n    "document": { "id": "1", "name": "Hopeman Close" },\n    "highlight": { "name": { "snippet": "<mark>Hopeman</mark> <mark>C</mark>lose" } }\n  }]\n}`,
   },
   meilisearch: {
     method: 'POST',
     path: '/indexes/articles/search',
-    request: `// Drop-in Meilisearch SDK with localizedAttributes stemming\nnew Meilisearch({\n  host: 'https://pool.searchhq.org',\n  apiKey: process.env.SEARCHHQ_KEY\n}).index('articles').search('running shoes', { attributesToHighlight: ['title'] })`,
-    response: `{\n  "estimatedTotalHits": 18, "processingTimeMs": 1,\n  "hits": [\n    { "id": "1", "_formatted": { "title": "Trail <em>Run</em> <em>Shoe</em>" } }\n  ]\n}`,
-    badge: '15 settings + JWT tokens',
+    request: `// Your Meilisearch client, with a new host and key\nnew Meilisearch({\n  host: 'https://pool.searchhq.org',\n  apiKey: process.env.SEARCHHQ_KEY\n}).index('articles').search('running shoes', { attributesToHighlight: ['title'] })`,
+    response: `{\n  "estimatedTotalHits": 1,\n  "hits": [{\n    "id": 1,\n    "title": "Trail running shoe",\n    "_formatted": { "title": "Trail <em>running</em> shoe" }\n  }]\n}`,
   },
   raft: {
     method: 'GET',
     path: '/v1/raft/status',
-    request: `# Multi-AZ 3-node Raft quorum provisioned via ts-cloud\nzig-search serve /mnt/zig-search-data \\\n  --raft-node-id 1 \\\n  --raft-peers 1=http://10.42.0.10:8108,2=http://10.42.0.11:8108,3=http://10.42.0.12:8108`,
-    response: `{\n  "node_id": 1, "role": "leader", "term": 4,\n  "commit_index": 1280, "quorum": 2,\n  "write_forwarding": true\n}`,
-    badge: 'CRC32 Raft · 3-AZ quorum',
+    request: `# One of three nodes on a private network\nzig-search serve /mnt/zig-search-data \\\n  --raft-node-id 1 \\\n  --raft-peers 1=http://10.42.0.10:8108,2=http://10.42.0.11:8108,3=http://10.42.0.12:8108`,
+    response: `{\n  "enabled": true, "node_id": 1, "role": "leader",\n  "term": 4, "commit_index": 1280,\n  "quorum_size": 2, "peer_count": 3\n}`,
   },
 } as const
 
@@ -48,38 +44,33 @@ function copyActive(): void {
 <div class="overflow-hidden relative min-w-0 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-lg site-code">
   <div class="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent via-[#fb923c]/50" aria-hidden="true"></div>
   <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-[#18181b] border-b border-white/10">
-    <div class="flex flex-wrap gap-1 items-center" role="tablist" aria-label="API protocol">
+    <div class="flex flex-wrap gap-1 items-center" role="group" aria-label="API">
       <button
         type="button"
-        role="tab"
-        :aria-selected="apiTab() === 'native' ? 'true' : 'false'"
+        :aria-pressed="apiTab() === 'native'"
         @click="apiTab.set('native')"
         :class="apiTab() === 'native' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
-      >Native v1</button>
+      >Native</button>
       <button
         type="button"
-        role="tab"
-        :aria-selected="apiTab() === 'typesense' ? 'true' : 'false'"
+        :aria-pressed="apiTab() === 'typesense'"
         @click="apiTab.set('typesense')"
         :class="apiTab() === 'typesense' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
       >Typesense</button>
       <button
         type="button"
-        role="tab"
-        :aria-selected="apiTab() === 'meilisearch' ? 'true' : 'false'"
+        :aria-pressed="apiTab() === 'meilisearch'"
         @click="apiTab.set('meilisearch')"
         :class="apiTab() === 'meilisearch' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
       >Meilisearch</button>
       <button
         type="button"
-        role="tab"
-        :aria-selected="apiTab() === 'raft' ? 'true' : 'false'"
+        :aria-pressed="apiTab() === 'raft'"
         @click="apiTab.set('raft')"
         :class="apiTab() === 'raft' ? 'px-2.5 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-2.5 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'"
-      >Raft HA</button>
+      >Raft</button>
     </div>
     <div class="flex gap-2 items-center">
-      <span class="inline-flex gap-1.5 items-center px-2 py-0.5 font-mono text-[11px] text-emerald-300 bg-emerald-500/15 border border-emerald-500/25 rounded-pill">{{ active().badge }}</span>
       <button type="button" @click="copyActive()" class="px-2 py-0.5 font-mono text-[11px] text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-control">
         {{ copyLabel(copied()) }}
       </button>
@@ -95,8 +86,8 @@ function copyActive(): void {
   </div>
 
   <div class="px-4 py-3.5 bg-[#0a0a0c]">
-    <div class="flex items-center justify-between font-mono text-[10.5px]">
-      <span class="text-zinc-500 tracking-wider uppercase">Response</span>
+    <div class="flex items-center justify-between text-xs">
+      <span class="text-zinc-400">Example response</span>
       <span class="text-emerald-400">200 OK</span>
     </div>
     <pre class="overflow-x-auto mt-2 font-mono leading-5 text-xs text-zinc-300 whitespace-pre-wrap">{{ active().response }}</pre>

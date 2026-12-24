@@ -2,26 +2,31 @@
 @section('content')
 <script server>
 /**
- * SearchHQ home page (/): built with stacks-unslop, stacks-marketing-copywriting,
- * and stacks-marketing-cro principles. Specific, falsifiable claims backed by
- * recorded benchmarks, clear CTA hierarchy with risk reversal, inline live
- * search proof, 3-step onboarding, and objection-handling FAQ.
+ * SearchHQ home page (/). Every figure is read from the recorded benchmark run
+ * or the price catalog, so none can drift from the page that explains it.
  */
-import { benchmarkRun } from '~/resources/data/benchmarks'
+import { mapshqRun } from '~/resources/data/benchmarks'
 import { featureFamilies } from '~/resources/data/features'
 import { catalog } from '~/resources/data/pricing'
 import { formatCents } from '~/resources/data/pricing-estimate'
 
 const pageTitle = 'Fast on-disk search in your own cloud or ours'
-const pageDescription = 'Full-text, stemming, vector and hybrid search on open-source zig-search. Keep your Typesense or Meilisearch client, start on the free shared pool, or provision multi-AZ Raft clusters straight into your own AWS, Hetzner, GCP or DigitalOcean account.'
+const pageDescription = 'Full-text, stemming, vector and hybrid search on open-source zig-search. Keep your Typesense or Meilisearch client, start on the free shared pool, or plan a cluster for your own AWS, Hetzner, Google Cloud or DigitalOcean account.'
 const canonicalPath = '/'
 const navActive = '/'
 const families = featureFamilies
 
-const exactP50 = benchmarkRun.zigSearch.queries.find(q => q.id === 'exact')?.p50Ms ?? 0.39
-const oneLetterP50 = benchmarkRun.zigSearch.queries.find(q => q.id === 'one_letter_last')?.p50Ms ?? 1.6
-const rssMb = (benchmarkRun.zigSearch.rssBytes / (1024 * 1024)).toFixed(1)
-const recallPct = (benchmarkRun.vectorAnn.recallAt10 * 100).toFixed(2)
+// The recorded run on a real dataset, the same one /benchmarks opens with.
+const measured = mapshqRun.engines[0]
+const p50Of = (id: string) => `${measured.queries.find(query => query.id === id)!.p50Ms.toFixed(2)} ms`
+const gigabytes = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`
+const stats = [
+  { label: 'Rare word and a letter, p50', value: p50Of('one_letter_last') },
+  { label: 'Word in 917k documents, p50', value: p50Of('common_word') },
+  { label: 'Index on disk', value: gigabytes(measured.diskBytes) },
+  { label: 'Peak memory', value: gigabytes(measured.peakRssBytes) },
+]
+const measuredDocuments = `${(mapshqRun.dataset.documents / 1_000_000).toFixed(1)} million`
 
 const apis = [
   {
@@ -63,39 +68,39 @@ const hostingModes = [
     icon: 'i-hugeicons-chart-increase',
     badge: `From ${formatCents(firstPaidTier.monthlyCents)} / mo`,
     title: 'Pay as you grow',
-    body: `Paid plans raise the allowance to ${firstPaidTier.includedSearches.toLocaleString('en-US')} searches a month and more, bill each 100,000 searches past it, and let you set a monthly spend cap.`,
+    body: `Paid plans raise the allowance to ${firstPaidTier.includedSearches.toLocaleString('en-US')} searches a month and more, bill each 100,000 searches past it, and email you as you near a spend cap you set.`,
   },
   {
     href: '/pricing#clusters',
     icon: 'i-hugeicons-server-stack-01',
     badge: `From ${formatCents(cheapestNode.hourlyCents)} / node-hour`,
     title: 'Dedicated clusters in your cloud',
-    body: 'On paid plans, SearchHQ provisions and tunes NVMe, mmap, TLS, Raft and snapshots in your AWS, Hetzner, Google Cloud or DigitalOcean account. Your provider bills you for the servers, with no markup.',
+    body: 'On paid plans, SearchHQ plans a tuned cluster for your AWS, Hetzner, Google Cloud or DigitalOcean account, and you run the plan. Your provider bills you for the servers, with no markup.',
   },
 ]
 
 const steps = [
   {
     num: '1',
-    title: 'Pick the free pool or connect your cloud',
-    body: 'Start immediately on the managed Free namespace, or attach a least-privilege AWS, Hetzner, GCP or DigitalOcean credential so ts-cloud provisions tuned NVMe nodes in your account.',
+    title: 'Pick the free pool or your own cloud',
+    body: 'Start at once on the free shared pool, or have SearchHQ plan a cluster for your cloud account: machines, commands and a least-privilege policy. SearchHQ never needs your cloud credentials.',
   },
   {
     num: '2',
     title: 'Swap two lines in your existing search client',
-    body: 'Point your current Typesense SDK, Meilisearch SDK or Native HTTP client at your SearchHQ host and key. Export and stream JSONL or JSON batches straight in.',
+    body: 'Point your current Typesense SDK, Meilisearch SDK or Native HTTP client at your SearchHQ host and key. Export your data and import it as JSON or JSONL.',
   },
   {
     num: '3',
-    title: 'Scale with Raft quorum and atomic alias swaps',
-    body: 'Publish fresh dataset releases beside live traffic on disk, flip the alias in one step, and rely on multi-AZ Raft failover plus idle-IO S3 snapshots.',
+    title: 'Publish new data without downtime',
+    body: 'Build the next version of a collection beside the live one, then move its alias in one step. Move it back the same way if the new data is wrong.',
   },
 ]
 
 const homeFaqs = [
   {
     q: 'Do my search queries pass through SearchHQ servers?',
-    a: 'No. On BYOC clusters, your app and browsers talk directly to zig-search nodes inside your own cloud account over HTTP/3 TLS. SearchHQ handles provisioning, tuning, backups and upgrades without sitting in your query path.',
+    a: 'On the shared pool, yes: the engine runs on our servers, and your app talks to it directly. On a dedicated cluster, no: the engine runs in your own cloud account, and your app and browsers talk to it there.',
   },
   {
     q: 'Can I really keep my Typesense or Meilisearch client library?',
@@ -107,7 +112,7 @@ const homeFaqs = [
   },
   {
     q: 'What happens if I cancel my SearchHQ subscription?',
-    a: 'Your zig-search servers, NVMe volumes, DNS records and S3 snapshots live in your own cloud account and stay running. zig-search is MIT open-source, so you never lose access to your data or clusters.',
+    a: 'A dedicated cluster runs in your own cloud account, so its servers and data stay yours and keep running. On the shared pool you move to the Free plan at the end of the month; if you hold more than it allows, export your documents first. zig-search is MIT open source, so you can always run it yourself.',
   },
   {
     q: 'Does SearchHQ support stemming and multi-writer high availability?',
@@ -129,7 +134,7 @@ const homeFaqs = [
         Search that keeps its index <span class="site-gradient-text">on disk, not in RAM</span>
       </h1>
       <p class="mt-5 max-w-xl leading-relaxed text-fg-muted text-lg sm:text-xl">
-        Run full-text, stemmed, vector and hybrid search from NVMe using your existing Typesense or Meilisearch client. Start free on our pool, or let us provision tuned multi-AZ Raft clusters directly into your own cloud account.
+        Run full-text, stemmed, vector and hybrid search from NVMe using your existing Typesense or Meilisearch client. Start free on our pool, or run a cluster we plan for you in your own cloud account.
       </p>
       <div class="flex flex-wrap gap-3 mt-8">
         <a href="/register" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 shadow-sm transition-colors active:translate-y-px">
@@ -145,23 +150,14 @@ const homeFaqs = [
       </p>
 
       <dl class="grid gap-4 grid-cols-2 sm:grid-cols-4 mt-8 pt-6 border-line border-t">
-        <div>
-          <dt class="text-fg-muted text-xs">Exact query p50</dt>
-          <dd class="mt-1 font-mono font-semibold text-fg text-sm">{{ exactP50 }} ms</dd>
-        </div>
-        <div>
-          <dt class="text-fg-muted text-xs">1-letter prefix p50</dt>
-          <dd class="mt-1 font-mono font-semibold text-fg text-sm">{{ oneLetterP50 }} ms</dd>
-        </div>
-        <div>
-          <dt class="text-fg-muted text-xs">int8 HNSW recall@10</dt>
-          <dd class="mt-1 font-mono font-semibold text-sm text-success">{{ recallPct }}%</dd>
-        </div>
-        <div>
-          <dt class="text-fg-muted text-xs">Measured RSS</dt>
-          <dd class="mt-1 font-mono font-semibold text-fg text-sm">{{ rssMb }} MB</dd>
-        </div>
+        @foreach(stats as stat)
+          <div>
+            <dt class="text-fg-muted text-xs">{{ stat.label }}</dt>
+            <dd class="mt-1 font-semibold text-fg text-sm tabular-nums">{{ stat.value }}</dd>
+          </div>
+        @endforeach
       </dl>
+      <p class="mt-3 text-fg-soft text-xs">Measured on {{ measuredDocuments }} streets and {{ mapshqRun.machine.cpuCount }} vCPUs. <a href="/benchmarks" class="text-link underline underline-offset-2 hover:text-link-hover">See the run</a></p>
     </div>
 
     <div class="lg:col-span-6 min-w-0">
@@ -331,8 +327,8 @@ const homeFaqs = [
   <div class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl">
     <div class="flex flex-wrap gap-4 items-end justify-between">
       <div class="max-w-2xl">
-        <h2 id="byoc-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Choose your cloud. We provision and tune it in your account.</h2>
-        <p class="mt-3 text-fg-muted text-lg">On a paid plan, connect your own AWS, Hetzner, Google Cloud or DigitalOcean account. SearchHQ bills a fee per node-hour, and your provider bills you for the servers directly with no markup.</p>
+        <h2 id="byoc-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Choose your cloud. We plan the cluster, you own it.</h2>
+        <p class="mt-3 text-fg-muted text-lg">On a paid plan, pick AWS, Hetzner, Google Cloud or DigitalOcean and get the machines, commands and permissions to run it. SearchHQ bills a fee per node-hour, and your provider bills you for the servers directly with no markup.</p>
       </div>
       <a href="/pricing#calculator" class="inline-flex gap-2 items-center px-4 py-2.5 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">
         Estimate my cloud bill
