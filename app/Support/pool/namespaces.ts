@@ -8,7 +8,7 @@ import PoolNamespace from '../../Models/PoolNamespace'
 import Project from '../../Models/Project'
 import TeamBilling from '../../Models/TeamBilling'
 import { ensureMemNamespace, getMemNamespace, memDescribeNamespace, memKeys, memNamespaces } from './memory'
-import { engineCount, engineFetch, getPoolRuntime, isLivePool, poolMode } from './runtime'
+import { engineCount, engineFetch, engineResponse, getPoolRuntime, isLivePool, poolMode } from './runtime'
 
 /**
  * A project's namespace on the engine. Built from ids, never from the slug: a
@@ -348,6 +348,21 @@ export async function namespaceCounters(): Promise<Map<string, NamespaceCounters
     String(ns.name),
     { searches: engineCount(ns.usage?.searches), documents: engineCount(ns.documents) },
   ]))
+}
+
+/** When the engine started, at the latest a second early; null when it does not say. */
+export async function engineStartedAt(): Promise<Date | null> {
+  if (!isLivePool())
+    return null
+  try {
+    const metrics = await (await engineResponse('/metrics', { method: 'GET', apiKey: getPoolRuntime().adminKey })).text()
+    const uptime = /^zig_search_uptime_seconds (\d+)/m.exec(metrics)?.[1]
+    return uptime === undefined ? null : new Date(Date.now() - (Number(uptime) + 1) * 1000)
+  }
+  catch (error) {
+    log.warn(`[pool] the engine does not say when it started: ${error instanceof Error ? error.message : String(error)}`)
+    return null
+  }
 }
 
 export async function getNamespaceUsage(project: PoolProject): Promise<NamespaceUsage> {

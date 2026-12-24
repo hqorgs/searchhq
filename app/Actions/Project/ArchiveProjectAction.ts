@@ -9,7 +9,7 @@ import { auditKey } from '../../Support/audit'
 import { revokeProjectKey } from '../../Support/projectKeys'
 import { findTeamProject } from '../../Support/projects'
 import { clearDefaultProject } from '../../Support/team-settings'
-import { namespaceCounters, suspendProjectNamespace } from '../../Support/zigSearchPool'
+import { engineStartedAt, namespaceCounters, suspendProjectNamespace } from '../../Support/zigSearchPool'
 
 /**
  * Archive a project: the row stays; the project stops accepting changes, and
@@ -41,7 +41,7 @@ export default new Action({
       const namespace = await PoolNamespace.where('project_id', Number(project.id)).where('status', 'provisioned').first()
       const counters = namespace ? (await namespaceCounters()).get(String(namespace.namespace)) : undefined
       if (namespace && counters)
-        await syncNamespaceUsage(namespace, counters)
+        await syncNamespaceUsage(namespace, counters, await engineStartedAt())
       await suspendProjectNamespace(project)
     }
     catch (error) {

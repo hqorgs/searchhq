@@ -6,7 +6,7 @@ import type { NamespaceRow } from '../Support/rows'
 import PoolNamespace from '../Models/PoolNamespace'
 import { sendOpsAlert } from '../Support/opsAlerts'
 import { addSearches } from '../Support/searchDays'
-import { forgetEngineNamespace, namespaceCounters } from '../Support/zigSearchPool'
+import { engineStartedAt, forgetEngineNamespace, namespaceCounters } from '../Support/zigSearchPool'
 import { recordServedSearches } from './billing'
 import { noticeDocuments } from './notices'
 import { run } from './sql'
@@ -34,24 +34,29 @@ export interface UsageSyncResult {
  * Bill one namespace's searches since the last sync, and say how many. The
  * counter is claimed with a conditional UPDATE on the value this run read, in
  * the transaction that bills them: two syncs at once bill each search once,
- * and an error in between bills it next time instead of never. A counter that
- * went down means the engine restarted: everything it counted since is new.
+ * and an error in between bills it next time instead of never. An engine starts
+ * counting from nothing: when it started after the last sync, or the counter
+ * went down, everything it counted is new.
  */
-export async function syncNamespaceUsage(ns: NamespaceRow, counters: NamespaceCounters): Promise<number> {
+export async function syncNamespaceUsage(ns: NamespaceRow, counters: NamespaceCounters, engineStartedAt: Date | null): Promise<number> {
   await noticeDocuments(ns, counters.documents)
   const current = counters.searches
-  run('UPDATE pool_namespaces SET metered_at = ?, metering_alerted_at = NULL WHERE id = ?', [new Date().toISOString(), ns.id])
-
   const seen = Number(ns.engineSearchesSeen ?? 0)
-  const delta = current >= seen ? current - seen : current
-  if (delta === 0)
+  const lastSync = parseSqlDateTime(ns.meteredAt)
+  const restarted = current < seen || Boolean(engineStartedAt && lastSync && engineStartedAt > lastSync)
+  const delta = restarted ? current : current - seen
+  // Read after the counters were, so it is never before the start of the engine that gave them.
+  const meteredAt = new Date().toISOString()
+  if (delta === 0) {
+    run('UPDATE pool_namespaces SET metered_at = ?, metering_alerted_at = NULL, engine_searches_seen = ? WHERE id = ? AND engine_searches_seen = ?', [meteredAt, current, ns.id, seen])
     return 0
+  }
   const alreadyBilled = Math.min(Number(ns.pendingAppSearches ?? 0), delta)
   const served = delta - alreadyBilled
   const { recorded } = await recordServedSearches(Number(ns.team_id), served, (query) => {
     const claimed = query(
-      'UPDATE pool_namespaces SET engine_searches_seen = ?, pending_app_searches = pending_app_searches - ? WHERE id = ? AND engine_searches_seen = ? RETURNING id',
-      [current, alreadyBilled, ns.id, seen],
+      'UPDATE pool_namespaces SET engine_searches_seen = ?, metered_at = ?, metering_alerted_at = NULL, pending_app_searches = pending_app_searches - ? WHERE id = ? AND engine_searches_seen = ? AND COALESCE(metered_at, \'\') = ? RETURNING id',
+      [current, meteredAt, alreadyBilled, ns.id, seen, ns.meteredAt ?? ''],
     ).length > 0
     // The project's traffic is every search the engine served, whoever billed it.
     if (claimed)
@@ -107,8 +112,10 @@ export async function syncPoolUsage(): Promise<UsageSyncResult> {
   const lost: NamespaceRow[] = []
 
   let counters: Awaited<ReturnType<typeof namespaceCounters>> | null = null
+  let startedAt: Date | null = null
   try {
     counters = await namespaceCounters()
+    startedAt = await engineStartedAt()
   }
   catch (error) {
     log.error('[usage-sync] could not read the engine\'s counters', error)
@@ -121,7 +128,7 @@ export async function syncPoolUsage(): Promise<UsageSyncResult> {
       continue
     }
     try {
-      result.billedSearches += await syncNamespaceUsage(ns, counted)
+      result.billedSearches += await syncNamespaceUsage(ns, counted, startedAt)
       result.namespaces++
     }
     catch (error) {

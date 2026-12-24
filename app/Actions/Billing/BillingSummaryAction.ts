@@ -1,7 +1,8 @@
+import type { PoolTierId } from '../../Support/zigSearchPool'
 import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
-import { calculateInvoicePreview, dedicatedCentsSoFar, dedicatedHoursSoFar, ensureTeamBilling, getTierSpec, usageLimit } from '../../Billing/billing'
+import { calculateInvoicePreview, computeOverageCents, dedicatedCentsSoFar, dedicatedHoursSoFar, ensureTeamBilling, getTierSpec, usageLimit } from '../../Billing/billing'
 import { requireTeamId } from '../../Support/projects'
 
 export default new Action({
@@ -25,7 +26,7 @@ export default new Action({
           monthlySearches: Number(billing.monthlySearches ?? 0),
           includedSearches: tier.includedSearches,
           dedicatedHours: await dedicatedHoursSoFar(teamId, billing),
-          overageCents: Number(billing.overageCents ?? 0),
+          overageCents: computeOverageCents(tier.id as PoolTierId, Number(billing.monthlySearches ?? 0)),
         },
         spendCapCents: billing.spendCapCents ?? null,
         billingEmail: billing.billingEmail ?? null,

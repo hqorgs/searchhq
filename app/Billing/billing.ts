@@ -11,7 +11,7 @@ import Project from '../Models/Project'
 import TeamBilling from '../Models/TeamBilling'
 import { auditBilling } from '../Support/audit'
 import { sendOpsAlert } from '../Support/opsAlerts'
-import { provisionProjectNamespace } from '../Support/zigSearchPool'
+import { poolMode, provisionProjectNamespace } from '../Support/zigSearchPool'
 import { announceUsage } from './notices'
 import { atomically, forUpdate, run, sqlNow } from './sql'
 import type { Query } from './sql'
@@ -90,11 +90,26 @@ export async function ensureTeamBilling(teamId: number, now = new Date()) {
       throw new HttpError(500, 'Could not create the team billing record.')
   }
 
-  while (now.getTime() >= periodUntilMs(row)) {
+  while (now.getTime() >= periodUntilMs(row) && !awaitsLastSync(teamId, periodUntilMs(row), now)) {
     await closeBillingPeriod(row, now)
     row = (await TeamBilling.find(row.id))!
   }
   return row
+}
+
+/** How long an ended period waits for the usage sync to bring its last searches. */
+const LAST_SYNC_WAIT_MS = 60 * 60 * 1000
+
+/**
+ * Whether searches made before the period ended may still be on the engine,
+ * uncounted. Closing now would put them in the next month and use up its
+ * allowance. A sync comes every five minutes; without one the period closes
+ * after an hour.
+ */
+function awaitsLastSync(teamId: number, untilMs: number, now: Date): boolean {
+  if (poolMode() !== 'live' || now.getTime() - untilMs >= LAST_SYNC_WAIT_MS)
+    return false
+  return run('SELECT id FROM pool_namespaces WHERE team_id = ? AND status = ? AND metered_at < ? LIMIT 1', [teamId, 'provisioned', new Date(untilMs).toISOString()]).length > 0
 }
 
 /** Close the periods that ended for teams nobody has looked at since. */
@@ -450,35 +465,46 @@ function freeLimitReason(tier: ReturnType<typeof getTierSpec>): string {
 
 const CAP_REASON = 'Monthly spend cap reached. Raise your spend cap in Billing to continue.'
 
-/** Keep `overage_cents` in step with the searches, never lowering it. */
-function syncOverage(billingId: unknown, tierId: PoolTierId, searches: number): number {
-  const overageCents = computeOverageCents(tierId, searches)
-  run('UPDATE team_billings SET overage_cents = ? WHERE id = ? AND overage_cents < ?', [overageCents, billingId, overageCents])
-  return overageCents
+/** Tell ops a team reached its spend cap. */
+async function alertSpendCap(billing: BillingRow, teamId: number, tier: ReturnType<typeof getTierSpec>, dedicatedCents: number, searches: number): Promise<void> {
+  const spendCapCents = Number(spendCapOf(billing))
+  const projectedTotal = tier.monthlyCents + computeOverageCents(tier.id as PoolTierId, searches) + dedicatedCents
+  await alertOnceAPeriod(billing, {
+    severity: 'warning',
+    category: 'billing',
+    teamId,
+    subject: `Spend cap reached for team ${teamId}`,
+    message: `Projected usage ($${(projectedTotal / 100).toFixed(2)}) exceeds configured spend cap ($${(spendCapCents / 100).toFixed(2)}).`,
+    details: { teamId, currentTotal: projectedTotal, spendCapCents, planTier: tier.id, dedicatedCents },
+  })
+}
+
+/** API searches are served past the Free limit, which is a gift until it is a load: ops hears at this many times the limit. */
+const FREE_ALERT_FACTOR = 3
+
+async function alertFreeUse(billing: BillingRow, teamId: number, tier: ReturnType<typeof getTierSpec>, searches: number): Promise<void> {
+  await alertOnceAPeriod(billing, {
+    severity: 'warning',
+    category: 'billing',
+    teamId,
+    subject: `Team ${teamId} is far past the ${tier.name} limit`,
+    message: `It has made ${searches.toLocaleString('en-US')} searches this month; the plan includes ${tier.includedSearches.toLocaleString('en-US')}. API searches are not stopped, so talk to the team or revoke its keys if the pool suffers.`,
+    details: { teamId, searches, includedSearches: tier.includedSearches },
+  })
 }
 
 /**
- * Tell ops a team reached its spend cap, once a period. The claim is one
- * conditional UPDATE so concurrent searches send one alert, and it is given
- * back when the alert could not be delivered, so the next search retries it.
+ * One alert about a team's use for each period. The claim is one conditional
+ * UPDATE so concurrent searches send one alert, and it is given back when the
+ * alert could not be delivered, so the next search retries it.
  */
-async function alertSpendCap(billing: BillingRow, teamId: number, tier: ReturnType<typeof getTierSpec>, dedicatedCents: number, searches: number): Promise<void> {
+async function alertOnceAPeriod(billing: BillingRow, about: Parameters<typeof sendOpsAlert>[0]): Promise<void> {
   const claimed = run('UPDATE team_billings SET cap_alert_sent_at = ? WHERE id = ? AND cap_alert_sent_at IS NULL RETURNING id', [new Date().toISOString(), billing.id])
   if (!claimed.length)
     return
-  const spendCapCents = Number(spendCapOf(billing))
-  const projectedTotal = tier.monthlyCents + computeOverageCents(tier.id as PoolTierId, searches) + dedicatedCents
   let delivered = false
   try {
-    const alert = await sendOpsAlert({
-      severity: 'warning',
-      category: 'billing',
-      teamId,
-      subject: `Spend cap reached for team ${teamId}`,
-      message: `Projected usage ($${(projectedTotal / 100).toFixed(2)}) exceeds configured spend cap ($${(spendCapCents / 100).toFixed(2)}).`,
-      details: { teamId, currentTotal: projectedTotal, spendCapCents, planTier: tier.id, dedicatedCents },
-    })
-    delivered = alert.delivered
+    delivered = (await sendOpsAlert(about)).delivered
   }
   finally {
     if (!delivered)
@@ -517,7 +543,6 @@ export async function recordSearchUsage(teamId: number, count = 1): Promise<{ al
   }
 
   const searches = Number(rows[0]?.monthly_searches ?? 0)
-  syncOverage(billing.id, tier.id as PoolTierId, searches)
   await noticeUsage(billing, teamId, searches, dedicatedCents)
   return { allowed: true }
 }
@@ -551,7 +576,6 @@ export async function recordServedSearches(teamId: number, count: number, claim:
     return { recorded: false, overLimit: false }
   if (count === 0)
     return { recorded: true, overLimit: false }
-  syncOverage(billing.id, tier.id as PoolTierId, searches)
 
   const dedicatedCents = await dedicatedCentsSoFar(teamId, billing)
   await noticeUsage(billing, teamId, searches, dedicatedCents)
@@ -560,8 +584,8 @@ export async function recordServedSearches(teamId: number, count: number, claim:
     return { recorded: true, overLimit: false }
   if (by === 'cap')
     await alertSpendCap(billing, teamId, tier, dedicatedCents, searches)
-  else
-    log.warn(`[billing] team ${teamId} served ${searches} searches, over the ${tier.name} limit of ${tier.includedSearches}`)
+  else if (searches >= tier.includedSearches * FREE_ALERT_FACTOR)
+    await alertFreeUse(billing, teamId, tier, searches)
   return { recorded: true, overLimit: true }
 }
 
@@ -622,8 +646,7 @@ export async function changeTeamPlan(teamId: number, tierId: string) {
     throw error
   }
 
-  const overageCents = computeOverageCents(nextTier, Number(billing.monthlySearches ?? 0))
-  await billing.update({ planTier: nextTier, pendingPlanTier: null, overageCents, usageNoticePercent: 0 })
+  await billing.update({ planTier: nextTier, pendingPlanTier: null, usageNoticePercent: 0, capAlertSentAt: null })
 
   await auditBilling('plan_changed', teamId, billing, {
     properties: { tier: nextTier, syncedProjects: projects.length },
@@ -645,5 +668,16 @@ export async function updateTeamSpendCap(teamId: number, spendCapCents: number |
     changes: prevCap === spendCapCents ? undefined : { spendCapCents: { from: prevCap, to: spendCapCents } },
   })
 
+  return (await TeamBilling.find(billing.id))!
+}
+
+/** Where notices about the bill go instead of to everyone who manages billing; null for them again. */
+export async function updateBillingEmail(teamId: number, billingEmail: string | null) {
+  const billing = await ensureTeamBilling(teamId)
+  const before = billing.billingEmail ? String(billing.billingEmail) : null
+  if (before !== billingEmail) {
+    await billing.update({ billingEmail })
+    await auditBilling('billing_email_updated', teamId, billing, { changes: { billingEmail: { from: before, to: billingEmail } } })
+  }
   return (await TeamBilling.find(billing.id))!
 }

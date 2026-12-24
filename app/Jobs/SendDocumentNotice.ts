@@ -10,8 +10,9 @@ export default new Job({
   name: 'SendDocumentNotice',
   description: 'Tell the people who manage billing that a project is close to its document limit, or has reached it',
   queue: 'emails',
-  tries: 3,
-  backoff: 60,
+  // Over a day: the notice is sent once, so an outage of the mail service must not lose it.
+  tries: 7,
+  backoff: [60, 600, 3600, 4 * 3600, 8 * 3600, 12 * 3600],
   timeout: 60,
 
   async handle(payload: { projectId: number }) {
