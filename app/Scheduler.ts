@@ -1,4 +1,3 @@
-import process from 'node:process'
 import { schedule } from '@stacksjs/scheduler'
 
 /**
@@ -13,8 +12,7 @@ export default function (): void {
   // Bill the searches customers' apps ran straight against the shared pool
   // (app/Billing/usage-sync.ts). Only runs where a scheduler process does.
   schedule.job('SyncPoolUsage').everyFiveMinutes()
+  // Finish the namespaces of projects made while the engine was down.
+  schedule.job('ProvisionPendingNamespaces').everyFiveMinutes()
 }
 
-process.on('SIGINT', () => {
-  schedule.gracefulShutdown().then(() => process.exit(0))
-})
