@@ -23,6 +23,8 @@ const navActive = '/dashboard/audit'
 const families = [
   { value: 'api_key.*', label: 'API keys' },
   { value: 'project.*', label: 'Projects' },
+  { value: 'cluster.*', label: 'Clusters' },
+  { value: 'billing.*', label: 'Plan and spend cap' },
   { value: 'team.*', label: 'Members, invitations, ownership and team settings' },
 ]
 
