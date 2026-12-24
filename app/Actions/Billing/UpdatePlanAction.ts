@@ -35,6 +35,8 @@ export default new Action({
     return response.json({
       data: {
         plan: getTierSpec(String(billing.planTier)),
+        nextPlan: billing.pendingPlanTier ? getTierSpec(String(billing.pendingPlanTier)) : null,
+        periodEnd: String(billing.periodEnd),
         spendCapCents: billing.spendCapCents ?? null,
         upcomingInvoice,
       },

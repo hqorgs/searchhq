@@ -306,8 +306,8 @@ load()
 
   <div :if="result()" class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel" data-playground="results">
     <div class="flex gap-4 items-center justify-between font-mono text-fg-muted text-xs">
-      <span class="font-semibold text-fg">{{ result()!.found }} hit(s)</span>
-      <span>{{ result()!.took_ms }} ms</span>
+      <span class="font-semibold text-fg">{{ result()?.found }} hit(s)</span>
+      <span>{{ result()?.took_ms }} ms</span>
     </div>
 
     <!-- Clickable facet filter chips -->
@@ -324,7 +324,7 @@ load()
     </div>
 
     <ul class="flex flex-col gap-2">
-      <li :for="hit in result()!.hits" :key="hit.id" class="p-3 bg-surface border border-line rounded-control">
+      <li :for="hit in result()?.hits ?? []" :key="hit.id" class="p-3 bg-surface border border-line rounded-control">
         <div class="flex justify-between font-mono text-fg-muted text-xs">
           <span class="text-fg">id: {{ hit.id }}</span>
           <span>{{ hitRank(hit) }}</span>

@@ -6,11 +6,14 @@ const navActive = '/dashboard/billing'
 </script>
 
 <script client>
+import { day } from '~/resources/functions/time'
 import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
 
 interface PlanSpec { id: string, name: string, comingSoon?: boolean, monthlyCents: number, maxCollections: number, maxDocuments: number, searchesPerSecond: number, includedSearches: number, allowOverage: boolean, features?: string[] }
 interface BillingSummary {
   plan: PlanSpec
+  nextPlan: PlanSpec | null
+  limit: { by: 'free' | 'cap', percent: number, reached: boolean, message: string } | null
   paidTiersEnabled?: boolean
   usage: { monthlySearches: number, includedSearches: number, dedicatedHours: number, overageCents: number }
   spendCapCents: number | null
@@ -35,6 +38,9 @@ const permissions = state<Record<string, boolean>>({})
 const billing = state<BillingSummary | null>(null)
 const pastInvoices = state<ClosedInvoice[]>([])
 const role = state('')
+// For the markup shown once it is loaded. A template is read by the browser,
+// which knows no TypeScript: `billing()!` there renders nothing.
+const summary = (): BillingSummary => billing() as BillingSummary
 const capDollars = state('')
 
 const searchUsagePct = derived(() => {
@@ -47,7 +53,8 @@ const searchUsagePct = derived(() => {
 const routeInfo = useRoute()
 const canManage = (): boolean => permissions()['billing.manage'] === true
 // Paid tiers start with checkout (Stripe calls changeTeamPlan), never with a button here.
-const canSwitchTo = (tier: PlanSpec): boolean => tier.monthlyCents === 0
+// Keeping the current plan cancels a change that is waiting for the period to end.
+const canSwitchTo = (tier: PlanSpec): boolean => tier.id === billing()?.plan.id ? billing()?.nextPlan !== null : tier.monthlyCents === 0 && tier.id !== billing()?.nextPlan?.id
 // A spend cap is a plan feature (`spend_caps`): only a plan with overage can spend.
 const canCap = (): boolean => canManage() && (billing()?.plan.features ?? []).includes('spend_caps')
 
@@ -64,9 +71,22 @@ function monthOf(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso.slice(0, 7) : date.toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' })
 }
 
+/** The day of a period's edge. Periods are calendar months in UTC, so name it in UTC. */
+function periodDay(iso: string): string {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? day(iso) : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+/** The first day of the next period, when a waiting plan change starts. */
+function nextPeriodDay(periodEnd: string): string {
+  return periodDay(new Date(new Date(periodEnd).getTime() + 1000).toISOString())
+}
+
 function switchLabel(tier: PlanSpec): string {
   if (tier.id === billing()?.plan.id)
-    return 'Current plan'
+    return billing()?.nextPlan ? 'Keep this plan' : 'Current plan'
+  if (tier.id === billing()?.nextPlan?.id)
+    return 'Starts next period'
   if (tier.comingSoon && !billing()?.paidTiersEnabled)
     return 'Coming soon'
   return canSwitchTo(tier) ? 'Switch plan' : 'Checkout coming soon'
@@ -110,7 +130,8 @@ async function switchPlan(planId: string): Promise<void> {
       actionError.set(responseMessage(res.data, 'Could not update plan.'))
       return
     }
-    notice.set(`Switched plan to ${res.data.data.plan.name} and synced shared-pool quotas.`)
+    const { plan, nextPlan, periodEnd } = res.data.data
+    notice.set(nextPlan ? `${nextPlan.name} starts on ${nextPeriodDay(periodEnd)}. Until then you keep ${plan.name}.` : `Your team is on ${plan.name}.`)
     await load()
   }
   finally {
@@ -159,28 +180,34 @@ load()
   <div :if="actionError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ actionError() }}</div>
   <div :if="notice()" role="status" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel">{{ notice() }}</div>
 
+  <div :if="(summary().limit?.percent ?? 0) >= 80" :role="summary().limit?.reached ? 'alert' : 'status'" data-billing="limit" :class="summary().limit?.reached ? 'px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel' : 'px-4 py-3 text-warning-soft-ink text-sm bg-warning-soft border border-warning rounded-panel'">
+    <strong :if="summary().limit?.reached" class="font-semibold">Limit reached. </strong>{{ summary().limit?.message }}
+  </div>
+  <div :if="summary().nextPlan" role="status" data-billing="next-plan" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel">Your team moves to {{ summary().nextPlan?.name }} on {{ nextPeriodDay(summary().upcomingInvoice.periodEnd) }}. Until then {{ summary().plan.name }} and its limits stay as they are.</div>
+
   <dl class="grid gap-3 sm:grid-cols-3">
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Current tier</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ billing()!.plan.name }}</dd>
-      <dd class="mt-1 text-fg-muted text-xs">{{ money(billing()!.plan.monthlyCents) }}/mo · {{ billing()!.plan.searchesPerSecond }} qps</dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ summary().plan.name }}</dd>
+      <dd class="mt-1 text-fg-muted text-xs">{{ money(summary().plan.monthlyCents) }}/mo · {{ summary().plan.searchesPerSecond }} qps</dd>
     </div>
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Monthly searches</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ billing()!.usage.monthlySearches.toLocaleString() }}</dd>
-      <dd class="mt-1 text-fg-muted text-xs">of {{ billing()!.usage.includedSearches.toLocaleString() }} included ({{ searchUsagePct() }}%)</dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ summary().usage.monthlySearches.toLocaleString() }}</dd>
+      <dd class="mt-1 text-fg-muted text-xs">of {{ summary().usage.includedSearches.toLocaleString() }} included ({{ searchUsagePct() }}%)</dd>
       <div class="overflow-hidden mt-2 h-1.5 w-full bg-surface rounded-pill">
         <div class="h-full bg-accent-solid rounded-pill" :style="`width: ${searchUsagePct()}%`"></div>
       </div>
     </div>
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Upcoming invoice</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ money(billing()!.upcomingInvoice.totalCents) }}</dd>
-      <dd class="mt-1 text-fg-muted text-xs">Spend cap: {{ billing()!.spendCapCents === null ? 'None' : money(billing()!.spendCapCents!) }}</dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ money(summary().upcomingInvoice.totalCents) }}</dd>
+      <dd class="mt-1 text-fg-muted text-xs" data-billing="period">{{ periodDay(summary().upcomingInvoice.periodStart) }} to {{ periodDay(summary().upcomingInvoice.periodEnd) }} (UTC)</dd>
+      <dd class="mt-1 text-fg-muted text-xs">Spend cap: {{ summary().spendCapCents === null ? 'None' : money(summary().spendCapCents ?? 0) }}</dd>
     </div>
   </dl>
 
-  <div :if="!billing()!.paidTiersEnabled" role="note" data-billing="coming-soon" class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 text-sm text-warning-soft-ink bg-warning-soft border border-warning rounded-panel">
+  <div :if="!summary().paidTiersEnabled" role="note" data-billing="coming-soon" class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 text-sm text-warning-soft-ink bg-warning-soft border border-warning rounded-panel">
     <span>Paid subscription tiers are coming soon. Your team runs on the Free shared-pool tier today and nothing is charged.</span>
     <a href="/pricing#calculator" class="shrink-0 font-medium underline underline-offset-4">Estimate BYOC cloud bill &rarr;</a>
   </div>
@@ -188,23 +215,23 @@ load()
   <section class="p-5 bg-panel border border-line rounded-panel">
     <h2 class="font-semibold text-fg text-sm">Shared-pool tiers</h2>
     <div class="grid gap-3 md:grid-cols-4 mt-4">
-      <div :for="tier in billing()!.availablePlans" :key="tier.id" class="flex flex-col justify-between p-4 bg-surface border border-line rounded-control">
+      <div :for="tier in summary().availablePlans" :key="tier.id" class="flex flex-col justify-between p-4 bg-surface border border-line rounded-control">
         <div>
           <div class="flex gap-2 items-center justify-between">
             <p class="font-semibold text-fg text-sm">{{ tier.name }}</p>
-            <span :if="tier.comingSoon && !billing()!.paidTiersEnabled" data-tier-status="coming-soon"><Badge size="sm" variant="warning">Coming soon</Badge></span>
+            <span :if="tier.comingSoon && !summary().paidTiersEnabled" data-tier-status="coming-soon"><Badge size="sm" variant="warning">Coming soon</Badge></span>
           </div>
-          <p class="mt-1 font-semibold text-fg text-lg">{{ tier.comingSoon && !billing()!.paidTiersEnabled ? 'Coming soon' : `${money(tier.monthlyCents)}/mo` }}</p>
+          <p class="mt-1 font-semibold text-fg text-lg">{{ tier.comingSoon && !summary().paidTiersEnabled ? 'Coming soon' : `${money(tier.monthlyCents)}/mo` }}</p>
           <p class="mt-2 text-fg-muted text-xs">{{ tier.maxDocuments.toLocaleString() }} docs · {{ tier.searchesPerSecond }} qps</p>
         </div>
-        <button :if="canManage()" type="button" :disabled="busy() || tier.id === billing()!.plan.id || !canSwitchTo(tier)" @click="switchPlan(tier.id)" class="mt-4 px-3 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid rounded-control disabled:opacity-50">
+        <button :if="canManage()" type="button" :disabled="busy() || !canSwitchTo(tier)" @click="switchPlan(tier.id)" class="mt-4 px-3 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid rounded-control disabled:opacity-50">
           {{ switchLabel(tier) }}
         </button>
       </div>
     </div>
   </section>
 
-  <p :if="canManage() && !canCap()" class="px-4 py-3 text-fg-muted text-sm bg-surface border border-line rounded-panel" data-billing="cap-gate">Spend caps start with Pool Starter, the first plan that bills overage. The {{ billing()!.plan.name }} plan stops at its search limit instead of charging.</p>
+  <p :if="canManage() && !canCap()" class="px-4 py-3 text-fg-muted text-sm bg-surface border border-line rounded-panel" data-billing="cap-gate">Spend caps start with Pool Starter, the first plan that bills overage. The {{ summary().plan.name }} plan stops at its search limit instead of charging.</p>
 
   <form :if="canCap()" @submit="saveSpendCap" class="flex flex-wrap gap-3 items-end p-5 bg-panel border border-line rounded-panel">
     <div>
@@ -225,7 +252,7 @@ load()
         </tr>
       </thead>
       <tbody class="divide-line divide-y">
-        <tr :for="line in billing()!.upcomingInvoice.lineItems" :key="line.id">
+        <tr :for="line in summary().upcomingInvoice.lineItems" :key="line.id">
           <td class="py-2.5 text-fg">{{ line.description }}</td>
           <td class="py-2.5 text-fg-muted text-right">{{ line.quantity }} {{ line.unit }}</td>
           <td class="py-2.5 font-mono text-fg text-right">{{ money(line.amountCents) }}</td>

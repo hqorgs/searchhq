@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
-import { calculateInvoicePreview, dedicatedHoursSoFar, ensureTeamBilling, getTierSpec } from '../../Billing/billing'
+import { calculateInvoicePreview, dedicatedCentsSoFar, dedicatedHoursSoFar, ensureTeamBilling, getTierSpec, usageLimit } from '../../Billing/billing'
 import { requireTeamId } from '../../Support/projects'
 
 export default new Action({
@@ -18,6 +18,9 @@ export default new Action({
     return response.json({
       data: {
         plan: tier,
+        // A cheaper plan that starts when this period ends.
+        nextPlan: billing.pendingPlanTier ? getTierSpec(String(billing.pendingPlanTier)) : null,
+        limit: usageLimit(billing, await dedicatedCentsSoFar(teamId, billing)),
         usage: {
           monthlySearches: Number(billing.monthlySearches ?? 0),
           includedSearches: tier.includedSearches,

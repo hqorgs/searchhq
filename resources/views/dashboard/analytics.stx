@@ -22,6 +22,8 @@ const pageError = state('')
 const projects = state<ProjectRow[]>([])
 const selectedProject = state('')
 const analytics = state<AnalyticsData | null>(null)
+// For the markup shown once it is loaded: a template cannot say `analytics()!`.
+const data = (): AnalyticsData => analytics() as AnalyticsData
 
 const docQuotaPct = derived(() => {
   const u = analytics()?.poolUsage
@@ -86,7 +88,7 @@ load()
 <div :if="view() === 'ready' && analytics()" class="flex flex-col gap-6 mt-6">
   <div class="flex gap-2 items-center">
     <label for="an-project" class="font-medium text-fg-muted text-xs">Project</label>
-    <select id="an-project" :value="selectedProject()" @change="selectedProject.set(($event.target as HTMLSelectElement).value); loadAnalytics()" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
+    <select id="an-project" :value="selectedProject()" @change="selectedProject.set($event.target.value); loadAnalytics()" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
       <option :for="p in projects()" :key="p.uuid" :value="p.uuid">{{ p.name }}</option>
     </select>
   </div>
@@ -94,19 +96,19 @@ load()
   <dl class="grid gap-3 sm:grid-cols-4">
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Searches logged</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ analytics()!.summary.totalSearches }}</dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ data().summary.totalSearches }}</dd>
     </div>
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">p50 / p95 latency</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ analytics()!.summary.p50LatencyMs }} / {{ analytics()!.summary.p95LatencyMs }} ms</dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ data().summary.p50LatencyMs }} / {{ data().summary.p95LatencyMs }} ms</dd>
     </div>
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Zero-result rate</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ analytics()!.summary.zeroResultRate }}%</dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ data().summary.zeroResultRate }}%</dd>
     </div>
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Pool documents</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ analytics()!.poolUsage.documents.toLocaleString() }} <span class="font-normal text-fg-muted text-xs">/ {{ analytics()!.poolUsage.max_documents.toLocaleString() }}</span></dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ data().poolUsage.documents.toLocaleString() }} <span class="font-normal text-fg-muted text-xs">/ {{ data().poolUsage.max_documents.toLocaleString() }}</span></dd>
       <div class="overflow-hidden mt-2 h-1.5 w-full bg-surface rounded-pill">
         <div class="h-full bg-accent-solid rounded-pill" :style="`width: ${docQuotaPct()}%`"></div>
       </div>
@@ -118,13 +120,13 @@ load()
     <section class="p-5 bg-panel border border-line rounded-panel">
       <div class="flex items-center justify-between text-xs">
         <span class="font-semibold text-fg">Namespace quotas</span>
-        <span class="font-mono text-fg-muted">{{ analytics()!.poolUsage.searches_per_second }} req/s cap</span>
+        <span class="font-mono text-fg-muted">{{ data().poolUsage.searches_per_second }} req/s cap</span>
       </div>
       <div class="flex flex-col gap-3 mt-4 text-xs">
         <div>
           <div class="flex justify-between mb-1">
             <span class="text-fg-muted">Collections</span>
-            <span class="font-mono text-fg">{{ analytics()!.poolUsage.collections }} / {{ analytics()!.poolUsage.max_collections }} ({{ colQuotaPct() }}%)</span>
+            <span class="font-mono text-fg">{{ data().poolUsage.collections }} / {{ data().poolUsage.max_collections }} ({{ colQuotaPct() }}%)</span>
           </div>
           <div class="overflow-hidden h-2 w-full bg-surface rounded-pill">
             <div class="h-full bg-accent-solid rounded-pill" :style="`width: ${colQuotaPct()}%`"></div>
@@ -133,7 +135,7 @@ load()
         <div>
           <div class="flex justify-between mb-1">
             <span class="text-fg-muted">Documents</span>
-            <span class="font-mono text-fg">{{ analytics()!.poolUsage.documents.toLocaleString() }} / {{ analytics()!.poolUsage.max_documents.toLocaleString() }} ({{ docQuotaPct() }}%)</span>
+            <span class="font-mono text-fg">{{ data().poolUsage.documents.toLocaleString() }} / {{ data().poolUsage.max_documents.toLocaleString() }} ({{ docQuotaPct() }}%)</span>
           </div>
           <div class="overflow-hidden h-2 w-full bg-surface rounded-pill">
             <div class="h-full bg-success rounded-pill" :style="`width: ${docQuotaPct()}%`"></div>
@@ -157,9 +159,9 @@ load()
   <div class="grid gap-6 lg:grid-cols-2">
     <section class="p-5 bg-panel border border-line rounded-panel">
       <h2 class="font-semibold text-fg text-sm">Top queries</h2>
-      <p :if="analytics()!.topQueries.length === 0" class="mt-3 text-fg-muted text-sm">Run searches in the playground or via API to populate query analytics.</p>
-      <ul :if="analytics()!.topQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
-        <li :for="item in analytics()!.topQueries" :key="item.query" class="flex justify-between p-2 bg-surface border border-line rounded-control">
+      <p :if="data().topQueries.length === 0" class="mt-3 text-fg-muted text-sm">Run searches in the playground or via API to populate query analytics.</p>
+      <ul :if="data().topQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
+        <li :for="item in data().topQueries" :key="item.query" class="flex justify-between p-2 bg-surface border border-line rounded-control">
           <span class="font-mono text-fg">{{ item.query }}</span>
           <span class="text-fg-muted">{{ item.count }}x · {{ item.avgHits }} avg hits · {{ item.avgLatencyMs }} ms</span>
         </li>
@@ -171,9 +173,9 @@ load()
         <h2 class="font-semibold text-fg text-sm">Zero-result queries</h2>
         <a href="/dashboard/relevance" class="text-link text-xs hover:text-link-hover">Add synonyms &rarr;</a>
       </div>
-      <p :if="analytics()!.noResultQueries.length === 0" class="mt-3 text-fg-muted text-sm">No zero-result queries recorded.</p>
-      <ul :if="analytics()!.noResultQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
-        <li :for="item in analytics()!.noResultQueries" :key="item.query" class="flex justify-between p-2 bg-surface border border-line rounded-control">
+      <p :if="data().noResultQueries.length === 0" class="mt-3 text-fg-muted text-sm">No zero-result queries recorded.</p>
+      <ul :if="data().noResultQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
+        <li :for="item in data().noResultQueries" :key="item.query" class="flex justify-between p-2 bg-surface border border-line rounded-control">
           <span class="font-mono text-fg">{{ item.query }}</span>
           <span class="text-danger">{{ item.count }} misses</span>
         </li>
