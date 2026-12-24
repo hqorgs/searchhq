@@ -1,6 +1,7 @@
 <script server>
 import { breadcrumbs } from '~/resources/data/structuredData'
-import { docPages, findDocPage } from '~/resources/data/docs'
+import { docPages, docSectionId, findDocPage } from '~/resources/data/docs'
+import { samplesFor } from '~/resources/functions/requestSamples'
 
 const slug = String(params.slug ?? '')
 const doc = findDocPage(slug)
@@ -12,10 +13,6 @@ const pageDescription = doc ? doc.summary : 'The requested documentation page do
 const canonicalPath = doc ? `/docs/${doc.slug}` : '/docs'
 const structuredData = doc ? [breadcrumbs([['Docs', '/docs'], [doc.title, canonicalPath]])] : []
 const navActive = '/docs'
-
-function slugify(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-}
 
 function escapeHtml(text: string): string {
   return text
@@ -35,10 +32,11 @@ function formatInlineCode(text: string): string {
 
 const renderedSections = doc
   ? doc.sections.map(section => ({
-      id: slugify(section.heading),
+      id: docSectionId(section.heading),
       heading: section.heading,
       bodyHtml: formatInlineCode(section.body),
       code: section.code,
+      isRequest: samplesFor(section.code ?? '') !== null,
       codeLabel: section.codeLabel,
     }))
   : []
@@ -90,7 +88,11 @@ const nextDoc = currentIdx >= 0 && currentIdx < docPages.length - 1 ? docPages[c
               <p class="mt-2.5 leading-relaxed text-[15px] text-fg-muted">{!! section.bodyHtml !!}</p>
               @if(section.code)
                 <div class="mt-4">
-                  <CodeSample :label="section.codeLabel || 'Example'" :code="section.code" />
+                  @if(section.isRequest)
+                    <RequestSample :label="section.codeLabel || 'Request'" :code="section.code" />
+                  @else
+                    <CodeSample :label="section.codeLabel || 'Example'" :code="section.code" />
+                  @endif
                 </div>
               @endif
             </section>

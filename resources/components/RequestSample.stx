@@ -1,0 +1,58 @@
+{{-- A request from the docs as HTTP, curl, JavaScript and Python. The language
+  somebody picks is the one every sample shows, on their next visit too.
+  Props: `label`, the caption, and `code`, the request as HTTP. --}}
+<script server>
+import { SAMPLE_LANGUAGES, samplesFor } from '~/resources/functions/requestSamples'
+
+export const label = $props.label || 'Request'
+const samples = samplesFor(String($props.code || ''))!
+export const languages = SAMPLE_LANGUAGES.map(({ id, label: name }) => ({ id, name, code: samples[id], encoded: encodeURIComponent(samples[id]).replaceAll('\'', '%27') }))
+</script>
+
+<script client>
+import type { CopyState } from '~/resources/functions/copyText'
+import type { SampleLanguage } from '~/resources/functions/requestSamples'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
+import { onSampleLanguage, pickSampleLanguage, savedSampleLanguage } from '~/resources/functions/sampleLanguage'
+
+const language = state<SampleLanguage>('http')
+const copied = state<CopyState>('idle')
+let stop = () => {}
+
+onMount(() => {
+  language.set(savedSampleLanguage())
+  stop = onSampleLanguage(next => language.set(next))
+})
+onDestroy(() => stop())
+
+function copyCode(encoded: string): void {
+  copyText(decodeURIComponent(encoded), next => copied.set(next))
+}
+</script>
+
+<figure class="overflow-hidden relative min-w-0 text-code-fg bg-code-panel border border-code-edge rounded-panel shadow-md site-code">
+  <div class="absolute inset-x-0 top-0 h-px site-code-glow" aria-hidden="true"></div>
+  <figcaption class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 font-medium font-mono text-xs text-code-soft tracking-wide bg-code-bar border-b border-code-line">
+    <span class="truncate">{{ label }}</span>
+    <span class="flex flex-wrap gap-1 items-center" role="group" aria-label="Language">
+      @foreach(languages as lang)
+        <button
+          type="button"
+          @click="pickSampleLanguage('{{ lang.id }}')"
+          :aria-pressed="language() === '{{ lang.id }}' ? 'true' : 'false'"
+          :class="language() === '{{ lang.id }}' ? 'px-2.5 py-1 text-[11px] bg-code-strong text-code-panel rounded-control' : 'px-2.5 py-1 text-[11px] text-code-soft hover:text-code-strong rounded-control'"
+        >{{ lang.name }}</button>
+      @endforeach
+    </span>
+  </figcaption>
+  @foreach(languages as lang)
+    <div class="relative" data-language="{{ lang.id }}" :hidden="language() !== '{{ lang.id }}'" @if(lang.id !== 'http')hidden@endif>
+      <button
+        type="button"
+        @click="copyCode('{{ lang.encoded }}')"
+        class="absolute right-3 top-3 px-2.5 py-1 font-mono text-[11px] text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded-control transition-colors"
+      >{{ copyLabel(copied()) }}</button>
+      <pre tabindex="0" aria-label="{{ lang.name }}" class="overflow-x-auto pl-5 pr-24 py-4 break-words font-mono leading-6 text-xs text-code-fg whitespace-pre-wrap sm:text-sm focus-visible:outline-none focus-visible:ring-code-accent focus-visible:ring-2 focus-visible:ring-inset"><code>{{ lang.code }}</code></pre>
+    </div>
+  @endforeach
+</figure>

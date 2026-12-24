@@ -1,40 +1,18 @@
+import type { SampleRequest } from '../../resources/functions/requestSamples'
 import type { EngineNode } from '../fixtures/engine'
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { resolve } from 'node:path'
+import process from 'node:process'
 import { docPages } from '../../resources/data/docs'
 import { features } from '../../resources/data/features'
+import { requestsIn, samplesFor } from '../../resources/functions/requestSamples'
+import { POOL_URL } from '../../resources/functions/searchCurl'
 import { ENGINE_BIN, startEngine } from '../fixtures/engine'
 
 /**
  * Sends every request in the docs and on the feature pages to a real
  * zig-search. A sample nobody runs is wrong sooner or later: six were.
  */
-interface SampleRequest { method: string, path: string, headers: Record<string, string>, body: string }
-
-const REQUEST_LINE = /^(GET|PUT|POST|PATCH|DELETE) (\/\S+)$/
-
-/** A sample's requests: a request line, headers, an optional blank line, a body up to the next request. */
-function requestsIn(code: string): SampleRequest[] {
-  const requests: SampleRequest[] = []
-  let inBody = false
-  for (const line of code.split('\n')) {
-    const start = REQUEST_LINE.exec(line)
-    const header = /^([\w-]+): (.+)$/.exec(line)
-    const current = requests.at(-1)
-    if (start) {
-      requests.push({ method: start[1]!, path: start[2]!, headers: {}, body: '' })
-      inBody = false
-    }
-    else if (current && !inBody && header) {
-      current.headers[header[1]!] = header[2]!
-    }
-    else if (current) {
-      inBody = true
-      current.body += `${line}\n`
-    }
-  }
-  return requests.map(request => ({ ...request, body: request.body.trim() }))
-}
-
 function projectFor(code: string): string {
   if (/^PUT \/(?:v1\/collections|aliases)\//.test(code))
     return 'empty'
@@ -97,8 +75,11 @@ describe.skipIf(!ENGINE_BIN)('documented requests on a real engine', () => {
 
   beforeAll(async () => {
     node = await startEngine()
-    await project('docs')
-    await root('PUT', '/v1/collections/streets_v2026_12', { fields: ['name'] }, 'docs')
+    // Each language makes the same collections, so each has a project of its own.
+    for (const docs of ['docs', 'curl', 'javascript', 'python']) {
+      await project(docs)
+      await root('PUT', '/v1/collections/streets_v2026_12', { fields: ['name'] }, docs)
+    }
     // Snapshots are the root key's, which works in the default namespace.
     await root('PUT', '/v1/collections/streets', { fields: ['name'] })
     await root('POST', '/v1/collections/streets/documents', { id: '1', name: 'Hopeman Close' })
@@ -138,6 +119,40 @@ describe.skipIf(!ENGINE_BIN)('documented requests on a real engine', () => {
         await expectWorks('docs', section.code ?? '', `${page.slug} / ${section.heading}`)
     }
   })
+
+  /** Runs a generated sample as somebody would, and returns the status of each of its requests. */
+  const run = async (language: 'curl' | 'javascript' | 'python', code: string): Promise<{ statuses: number[], output: string }> => {
+    const local = code.replaceAll(POOL_URL, node.url).replaceAll('http://localhost:8108', node.url)
+    const command = {
+      curl: ['sh', '-c', local.replace(/^curl /gm, `curl -sS -w '\\nstatus %{http_code}\\n' `)],
+      javascript: [process.execPath, '-e', `const send = globalThis.fetch\nglobalThis.fetch = async (...args) => {\n  const answer = await send(...args)\n  console.log('status', answer.status)\n  return answer\n}\n${local}`],
+      python: ['python3', '-c', local],
+    }[language]
+    const proc = Bun.spawn(command, {
+      env: { ...process.env, SEARCHHQ_ADMIN_KEY: `${language}-admin-key`, SEARCHHQ_SEARCH_KEY: `${language}-search-key`, ZIG_SEARCH_ADMIN_KEY: node.adminKey, PYTHONPATH: resolve(import.meta.dir, '../fixtures/python'), PYTHONDONTWRITEBYTECODE: '1' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    })
+    const [stdout, stderr] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
+    return { statuses: [...stdout.matchAll(/^status (\d+)$/gm)].map(match => Number(match[1])), output: stdout + stderr }
+  }
+
+  it.each(['curl', 'javascript', 'python'] as const)('runs every request in the docs as %s', async (language) => {
+    let ran = 0
+    for (const page of docPages) {
+      for (const { heading, code = '' } of page.sections) {
+        const samples = samplesFor(code)
+        if (!samples || requestsIn(code).some(request => NEEDS_CLUSTER.test(request.path)))
+          continue
+        const { statuses, output } = await run(language, samples[language])
+        expect(statuses, `${page.slug} / ${heading}: ${output}`).toHaveLength(requestsIn(code).length)
+        for (const status of statuses)
+          expect(status, `${page.slug} / ${heading}: ${output}`).toBeLessThan(300)
+        ran++
+      }
+    }
+    expect(ran).toBeGreaterThan(5)
+  }, 30_000)
 
   for (const feature of features) {
     const code = feature.example?.code ?? ''
