@@ -14,6 +14,8 @@ import { provisionProjectNamespace } from '../Support/zigSearchPool'
 import { run, sql, sqlNow } from './sql'
 
 export interface InvoiceLineItem {
+  /** Unique within the invoice; `code` says what was billed and can repeat. */
+  id: string
   code: string
   description: string
   quantity: number
@@ -140,6 +142,7 @@ export function computeOverageCents(planTier: PoolTierId, monthlySearches: numbe
 function poolLineItems(tier: ReturnType<typeof getTierSpec>, searches: number): InvoiceLineItem[] {
   const lineItems: InvoiceLineItem[] = [
     {
+      id: `pool.${tier.id}`,
       code: `pool.${tier.id}`,
       description: `${tier.name} shared pool (${tier.includedSearches.toLocaleString()} searches included)`,
       quantity: 1,
@@ -151,6 +154,7 @@ function poolLineItems(tier: ReturnType<typeof getTierSpec>, searches: number): 
   const overageCents = computeOverageCents(tier.id as PoolTierId, searches)
   if (overageCents > 0) {
     lineItems.push({
+      id: 'pool.overage',
       code: 'pool.overage',
       description: 'Shared pool search overage',
       quantity: Math.ceil(Math.max(0, searches - tier.includedSearches) / 100_000),
@@ -232,6 +236,9 @@ async function dedicatedLineItems(teamId: number, fromMs: number, untilMs: numbe
     const nodes = Number(segment.nodes)
     const rate = Number(segment.rateCents)
     items.push({
+      // One line per segment: a resized cluster has several in a period, all
+      // under its own code.
+      id: `segment.${segment.id}`,
       code: `cluster.${cluster?.slug ?? segment.cluster_id}`,
       description: `Dedicated cluster "${cluster?.name ?? 'deleted'}" (${segment.size} × ${nodes} node${nodes === 1 ? '' : 's'}${cluster?.region ? `, ${cluster.region}` : ''})`,
       quantity: hours,
