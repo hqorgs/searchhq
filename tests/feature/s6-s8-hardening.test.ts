@@ -10,6 +10,7 @@ import mobileConfig from '../../config/mobile'
 import searchhqConfig from '../../config/searchhq'
 import { benchmarkRun, mapshqRun } from '../../resources/data/benchmarks'
 import { docPages } from '../../resources/data/docs'
+import { ENGINE_BIN } from '../fixtures/engine'
 
 async function renderView(view: string, params: Record<string, string> = {}) {
   const context: Record<string, unknown> = { params }
@@ -107,8 +108,6 @@ describe('S7 Craft native desktop & mobile screens', () => {
   })
 })
 
-const ZIG_SEARCH_BIN = '/Users/chris/Code/Libraries/zig-search/zig-out/bin/zig-search'
-
 describe('S8 launch hardening: backup/restore drill & ops alerting', () => {
   it('dispatches structured alerts to ops@searchhq.org', async () => {
     clearOpsAlerts()
@@ -122,10 +121,8 @@ describe('S8 launch hardening: backup/restore drill & ops alerting', () => {
     expect(listRecentOpsAlerts()[0]?.subject).toBe('Replica lag elevated')
   })
 
-  it('runs a real snapshot, SHA-256 checksum verify, and fresh-node restore drill against zig-search', async () => {
-    if (!existsSync(ZIG_SEARCH_BIN))
-      return
-    const drill = await runBackupRestoreDrill({ binaryPath: ZIG_SEARCH_BIN })
+  it.skipIf(!ENGINE_BIN)('runs a real snapshot, SHA-256 checksum verify, and fresh-node restore drill against zig-search', async () => {
+    const drill = await runBackupRestoreDrill({ binaryPath: ENGINE_BIN })
     expect(drill.ok).toBe(true)
     expect(drill.restoredDocuments).toBe(drill.indexedDocuments)
     expect(drill.verifiedChecksums).toBe(drill.snapshotFiles)

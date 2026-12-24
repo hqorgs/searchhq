@@ -56,7 +56,9 @@ export async function runBackupRestoreDrill(options: {
 
   const work = mkdtempSync(join(tmpdir(), 'searchhq-backup-drill-'))
   const primaryDir = join(work, 'primary')
-  const snapDir = join(work, 'snapshot')
+  // The engine takes a name, never a path, and keeps snapshots in its own data directory.
+  const snapshotName = 'drill'
+  const snapDir = join(primaryDir, '.snapshots', 'default', snapshotName)
   const restoredDir = join(work, 'restored')
   mkdirSync(primaryDir, { recursive: true })
   mkdirSync(join(restoredDir, 'default'), { recursive: true })
@@ -97,7 +99,7 @@ export async function runBackupRestoreDrill(options: {
     const snapRes = await fetch(`${url1}/v1/collections/${collection}/snapshot`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ path: snapDir }),
+      body: JSON.stringify({ path: snapshotName }),
     })
     if (!snapRes.ok)
       throw new Error(`Snapshot failed: ${await snapRes.text()}`)
