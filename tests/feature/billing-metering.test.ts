@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, it, setSystemTime } from 'bun:test'
 import { config } from '@stacksjs/config'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
@@ -50,16 +50,24 @@ async function currentMonth(teamId: number) {
   const periodEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0, 23, 59, 59)).toISOString()
   const billing = await ensureTeamBilling(teamId)
   await billing.update({ periodStart, periodEnd, monthlySearches: 0, overageCents: 0, capAlertSentAt: null })
-  return { periodStart, periodEnd, startMs: new Date(periodStart).getTime() }
+  return { periodStart, periodEnd }
 }
 
 describe('Billing and metering', () => {
   beforeAll(async () => {
+    // Mid-month: a cluster that has run for hours has to have started in this
+    // period, which is not so on the first morning of a month.
+    const now = new Date()
+    setSystemTime(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15, 12, 30)))
     resetMemoryPool()
     configurePoolRuntime(null)
     clearOpsAlerts()
     await refreshDatabase()
   }, 60_000)
+
+  afterAll(() => {
+    setSystemTime()
+  })
 
   afterEach(() => {
     configurePoolRuntime(null)
@@ -89,7 +97,7 @@ describe('Billing and metering', () => {
     it('counts dedicated cluster charges against the spend cap', async () => {
       const { teamId } = await owner('MeterCapDedicated')
       await changeTeamPlan(teamId, 'starter')
-      const { startMs } = await currentMonth(teamId)
+      await currentMonth(teamId)
       const starter = getTierSpec('starter')
       // Room for exactly one overage block on top of the plan fee.
       await updateTeamSpendCap(teamId, starter.monthlyCents + starter.overageCentsPer100k)
@@ -97,7 +105,7 @@ describe('Billing and metering', () => {
       expect((await recordSearchUsage(teamId, starter.includedSearches + 1)).allowed).toBe(true)
 
       // A cluster that has run a few hours eats that room.
-      await runningCluster(teamId, 'Cap Eater', new Date(Math.max(startMs, Date.now() - 5 * HOUR)))
+      await runningCluster(teamId, 'Cap Eater', new Date(Date.now() - 5 * HOUR))
       const refused = await recordSearchUsage(teamId, 1)
       expect(refused.allowed).toBe(false)
       expect(refused.reason).toContain('spend cap')
@@ -142,26 +150,25 @@ describe('Billing and metering', () => {
   describe('dedicated cluster ledger', () => {
     it('bills each cluster its own hours, not the team total times every cluster', async () => {
       const { teamId } = await owner('LedgerTwo')
-      const { startMs } = await currentMonth(teamId)
-      // Two and a half hours ago, so the count cannot tick over mid-test.
-      const since = new Date(Math.max(startMs, Date.now() - 2.5 * HOUR))
-      const hours = Math.ceil((Date.now() - since.getTime()) / HOUR)
+      await currentMonth(teamId)
+      // The third hour has started, so it is billed.
+      const since = new Date(Date.now() - 2.5 * HOUR)
       await runningCluster(teamId, 'Ledger A', since, 10)
       await runningCluster(teamId, 'Ledger B', since, 45, 1)
 
       const preview = await calculateInvoicePreview(await billingOf(teamId), teamId)
       const a = preview.lineItems.find(l => l.code === 'cluster.ledger-a')!
       const b = preview.lineItems.find(l => l.code === 'cluster.ledger-b')!
-      expect(a.quantity).toBe(hours)
-      expect(a.amountCents).toBe(hours * 10)
+      expect(a.quantity).toBe(3)
+      expect(a.amountCents).toBe(30)
       expect(b.unitCents).toBe(90)
-      expect(b.amountCents).toBe(hours * 90)
+      expect(b.amountCents).toBe(270)
     })
 
     it('bills a destroyed cluster for the hours it ran and a resize only from then on', async () => {
       const { teamId } = await owner('LedgerLifecycle')
-      const { startMs } = await currentMonth(teamId)
-      const since = new Date(Math.max(startMs, Date.now() - 4 * HOUR))
+      await currentMonth(teamId)
+      const since = new Date(Date.now() - 4 * HOUR)
       const cluster = await runningCluster(teamId, 'Ledger Resize', since, 10)
 
       // Resized two hours in: from 10 to 22 cents per hour.
@@ -177,8 +184,8 @@ describe('Billing and metering', () => {
 
     it('bills a started hour once, however often the cluster is resized in it', async () => {
       const { teamId } = await owner('LedgerResizes')
-      const { startMs } = await currentMonth(teamId)
-      const since = new Date(Math.max(startMs, Date.now() - 10 * HOUR))
+      await currentMonth(teamId)
+      const since = new Date(Date.now() - 10 * HOUR)
       const cluster = await runningCluster(teamId, 'Ledger Often', since, 10)
       // Three resizes in ten minutes, then an hour and a half at the last size.
       for (const [minute, cents] of [[3, 40], [6, 20], [9, 30]] as const) {
