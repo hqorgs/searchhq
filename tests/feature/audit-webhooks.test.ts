@@ -1,0 +1,155 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { db, sqlDateTime } from '@stacksjs/database'
+import { configureWebhooks, deliverWebhook, disableWebhookEndpoint, resetWebhooks } from '@stacksjs/notifications/webhooks'
+import { actingAs } from '@stacksjs/testing'
+import { refreshDatabase } from '@stacksjs/testing/database'
+import { dispatchAuditWebhooks } from '../../app/Audit/webhooks'
+import { responseMessage } from '../../resources/components/SettingsApi'
+import { docPages } from '../../resources/data/docs'
+import { owner } from '../fixtures/accounts'
+
+type Owner = Awaited<ReturnType<typeof owner>>
+interface Received { path: string, headers: Headers, raw: string, body: any }
+
+/** Audit entries on their way to an address a customer runs, over a real connection. */
+describe('audit webhooks', () => {
+  let queued: string[] = []
+  let received: Received[] = []
+  let answer = 200
+  const receiver = Bun.serve({
+    port: 0,
+    hostname: '127.0.0.1',
+    async fetch(request) {
+      const raw = await request.text()
+      received.push({ path: new URL(request.url).pathname, headers: request.headers, raw, body: JSON.parse(raw) })
+      return new Response('thanks', { status: answer })
+    },
+  })
+  const at = (path: string) => `http://127.0.0.1:${receiver.port}${path}`
+  const api = '/api/audit-log/webhooks'
+  const json = async (response: { json: () => Promise<unknown> }) => (await response.json()) as any
+
+  /** The check the docs tell customers to use. */
+  async function documentedCheck(): Promise<(rawBody: string, signature: string, secret: string) => boolean> {
+    const code = docPages.find(page => page.slug === 'audit-log')!.sections.map(section => section.code ?? '').find(sample => sample.includes('isFromSearchHQ'))!
+    const folder = mkdtempSync(join(tmpdir(), 'searchhq-docs-'))
+    try {
+      const file = join(folder, 'check.ts')
+      writeFileSync(file, code)
+      return (await import(file)).isFromSearchHQ
+    }
+    finally {
+      rmSync(folder, { recursive: true })
+    }
+  }
+
+  /** An entry old enough to be sent. */
+  async function entry(team: Owner, description: string): Promise<void> {
+    await db.insertInto('activities').values({ type: 'project.updated', description, subject_type: 'Project', subject_id: 1, team_id: team.teamId, user_id: team.user.id, created_at: sqlDateTime(new Date(Date.now() - 60_000)) }).execute()
+  }
+
+  /** What the scheduler and then the queue worker do. */
+  async function run(): Promise<string[]> {
+    received = []
+    queued = []
+    await dispatchAuditWebhooks()
+    for (const id of queued.splice(0))
+      await deliverWebhook(id)
+    return received.map(message => message.body.data.description)
+  }
+
+  beforeAll(() => refreshDatabase(), 60_000)
+  beforeEach(() => {
+    answer = 200
+    configureWebhooks({ enqueue: async id => void queued.push(id), outbound: { allowHttp: true, allowPrivate: true } })
+  })
+  afterAll(() => {
+    resetWebhooks()
+    receiver.stop(true)
+  })
+
+  it('sends each new entry once, in order and signed', async () => {
+    const team = await owner('Hooked')
+    await entry(team, 'before the webhook')
+    const added = await actingAs(team.user).post(api, { url: at('/audit') })
+    expect(added.status).toBe(201)
+    const { data } = await json(added)
+    expect(data).toMatchObject({ url: at('/audit'), status: 'active', deliveries: [] })
+    await entry(team, 'first')
+    await entry(team, 'second')
+
+    expect(await run()).toEqual(['first', 'second'])
+    const [message] = received
+    expect(message!.body).toMatchObject({ type: 'audit.entry', data: { action: 'project.updated', actor: { user_id: team.user.id, name: 'Hooked' } } })
+    const check = await documentedCheck()
+    const signature = message!.headers.get('x-signature')!
+    expect(check(message!.raw, signature, data.secret)).toBe(true)
+    expect(check(`${message!.raw} `, signature, data.secret)).toBe(false)
+    expect(check(message!.raw, signature, 'another secret')).toBe(false)
+    expect(check(message!.raw, signature.replace(/t=\d+/, 't=1'), data.secret)).toBe(false)
+    expect(await run()).toEqual([])
+
+    const listed = await (await actingAs(team.user).get(api)).text()
+    expect(listed).toContain('"status":"succeeded"')
+    expect(listed).not.toContain(data.secret)
+    expect(listed).not.toContain('thanks')
+  })
+
+  it('keeps entries while the address is switched off', async () => {
+    const team = await owner('Paused')
+    const { data } = await json(await actingAs(team.user).post(api, { url: at('/paused') }))
+    await disableWebhookEndpoint(data.id)
+    await entry(team, 'while off')
+    expect(await run()).toEqual([])
+    expect((await actingAs(team.user).post(`${api}/${data.id}/resume`, {})).status).toBe(200)
+    expect(await run()).toEqual(['while off'])
+  })
+
+  it('tries again after a failure', async () => {
+    const team = await owner('Flaky')
+    await actingAs(team.user).post(api, { url: at('/flaky') })
+    await entry(team, 'retried')
+    answer = 500
+    expect(await run()).toEqual(['retried'])
+    expect(queued).toHaveLength(1)
+    answer = 200
+    received = []
+    expect(await deliverWebhook(queued[0]!)).toMatchObject({ outcome: 'succeeded' })
+    expect(received).toHaveLength(1)
+  })
+
+  it('refuses addresses inside the network, and a fourth one', async () => {
+    const team = await owner('Careful')
+    resetWebhooks()
+    for (const url of ['', 'nonsense', 'http://example.com/hook', 'https://127.0.0.1/hook', 'https://169.254.169.254/latest', 'https://localhost/hook'])
+      expect((await actingAs(team.user).post(api, { url })).status, url).toBe(422)
+    const refused = await actingAs(team.user).post(api, { url: 'https://127.0.0.1/hook' })
+    expect(responseMessage(await json(refused), '')).toBe('That URL cannot receive webhooks: The URL points at a private or local address.')
+
+    configureWebhooks({ outbound: { allowHttp: true, allowPrivate: true } })
+    for (const path of ['/1', '/2', '/3'])
+      expect((await actingAs(team.user).post(api, { url: at(path) })).status).toBe(201)
+    expect((await actingAs(team.user).post(api, { url: at('/3') })).status).toBe(422)
+    expect((await json(await actingAs(team.user).get(api))).data).toHaveLength(3)
+  })
+
+  it('belongs to one team, and its changes are in the audit log', async () => {
+    const [team, other] = [await owner('Mine'), await owner('Theirs')]
+    const { data } = await json(await actingAs(team.user).post(api, { url: at('/mine?token=receiver-secret') }))
+    for (const path of ['rotate', 'resume', 'test'])
+      expect((await actingAs(other.user).post(`${api}/${data.id}/${path}`, {})).status, path).toBe(404)
+    expect((await actingAs(other.user).delete(`${api}/${data.id}`)).status).toBe(404)
+    expect((await json(await actingAs(other.user).get(api))).data).toEqual([])
+
+    const rotated = await json(await actingAs(team.user).post(`${api}/${data.id}/rotate`, {}))
+    expect(rotated.data.secret).not.toBe(data.secret)
+    expect((await actingAs(team.user).delete(`${api}/${data.id}`)).status).toBe(200)
+    const log = await (await actingAs(team.user).get('/api/audit-log?action=team.*')).text()
+    for (const action of ['team.webhook_added', 'team.webhook_secret_rotated', 'team.webhook_removed'])
+      expect(log).toContain(action)
+    expect(log).not.toContain('receiver-secret')
+  })
+})

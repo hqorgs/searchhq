@@ -80,6 +80,14 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "audit_sent_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -2226,7 +2234,7 @@
       }
     ]
   },
-  "hash": "17dc6255bbee0c657df4c53f31816073b3f7ebc79929fd96a1a4c9c6844feee4",
+  "hash": "f6f728cca226d07b069c4e8f1c7ef056cc4e4441d4685f23f9da90990ee49019",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-24T04:51:34.466Z"
+  "updatedAt": "2026-12-24T06:04:38.682Z"
 }

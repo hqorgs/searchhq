@@ -117,6 +117,14 @@ route.get('/csrf-token', 'Actions/Auth/CsrfTokenAction')
 route.get('/audit-log', 'Actions/Audit/ListAuditLogAction').middleware(['auth', 'team', teamCan('audit.view')])
 route.get('/audit-log/export', 'Actions/Audit/ExportAuditLogAction').middleware(['auth', 'team', teamCan('audit.view')])
 route.get('/audit-log/actors', 'Actions/Audit/AuditActorsAction').middleware(['auth', 'team', teamCan('audit.view')])
+route.group({ prefix: '/audit-log/webhooks', middleware: ['auth', 'team', teamCan('audit.view'), teamCan('settings.manage')] }, () => {
+  route.get('/', 'Actions/Audit/ListWebhooksAction')
+  route.post('/', 'Actions/Audit/AddWebhookAction').rateLimit(20, 'minute')
+  route.delete('/{webhook}', 'Actions/Audit/RemoveWebhookAction')
+  route.post('/{webhook}/rotate', 'Actions/Audit/RotateWebhookSecretAction')
+  route.post('/{webhook}/resume', 'Actions/Audit/ResumeWebhookAction')
+  route.post('/{webhook}/test', 'Actions/Audit/TestWebhookAction').rateLimit(20, 'minute')
+})
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The

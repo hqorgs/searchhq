@@ -1045,6 +1045,14 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "audit_sent_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -2228,7 +2236,7 @@
       }
     ]
   },
-  "hash": "27edda8b6e07f85f83f5b4b0b66c855ec1335bb5140304c462f2e12de697b73a",
+  "hash": "071f13411244a5edffbafc9a5925a5d3511610b94621c1c749cd908a3c620fb6",
   "dialect": "postgres",
-  "updatedAt": "2026-12-24T04:51:34.607Z"
+  "updatedAt": "2026-12-24T06:04:47.786Z"
 }

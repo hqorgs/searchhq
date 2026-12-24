@@ -262,6 +262,55 @@ Authorization: Bearer $ZIG_SEARCH_ADMIN_KEY`,
     ],
   },
   {
+    slug: 'audit-log',
+    title: 'Audit log export and webhooks',
+    category: 'Cloud & HA',
+    summary: 'Download who changed what in your team as CSV, or have every new entry posted to your own systems.',
+    sections: [
+      {
+        heading: 'Download it as CSV',
+        body: 'Owners and admins can export the audit log from its page in the dashboard. The file holds every entry the filters on the page match, newest first, with times in UTC. Text that a spreadsheet would run as a formula starts with an apostrophe.',
+      },
+      {
+        heading: 'Receive entries as they happen',
+        body: 'Add an HTTPS address under the audit log. Each new entry is posted there as JSON within about a minute, one request for each entry. Answer with any 2xx status within ten seconds. Anything else is tried again, up to eight times with growing pauses, and after 30 failures in a row the address is switched off. Entries wait while every address is off. The same entry can arrive twice and a retried one can arrive late, so use `data.id` to skip repeats and to put them in order.',
+        codeLabel: 'JSON · One entry',
+        code: `{
+  "type": "audit.entry",
+  "data": {
+    "id": 1284,
+    "action": "api_key.rotated",
+    "description": "Rotated an API key",
+    "actor": { "user_id": 7, "name": "Ada Lovelace", "causer": "User:7" },
+    "target": { "type": "ApiKey", "id": 31 },
+    "properties": { "name": "Production", "type": "search" },
+    "changes": null,
+    "ip_address": "203.0.113.7",
+    "request_id": "5d0f6c1e-6f0b-4f0c-9a55-0a4f5d3f8a11",
+    "created_at": "2026-12-23T09:30:00.000Z"
+  }
+}`,
+      },
+      {
+        heading: 'Check the signature',
+        body: 'The `X-Signature` header holds the time the request was signed and an HMAC-SHA256 of that time, a dot and the raw body. Check it before you read the body, with the secret shown when you added the address. After you rotate the secret, requests carry a signature from both the old and the new one for a day.',
+        codeLabel: 'TypeScript · Node.js or Bun',
+        code: `import { createHmac, timingSafeEqual } from 'node:crypto'
+
+export function isFromSearchHQ(rawBody: string, signature: string, secret: string): boolean {
+  const parts = signature.split(',').map(part => part.trim().split('='))
+  const time = parts.find(([name]) => name === 't')?.[1]
+  // Refuse anything signed more than five minutes ago.
+  if (!time || !(Math.abs(Date.now() / 1000 - Number(time)) < 300))
+    return false
+  const expected = createHmac('sha256', secret).update(time + '.' + rawBody).digest('hex')
+  return parts.some(([name, value = '']) =>
+    name === 'v1' && value.length === expected.length && timingSafeEqual(Buffer.from(value), Buffer.from(expected)))
+}`,
+      },
+    ],
+  },
+  {
     slug: 'embedded-bun-ffi',
     title: 'Embedded mode (Bun FFI and Stacks)',
     category: 'SDKs',

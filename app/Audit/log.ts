@@ -31,6 +31,8 @@ export interface AuditFilters {
   limit?: unknown
 }
 
+const ENTRY_COLUMNS = ['id', 'type', 'description', 'causer', 'user_id', 'subject_type', 'subject_id', 'properties', 'changes', 'ip_address', 'request_id', 'created_at'] as const
+
 const ACTION = /^[a-z_]+(?:\.[a-z_]+)?(?:\.\*)?$/
 const TARGET = /^([A-Z]\w{0,99})(?::(\d+))?$/
 
@@ -79,7 +81,7 @@ export async function listAuditLog(teamId: number, filters: AuditFilters): Promi
 
 async function readPage(teamId: number, filters: AuditFilters, limit: number): Promise<{ data: AuditEntry[], next_before: number | null }> {
   let query = db.selectFrom('activities')
-    .select(['id', 'type', 'description', 'causer', 'user_id', 'subject_type', 'subject_id', 'properties', 'changes', 'ip_address', 'request_id', 'created_at'])
+    .select([...ENTRY_COLUMNS])
     .where('team_id', '=', teamId)
 
   if (present(filters.actor)) {
@@ -117,26 +119,42 @@ async function readPage(teamId: number, filters: AuditFilters, limit: number): P
 
   const rows = await query.orderBy('id', 'desc').limit(limit + 1).execute() as Array<Record<string, any>>
   const page = rows.slice(0, limit)
+  return {
+    data: await toEntries(page),
+    next_before: rows.length > limit ? Number(page[page.length - 1]!.id) : null,
+  }
+}
+
+/** The team's entries after one of them, oldest first, leaving out any younger than `settledMs`. */
+export async function auditEntriesAfter(teamId: number, id: number, limit: number, settledMs: number): Promise<AuditEntry[]> {
+  return await toEntries(await db.selectFrom('activities')
+    .select([...ENTRY_COLUMNS])
+    .where('team_id', '=', teamId)
+    .where('id', '>', id)
+    .where('created_at', '<=', sqlDateTime(new Date(Date.now() - settledMs)))
+    .orderBy('id', 'asc')
+    .limit(limit)
+    .execute() as Array<Record<string, any>>)
+}
+
+async function toEntries(page: Array<Record<string, any>>): Promise<AuditEntry[]> {
   const userIds = [...new Set(page.map(row => row.user_id).filter(id => id != null).map(Number))]
   const users = userIds.length === 0
     ? []
     : await db.selectFrom('users').select(['id', 'name', 'email']).where('id', 'in', userIds).execute() as Array<{ id: number, name: string | null, email: string | null }>
   const names = new Map(users.map(user => [Number(user.id), String(user.name ?? user.email ?? `User ${user.id}`)]))
-  return {
-    data: page.map(row => ({
-      id: Number(row.id),
-      action: String(row.type),
-      description: String(row.description ?? ''),
-      actor: { user_id: row.user_id == null ? null : Number(row.user_id), name: row.user_id == null ? null : names.get(Number(row.user_id)) ?? null, causer: row.causer ?? null },
-      target: { type: row.subject_type || null, id: row.subject_id == null ? null : Number(row.subject_id) },
-      properties: json(row.properties),
-      changes: json(row.changes),
-      ip_address: row.ip_address ?? null,
-      request_id: row.request_id ?? null,
-      created_at: isoTime(row.created_at) ?? '',
-    })),
-    next_before: rows.length > limit ? Number(page[page.length - 1]!.id) : null,
-  }
+  return page.map(row => ({
+    id: Number(row.id),
+    action: String(row.type),
+    description: String(row.description ?? ''),
+    actor: { user_id: row.user_id == null ? null : Number(row.user_id), name: row.user_id == null ? null : names.get(Number(row.user_id)) ?? null, causer: row.causer ?? null },
+    target: { type: row.subject_type || null, id: row.subject_id == null ? null : Number(row.subject_id) },
+    properties: json(row.properties),
+    changes: json(row.changes),
+    ip_address: row.ip_address ?? null,
+    request_id: row.request_id ?? null,
+    created_at: isoTime(row.created_at) ?? '',
+  }))
 }
 
 const CSV_PAGE = 1000

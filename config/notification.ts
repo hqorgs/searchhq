@@ -48,7 +48,9 @@ export default {
    * Finished delivery attempts are pruned daily after `retentionDays`.
    */
   webhooks: {
-    events: {},
+    events: {
+      'audit.entry': { description: 'Something changed in the team: a key, a project, a member, the plan or a setting.' },
+    },
     retentionDays: 30,
   },
 

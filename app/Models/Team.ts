@@ -96,6 +96,20 @@ export default defineModel({
       },
       factory: () => null,
     },
+
+    // The last audit entry sent to the team's webhooks (app/Audit/webhooks.ts).
+    // Null while it has never had one.
+    auditSentId: {
+      order: 6,
+      type: 'bigint',
+      fillable: false,
+      hidden: true,
+      required: false,
+      validation: {
+        rule: schema.number().min(0),
+      },
+      factory: () => null,
+    },
   },
 
   dashboard: {

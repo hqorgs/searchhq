@@ -345,5 +345,6 @@ load()
     </div>
     <button :if="nextBefore() !== null" type="button" :disabled="listBusy()" @click="loadEntries(true)" class="mt-4 px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control disabled:opacity-60" data-audit="more">Load older entries</button>
   </Section>
+  <AuditWebhooks />
 </div>
 @endsection

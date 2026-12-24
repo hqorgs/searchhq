@@ -146,9 +146,10 @@ export const tsCloud: TsCloudConfig = {
       liveness: { path: '/robots.txt' },
       // What runs the jobs the app dispatches. Production queues every job to
       // the database, password reset and verification emails included, and
-      // with no worker they are accepted and never run. `emails` goes first.
+      // with no worker they are accepted and never run. `emails` goes first,
+      // customers' webhooks last.
       queues: [
-        { connection: 'database', queue: 'emails,default', processes: 1, timeout: 120, tries: 5, memory: 256, stopWaitSecs: 60 },
+        { connection: 'database', queue: 'emails,default,webhooks', processes: 1, timeout: 120, tries: 5, memory: 256, stopWaitSecs: 60 },
       ],
       // Runs app/Scheduler.ts: usage metering and namespace provisioning.
       scheduler: true,
