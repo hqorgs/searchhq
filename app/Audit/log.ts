@@ -158,20 +158,12 @@ async function toEntries(page: Array<Record<string, any>>): Promise<AuditEntry[]
 }
 
 const CSV_PAGE = 1000
-const CSV_COLUMNS: Array<[string, (entry: AuditEntry) => unknown]> = [
-  ['id', entry => entry.id],
-  ['time', entry => entry.created_at],
-  ['action', entry => entry.action],
-  ['description', entry => entry.description],
-  ['actor_id', entry => entry.actor.user_id],
-  ['actor', entry => entry.actor.name ?? (entry.actor.user_id === null ? 'System' : `User #${entry.actor.user_id}`)],
-  ['target_type', entry => entry.target.type],
-  ['target_id', entry => entry.target.id],
-  ['properties', entry => entry.properties],
-  ['changes', entry => entry.changes],
-  ['ip_address', entry => entry.ip_address],
-  ['request_id', entry => entry.request_id],
-]
+const CSV_HEADER = ['id', 'time', 'action', 'description', 'actor_id', 'actor', 'target_type', 'target_id', 'properties', 'changes', 'ip_address', 'request_id']
+
+function csvCells({ actor, target, ...entry }: AuditEntry): unknown[] {
+  const actorName = actor.name ?? (actor.user_id === null ? 'System' : `User #${actor.user_id}`)
+  return [entry.id, entry.created_at, entry.action, entry.description, actor.user_id, actorName, target.type, target.id, entry.properties, entry.changes, entry.ip_address, entry.request_id]
+}
 
 /** One CSV cell. A spreadsheet runs text that starts like a formula, and names are typed by people. */
 function csvCell(value: unknown): string {
@@ -190,7 +182,7 @@ export async function auditLogCsv(teamId: number, filters: AuditFilters): Promis
   const encoder = new TextEncoder()
   return new ReadableStream({
     start(controller) {
-      controller.enqueue(encoder.encode(csvLine(CSV_COLUMNS.map(([name]) => name))))
+      controller.enqueue(encoder.encode(csvLine(CSV_HEADER)))
     },
     async pull(controller) {
       if (!page) {
@@ -199,7 +191,7 @@ export async function auditLogCsv(teamId: number, filters: AuditFilters): Promis
       }
       const { data, next_before } = page
       if (data.length > 0)
-        controller.enqueue(encoder.encode(data.map(entry => csvLine(CSV_COLUMNS.map(([, read]) => read(entry)))).join('')))
+        controller.enqueue(encoder.encode(data.map(entry => csvLine(csvCells(entry))).join('')))
       page = next_before === null ? null : await readPage(teamId, { ...filters, before: next_before }, CSV_PAGE)
       if (!page)
         controller.close()
