@@ -27,7 +27,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Pantry
         uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
@@ -36,10 +36,10 @@ jobs:
           install: 'false'
 
       - name: Use cached node_modules
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: node_modules
-          key: node-modules-${{ hashFiles('**/bun.lock') }}
+          key: node-modules-${{ hashFiles('bun.lock', 'pantry.lock') }}
           restore-keys: |
             node-modules-
 
@@ -58,7 +58,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Pantry
         uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
@@ -67,10 +67,10 @@ jobs:
           install: 'false'
 
       - name: Use cached node_modules
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: node_modules
-          key: node-modules-${{ hashFiles('**/bun.lock') }}
+          key: node-modules-${{ hashFiles('bun.lock', 'pantry.lock') }}
           restore-keys: |
             node-modules-
 
@@ -92,7 +92,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Pantry
         uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
@@ -101,10 +101,10 @@ jobs:
           install: 'false'
 
       - name: Use cached node_modules
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: node_modules
-          key: node-modules-${{ hashFiles('**/bun.lock') }}
+          key: node-modules-${{ hashFiles('bun.lock', 'pantry.lock') }}
           restore-keys: |
             node-modules-
 
@@ -121,13 +121,15 @@ jobs:
 
   test:
     name: Test
-    needs: [lint, typecheck]
+    # Not behind Lint: a style error must never hide a failing test. Deploy waits
+    # for the whole run (deploy.yml), so all of these still gate a release.
+    needs: [typecheck]
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup Pantry
         uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
@@ -136,10 +138,10 @@ jobs:
           install: 'false'
 
       - name: Use cached node_modules
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: node_modules
-          key: node-modules-${{ hashFiles('**/bun.lock') }}
+          key: node-modules-${{ hashFiles('bun.lock', 'pantry.lock') }}
           restore-keys: |
             node-modules-
 
@@ -170,7 +172,7 @@ jobs:
       # This upload is reached only after lint, types and the actual tests pass.
       - name: Retain Tested Library Candidate
         if: steps.library.outputs.prepared == 'true' && steps.library.outputs.source_eligible == 'true' && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: stacks-library-candidate
           path: storage/framework/runtime/library-release/
