@@ -21,7 +21,9 @@ export default new Action({
     const teamId = Number(project.team_id)
     const collection = String(request.getParam('collection') ?? '')
 
-    const q = String(request.get('q') ?? '')
+    const q = request.get('q') ?? ''
+    if (typeof q !== 'string')
+      throw new HttpError(422, 'q must be text.')
     const fields = Array.isArray(request.get('fields')) ? request.get('fields').map(String) : undefined
     const filter = request.get('filter') ? String(request.get('filter')) : undefined
     const sort = request.get('sort') ? String(request.get('sort')) : undefined

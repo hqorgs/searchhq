@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
+import { givenName } from '../../Support/input'
 import { findTeamProject, uniqueSlug, withUniqueSlug } from '../../Support/projects'
 
 /** Rename a project; its slug follows the name. Its keys are unchanged. */
@@ -20,9 +21,7 @@ export default new Action({
     const project = await findTeamProject(request, String(request.getParam('project')))
     if (project.archivedAt)
       return response.error('An archived project cannot be changed.', 409)
-    const name = String(request.get('name') ?? '').trim()
-    if (!name)
-      return response.error('A project name of 1 to 100 characters is required.', 422)
+    const name = givenName(request.get('name'), 'A project name of 1 to 100 characters is required.')
     await withUniqueSlug(() => uniqueSlug(project.team_id, name, project.id), slug => project.update({ name, slug }))
     return response.json({ data: project })
   },

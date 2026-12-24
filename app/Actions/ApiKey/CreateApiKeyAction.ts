@@ -5,6 +5,7 @@ import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import { checkKeyRules, expiryDate, KEY_TYPES, presentKey, requireRoomForKey, stringList } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
+import { givenName, refuseUnknownFields } from '../../Support/input'
 import { issueProjectKey } from '../../Support/projectKeys'
 import { findTeamProject } from '../../Support/projects'
 
@@ -24,6 +25,7 @@ export default new Action({
   },
 
   async handle(request) {
+    refuseUnknownFields(request, ['name', 'type', 'actions', 'collections', 'allowed_origins', 'allowed_ips', 'expires_at'])
     const project = await findTeamProject(request, String(request.getParam('project')))
     if (project.archivedAt)
       throw new HttpError(409, 'The project is archived.')
@@ -36,9 +38,7 @@ export default new Action({
       allowedOrigins: stringList(request.get('allowed_origins')),
       allowedIps: stringList(request.get('allowed_ips')),
     })
-    const name = String(request.get('name')).trim()
-    if (!name)
-      throw new HttpError(422, 'A key needs a name of at most 100 characters.')
+    const name = givenName(request.get('name'), 'A key needs a name of at most 100 characters.')
 
     const { plaintext, key } = await issueProjectKey(project, { name, rules, expiresAt: expiryDate(request.get('expires_at')) })
     await auditKey('created', project, key, { properties: { actions: rules.actions, collections: rules.collections } })

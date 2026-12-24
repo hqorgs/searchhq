@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import Project from '../../Models/Project'
+import { givenName } from '../../Support/input'
 import { requireRoomForProject, requireTeamId, uniqueSlug, withUniqueSlug } from '../../Support/projects'
 import { offerDefaultProject } from '../../Support/team-settings'
 import { requestProjectNamespace } from '../../Support/zigSearchPool'
@@ -20,9 +21,7 @@ export default new Action({
 
   async handle(request) {
     const teamId = await requireTeamId(request)
-    const name = String(request.get('name') ?? '').trim()
-    if (!name)
-      return response.error('A project name of 1 to 100 characters is required.', 422)
+    const name = givenName(request.get('name'), 'A project name of 1 to 100 characters is required.')
     await requireRoomForProject(teamId)
     const project = await withUniqueSlug(() => uniqueSlug(teamId, name), slug => Project.create({ name, slug, team_id: teamId }))
     await requireRoomForProject(teamId, Number(project.id))

@@ -2,8 +2,9 @@ import { Action } from '@stacksjs/actions/runtime'
 import { updateApiKey } from '@stacksjs/auth'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
-import { checkKeyRules, findTeamKey, keyActions, keyCollections, keyOrigins, keyType, originsFor, presentKey, stringList } from '../../Support/apiKeys'
+import { checkKeyRules, expiryDate, findTeamKey, keyActions, keyCollections, keyOrigins, keyType, originsFor, presentKey, stringList } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
+import { givenName, refuseUnknownFields } from '../../Support/input'
 import { refuseUnenforcedLimits } from '../../Support/projectKeys'
 
 /**
@@ -17,6 +18,7 @@ export default new Action({
   method: 'PATCH',
 
   async handle(request) {
+    refuseUnknownFields(request, ['name', 'actions', 'collections', 'allowed_origins', 'allowed_ips', 'expires_at'])
     const { project, key } = await findTeamKey(request, String(request.getParam('project')), String(request.getParam('key')))
     if (project.archivedAt)
       throw new HttpError(409, 'This project is archived. Restore it before changing its keys.')
@@ -28,6 +30,8 @@ export default new Action({
       && stringList(request.get(name)).sort().join() !== [...current].sort().join()
     if (changed('actions', keyActions(key)) || changed('collections', keyCollections(key)))
       throw new HttpError(409, 'What a key may do cannot change. Rotate the key and give the new one the actions and collections it needs.')
+    if (request.has('expires_at') && expiryDate(request.get('expires_at'))?.getTime() !== key.expiresAt?.getTime())
+      throw new HttpError(409, 'When a key ends cannot change. Rotate the key and give the new one another date.')
     const has = (name: string) => request.get(name) !== undefined && request.get(name) !== null
     const limits = {
       allowedOrigins: has('allowed_origins') ? stringList(request.get('allowed_origins')) : keyOrigins(key),
@@ -39,9 +43,7 @@ export default new Action({
       checkKeyRules({ type: type === 'search' ? 'search' : 'admin', actions: [], collections: [], ...limits })
       refuseUnenforcedLimits(limits)
     }
-    const name = has('name') ? String(request.get('name')).trim() : undefined
-    if (name !== undefined && (!name || name.length > 100))
-      throw new HttpError(422, 'A key needs a name of at most 100 characters.')
+    const name = has('name') ? givenName(request.get('name'), 'A key needs a name of at most 100 characters.') : undefined
 
     const updated = await updateApiKey(key.id, {
       ...(name !== undefined ? { name } : {}),
