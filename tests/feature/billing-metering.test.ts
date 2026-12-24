@@ -349,6 +349,17 @@ describe('Billing and metering', () => {
       expect((await actingAs(members.billing).patch('/api/billing/spend-cap', { spend_cap_cents: 9000 })).status).toBe(200)
       expect((await actingAs(members.admin).patch('/api/billing/spend-cap', { spend_cap_cents: 9000 })).status).toBe(403)
     })
+
+    it('refuses a change meant for a team another tab has switched away from', async () => {
+      const { user, teamId } = await owner('BillingTabs')
+      await changeTeamPlan(teamId, 'starter')
+      const save = (team: number) => actingAs(user).withHeaders({ 'X-Team-Id': String(team) }).patch('/api/billing/spend-cap', { spend_cap_cents: 9000 })
+      const refused = await save(teamId + 1)
+      expect(refused.status).toBe(409)
+      expect(JSON.stringify(await refused.json())).toContain('nothing was changed')
+      expect((await billingOf(teamId)).spendCapCents).toBeNull()
+      expect((await save(teamId)).status).toBe(200)
+    })
   })
 
   describe('playground and API traffic', () => {
@@ -454,7 +465,7 @@ describe('Billing and metering', () => {
     it('starts clusters as provisioning, and refuses one past the team limit or at the spend cap', async () => {
       const { user, teamId } = await owner('ClusterLimits')
       await changeTeamPlan(teamId, 'starter')
-      const body = { name: 'Limit One', size: 's-2vcpu-4gb', region: 'fsn1', replicas: 0 }
+      const body = { name: 'Limit One', size: 's-2vcpu-4gb', region: 'nbg1', replicas: 0 }
 
       const first = await actingAs(user).post('/api/clusters', body)
       expect(first.status).toBe(201)

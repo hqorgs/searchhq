@@ -19,10 +19,19 @@ export function projectSlug(name: string): string {
 }
 
 /** The requester's current team id, or 403. */
-export async function requireTeamId(request: TeamAuthRequest): Promise<number> {
+/**
+ * The team this request acts on: the one the person has selected. A dashboard
+ * page also names the team it was loaded for (`X-Team-Id`, SettingsApi.ts) on
+ * every write. If another tab has switched teams since, the write is refused:
+ * the change was meant for the team on the page.
+ */
+export async function requireTeamId(request: TeamAuthRequest & { headers?: Headers }): Promise<number> {
   const teamId = await resolveAuthenticatedTeamId(request)
   if (!teamId)
     throw new HttpError(403, 'You must belong to a team to manage projects.')
+  const expected = request.headers?.get('x-team-id')
+  if (expected && Number(expected) !== teamId)
+    throw new HttpError(409, 'You switched to another team in a different tab, so nothing was changed. Reload this page to continue.')
   return teamId
 }
 

@@ -47,8 +47,13 @@ export const settingsApi = {
   signOut: (): SettingsRequest => ({ method: 'POST', path: '/logout', body: {} }),
 }
 
+// The team this page shows, from its last `teamContext` answer.
+let pageTeamId: number | null = null
+
 /**
- * Send a request with the session cookie, and the CSRF header on a write.
+ * Send a request with the session cookie. A write also carries the CSRF header
+ * and the team this page shows, so the API can refuse it when another tab has
+ * switched teams since (`requireTeamId`).
  * A 401 calls `onUnauthorized` (the pages send the person to sign in); a
  * network failure answers status 0 with a message to show.
  */
@@ -59,12 +64,14 @@ export async function sendSettingsRequest(request: SettingsRequest, options: { o
       credentials: 'same-origin',
       headers: request.method === 'GET'
         ? { Accept: 'application/json' }
-        : withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
+        : withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json', ...(pageTeamId !== null && { 'X-Team-Id': String(pageTeamId) }) }),
       body: request.body === undefined ? undefined : JSON.stringify(request.body),
     })
     if (res.status === 401)
       options.onUnauthorized?.()
     const data = await res.json().catch(() => ({}))
+    if (request.path === settingsApi.teamContext().path && res.ok)
+      pageTeamId = Number(data?.data?.team?.id) || null
     return { status: res.status, data }
   }
   catch {
