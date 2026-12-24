@@ -32,6 +32,16 @@ function corsHeaders(contentType: string, immutable: boolean): Record<string, st
   }
 }
 
+/** Bundles that never change, kept after the first read. The few committed revisions are all there can be. */
+const pinned = new Map<string, Uint8Array<ArrayBuffer>>()
+
+function fileBytes({ path, immutable }: { path: string, immutable: boolean }): Uint8Array<ArrayBuffer> {
+  const bytes = pinned.get(path) ?? new Uint8Array(readFileSync(path))
+  if (immutable)
+    pinned.set(path, bytes)
+  return bytes
+}
+
 export function resolveHostedElementFile(pathname: string): { path: string, contentType: string, immutable: boolean } | null {
   if (pathname === '/searchhq-elements.js') {
     const target = resolve(PUBLIC_ROOT, 'searchhq-elements.js')
@@ -84,7 +94,7 @@ export default new Action({
       })
     }
 
-    const bytes = readFileSync(resolved.path)
+    const bytes = fileBytes(resolved)
     return new Response(method === 'HEAD' ? null : bytes, {
       status: 200,
       headers: {
