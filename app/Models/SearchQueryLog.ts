@@ -3,7 +3,7 @@ import { schema } from '@stacksjs/validation/runtime'
 
 /**
  * Per-search analytics row for top queries, zero-result queries, and latency
- * percentiles (p50/p95) shown in the SearchHQ dashboard.
+ * percentiles (p50/p95) shown in the SearchHQ dashboard. Kept for 90 days.
  */
 export default defineModel({
   name: 'SearchQueryLog',
@@ -14,6 +14,9 @@ export default defineModel({
 
   traits: {
     useTimestamps: true,
+    // Analytics looks back 90 days at most, today included. The scheduler
+    // deletes what is older every night.
+    gdpr: { retention: { days: 90, action: 'delete' }, purpose: 'Analytics of playground searches' },
   },
 
   indexes: [

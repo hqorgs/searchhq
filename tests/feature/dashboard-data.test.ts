@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'bun:test'
 import { db, sqlDateTime } from '@stacksjs/database'
+import { pruneRetainedData } from '@stacksjs/orm'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { changeTeamPlan } from '../../app/Billing/billing'
@@ -81,6 +82,15 @@ describe('analytics of playground searches', () => {
     expect(data.traffic.days).toHaveLength(90)
     for (const days of ['0', '91', '1.5', 'week'])
       expect((await analytics(project, `?days=${days}`)).status, days).toBe(422)
+  })
+
+  it('keeps searches for 90 days and no longer', async () => {
+    const project = await measured('Forgetful')
+    await logged(project, [{ query: 'recent', hits: 1, ms: 1, daysAgo: 88 }, { query: 'expired', hits: 1, ms: 1, daysAgo: 91 }])
+    // What the scheduler runs every night.
+    await pruneRetainedData({ actor: 'scheduler' })
+    const left = await db.selectFrom('search_query_logs').select(['query']).where('project_id', '=', project.id).execute() as Array<{ query: string }>
+    expect(left.map(row => row.query)).toEqual(['recent'])
   })
 })
 

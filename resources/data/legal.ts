@@ -28,7 +28,7 @@ export const privacySections: LegalSection[] = [
       'The documents you index and the settings of your collections. We use them to answer your searches and for nothing else.',
       'API keys as a one-way hash with a short hint, so a full key is shown once and cannot be recovered.',
       'The number of searches each project serves a day. We use it for your analytics, your plan\'s allowance and billing.',
-      'The text, result count and duration of searches you run in the dashboard playground. The engine does not report the text of searches sent through the API, so we do not have it.',
+      'The text, result count and duration of searches you run in the dashboard playground. We delete them after 90 days. The engine does not report the text of searches sent through the API, so we do not have it.',
     ],
   },
   {
