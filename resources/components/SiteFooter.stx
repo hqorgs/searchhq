@@ -12,7 +12,7 @@ const copiedInstall = state(false)
 
 async function copyInstall(): Promise<void> {
   try {
-    await navigator.clipboard.writeText('pantry install zig-search')
+    await navigator.clipboard.writeText('git clone https://github.com/zig-utils/zig-search')
     copiedInstall.set(true)
     setTimeout(() => copiedInstall.set(false), 1800)
   }
@@ -29,10 +29,10 @@ async function copyInstall(): Promise<void> {
         type="button"
         @click="copyInstall()"
         class="inline-flex gap-2 items-center self-start px-3 py-1.5 font-mono text-fg text-xs bg-panel hover:bg-surface-hover border border-line rounded-control transition-colors"
-        title="Copy Pantry install command"
+        title="Copy the clone command"
       >
         <span class="text-accent" aria-hidden="true">$</span>
-        <span>pantry install zig-search</span>
+        <span>git clone zig-utils/zig-search</span>
         <span class="size-3.5 text-fg-muted {{ copiedInstall() ? 'text-success i-hugeicons-tick-02' : 'i-hugeicons-copy-01' }}" aria-hidden="true"></span>
       </button>
     </div>

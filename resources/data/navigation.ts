@@ -54,7 +54,7 @@ export const footerGroups: NavGroup[] = [
       { label: 'From Typesense', href: '/migrate/typesense' },
       { label: 'From Meilisearch', href: '/migrate/meilisearch' },
       { label: 'BYOC cloud provisioning', href: '/docs/byoc-cloud-provisioning' },
-      { label: 'Pantry & CLI', href: '/docs/pantry-and-cli' },
+      { label: 'Run it yourself', href: '/docs/pantry-and-cli' },
     ],
   },
 ]
