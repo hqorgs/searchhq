@@ -3,7 +3,7 @@ import { response } from '@stacksjs/router'
 import { closeClusterSegment } from '../../Billing/billing'
 import Cluster from '../../Models/Cluster'
 import { auditCluster } from '../../Support/audit'
-import { buildClusterPlan, findTeamCluster, parseClusterPlan, presentCluster } from '../../Support/clusters'
+import { buildClusterPlan, changeCluster, findTeamCluster, parseClusterPlan, presentCluster } from '../../Support/clusters'
 
 export default new Action({
   name: 'DestroyClusterAction',
@@ -27,7 +27,7 @@ export default new Action({
         version: String(cluster.version ?? 'latest'),
       })
       const deletedAt = new Date()
-      await cluster.update({
+      await changeCluster(cluster, {
         status: 'deleted',
         deletedAt: deletedAt.toISOString(),
         planJson: JSON.stringify(plan),

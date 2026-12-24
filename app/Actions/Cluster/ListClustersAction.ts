@@ -13,10 +13,10 @@ export default new Action({
   async handle(request) {
     const teamId = await requireTeamId(request)
     const includeDeleted = request.get('deleted') === '1'
-    const rows = await Cluster.where('team_id', teamId).orderBy('id', 'desc').get()
-    const filtered = includeDeleted ? rows : rows.filter(c => !c.deletedAt && c.status !== 'deleted')
+    const query = Cluster.where('team_id', teamId)
+    const rows = await (includeDeleted ? query : query.whereNull('deleted_at')).orderBy('id', 'desc').get()
     return response.json({
-      data: filtered.map(presentCluster),
+      data: rows.map(presentCluster),
       catalog: {
         sizes: config.searchhq.clusters.sizes,
         regions: config.searchhq.clusters.regions,

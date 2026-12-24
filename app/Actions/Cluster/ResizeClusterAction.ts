@@ -2,10 +2,9 @@ import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
 import { repriceClusterSegment } from '../../Billing/billing'
-import Cluster from '../../Models/Cluster'
 import { auditCluster } from '../../Support/audit'
 import { requireTeamFeature } from '../../Support/plan-features'
-import { buildClusterPlan, findClusterSize, findTeamCluster, parseClusterPlan, presentCluster, validateConsensusMode, validateReplicas } from '../../Support/clusters'
+import { buildClusterPlan, changeCluster, findClusterSize, findTeamCluster, parseClusterPlan, presentCluster, validateConsensusMode, validateReplicas } from '../../Support/clusters'
 
 export default new Action({
   name: 'ResizeClusterAction',
@@ -48,7 +47,7 @@ export default new Action({
       version: String(cluster.version ?? 'latest'),
     })
 
-    await cluster.update({
+    const updated = await changeCluster(cluster, {
       size: sizeSpec.id,
       replicas: plan.replicas,
       vcpus: sizeSpec.vcpus,
@@ -57,8 +56,6 @@ export default new Action({
       hourlyCents: sizeSpec.hourlyCents,
       planJson: JSON.stringify(plan),
     })
-
-    const updated = await Cluster.find(cluster.id) ?? cluster
     // Hours from here bill at the new size; the ones before keep the old price.
     await repriceClusterSegment(updated)
     await auditCluster('resized', Number(cluster.team_id), updated, {

@@ -1,9 +1,8 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
-import Cluster from '../../Models/Cluster'
 import { auditCluster } from '../../Support/audit'
-import { buildClusterPlan, findTeamCluster, parseClusterPlan, presentCluster, validateClusterVersion } from '../../Support/clusters'
+import { buildClusterPlan, changeCluster, findTeamCluster, parseClusterPlan, presentCluster, validateClusterVersion } from '../../Support/clusters'
 
 export default new Action({
   name: 'ReplaceClusterAction',
@@ -31,12 +30,10 @@ export default new Action({
       version,
     })
 
-    await cluster.update({
+    const updated = await changeCluster(cluster, {
       version,
       planJson: JSON.stringify(plan),
     })
-
-    const updated = await Cluster.find(cluster.id) ?? cluster
     await auditCluster('replaced', Number(cluster.team_id), updated, {
       changes: {
         version: { from: previousVersion, to: version },

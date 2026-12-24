@@ -2,12 +2,13 @@ import type { TeamAuthRequest } from '@stacksjs/auth'
 import { createHash, randomBytes } from 'node:crypto'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
-import { slugify } from '@stacksjs/strings'
+import { slugify, snakeCase } from '@stacksjs/strings'
 import Cluster from '../Models/Cluster'
 import type { ClusterRow } from './rows'
 import { requireTeamId } from './projects'
 import { isoTime } from './time'
 import { openClusterSegment } from '../Billing/billing'
+import { run, sqlNow } from '../Billing/sql'
 
 export type ClusterAction = 'create' | 'resize' | 'replace' | 'destroy'
 export type ClusterProviderId = 'aws' | 'hetzner' | 'gcp' | 'digitalocean'
@@ -230,6 +231,22 @@ export async function uniqueClusterSlug(teamId: number, name: string): Promise<s
       return candidate
   }
   return `${base.slice(0, 39)}-${randomBytes(4).toString('hex')}`
+}
+
+/**
+ * Save a change that was planned from `cluster` as it was read, and return the
+ * row. Two changes at once would both be planned from the same state, and a
+ * resize could bring back a cluster deleted meanwhile: only the first is saved.
+ */
+export async function changeCluster(cluster: ClusterRow, changes: Record<string, string | number | null>): Promise<ClusterRow> {
+  const columns = Object.entries({ ...changes, updatedAt: sqlNow() })
+  const claimed = run(
+    `UPDATE clusters SET ${columns.map(([name]) => `${snakeCase(name)} = ?`).join(', ')} WHERE id = ? AND deleted_at IS NULL AND COALESCE(plan_json, '') = ? RETURNING id`,
+    [...columns.map(([, value]) => value), cluster.id, String(cluster.planJson ?? '')],
+  )
+  if (!claimed.length)
+    throw new HttpError(409, 'The cluster was changed at the same moment. Reload it and try again.')
+  return (await Cluster.find(cluster.id))! as ClusterRow
 }
 
 export function clusterHostname(teamId: number, slug: string): string {

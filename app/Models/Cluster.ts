@@ -15,7 +15,6 @@ export default defineModel({
   traits: {
     useUuid: true,
     useTimestamps: true,
-    useActivityLog: true,
   },
 
   indexes: [
