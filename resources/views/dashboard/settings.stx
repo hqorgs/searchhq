@@ -40,10 +40,20 @@ const settings = state<TeamSettings>({ id: 0, name: '', default_project: null, p
 
 const notice = state('')
 const actionError = state('')
-// '' | 'name' | 'project': which write is in flight.
+// '' | 'name' | 'project' | 'transfer' | 'leave': which write is in flight.
 const busy = state('')
 const nameValue = state('')
 const nameError = state('')
+
+interface Successor { userId: number, name: string, email: string }
+const successors = state<Successor[]>([])
+const successorsError = state('')
+const newOwner = state('')
+const password = state('')
+const transferError = state('')
+const confirming = state<'' | 'transfer' | 'leave'>('')
+const chosenOwner = (): Successor | undefined => successors().find(person => String(person.userId) === newOwner())
+const isOwner = (): boolean => context().role === 'owner'
 
 const routeInfo = useRoute()
 
@@ -76,6 +86,72 @@ async function load(): Promise<void> {
   settings.set(saved.data.data)
   nameValue.set(String(saved.data.data.name))
   view.set('ready')
+  if (isOwner())
+    await loadSuccessors()
+}
+
+async function loadSuccessors(): Promise<void> {
+  successorsError.set('')
+  const { status, data } = await send(settingsApi.teamPeople(context().team.id))
+  if (status !== 200 || !Array.isArray(data?.members)) {
+    successorsError.set(responseMessage(data, 'The team\'s members could not be loaded.'))
+    return
+  }
+  successors.set(data.members
+    .filter((member: any) => member.role !== 'owner' && member.status === 'active')
+    .map((member: any) => ({ userId: Number(member.userId), name: String(member.name), email: String(member.email) })))
+}
+
+function closeConfirm(): void {
+  confirming.set('')
+  password.set('')
+  transferError.set('')
+}
+
+async function transfer(event: Event): Promise<void> {
+  event.preventDefault()
+  const owner = chosenOwner()
+  if (busy() || !owner)
+    return
+  busy.set('transfer')
+  transferError.set('')
+  notice.set('')
+  try {
+    const { status, data } = await send(settingsApi.transferOwnership(context().team.id, owner.userId, password()))
+    if (status !== 200) {
+      transferError.set(responseMessage(data, 'The team could not be transferred.'))
+      return
+    }
+    closeConfirm()
+    newOwner.set('')
+    // What this person may do has changed, here and in the menu.
+    location.reload()
+  }
+  finally {
+    password.set('')
+    busy.set('')
+  }
+}
+
+async function leave(): Promise<void> {
+  if (busy())
+    return
+  busy.set('leave')
+  actionError.set('')
+  notice.set('')
+  try {
+    const { status, data } = await send(settingsApi.leaveTeam(context().team.id))
+    closeConfirm()
+    if (status !== 200) {
+      actionError.set(responseMessage(data, 'You could not leave the team.'))
+      return
+    }
+    // A full load: every part of the page showed the team just left.
+    location.assign('/dashboard')
+  }
+  finally {
+    busy.set('')
+  }
 }
 
 async function rename(event: Event): Promise<void> {
@@ -135,7 +211,7 @@ load()
 
 @extends('dashboard')
 @section('content')
-<PageHeader title="Settings" description="Your team's name and the project the dashboard opens on." />
+<PageHeader title="Settings" description="Your team's name, the project the dashboard opens on, and who owns the team." />
 
 <div class="flex flex-col py-8 max-w-3xl">
   <p :if="view() === 'loading'" class="text-fg-muted text-sm">Loading...</p>
@@ -180,6 +256,58 @@ load()
       <h2 id="people-title" class="font-semibold text-base text-fg">People and history</h2>
       <p class="mt-1 text-fg-muted text-sm">Invite people and change roles on <a href="/dashboard/members" class="text-link underline underline-offset-4 hover:text-link-hover">Members</a>. See who changed what in the <a href="/dashboard/audit" class="text-link underline underline-offset-4 hover:text-link-hover">audit log</a>.</p>
     </section>
+
+    <section :if="isOwner()" class="p-6 bg-panel border border-line rounded-panel" data-settings="transfer" aria-labelledby="transfer-title">
+      <h2 id="transfer-title" class="font-semibold text-base text-fg">Transfer ownership</h2>
+      <p class="mt-1 text-fg-muted text-sm">Make another member the owner. You stay on the team as an admin, and only the new owner can give the team back.</p>
+      <p :if="successorsError()" role="alert" class="mt-4 text-danger text-sm">{{ successorsError() }}</p>
+      <p :if="!successorsError() && successors().length === 0" class="mt-4 text-fg text-sm">You are the only active member. <a href="/dashboard/members" class="text-link underline underline-offset-4 hover:text-link-hover">Invite someone</a> first.</p>
+      <div :if="successors().length > 0" class="flex flex-wrap gap-3 items-center mt-4">
+        <select aria-label="New owner" :value="newOwner()" @change="newOwner.set($event.target.value)" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-border rounded-control">
+          <option value="">Choose a member</option>
+          <option :for="person in successors()" :key="person.userId" :value="String(person.userId)">{{ person.name }} ({{ person.email }})</option>
+        </select>
+        <button type="button" :disabled="!newOwner() || busy() !== ''" @click="confirming.set('transfer')" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Transfer ownership</button>
+      </div>
+    </section>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" data-settings="leave" aria-labelledby="leave-title">
+      <h2 id="leave-title" class="font-semibold text-base text-fg">Leave team</h2>
+      <p :if="isOwner()" class="mt-1 text-fg-muted text-sm">A team always has an owner. Transfer ownership before you leave.</p>
+      <p :if="!isOwner()" class="mt-1 text-fg-muted text-sm">You lose access to its projects at once. API keys you made keep working. Only a new invitation brings you back.</p>
+      <button :if="!isOwner()" type="button" :disabled="busy() !== ''" @click="confirming.set('leave')" class="mt-4 px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Leave team</button>
+    </section>
   </div>
 </div>
+
+<Dialog :open="confirming() === 'transfer'" @close="closeConfirm()">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Make {{ chosenOwner()?.name }} the owner?</DialogTitle>
+    <DialogDescription>They get full control of {{ context().team.name }}, its billing included, and you become an admin. Enter your password to confirm.</DialogDescription>
+    <form @submit="transfer" class="flex flex-col gap-4 mt-4">
+      <div>
+        <label for="transfer-password" class="block mb-1.5 font-medium text-fg-muted text-xs">Your password</label>
+        <input id="transfer-password" type="password" required autocomplete="current-password" :model="password" class="px-3.5 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
+      </div>
+      <p :if="transferError()" role="alert" class="text-danger text-sm">{{ transferError() }}</p>
+      <div class="flex gap-3 justify-end">
+        <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>
+        <button type="submit" :disabled="busy() !== '' || !password()" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Transfer ownership</button>
+      </div>
+    </form>
+  </DialogPanel>
+</Dialog>
+
+<Dialog :open="confirming() === 'leave'" @close="closeConfirm()">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Leave {{ context().team.name }}?</DialogTitle>
+    <DialogDescription>You lose access to its projects, keys and usage at once.</DialogDescription>
+    <div class="flex gap-3 justify-end mt-6">
+      <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Stay</button>
+      <button type="button" :disabled="busy() !== ''" @click="leave" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Leave team</button>
+    </div>
+  </DialogPanel>
+</Dialog>
 @endsection

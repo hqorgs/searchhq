@@ -41,6 +41,8 @@ export const settingsApi = {
   renameTeam: (teamId: number, name: string): SettingsRequest => ({ method: 'PATCH', path: `/api/teams/${segment(teamId)}`, body: { name } }),
   teamPeople: (teamId: number): SettingsRequest => ({ method: 'GET', path: `/api/teams/${segment(teamId)}/people` }),
   leaveTeam: (teamId: number): SettingsRequest => ({ method: 'POST', path: `/api/teams/${segment(teamId)}/leave`, body: {} }),
+  /** Make another active member the owner. The owner confirms with their password. */
+  transferOwnership: (teamId: number, userId: number, password: string): SettingsRequest => ({ method: 'POST', path: `/api/teams/${segment(teamId)}/transfer-ownership`, body: { user_id: userId, password } }),
   switchTeam: (teamId: number): SettingsRequest => ({ method: 'POST', path: `/api/teams/${segment(teamId)}/switch`, body: {} }),
 
   /** Sign this browser out (the session making the request). */
@@ -49,6 +51,9 @@ export const settingsApi = {
 
 // The team this page shows, from its last `teamContext` answer.
 let pageTeamId: number | null = null
+// The page, its sidebar, top bar and team switcher all ask who is signed in as
+// the page opens: while one of them waits, the others share its answer.
+let askingTeam: Promise<SettingsResponse> | null = null
 
 /**
  * Send a request with the session cookie. A write also carries the CSRF header
@@ -58,6 +63,18 @@ let pageTeamId: number | null = null
  * network failure answers status 0 with a message to show.
  */
 export async function sendSettingsRequest(request: SettingsRequest, options: { onUnauthorized?: () => void } = {}): Promise<SettingsResponse> {
+  let answer: Promise<SettingsResponse>
+  if (request.path === settingsApi.teamContext().path)
+    answer = askingTeam ??= deliver(request).finally(() => askingTeam = null)
+  else
+    answer = deliver(request)
+  const response = await answer
+  if (response.status === 401)
+    options.onUnauthorized?.()
+  return response
+}
+
+async function deliver(request: SettingsRequest): Promise<SettingsResponse> {
   try {
     const res = await fetch(request.path, {
       method: request.method,
@@ -67,8 +84,6 @@ export async function sendSettingsRequest(request: SettingsRequest, options: { o
         : withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json', ...(pageTeamId !== null && { 'X-Team-Id': String(pageTeamId) }) }),
       body: request.body === undefined ? undefined : JSON.stringify(request.body),
     })
-    if (res.status === 401)
-      options.onUnauthorized?.()
     const data = await res.json().catch(() => ({}))
     if (request.path === settingsApi.teamContext().path && res.ok)
       pageTeamId = Number(data?.data?.team?.id) || null
