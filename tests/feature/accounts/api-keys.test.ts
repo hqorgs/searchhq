@@ -61,7 +61,7 @@ describe('API keys', () => {
     expect(list.data.find(k => k.id === data.id)).toMatchObject({ hint: data.hint, type: 'admin' })
 
     // An admin key holds every action.
-    expect((await verifyApiKey(keyed(data.key), { scopes: ['collections:write', 'keys:manage'] })).ok).toBe(true)
+    expect((await verifyApiKey(keyed(data.key), { scopes: ['collections:write', 'usage:read'] })).ok).toBe(true)
   })
 
   it('makes search-only keys publishable: they search and nothing else', async () => {

@@ -39,7 +39,9 @@ async function run(command: string[], cwd = ROOT): Promise<void> {
 
 const REPOSITORY = 'hqorgs/searchhq'
 
-interface Artifact { id: number, name: string, expired: boolean, workflow_run: { head_branch: string, head_repository_id: number, repository_id: number } | null }
+interface ArtifactRun { head_branch: string, head_repository_id: number, repository_id: number }
+
+interface Artifact { id: number, name: string, expired: boolean, workflow_run: ArtifactRun | null }
 
 /**
  * The newest build of a commit made from this repository's own main branch.
@@ -48,8 +50,11 @@ interface Artifact { id: number, name: string, expired: boolean, workflow_run: {
  */
 export function trustedBuild(commit: string, artifacts: Artifact[]): Artifact | undefined {
   return artifacts
-    .filter(({ name, expired, workflow_run: run }) => name === `zig-search-${commit}-linux-arm64` && !expired
-      && run?.head_branch === 'main' && run.head_repository_id === run.repository_id)
+    .filter((artifact) => {
+      const run = artifact.workflow_run
+      return artifact.name === `zig-search-${commit}-linux-arm64` && !artifact.expired
+        && run?.head_branch === 'main' && run.head_repository_id === run.repository_id
+    })
     .sort((a, b) => b.id - a.id)[0]
 }
 

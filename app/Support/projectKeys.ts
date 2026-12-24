@@ -34,7 +34,9 @@ export interface NewKey { name: string, rules: KeyRules, expiresAt?: Date | null
  * `checkKeyRules`. If the engine does not take the key it is revoked and the
  * call fails, so nobody is handed a key that does not work.
  */
-export async function issueProjectKey(project: ProjectRef, { name, rules, expiresAt = null }: NewKey): Promise<CreatedApiKey> {
+export async function issueProjectKey(project: ProjectRef, key: NewKey): Promise<CreatedApiKey> {
+  const { name, rules } = key
+  const expiresAt = key.expiresAt ?? null
   refuseUnenforcedLimits(rules)
   // First, so that an engine that is missing or down fails before a key exists.
   const { namespace } = await projectEngineKey(project)
