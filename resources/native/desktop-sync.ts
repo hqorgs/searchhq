@@ -1,198 +1,92 @@
-function craftHandle(): any {
-  return (globalThis as Record<string, any>).craft ?? null
+import type { NativeCraft, NativeDesktop } from '@stacksjs/stx/native/runtime/craft'
+
+type Scheme = 'light' | 'dark'
+
+/** The Craft bridge; undefined in a test or a browser. */
+function craft(): Partial<NativeCraft> | undefined {
+  return (globalThis as { craft?: Partial<NativeCraft> }).craft
 }
 
-function nativeBridge(): Record<string, any> | null {
-  return (globalThis as Record<string, any>).__stxNativeBridge ?? null
+export function desktop(): NativeDesktop | undefined {
+  return craft()?.desktop
 }
 
 export function readCraftStorage(key: string): string | null {
-  try {
-    const craft = craftHandle()
-    if (typeof craft?.storage?.getSync === 'function') {
-      const val = craft.storage.getSync(key)
-      if (typeof val === 'string' && val.length > 0)
-        return val
-      if (val && typeof val === 'object')
-        return JSON.stringify(val)
-    }
-    if (typeof craft?.storage?.get === 'function') {
-      const val = craft.storage.get(key)
-      if (typeof val === 'string' && val.length > 0)
-        return val
-    }
-    if (typeof localStorage !== 'undefined')
-      return localStorage.getItem(key)
-  }
-  catch {}
-  return null
+  const value = craft()?.storage?.getSync(key)
+  return typeof value === 'string' && value ? value : null
 }
 
 export function writeCraftStorage(key: string, value: string): void {
-  try {
-    const craft = craftHandle()
-    if (typeof craft?.storage?.setSync === 'function')
-      craft.storage.setSync(key, value)
-    else if (typeof craft?.storage?.set === 'function')
-      craft.storage.set(key, value)
-    if (typeof localStorage !== 'undefined')
-      localStorage.setItem(key, value)
-  }
-  catch {}
+  craft()?.storage?.setSync(key, value)
 }
 
-export function getAppVersionLabel(): string {
-  const bridge = nativeBridge()
-  const ver = String(bridge?.appVersion ?? '').trim()
-  const build = String(bridge?.appBuild ?? '').trim()
-  return ver && build ? `${ver} (${build})` : (ver || '1.0.0')
+/** A parameter this window was opened with. */
+export function windowParam(key: string): string {
+  const value = craft()?.route?.params?.[key]
+  return typeof value === 'string' ? value : ''
 }
 
-export function getInitialWindowParam(key: string): string {
-  try {
-    const params = (globalThis as Record<string, any>).__stxNativeParams
-    if (params && typeof params === 'object' && params[key] != null)
-      return String(params[key])
-  }
-  catch {}
-  return ''
+/** "1.2.0 (34)", or that the app does not know. */
+export function appVersionLabel(): string {
+  const { version = '', build = '' } = craft()?.app ?? {}
+  return version ? (build ? `${version} (${build})` : version) : 'Unknown'
 }
 
-export function notifyOtherWindows(payload: Record<string, unknown>): void {
-  try {
-    const post = craftHandle()?.desktop?.post
-    if (typeof post === 'function')
-      void post(payload)
-  }
-  catch {}
+export function notifyOtherWindows(message: object): void {
+  void desktop()?.post(message)
 }
 
-export function openNativeSettingsWindow(pane?: string): boolean {
-  try {
-    const desktop = craftHandle()?.desktop
-    if (typeof desktop?.openWindow === 'function') {
-      void desktop.openWindow({
-        name: 'settings',
-        route: 'Settings',
-        title: 'SearchHQ Settings',
-        titlebarStyle: 'transparent',
-        width: 780,
-        height: 540,
-        minWidth: 660,
-        minHeight: 460,
-        ...(pane ? { params: { pane } } : {}),
-      })
-      if (pane)
-        notifyOtherWindows({ type: 'searchhq:settings-pane', pane })
-      return true
-    }
-  }
-  catch {}
-  return false
+export function onDesktopMessage(handler: (message: Record<string, unknown>) => void): () => void {
+  return desktop()?.onMessage((message) => {
+    if (message && typeof message === 'object')
+      handler(message as Record<string, unknown>)
+  }) ?? (() => {})
 }
 
-export function onDesktopCommand(handler: (id: string) => void): () => void {
-  try {
-    const register = craftHandle()?.desktop?.onCommand
-    if (typeof register === 'function') {
-      const stop = register(handler)
-      if (typeof stop === 'function')
-        return stop
-    }
-  }
-  catch {}
-  return () => {}
+/** Open Settings, or bring it forward, on `pane`. */
+export function openSettings(pane: string): void {
+  void desktop()?.openWindow({
+    name: 'settings',
+    route: 'Settings',
+    title: 'SearchHQ Settings',
+    titlebarStyle: 'transparent',
+    width: 780,
+    height: 540,
+    minWidth: 660,
+    minHeight: 460,
+    params: { pane },
+  })
+  // An open window keeps its first params, so tell it as well.
+  notifyOtherWindows({ type: 'searchhq:settings-pane', pane })
 }
 
-export function onDesktopMessage(handler: (message: Record<string, any>, from: string) => void): () => void {
-  try {
-    const register = craftHandle()?.desktop?.onMessage
-    if (typeof register === 'function') {
-      const stop = register((msg: unknown, from: string) => {
-        if (msg && typeof msg === 'object')
-          handler(msg as Record<string, any>, from || '')
-      })
-      if (typeof stop === 'function')
-        return stop
-    }
-  }
-  catch {}
-  return () => {}
+export function systemScheme(): Scheme {
+  return craft()?.appearance?.colorScheme() ?? 'light'
 }
 
-export function setNativeAppMenus(menus: Array<{ title: string, items: Array<Record<string, unknown>> }>): void {
-  try {
-    const fn = craftHandle()?.desktop?.setMenus
-    if (typeof fn === 'function')
-      void fn(menus)
-  }
-  catch {}
+export function onSystemScheme(handler: (scheme: Scheme) => void): () => void {
+  return craft()?.appearance?.onChange(handler) ?? (() => {})
 }
 
-export async function getLaunchAtLogin(): Promise<boolean> {
-  try {
-    const desktop = craftHandle()?.desktop
-    if (typeof desktop?.getLaunchAtLogin === 'function') {
-      const res = await desktop.getLaunchAtLogin()
-      return Boolean(res === true || res?.enabled === true)
-    }
-  }
-  catch {}
-  return false
+/** Pin the app's windows to light or dark, or let them follow macOS. */
+export function pinAppearance(mode: 'system' | Scheme): void {
+  void desktop()?.appearance?.set(mode)
 }
 
-export async function setLaunchAtLogin(enabled: boolean): Promise<boolean> {
-  try {
-    const desktop = craftHandle()?.desktop
-    if (typeof desktop?.setLaunchAtLogin === 'function') {
-      const res = await desktop.setLaunchAtLogin(enabled)
-      return Boolean(res === true || res?.enabled === true)
-    }
-  }
-  catch {}
-  return false
+/** Show the open alerts beside the menu-bar icon; nothing when there are none. */
+export function showInMenuBar(alerts: number, tooltip: string): void {
+  void desktop()?.statusItem?.update({ id: 'searchhq', title: alerts > 0 ? String(alerts) : '', tooltip })
 }
 
-export function desktopScheme(): 'light' | 'dark' {
-  try {
-    const raw = craftHandle()?.desktop?.appearance?.()
-    if (raw === 'light' || raw === 'dark')
-      return raw
-  }
-  catch {}
-  try {
-    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function')
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  }
-  catch {}
-  return 'light'
-}
-
-export function onDesktopScheme(handler: (scheme: 'light' | 'dark') => void): () => void {
-  try {
-    const register = craftHandle()?.desktop?.onAppearanceChange
-    if (typeof register === 'function') {
-      const stop = register((next: unknown) => {
-        if (next === 'light' || next === 'dark')
-          handler(next)
-      })
-      if (typeof stop === 'function')
-        return stop
-    }
-  }
-  catch {}
-  return () => {}
-}
-
-export function onDesktopCommandKey(handler: (held: boolean) => void): () => void {
-  try {
-    const register = craftHandle()?.desktop?.onModifiers
-    if (typeof register === 'function') {
-      const stop = register((keys: { command?: boolean }) => handler(Boolean(keys?.command)))
-      if (typeof stop === 'function')
-        return stop
-    }
-  }
-  catch {}
-  return () => {}
+/** Run the menu-bar item's own commands. Returns false for any other. */
+export function runTrayCommand(id: string): boolean {
+  if (id === 'open-main')
+    void desktop()?.openWindow({ name: 'main', route: 'Main' })
+  else if (id === 'settings')
+    openSettings('general')
+  else if (id === 'quit')
+    void desktop()?.quit()
+  else
+    return false
+  return true
 }

@@ -264,20 +264,6 @@ const searchhq = {
     alertEmail: process.env.SEARCHHQ_OPS_EMAIL || 'ops@searchhq.org',
   },
 
-  desktop: {
-    menuBar: {
-      enabled: true,
-      title: 'SearchHQ',
-      statusEndpoint: '/api/desktop/status',
-      refreshIntervalSeconds: 30,
-      items: [
-        { label: 'Cluster Status', screen: 'Status' },
-        { label: 'Usage & Quotas', screen: 'Usage' },
-        { label: 'Alerts', screen: 'Alerts' },
-      ],
-    },
-  },
-
   /**
    * What each team role may do. The API checks every request against this
    * matrix (`teamCan` in app/Support/team-permissions.ts); the dashboard reads

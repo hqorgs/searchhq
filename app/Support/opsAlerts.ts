@@ -38,8 +38,8 @@ function alertText(alert: OpsAlert): string {
 
 /**
  * Email an operational alert to ops@searchhq.org (config.searchhq.ops.alertEmail),
- * log it, and keep it in a ring buffer for the native alerts screen and tests.
- * Sent directly rather than queued: production runs no queue worker. A failed
+ * log it, and keep the latest in memory for the tests.
+ * Sent directly rather than queued, so an alert about the queue still arrives. A failed
  * send is logged and reported as `delivered: false`, never thrown, so a caller
  * that must retry (the spend cap alert) can.
  */

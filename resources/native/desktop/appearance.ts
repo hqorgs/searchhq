@@ -10,11 +10,8 @@ import {
   sidebarIconColor,
   sidebarIconFrameStyle as stxSidebarIconFrameStyle,
   sidebarIconScreenStyle as stxSidebarIconScreenStyle,
-  sidebarIconTile as stxSidebarIconTile,
 } from '@stacksjs/stx/native/desktop'
-import { notifyOtherWindows, readCraftStorage, writeCraftStorage } from '../desktop-sync'
-
-export type Scheme = DesktopScheme
+import { notifyOtherWindows, onDesktopMessage, onSystemScheme, pinAppearance, readCraftStorage, systemScheme, writeCraftStorage } from '../desktop-sync'
 
 const BRAND_TINT_HEX = '#7c3aed'
 const DEFAULT_LIGHT_ID = 'lavender-postcard'
@@ -35,50 +32,28 @@ export const themeSwatches = appearance.themeSwatches
 export const selectedTheme = appearance.selectedTheme
 export const selectTheme = appearance.selectTheme
 export const desktopTheme = appearance.desktopTheme
-export const desktopThemeCss = appearance.cssVariables
 
 export const interfaceOptions = appearance.interfaceOptions
 export const sidebarIconModeOptions = appearance.sidebarIconModeOptions
 export const selectedSidebarIconMode = appearance.selectedSidebarIconMode
 export const selectSidebarIconMode = appearance.selectSidebarIconMode
 export const selectedAppearanceMode = appearance.selectedAppearanceMode
-export const selectAppearanceMode = appearance.selectAppearanceMode
-export const selectedExtendedPalette = appearance.selectedExtendedPalette
-export const selectExtendedPalette = appearance.selectExtendedPalette
+export function selectAppearanceMode(mode: DesktopAppearanceMode | string): DesktopAppearanceMode {
+  const selected = appearance.selectAppearanceMode(mode)
+  pinAppearance(selected)
+  return selected
+}
 export const selectedShortcutHintMode = appearance.selectedShortcutHintMode
 export const selectShortcutHintMode = appearance.selectShortcutHintMode
-export const selectedTintWindow = appearance.selectedTintWindow
-export const selectTintWindow = appearance.selectTintWindow
 export const selectedCompactSidebar = appearance.selectedCompactSidebar
 export const selectCompactSidebar = appearance.selectCompactSidebar
 export const selectedSidebarPosition = appearance.selectedSidebarPosition
 export const selectSidebarPosition = appearance.selectSidebarPosition
-export const sidebarIconUri = appearance.sidebarIconUri
 
-export type {
-  DesktopAppearanceMode,
-  DesktopShortcutHintMode,
-  DesktopSidebarIconMode,
-  DesktopSidebarPosition,
-}
-
-export const SIDEBAR_ICON_PATHS: Readonly<Record<string, string>> = {
+const SIDEBAR_ICON_PATHS: Readonly<Record<string, string>> = {
   "alerts": "M20 9v2 M15 21v-5a5 5 0 0 1 10 0v5l2 2H13z M18 23a2 2 0 0 0 4 0",
   "status": "M11 11h18v5H11z M11 19h18v5H11z M14.5 13.5h.1 M14.5 21.5h.1 M22 13.5h4 M22 21.5h4",
   "usage": "M13 24v-6 M20 24V11 M27 24v-9 M10 24h20"
-}
-
-export function sidebarIcon(
-  id: string,
-  scheme: DesktopScheme,
-  themeId: string,
-  mode?: DesktopSidebarIconMode,
-  active = false,
-): string {
-  const path = SIDEBAR_ICON_PATHS[id]
-  return path
-    ? appearance.sidebarIconUri(path, scheme, themeId, { mode, active })
-    : `bundle://sidebar/${id}.svg`
 }
 
 export function sidebarIconPath(id: string): string {
@@ -127,12 +102,38 @@ export function sidebarIconStroke(
   return sidebarIconColor(palette, resolvedMode)
 }
 
-export function sidebarIconTile(scheme: DesktopScheme, themeId?: string): string {
-  const resolvedMode = appearance.selectedSidebarIconMode()
-  if (resolvedMode === 'rex-green' || resolvedMode === 'monochrome')
-    return '#3b3e45'
-  const palette = themeId ? appearance.paletteFor(scheme, themeId) : undefined
-  if (palette && (palette.id === DEFAULT_LIGHT_ID || palette.id === DEFAULT_DARK_ID))
-    return BRAND_TINT_HEX
-  return stxSidebarIconTile(scheme, palette)
+/** Everything Settings can change about how a window looks. */
+export interface Look {
+  scheme: DesktopScheme
+  themeId: string
+  iconMode: DesktopSidebarIconMode
+  shortcutHints: DesktopShortcutHintMode
+  compact: boolean
+  sidebar: DesktopSidebarPosition
+}
+
+export function currentLook(system: DesktopScheme = systemScheme()): Look {
+  const mode = appearance.selectedAppearanceMode()
+  const scheme = mode === 'system' ? system : mode
+  return {
+    scheme,
+    themeId: appearance.selectedTheme(scheme),
+    iconMode: appearance.selectedSidebarIconMode(),
+    shortcutHints: appearance.selectedShortcutHintMode(),
+    compact: appearance.selectedCompactSidebar(),
+    sidebar: appearance.selectedSidebarPosition(),
+  }
+}
+
+/** Hear the look after macOS or another window changed it. */
+export function onLookChange(listener: (look: Look) => void): () => void {
+  pinAppearance(appearance.selectedAppearanceMode())
+  const stops = [
+    onSystemScheme(system => listener(currentLook(system))),
+    onDesktopMessage((message) => {
+      if (message.type === appearance.messageType)
+        listener(currentLook())
+    }),
+  ]
+  return () => stops.forEach(stop => stop())
 }

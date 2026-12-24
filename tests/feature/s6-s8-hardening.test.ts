@@ -7,7 +7,6 @@ import { runBackupRestoreDrill } from '../../app/Support/backupDrill'
 import { clearOpsAlerts, listRecentOpsAlerts, sendOpsAlert } from '../../app/Support/opsAlerts'
 import desktopConfig from '../../config/desktop'
 import mobileConfig from '../../config/mobile'
-import searchhqConfig from '../../config/searchhq'
 import { benchmarkRun, mapshqRun } from '../../resources/data/benchmarks'
 import { docPages } from '../../resources/data/docs'
 import { ENGINE_BIN } from '../fixtures/engine'
@@ -98,8 +97,8 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
 
 describe('S7 Craft native desktop & mobile screens', () => {
   it('declares macOS menu-bar status config and a native screen file for each window', () => {
-    expect(desktopConfig.macos.nativeScreens).toEqual(['Main', 'Settings', 'Status', 'Usage', 'Alerts'])
-    expect(searchhqConfig.desktop.menuBar.enabled).toBe(true)
+    expect(desktopConfig.macos.nativeScreens).toEqual(['Main', 'Settings', 'Tray'])
+    expect(desktopConfig.macos.statusItems[0].popover.screen).toBe('Tray')
     expect(mobileConfig.ios.bundleId).toBe('org.searchhq.mobile')
     expect(mobileConfig.android.packageName).toBe('org.searchhq.mobile')
 

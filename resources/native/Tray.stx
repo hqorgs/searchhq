@@ -1,0 +1,87 @@
+<script client>
+// The menu-bar popover: the same overview as the main window, at a glance.
+import type { Overview } from './account'
+import { currentAccount, isSignedOut, loadOverview, onAccountChange, problem } from './account'
+import { currentLook, desktopTheme, onLookChange } from './desktop/appearance'
+import { desktop, runTrayCommand, showInMenuBar } from './desktop-sync'
+import { count, freshness, headline, REFRESH_MS } from './status'
+
+const look = state(currentLook())
+const theme = derived(() => desktopTheme(look().scheme, look().themeId))
+const overview = state<Overview | null>(null)
+const loadError = state('')
+const signedOut = state(false)
+const summary = derived(() => signedOut() ? { text: 'Signed out', tone: 'secondary' as const } : headline(overview(), loadError()))
+let loading = false
+
+function leave(): void {
+  signedOut.set(true)
+  overview.set(null)
+  loadError.set('')
+  showInMenuBar(0, 'SearchHQ: Signed out')
+}
+
+async function refresh(): Promise<void> {
+  if (loading)
+    return
+  loading = true
+  try {
+    if (!await currentAccount()) {
+      leave()
+      return
+    }
+    signedOut.set(false)
+    const next = await loadOverview()
+    if (signedOut())
+      return
+    overview.set(next)
+    loadError.set('')
+    showInMenuBar(next.alerts.length, `SearchHQ: ${headline(next, '').text}`)
+  }
+  catch (error) {
+    if (isSignedOut(error))
+      leave()
+    else
+      loadError.set(problem(error))
+  }
+  finally {
+    loading = false
+  }
+}
+
+function open(): void {
+  runTrayCommand('open-main')
+  void desktop()?.statusItem?.hide('searchhq')
+}
+
+onMount(() => {
+  // Read while the popover is open, and once a minute behind it for the count
+  // beside the icon.
+  const timer = setInterval(() => void refresh(), REFRESH_MS)
+  const stops = [
+    onLookChange(next => look.set(next)),
+    desktop()?.statusItem?.onPopoverShow(() => void refresh()),
+    onAccountChange(next => next ? void refresh() : leave()),
+  ]
+  void refresh()
+  return () => {
+    clearInterval(timer)
+    stops.forEach(stop => stop?.())
+  }
+})
+</script>
+
+<View class="flex-1 flex-col gap-[10px] p-[16px]" :style="theme().pane" testID="tray">
+  <Text class="font-bold text-[16px]" testID="headline" :style="theme()[summary().tone]" :text="summary().text" />
+  <Text :if="overview()" class="text-[12px]" :style="theme().text" :text="overview()?.team + ' · ' + count(overview()?.usage.searches ?? 0, 'search', 'searches') + ' this period'" />
+  <View class="flex-1 flex-col gap-[8px]">
+    <View :for="a in overview()?.alerts ?? []" :key="a.id" class="flex-col gap-[2px]">
+      <Text class="font-semibold text-[12px]" :style="a.severity === 'critical' ? theme().alert : theme().caution" :text="a.subject" />
+      <Text class="text-[11px]" :style="theme().secondary" :numberOfLines="2" :text="a.message" />
+    </View>
+  </View>
+  <Text class="text-[11px]" testID="freshness" :style="theme().secondary" :text="freshness(overview(), loadError())" />
+  <Pressable testID="open-main" accessibilityLabel="Open SearchHQ" class="items-center justify-center h-[28px] rounded-[8px] border" :style="theme().button" @click="open()">
+    <Text class="text-[12px] font-medium" :style="theme().text" :text="signedOut() ? 'Open SearchHQ to sign in' : 'Open SearchHQ'" />
+  </Pressable>
+</View>

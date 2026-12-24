@@ -1,65 +1,111 @@
 <script client>
 import type { LaunchSplashFrame, LaunchSplashPhase } from '@stacksjs/stx/native/desktop'
+import type { Account, Overview } from './account'
 import { computeLaunchSplashVisuals, playLaunchSplash, takeLaunchSplash } from '@stacksjs/stx/native/desktop'
-// Craft native shell for macOS (AppKit + menu-bar status item) and iOS/Android.
-import {
-  desktopScheme,
-  onDesktopCommand,
-  onDesktopMessage,
-  onDesktopCommandKey,
-  onDesktopScheme,
-  openNativeSettingsWindow,
-  setNativeAppMenus,
-} from './desktop-sync'
-import { desktopTheme, selectedSidebarIconMode, selectedTheme, sidebarIconPath, sidebarIconStroke, sidebarIconFrameStyle, sidebarIconScreenStyle } from './desktop/appearance'
+import { confirmSignIn, currentAccount, isSignedOut, loadOverview, onAccountChange, openPage, problem, signIn } from './account'
+import { currentLook, desktopTheme, onLookChange, sidebarIconFrameStyle, sidebarIconPath, sidebarIconScreenStyle, sidebarIconStroke } from './desktop/appearance'
+import { desktop, openSettings, runTrayCommand, showInMenuBar } from './desktop-sync'
+import { clusterStatus, count, freshness, headline, REFRESH_MS } from './status'
 
-const scheme = state(desktopScheme())
+type Tab = 'status' | 'usage' | 'alerts'
+const TABS: Array<{ id: Tab, label: string, title: string, key: string }> = [
+  { id: 'status', label: 'Status', title: 'Status', key: '⌘1' },
+  { id: 'usage', label: 'Usage', title: 'Search usage', key: '⌘2' },
+  { id: 'alerts', label: 'Alerts', title: 'Alerts', key: '⌘3' },
+]
+
+const look = state(currentLook())
+const scheme = derived(() => look().scheme)
+const theme = derived(() => desktopTheme(look().scheme, look().themeId))
 const commandHeld = state(false)
-const lightThemeId = state(selectedTheme('light'))
-const darkThemeId = state(selectedTheme('dark'))
-const iconMode = state(selectedSidebarIconMode())
-const theme = derived(() => {
-  const s = scheme()
-  return desktopTheme(s, s === 'dark' ? darkThemeId() : lightThemeId())
-})
+const showHints = derived(() => look().shortcutHints === 'always' || (look().shortcutHints === 'command' && commandHeld()))
+const tab = state<Tab>('status')
 
-const tab = state<'status' | 'usage' | 'alerts'>('status')
-const summary = state('Checking SearchHQ clusters...')
-const menuLabel = state('')
-const clusters = state<Array<{ name: string, region: string, status: string, hostname: string }>>([])
-const usage = state({ monthlySearches: 0, activeClusters: 0, dedicatedHourlyCents: 0 })
-const alerts = state<Array<{ id: string, severity: string, subject: string, message: string, createdAt: string }>>([])
+// Undefined until the Keychain has been read.
+const account = state<Account | null | undefined>(undefined)
+const overview = state<Overview | null>(null)
+const loadError = state('')
+const loading = state(false)
+const summary = derived(() => headline(overview(), loadError()))
+const openAlerts = derived(() => overview()?.alerts ?? [])
+
+const email = state('')
+const password = state('')
+const code = state('')
+const challenge = state('')
+const signingIn = state(false)
+const signInError = state('')
+
+function tone(name: 'good' | 'caution' | 'alert' | 'secondary'): { color: string } {
+  return theme()[name]
+}
+
+/** The text of an input event, however the host words it. */
+function typed(event: unknown): string {
+  const e = event as { value?: string, text?: string, target?: { value?: string } } | string
+  return typeof e === 'string' ? e : String(e?.value ?? e?.text ?? e?.target?.value ?? '')
+}
 
 async function refresh(): Promise<void> {
+  if (loading() || !account())
+    return
+  loading.set(true)
   try {
-    const [stRes, usRes, alRes] = await Promise.all([
-      fetch('/api/desktop/status'),
-      fetch('/api/desktop/usage'),
-      fetch('/api/desktop/alerts'),
-    ])
-    if (!stRes.ok || !usRes.ok || !alRes.ok) {
-      summary.set('Sign in via Settings to connect live SearchHQ cluster telemetry.')
+    const next = await loadOverview()
+    // Signed out while it loaded: these numbers are nobody's.
+    if (!account())
       return
-    }
-    const st = await stRes.json()
-    const us = await usRes.json()
-    const al = await alRes.json()
-    const nextLabel = String(st.menuBarLabel || '')
-    menuLabel.set(nextLabel && nextLabel !== 'SearchHQ' ? nextLabel : '')
-    summary.set(st.ok ? `All systems operational · ${st.poolNamespaces} pool namespace(s)` : 'Attention required on dedicated clusters')
-    clusters.set(Array.isArray(st.clusters) ? st.clusters : [])
-    usage.set({
-      monthlySearches: Number(us.monthlySearches ?? 0),
-      activeClusters: Number(us.activeClusters ?? 0),
-      dedicatedHourlyCents: Number(us.dedicatedHourlyCents ?? 0),
-    })
-    alerts.set(Array.isArray(al.alerts) ? al.alerts : [])
+    overview.set(next)
+    loadError.set('')
+    showInMenuBar(next.alerts.length, `SearchHQ: ${headline(next, '').text}`)
   }
-  catch {
-    summary.set('Unable to reach local SearchHQ agent.')
+  catch (error) {
+    if (isSignedOut(error)) {
+      showSignedOut()
+      signInError.set('Your session has ended. Sign in again.')
+    }
+    else {
+      loadError.set(problem(error))
+      showInMenuBar(0, 'SearchHQ: Status unknown')
+    }
+  }
+  finally {
+    loading.set(false)
   }
 }
 
+function showSignedOut(): void {
+  account.set(null)
+  overview.set(null)
+  loadError.set('')
+  showInMenuBar(0, 'SearchHQ: Signed out')
+}
+
+async function submitSignIn(): Promise<void> {
+  if (signingIn())
+    return
+  if (challenge() ? !code().trim() : (!email().trim() || !password())) {
+    signInError.set(challenge() ? 'Enter the code from your authenticator app.' : 'Enter your email address and password.')
+    return
+  }
+  signingIn.set(true)
+  signInError.set('')
+  try {
+    const result = challenge() ? await confirmSignIn(challenge(), code(), email()) : await signIn(email(), password())
+    password.set('')
+    code.set('')
+    challenge.set(result.done ? '' : result.challenge)
+  }
+  catch (error) {
+    // A code works once with its challenge, so a wrong one starts over.
+    challenge.set('')
+    code.set('')
+    signInError.set(problem(error))
+  }
+  finally {
+    signingIn.set(false)
+  }
+}
 
 const _initialLaunchSplash = takeLaunchSplash()
 const _splashPhase = state<LaunchSplashPhase>(_initialLaunchSplash ? 'full' : 'done')
@@ -103,215 +149,159 @@ onMount(() => {
   })
 })
 onMount(() => {
-  setNativeAppMenus([
+  void desktop()?.setMenus([
     {
       label: 'Go',
       items: [
-        { id: 'nav-status', label: 'Cluster Status', shortcut: 'cmd+1', icon: 'magnifyingglass.circle.fill' },
+        { id: 'nav-status', label: 'Status', shortcut: 'cmd+1', icon: 'magnifyingglass.circle.fill' },
         { id: 'nav-usage', label: 'Search Usage', shortcut: 'cmd+2', icon: 'chart.bar.fill' },
         { id: 'nav-alerts', label: 'Alerts', shortcut: 'cmd+3', icon: 'bell.badge.fill' },
         { separator: true },
-        { id: 'refresh', label: 'Refresh Telemetry', shortcut: 'cmd+r', icon: 'arrow.clockwise' },
+        { id: 'refresh', label: 'Refresh', shortcut: 'cmd+r', icon: 'arrow.clockwise' },
       ],
     },
   ])
-  const stopModifiers = onDesktopCommandKey(held => commandHeld.set(held))
-  const stopScheme = onDesktopScheme((next) => {
-    scheme.set(next)
-    lightThemeId.set(selectedTheme('light'))
-    darkThemeId.set(selectedTheme('dark'))
-  })
-  const stopCmd = onDesktopCommand((id) => {
-    if (id === 'settings')
-      openNativeSettingsWindow('general')
-    else if (id === 'refresh')
+  const stops = [
+    onLookChange(next => look.set(next)),
+    desktop()?.onModifiers(keys => commandHeld.set(Boolean(keys.command))),
+    desktop()?.onCommand((id) => {
+      if (id === 'refresh')
+        void refresh()
+      else if (id.startsWith('nav-'))
+        tab.set(id.slice(4) as Tab)
+      else
+        runTrayCommand(id)
+    }),
+    onAccountChange((next) => {
+      if (!next) {
+        showSignedOut()
+        return
+      }
+      account.set(next)
       void refresh()
-    else if (id === 'nav-status')
-      tab.set('status')
-    else if (id === 'nav-usage')
-      tab.set('usage')
-    else if (id === 'nav-alerts')
-      tab.set('alerts')
-  })
-  const stopMsg = onDesktopMessage((msg) => {
-    if (msg.type === 'searchhq:theme') {
-      lightThemeId.set(selectedTheme('light'))
-      darkThemeId.set(selectedTheme('dark'))
-      iconMode.set(selectedSidebarIconMode())
+    }),
+  ]
+  void currentAccount().then((stored) => {
+    if (stored) {
+      account.set(stored)
+      void refresh()
     }
+    else {
+      showSignedOut()
+    }
+  }, (error) => {
+    showSignedOut()
+    signInError.set(`Your saved session could not be read. ${problem(error)}`)
   })
-  void refresh()
+  const timer = setInterval(() => void refresh(), REFRESH_MS)
   return () => {
-    stopModifiers()
-    stopScheme()
-    stopCmd()
-    stopMsg()
+    clearInterval(timer)
+    stops.forEach(stop => stop?.())
   }
 })
 </script>
 
 <DesktopWindow testID="main">
-  <DesktopLayout :style="dashboardShellStyle()">
+  <DesktopLayout :style="{ ...dashboardShellStyle(), flexDirection: look().sidebar === 'right' ? 'row-reverse' : 'row' }">
     <DesktopSidebar class="w-[220px] justify-between pt-[46px] pb-[14px] px-[12px]">
       <View class="flex-col">
-        <View class="flex-row items-center justify-between mb-[12px] px-[8px]">
-          <View class="flex-row items-center gap-[8px]">
-            <Icon symbol="magnifyingglass.circle.fill" class="w-[15px] h-[15px]" :style="theme().link" />
-            <Text class="font-bold text-[15px]" :style="theme().text" :text="'SearchHQ'" />
-          </View>
-          <View class="px-[7px] py-[2px] rounded-full" :style="theme().tint">
-            <Text class="text-[10px] font-semibold" :style="theme().link" :text="alerts().length > 0 ? (alerts().length + ' alert') : 'Ready'" testID="menubar-label" />
-          </View>
+        <View class="flex-row items-center gap-[8px] mb-[12px] px-[8px]">
+          <Icon symbol="magnifyingglass.circle.fill" class="w-[15px] h-[15px]" :style="theme().link" />
+          <Text class="font-bold text-[15px]" :style="theme().text" :text="'SearchHQ'" />
         </View>
-
-        <DesktopSidebarList>
-          <DesktopSidebarItem class="h-[34px]" :style="tab() === 'status' ? theme().selection : theme().plain" @click="tab.set('status')">
-            <View class="items-center justify-center shrink-0 h-[18px] w-[22px] rounded-[5px]" :style="sidebarIconFrameStyle(scheme(), (scheme() === 'dark' ? darkThemeId() : lightThemeId()), iconMode(), tab() === 'status')">
-  <View class="items-center justify-center h-[14px] w-[18px] rounded-[3px]" :style="sidebarIconScreenStyle(scheme(), (scheme() === 'dark' ? darkThemeId() : lightThemeId()), iconMode(), tab() === 'status')">
-    <svg testID="sidebar-icon-status" viewBox="8 5 24 24" class="h-[11px] w-[11px]">
-      <path :d="sidebarIconPath('status')" fill="none" :stroke="sidebarIconStroke(scheme(), (scheme() === 'dark' ? darkThemeId() : lightThemeId()), iconMode(), tab() === 'status')" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
-  </View>
-</View>
-            <DesktopSidebarLabel :style="tab() === 'status' ? theme().text : theme().sidebarText" :text="'Status'" />
-            <Text :if="commandHeld()" class="text-[10px]" :style="theme().caption" :text="'⌘1'" />
-          </DesktopSidebarItem>
-
-          <DesktopSidebarItem class="h-[34px]" :style="tab() === 'usage' ? theme().selection : theme().plain" @click="tab.set('usage')">
-            <View class="items-center justify-center shrink-0 h-[18px] w-[22px] rounded-[5px]" :style="sidebarIconFrameStyle(scheme(), (scheme() === 'dark' ? darkThemeId() : lightThemeId()), iconMode(), tab() === 'usage')">
-  <View class="items-center justify-center h-[14px] w-[18px] rounded-[3px]" :style="sidebarIconScreenStyle(scheme(), (scheme() === 'dark' ? darkThemeId() : lightThemeId()), iconMode(), tab() === 'usage')">
-    <svg testID="sidebar-icon-usage" viewBox="8 5 24 24" class="h-[11px] w-[11px]">
-      <path :d="sidebarIconPath('usage')" fill="none" :stroke="sidebarIconStroke(scheme(), (scheme() === 'dark' ? darkThemeId() : lightThemeId()), iconMode(), tab() === 'usage')" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
-  </View>
-</View>
-            <DesktopSidebarLabel :style="tab() === 'usage' ? theme().text : theme().sidebarText" :text="'Usage'" />
-            <Text :if="commandHeld()" class="text-[10px]" :style="theme().caption" :text="'⌘2'" />
-          </DesktopSidebarItem>
-
-          <DesktopSidebarItem class="h-[34px]" :style="tab() === 'alerts' ? theme().selection : theme().plain" @click="tab.set('alerts')">
-            <View class="items-center justify-center shrink-0 h-[18px] w-[22px] rounded-[5px]" :style="sidebarIconFrameStyle(scheme(), (scheme() === 'dark' ? darkThemeId() : lightThemeId()), iconMode(), tab() === 'alerts')">
-  <View class="items-center justify-center h-[14px] w-[18px] rounded-[3px]" :style="sidebarIconScreenStyle(scheme(), (scheme() === 'dark' ? darkThemeId() : lightThemeId()), iconMode(), tab() === 'alerts')">
-    <svg testID="sidebar-icon-alerts" viewBox="8 5 24 24" class="h-[11px] w-[11px]">
-      <path :d="sidebarIconPath('alerts')" fill="none" :stroke="sidebarIconStroke(scheme(), (scheme() === 'dark' ? darkThemeId() : lightThemeId()), iconMode(), tab() === 'alerts')" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-    </svg>
-  </View>
-</View>
-            <DesktopSidebarLabel :style="tab() === 'alerts' ? theme().text : theme().sidebarText" :text="'Alerts'" />
-            <View :if="alerts().length > 0" class="min-w-[18px] h-[18px] px-[5px] rounded-full items-center justify-center" :style="theme().primary">
-              <Text class="text-[10px] font-bold" :style="theme().onPrimary" :text="String(alerts().length)" />
+        <DesktopSidebarList :if="account()">
+          <DesktopSidebarItem :for="item in TABS" :key="item.id" :testID="'nav-' + item.id" :accessibilityLabel="item.title" :class="look().compact ? 'h-[28px]' : 'h-[34px]'" :style="tab() === item.id ? theme().selection : theme().plain" @click="tab.set(item.id)">
+            <View class="items-center justify-center shrink-0 h-[18px] w-[22px] rounded-[5px]" :style="sidebarIconFrameStyle(look().scheme, look().themeId, look().iconMode, tab() === item.id)">
+              <View class="items-center justify-center h-[14px] w-[18px] rounded-[3px]" :style="sidebarIconScreenStyle(look().scheme, look().themeId, look().iconMode, tab() === item.id)">
+                <svg viewBox="8 5 24 24" class="h-[11px] w-[11px]">
+                  <path :d="sidebarIconPath(item.id)" fill="none" :stroke="sidebarIconStroke(look().scheme, look().themeId, look().iconMode, tab() === item.id)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </View>
             </View>
-            <Text :if="commandHeld() && (alerts().length === 0)" class="text-[10px]" :style="theme().caption" :text="'⌘3'" />
+            <DesktopSidebarLabel :style="tab() === item.id ? theme().text : theme().sidebarText" :text="item.label" />
+            <View :if="item.id === 'alerts' && openAlerts().length > 0" class="min-w-[18px] h-[18px] px-[5px] rounded-full items-center justify-center" :style="theme().primary">
+              <Text class="text-[10px] font-bold" :style="theme().onPrimary" :text="String(openAlerts().length)" />
+            </View>
+            <Text :if="showHints()" class="text-[10px]" :style="theme().caption" :text="item.key" />
           </DesktopSidebarItem>
         </DesktopSidebarList>
       </View>
 
       <DesktopSidebarFooter>
-        <Pressable testID="nav-settings" class="items-center justify-center h-[28px] w-[28px] rounded-[6px]" @click="openNativeSettingsWindow('themes')">
-          <Icon symbol="line.3.horizontal.circle" class="h-[16px] w-[16px]" :style="theme().sidebarText" />
+        <Pressable testID="open-settings" accessibilityLabel="Settings" class="items-center justify-center h-[28px] w-[28px] rounded-[6px]" @click="openSettings('general')">
+          <Icon symbol="gearshape" class="h-[16px] w-[16px]" :style="theme().sidebarText" />
         </Pressable>
-        <Text :if="commandHeld()" class="text-[10px]" :style="theme().caption" :text="'⌘,'" />
-        <View class="flex-1" />
-        <Pressable testID="sidebar-refresh" class="items-center justify-center h-[28px] w-[28px] rounded-[6px]" @click="refresh()">
-          <Icon symbol="arrow.clockwise" class="h-[15px] w-[15px]" :style="theme().sidebarText" />
-        </Pressable>
+        <Text :if="showHints()" class="text-[10px]" :style="theme().caption" :text="'⌘,'" />
       </DesktopSidebarFooter>
     </DesktopSidebar>
 
     <DesktopPane testID="workspace" :style="theme().pane">
-      <View class="h-[48px] px-[24px] flex-row items-center justify-between border-b shrink-0" :style="{ borderColor: theme().strokeSubtle }">
-        <Text class="font-semibold text-[13px]" :style="theme().text" :text="tab() === 'status' ? 'Cluster Status' : (tab() === 'usage' ? 'Search Usage' : 'Alerts')" />
-        <Pressable class="flex-row items-center gap-[6px] h-[28px] px-[12px] rounded-full border" :style="theme().button" @click="refresh()">
-          <Icon symbol="arrow.clockwise" class="w-[12px] h-[12px]" :style="theme().text" />
-          <Text class="text-[12px] font-medium" :style="theme().text" :text="'Refresh'" />
-        </Pressable>
-      </View>
-
-      <ScrollView class="flex-1">
-        <View class="flex-col gap-[16px] p-[24px]">
-          <!-- Hero Status Card -->
-          <View :if="tab() === 'status'" class="flex-col gap-[14px] p-[20px] rounded-[14px] border" :style="theme().card">
-            <View class="flex-row items-center justify-between">
-              <View class="flex-row items-center gap-[10px]">
-                <View class="w-[10px] h-[10px] rounded-full" :style="{ backgroundColor: alerts().length > 0 ? '#f59e0b' : '#22c55e' }" />
-                <Text class="font-bold text-[18px]" :style="theme().text" :text="alerts().length > 0 ? 'Attention Required' : 'All Search Systems Operational'" />
-              </View>
-              <View class="px-[10px] py-[3px] rounded-full" :style="theme().tint">
-                <Text class="text-[11px] font-semibold" :style="theme().link" :text="clusters().length > 0 ? (clusters().length + ' Dedicated') : 'Shared Pool Active'" />
-              </View>
-            </View>
-            <Text class="text-[13px]" :style="theme().secondary" :text="summary()" testID="main-status" />
-            <View class="flex-row items-center gap-[8px]">
-              <Pressable class="items-center justify-center px-[14px] h-[30px] rounded-[8px]" :style="theme().primary" @click="refresh()">
-                <Text class="text-[12px] font-semibold" :style="theme().onPrimary" :text="'Refresh Telemetry'" />
-              </Pressable>
-              <Pressable class="items-center justify-center px-[14px] h-[30px] rounded-[8px] border" :style="theme().button" @click="tab.set('usage')">
-                <Text class="text-[12px] font-medium" :style="theme().text" :text="'View Usage'" />
-              </Pressable>
-              <Pressable class="items-center justify-center px-[14px] h-[30px] rounded-[8px] border" :style="theme().button" @click="openNativeSettingsWindow('general')">
-                <Text class="text-[12px] font-medium" :style="theme().text" :text="'Settings'" />
-              </Pressable>
-            </View>
-          </View>
-
-          <!-- KPI Row -->
-          <View :if="tab() === 'status'" class="flex-row gap-[12px]">
-            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
-              <Text class="text-[11px] font-medium" :style="theme().secondary" :text="'MONTHLY SEARCHES'" />
-              <Text class="font-bold text-[24px]" :style="theme().text" :text="usage().monthlySearches.toLocaleString()" />
-              <Text class="text-[11px]" :style="theme().secondary" :text="'Across all active indexes'" />
-            </View>
-            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
-              <Text class="text-[11px] font-medium" :style="theme().secondary" :text="'DEDICATED CLUSTERS'" />
-              <Text class="font-bold text-[24px]" :style="theme().link" :text="String(usage().activeClusters)" />
-              <Text class="text-[11px]" :style="theme().secondary" :text="usage().activeClusters > 0 ? 'Dedicated compute' : 'Running on shared pool'" />
-            </View>
-            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
-              <Text class="text-[11px] font-medium" :style="theme().secondary" :text="'ACTIVE ALERTS'" />
-              <Text class="font-bold text-[24px]" :style="alerts().length > 0 ? theme().alert : theme().good" :text="String(alerts().length)" />
-              <Text class="text-[11px]" :style="theme().secondary" :text="alerts().length > 0 ? 'Requires inspection' : 'Zero active incidents'" />
-            </View>
-          </View>
-
-          <View :if="tab() === 'status'" class="flex-col gap-[10px]" testID="panel-status">
-            <Text class="font-semibold text-[13px]" :style="theme().text" :text="'Clusters & Compute'" />
-            <View :if="clusters().length === 0" class="flex-col gap-[6px] p-[18px] rounded-[12px] border" :style="theme().card">
-              <Text class="font-semibold text-[13px]" :style="theme().text" :text="'Shared Pool Active'" />
-              <Text class="text-[12px]" :style="theme().secondary" :text="'No dedicated clusters provisioned yet. Queries run on the multi-tenant SearchHQ shared pool with sub-25ms routing.'" />
-            </View>
-            <View :for="c in clusters()" :key="c.name" class="flex-col gap-[3px] p-[14px] rounded-[12px] border" :style="theme().card">
-              <Text class="font-semibold text-[14px]" :style="theme().text" :text="c.name + ' (' + c.status + ')'" />
-              <Text class="text-[12px]" :style="theme().secondary" :text="c.region + ' · ' + c.hostname" />
-            </View>
-          </View>
-
-          <View :if="tab() === 'usage'" class="flex-row gap-[12px]" testID="panel-usage">
-            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
-              <Text class="text-[11px]" :style="theme().secondary" :text="'MONTHLY SEARCHES'" />
-              <Text class="font-bold text-[22px]" :style="theme().text" :text="usage().monthlySearches.toLocaleString()" />
-            </View>
-            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
-              <Text class="text-[11px]" :style="theme().secondary" :text="'ACTIVE CLUSTERS'" />
-              <Text class="font-bold text-[22px]" :style="theme().link" :text="String(usage().activeClusters)" />
-            </View>
-            <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
-              <Text class="text-[11px]" :style="theme().secondary" :text="'DEDICATED COMPUTE'" />
-              <Text class="font-bold text-[22px]" :style="theme().good" :text="'$' + (usage().dedicatedHourlyCents / 100).toFixed(2) + '/hr'" />
-            </View>
-          </View>
-
-          <View :if="tab() === 'alerts'" class="flex-col gap-[10px]" testID="panel-alerts">
-            <View :if="alerts().length === 0" class="flex-col gap-[6px] p-[18px] rounded-[12px] border" :style="theme().card">
-              <Text class="font-semibold text-[13px]" :style="theme().text" :text="'All Clear'" />
-              <Text class="text-[12px]" :style="theme().secondary" :text="'No active SearchHQ cluster or quota alerts.'" />
-            </View>
-            <View :for="a in alerts()" :key="a.id" class="flex-col gap-[3px] p-[14px] rounded-[12px] border" :style="theme().card">
-              <Text class="font-semibold text-[13px]" :style="theme().text" :text="'[' + a.severity + '] ' + a.subject" />
-              <Text class="text-[12px]" :style="theme().secondary" :text="a.message" />
-            </View>
+      <View :if="account() === null" class="flex-1 items-center justify-center p-[24px]" testID="sign-in">
+        <View class="flex-col gap-[12px] w-[320px]">
+          <Text class="font-bold text-[20px]" :style="theme().text" :text="'Sign in to SearchHQ'" />
+          <Text class="text-[13px]" :style="theme().secondary" :text="challenge() ? 'Enter the code from your authenticator app, or a recovery code.' : 'Use your SearchHQ account. You stay signed in on this Mac.'" />
+          <TextInput :if="!challenge()" testID="email" accessibilityLabel="Email address" class="h-[32px] text-[13px]" placeholder="Email address" keyboardType="email-address" autoCapitalize="none" :autoCorrect="false" :value="email()" @input="email.set(typed($event))" @submit="submitSignIn()" />
+          <TextInput :if="!challenge()" testID="password" accessibilityLabel="Password" class="h-[32px] text-[13px]" placeholder="Password" :secureTextEntry="true" :value="password()" @input="password.set(typed($event))" @submit="submitSignIn()" />
+          <TextInput :if="challenge()" testID="code" accessibilityLabel="Two-factor code" class="h-[32px] text-[13px]" placeholder="Code" autoCapitalize="none" :autoCorrect="false" :value="code()" @input="code.set(typed($event))" @submit="submitSignIn()" />
+          <Text :if="signInError()" testID="sign-in-error" class="text-[12px]" :style="theme().alert" :text="signInError()" />
+          <Pressable testID="sign-in-submit" accessibilityLabel="Sign in" :disabled="signingIn()" class="items-center justify-center h-[32px] rounded-[8px]" :style="theme().primary" @click="submitSignIn()">
+            <Text class="text-[13px] font-semibold" :style="theme().onPrimary" :text="signingIn() ? 'Signing in...' : 'Sign in'" />
+          </Pressable>
+          <View class="flex-row justify-between">
+            <Pressable accessibilityLabel="Create an account in your browser" @click="openPage('/register')"><Text class="text-[12px]" :style="theme().link" :text="'Create an account'" /></Pressable>
+            <Pressable accessibilityLabel="Reset your password in your browser" @click="openPage('/forgot-password')"><Text class="text-[12px]" :style="theme().link" :text="'Forgot password?'" /></Pressable>
           </View>
         </View>
-      </ScrollView>
+      </View>
+
+      <View :if="account()" class="flex-1 flex-col">
+        <View class="h-[48px] px-[24px] flex-row items-center justify-between border-b shrink-0" :style="{ borderColor: theme().strokeSubtle }">
+          <Text class="font-semibold text-[13px]" :style="theme().text" :text="(TABS.find(item => item.id === tab()) || TABS[0]).title" />
+          <Pressable testID="refresh" accessibilityLabel="Refresh" :disabled="loading()" class="flex-row items-center gap-[6px] h-[28px] px-[12px] rounded-full border" :style="theme().button" @click="refresh()">
+            <Icon symbol="arrow.clockwise" class="w-[12px] h-[12px]" :style="theme().text" />
+            <Text class="text-[12px] font-medium" :style="theme().text" :text="loading() ? 'Refreshing...' : 'Refresh'" />
+          </Pressable>
+        </View>
+
+        <ScrollView class="flex-1">
+          <View class="flex-col gap-[16px] p-[24px]">
+            <View class="flex-col gap-[6px] p-[20px] rounded-[14px] border" :style="theme().card">
+              <Text class="font-bold text-[18px]" testID="headline" :style="tone(summary().tone)" :text="summary().text" />
+              <Text :if="overview()" class="text-[13px]" testID="team" :style="theme().text" :text="overview()?.team + ' · ' + count(overview()?.projects ?? 0, 'project') + ' in the shared pool'" />
+              <Text class="text-[12px]" testID="freshness" :style="theme().secondary" :text="freshness(overview(), loadError())" />
+            </View>
+
+            <View :if="tab() === 'status' && overview()" class="flex-col gap-[10px]" testID="panel-status">
+              <Text class="font-semibold text-[13px]" :style="theme().text" :text="'Dedicated clusters'" />
+              <Text :if="overview()?.clusters.length === 0" class="text-[12px]" :style="theme().secondary" :text="'None. Your projects are searched in the shared pool.'" />
+              <View :for="c in overview()?.clusters ?? []" :key="c.id" class="flex-col gap-[3px] p-[14px] rounded-[12px] border" :style="theme().card">
+                <Text class="font-semibold text-[14px]" :style="theme().text" :text="c.name + ' (' + clusterStatus(c.status) + ')'" />
+                <Text class="text-[12px]" :style="theme().secondary" :text="c.size + ' in ' + c.region + ' · ' + c.hostname" />
+              </View>
+            </View>
+
+            <View :if="tab() === 'usage' && overview()" class="flex-row gap-[12px]" testID="panel-usage">
+              <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
+                <Text class="text-[12px]" :style="theme().secondary" :text="'Searches this period'" />
+                <Text class="font-bold text-[22px]" :style="theme().text" :text="(overview()?.usage.searches ?? 0).toLocaleString()" />
+                <Text class="text-[12px]" :style="theme().secondary" :text="(overview()?.usage.includedSearches ?? 0).toLocaleString() + ' included' + (overview()?.usage.plan ? ' in ' + overview()?.usage.plan : '')" />
+              </View>
+              <View :if="overview()?.usage.dedicatedHourlyCents !== null" class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card" testID="hourly">
+                <Text class="text-[12px]" :style="theme().secondary" :text="'Dedicated clusters, billed now'" />
+                <Text class="font-bold text-[22px]" :style="theme().text" :text="'$' + ((overview()?.usage.dedicatedHourlyCents ?? 0) / 100).toFixed(2) + ' per hour'" />
+              </View>
+            </View>
+
+            <View :if="tab() === 'alerts' && overview()" class="flex-col gap-[10px]" testID="panel-alerts">
+              <Text :if="openAlerts().length === 0" class="text-[12px]" :style="theme().secondary" :text="'No open alerts for your clusters or your search limit.'" />
+              <View :for="a in openAlerts()" :key="a.id" class="flex-col gap-[3px] p-[14px] rounded-[12px] border" :style="theme().card">
+                <Text class="font-semibold text-[13px]" :style="a.severity === 'critical' ? theme().alert : theme().caution" :text="a.subject" />
+                <Text class="text-[12px]" :style="theme().secondary" :text="a.message" />
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+      </View>
     </DesktopPane>
   </DesktopLayout>
   <NativeLaunchSplash :splash="splash()" baseBgClass="bg-[#261238]" :stageWidth="276" :wordmarkWidth="190" />
