@@ -58,7 +58,7 @@ export async function runBackupRestoreDrill(options: {
   const primaryDir = join(work, 'primary')
   // The engine takes a name, never a path, and keeps snapshots in its own data directory.
   const snapshotName = 'drill'
-  const snapDir = join(primaryDir, '.snapshots', 'default', snapshotName)
+  const snapDir = join(primaryDir, '.snapshots', 'default', snapshotName, collection)
   const restoredDir = join(work, 'restored')
   mkdirSync(primaryDir, { recursive: true })
   mkdirSync(join(restoredDir, 'default'), { recursive: true })
