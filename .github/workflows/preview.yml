@@ -12,10 +12,15 @@ name: Preview
 #     config/cloud.ts), with its DNS at a provider whose keys are below
 #   - .env.preview, committed encrypted, holding credentials that are NOT
 #     production's: its own database, mail and API keys
-#   - DOTENV_PRIVATE_KEY_PREVIEW and DEPLOY_SSH_KEY as secrets
+#   - DOTENV_PRIVATE_KEY_PREVIEW and PREVIEW_SSH_KEY as secrets of the `preview`
+#     environment. The key must open a preview box only, never the production
+#     host, and the DNS tokens must be limited to the preview domain's zone: the
+#     pull request's own code runs in this job and can read all of them.
+#   - a `preview` label. Someone with triage rights adds it after reading the
+#     change, and nothing is deployed without it.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, closed]
+    types: [labeled, synchronize, reopened, closed]
 
 # One run per pull request at a time, in order: a removal must not race the
 # deploy it follows, and half a deploy is a release uploaded but not live.
@@ -32,7 +37,9 @@ jobs:
     # Only pull requests from this repository. A fork's pull request runs
     # without secrets, and deploying its code with them would hand the fork
     # this app's preview credentials and SSH access to the box.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(github.event.pull_request.labels.*.name, 'preview')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: preview
@@ -46,25 +53,27 @@ jobs:
         id: check
         env:
           DOTENV_PRIVATE_KEY_PREVIEW: ${{ secrets.DOTENV_PRIVATE_KEY_PREVIEW }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          PREVIEW_SSH_KEY: ${{ secrets.PREVIEW_SSH_KEY }}
         run: |
-          if [ -n "$DOTENV_PRIVATE_KEY_PREVIEW" ] && [ -n "$DEPLOY_SSH_KEY" ]; then
+          if [ -n "$DOTENV_PRIVATE_KEY_PREVIEW" ] && [ -n "$PREVIEW_SSH_KEY" ]; then
             echo 'configured=true' >> "$GITHUB_OUTPUT"
           else
             echo 'configured=false' >> "$GITHUB_OUTPUT"
-            echo '::notice::Previews are not configured, so this run did nothing. Add DEPLOY_SSH_KEY and DOTENV_PRIVATE_KEY_PREVIEW (from .env.keys), and set PREVIEW_DOMAIN.'
+            echo '::notice::Previews are not configured, so this run did nothing. Add PREVIEW_SSH_KEY and DOTENV_PRIVATE_KEY_PREVIEW (from .env.keys), and set PREVIEW_DOMAIN.'
           fi
 
       - name: Checkout
         if: steps.check.outputs.configured == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The pull request's head, not the merge commit GitHub builds.
           ref: ${{ github.event.pull_request.head.sha }}
 
       - name: Setup Bun
         if: steps.check.outputs.configured == 'true'
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
 
       - name: Setup Pantry
         if: steps.check.outputs.configured == 'true'
@@ -82,11 +91,11 @@ jobs:
       - name: Load the deploy key
         if: steps.check.outputs.configured == 'true'
         env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          PREVIEW_SSH_KEY: ${{ secrets.PREVIEW_SSH_KEY }}
         run: |
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$PREVIEW_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           ssh-keygen -y -f ~/.ssh/id_ed25519 > ~/.ssh/id_ed25519.pub
           chmod 644 ~/.ssh/id_ed25519.pub
@@ -101,10 +110,10 @@ jobs:
         env:
           DOTENV_PRIVATE_KEY_PREVIEW: ${{ secrets.DOTENV_PRIVATE_KEY_PREVIEW }}
           PREVIEW_DOMAIN: ${{ vars.PREVIEW_DOMAIN }}
-          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
-          PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
-          PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          HCLOUD_TOKEN: ${{ secrets.PREVIEW_HCLOUD_TOKEN }}
+          PORKBUN_API_KEY: ${{ secrets.PREVIEW_PORKBUN_API_KEY }}
+          PORKBUN_SECRET_KEY: ${{ secrets.PREVIEW_PORKBUN_SECRET_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
           COPYFILE_DISABLE: '1'
 
       - name: Remove the preview
@@ -114,10 +123,10 @@ jobs:
         env:
           DOTENV_PRIVATE_KEY_PREVIEW: ${{ secrets.DOTENV_PRIVATE_KEY_PREVIEW }}
           PREVIEW_DOMAIN: ${{ vars.PREVIEW_DOMAIN }}
-          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
-          PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
-          PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          HCLOUD_TOKEN: ${{ secrets.PREVIEW_HCLOUD_TOKEN }}
+          PORKBUN_API_KEY: ${{ secrets.PREVIEW_PORKBUN_API_KEY }}
+          PORKBUN_SECRET_KEY: ${{ secrets.PREVIEW_PORKBUN_SECRET_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
 
       # One comment per pull request, edited in place rather than added to on
       # every push, found by the marker on its first line.
