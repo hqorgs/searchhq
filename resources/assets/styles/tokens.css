@@ -406,8 +406,8 @@ samp {
   }
 }
 
-/* Reserve header button space before /searchhq-elements.js upgrades the custom element (CLS = 0). */
-searchhq-search:not(:defined) {
+/* Hold the place of a widget that brings no content of its own until its script defines it. */
+searchhq-search:empty:not(:defined) {
   display: inline-flex;
   min-width: 96px;
   min-height: 30px;
