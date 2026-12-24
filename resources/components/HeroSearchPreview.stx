@@ -9,8 +9,8 @@ const snippets = {
   native: {
     method: 'POST',
     path: '/v1/collections/streets/search',
-    request: `{\n  "q": "hopeman c",\n  "filter": "country = GB",\n  "hybrid": { "field": "vec", "k": 10 },\n  "timeout_ms": 25\n}`,
-    response: `{\n  "found": 30, "took_ms": 1.6, "partial": false,\n  "hits": [\n    { "id": "1", "name": "Hopeman Close, Elgin" },\n    { "id": "2", "name": "Hopeman Crescent, Elgin" }\n  ]\n}`,
+    request: `{\n  "q": "hopeman c",\n  "filter": "country = GB",\n  "facets": "city",\n  "timeout_ms": 25\n}`,
+    response: `{\n  "found": 30, "partial": false,\n  "hits": [\n    { "document": { "id": "1", "name": "Hopeman Close" } },\n    { "document": { "id": "2", "name": "Hopeman Crescent" } }\n  ]\n}`,
     badge: '1.6 ms · uncached',
   },
   typesense: {

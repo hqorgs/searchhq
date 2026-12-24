@@ -138,7 +138,7 @@ export const features: Feature[] = [
       'Filterable fields are stored as columns beside the text index.',
       'Matching documents are held as roaring bitmaps, so filters combine with set operations and are applied before ranking.',
     ],
-    example: { label: TYPESENSE, code: 'GET /collections/products/documents/search?q=shoes&query_by=name&filter_by=brand:=Acme&&price:<100&facet_by=brand,color' },
+    example: { label: TYPESENSE, code: 'GET /collections/products/documents/search?q=shoes&query_by=name&filter_by=brand:=Acme%26%26price:<100&facet_by=brand,color' },
   },
   {
     slug: 'sorting-and-grouping',
@@ -192,7 +192,7 @@ export const features: Feature[] = [
       'Synonyms are part of text analysis, applied when the query is read.',
       'Curation and presets follow the Typesense API, and are stored with the collection.',
     ],
-    example: { label: TYPESENSE, code: 'PUT /collections/products/synonyms/sneakers\n{ "synonyms": ["sneakers", "trainers", "running shoes"] }' },
+    example: { label: TYPESENSE, code: 'PUT /synonym_sets/shoes\n{ "items": [{ "id": "sneakers", "synonyms": ["sneakers", "trainers", "running shoes"] }] }\n\nPATCH /collections/products\n{ "synonym_sets": ["shoes"] }' },
   },
   {
     slug: 'languages',
@@ -466,7 +466,7 @@ export const features: Feature[] = [
     ],
     example: {
       label: 'HTML · @searchhq/elements',
-      code: '<script type="module" src="https://searchhq.org/searchhq-elements.js"></script>\n<searchhq-search endpoint="https://pool.searchhq.org" collection="docs" api-key="shq_pub_..."></searchhq-search>',
+      code: '<script type="module" src="https://searchhq.org/searchhq-elements.js"></script>\n<searchhq-search endpoint="https://pool.searchhq.org" collection="docs" api-key="searchhq_pk_..."></searchhq-search>',
     },
   },
 

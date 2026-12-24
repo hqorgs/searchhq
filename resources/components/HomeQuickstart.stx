@@ -1,27 +1,10 @@
-{{-- Tabbed 10-second developer quickstart strip: Pantry CLI, Bun FFI Embedded,
-  Stacks Driver, and GitHub Actions CI service with one-click copy. --}}
+{{-- Tabbed developer quickstart strip: a local server, Bun FFI Embedded,
+  Raft, and GitHub Actions, with one-click copy. --}}
 <script client>
-const quickTab = state<'pantry' | 'embedded' | 'ci' | 'raft'>('pantry')
-const copiedQuick = state(false)
+import { quickSnippets } from '~/resources/data/quickstart'
 
-const quickSnippets = {
-  pantry: {
-    label: 'Pantry CLI · macOS & Linux',
-    code: `# Install prebuilt zig-search binary via Pantry and start the service\npantry install zig-search\npantry services start zig-search\n\n# Or run directly with English Porter2 stemming enabled\nzig-search serve ./data --port 8108 --stem en --cache-mb 256`,
-  },
-  embedded: {
-    label: 'Bun FFI · Zero-Server Embedded Mode',
-    code: `import { useZigSearch } from '@stacksjs/search-engine'\n\nconst search = await useZigSearch({ mode: 'embedded', dataDir: './storage/search' })\nawait search.addDocuments('articles', [{ id: '1', title: 'Running search in Bun' }])\nconst hits = await search.search('articles', 'run')`,
-  },
-  raft: {
-    label: 'Multi-Writer Raft · 3-Node Quorum',
-    code: `# Node 1 of 3 over private VPC (ts-cloud automates all 3 AZs + /v1/raft/* isolation)\nzig-search serve /mnt/zig-search-data --host 0.0.0.0 --port 8108 \\\n  --raft-node-id 1 \\\n  --raft-peers 1=http://10.42.0.10:8108,2=http://10.42.0.11:8108,3=http://10.42.0.12:8108`,
-  },
-  ci: {
-    label: 'GitHub Actions · Native Pantry Service',
-    code: `# Spin up zig-search in CI with zero Docker pull overhead\n- uses: pantry-pm/pantry@main\n  with:\n    services: zig-search@0.1.1`,
-  },
-} as const
+const quickTab = state<'local' | 'embedded' | 'ci' | 'raft'>('local')
+const copiedQuick = state(false)
 
 const activeQuick = () => quickSnippets[quickTab()]
 
@@ -38,7 +21,7 @@ async function copyQuick(): Promise<void> {
 <div class="overflow-hidden mt-8 text-zinc-100 bg-[#111113] border border-zinc-800 rounded-panel shadow-md site-code">
   <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-[#18181b] border-b border-white/10">
     <div class="flex flex-wrap gap-1 items-center" role="tablist" aria-label="Quickstart environment">
-      <button type="button" role="tab" :aria-selected="quickTab() === 'pantry' ? 'true' : 'false'" @click="quickTab.set('pantry')" :class="quickTab() === 'pantry' ? 'px-3 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-3 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">Pantry CLI</button>
+      <button type="button" role="tab" :aria-selected="quickTab() === 'local' ? 'true' : 'false'" @click="quickTab.set('local')" :class="quickTab() === 'local' ? 'px-3 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-3 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">Local server</button>
       <button type="button" role="tab" :aria-selected="quickTab() === 'embedded' ? 'true' : 'false'" @click="quickTab.set('embedded')" :class="quickTab() === 'embedded' ? 'px-3 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-3 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">Bun FFI Embedded</button>
       <button type="button" role="tab" :aria-selected="quickTab() === 'raft' ? 'true' : 'false'" @click="quickTab.set('raft')" :class="quickTab() === 'raft' ? 'px-3 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-3 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">Raft 3-Node HA</button>
       <button type="button" role="tab" :aria-selected="quickTab() === 'ci' ? 'true' : 'false'" @click="quickTab.set('ci')" :class="quickTab() === 'ci' ? 'px-3 py-1 font-medium text-xs bg-white text-zinc-950 rounded-control' : 'px-3 py-1 font-medium text-xs text-zinc-400 hover:text-white rounded-control'">GitHub Actions</button>

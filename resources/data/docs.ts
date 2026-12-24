@@ -6,6 +6,13 @@ export interface DocPage {
   sections: Array<{ heading: string, body: string, codeLabel?: string, code?: string }>
 }
 
+/**
+ * Every request here is sent to a real zig-search by
+ * tests/feature/docs-samples.test.ts, in order, page by page. A sample is one
+ * or more requests, each a request line, headers, a blank line and a body.
+ * `$SEARCHHQ_ADMIN_KEY` and `$SEARCHHQ_SEARCH_KEY` are project keys;
+ * `$ZIG_SEARCH_ADMIN_KEY` is the root key of a node the reader runs.
+ */
 export const docPages: DocPage[] = [
   {
     slug: 'quickstart',
@@ -27,44 +34,54 @@ Authorization: Bearer $SEARCHHQ_ADMIN_KEY
 {"fields":["title","description"],"text":{"stem":"en"},"columns":[{"name":"category","type":"keyword"},{"name":"price","type":"float"}]}
 
 POST /v1/collections/products/documents
+Authorization: Bearer $SEARCHHQ_ADMIN_KEY
 Content-Type: application/x-ndjson
 
 {"id":"1","title":"Trail Running Shoes","description":"Lightweight waterproof shoe","category":"footwear","price":139}`,
       },
       {
         heading: '3. Search with typo tolerance, stemming and filters',
-        body: 'Query the collection over GET or POST with filters, facets, sorting and per-request deadlines.',
+        body: 'Query the collection over GET or POST with filters, facets, sorting and per-request deadlines. Filters, facets and sorting use columns; `facets` and `sort` take a comma-separated list, and a leading `-` sorts descending. Send the key as a bearer token or in `X-API-Key`.',
         codeLabel: 'Search request',
         code: `POST /v1/collections/products/search
 Authorization: Bearer $SEARCHHQ_SEARCH_KEY
 
-{"q":"tril run shoe","filter":"category = footwear AND price <= 150","facets":["category"],"typos":1}`,
+{"q":"tril run shoe","filter":"category = footwear AND price <= 150","facets":"category","typos":1}`,
       },
     ],
   },
   {
     slug: 'pantry-and-cli',
-    title: 'Pantry and CLI',
+    title: 'Run zig-search yourself',
     category: 'Getting Started',
-    summary: 'Install zig-search with Pantry, run local background services, or attach zig-search to GitHub Actions CI.',
+    summary: 'Build the open-source zig-search server, run it on your own machine, or start it in GitHub Actions.',
     sections: [
       {
-        heading: 'Install and run locally with Pantry',
-        body: 'Pantry ships prebuilt zig-search binaries for macOS (arm64/x86_64) and Linux (arm64/x86_64) as well as a managed background service.',
+        heading: 'Build and start a local server',
+        body: 'zig-search is one binary with no runtime dependencies, for Linux and macOS. Building it needs the Zig version named in its `build.zig.zon`, which `pantry install` fetches. The server refuses to start without an admin key; pick any value for local work. Stemming is a setting of each collection, not of the server.',
         codeLabel: 'Shell',
-        code: `pantry install zig-search
-pantry services start zig-search
+        code: `git clone https://github.com/zig-utils/zig-search
+cd zig-search
+pantry install
+zig build -Doptimize=fast
 
-# Or run directly with stemming and Raft options:
-zig-search serve ./data --port 8108 --stem en --cache-mb 256`,
+ZIG_SEARCH_ADMIN_KEY=local-root-key ./zig-out/bin/zig-search serve ./data --port 8108 --cache-mb 256`,
       },
       {
-        heading: 'Use zig-search in GitHub Actions via Pantry Action',
-        body: 'Start a clean zig-search instance as a native service inside CI workflows with zero Docker pull overhead.',
+        heading: 'Use zig-search in GitHub Actions',
+        body: 'Build a pinned commit in the job, cache the binary under that commit, and start it in the background before the tests.',
         codeLabel: '.github/workflows/ci.yml',
-        code: `- uses: pantry-pm/pantry@main
+        code: `- uses: mlugg/setup-zig@v2
   with:
-    services: zig-search@0.1.1`,
+    version: 0.17.1
+- run: |
+    git clone https://github.com/zig-utils/zig-search ../zig-search
+    cd ../zig-search
+    git checkout $ZIG_SEARCH_REF
+    zig build -Doptimize=fast
+- run: ../zig-search/zig-out/bin/zig-search serve /tmp/search --port 8108 &
+  env:
+    ZIG_SEARCH_ADMIN_KEY: ci-root-key`,
       },
     ],
   },
@@ -85,10 +102,12 @@ Authorization: Bearer $SEARCHHQ_ADMIN_KEY
       },
       {
         heading: 'Hard-link snapshots and segment replication',
-        body: 'Trigger an instantaneous hard-link snapshot or stream immutable segment files from a primary writer to read replicas.',
+        body: 'On a node you run, the root key takes an instantaneous hard-link snapshot, or streams immutable segment files from a primary writer to read replicas. `path` is a name, not a path: the snapshot is written to `.snapshots/<namespace>/<name>` in the data directory. On the shared pool, snapshots are ours to take.',
         codeLabel: 'Zero-copy snapshot',
         code: `POST /v1/collections/streets/snapshot
-{"path":"/backups/streets-2026-12-17"}`,
+Authorization: Bearer $ZIG_SEARCH_ADMIN_KEY
+
+{"path":"streets-2026-12-17"}`,
       },
     ],
   },
@@ -147,7 +166,7 @@ Authorization: Bearer $SEARCHHQ_ADMIN_KEY
 
 {
   "fields": ["title", "body"],
-  "text": { "stem": "en", "split": true }
+  "text": { "stem": "en", "split": "punctuation" }
 }`,
       },
       {
@@ -155,6 +174,8 @@ Authorization: Bearer $SEARCHHQ_ADMIN_KEY
         body: 'In the Typesense API, set `"stem": true` and `"locale": "en"` (or fr/de/es/pt/it/nl) on any string field. In the Meilisearch API, configure `localizedAttributes` (`[{"locales":["eng"],"attributePatterns":["*"]}]`).',
         codeLabel: 'Typesense field schema',
         code: `POST /collections
+X-TYPESENSE-API-KEY: $SEARCHHQ_ADMIN_KEY
+
 {
   "name": "articles",
   "fields": [
@@ -172,12 +193,29 @@ Authorization: Bearer $SEARCHHQ_ADMIN_KEY
     sections: [
       {
         heading: 'Defining a vector field and running hybrid queries',
-        body: 'Attach one or more vector fields to any collection. zig-search quantizes float32 vectors to int8 (with cosine unit-sphere renormalization) or 1-bit binary, maps the graph directly from disk, and fuses lexical + kNN rankings with RRF.',
+        body: 'Attach one or more vector fields to any collection. zig-search quantizes float32 vectors to int8 (with cosine unit-sphere renormalization) or 1-bit binary, maps the graph directly from disk, and fuses lexical + kNN rankings with RRF. A search with `q` and `vector` is hybrid; leave `q` empty to rank by the vector alone.',
         codeLabel: 'Hybrid RRF search',
-        code: `POST /v1/collections/articles/search
+        code: `PUT /v1/collections/guides
+Authorization: Bearer $SEARCHHQ_ADMIN_KEY
+
+{
+  "fields": ["title"],
+  "columns": [{ "name": "lang", "type": "keyword" }],
+  "vectors": [{ "name": "embedding", "dims": 4, "metric": "cosine" }]
+}
+
+POST /v1/collections/guides/documents
+Authorization: Bearer $SEARCHHQ_ADMIN_KEY
+
+{ "id": "1", "title": "How memory mapped search works", "lang": "en", "embedding": [0.1, -0.4, 0.9, 0.1] }
+
+POST /v1/collections/guides/search
+Authorization: Bearer $SEARCHHQ_SEARCH_KEY
+
 {
   "q": "memory mapped search",
-  "hybrid": { "field": "embedding", "values": [0.12, -0.44, 0.88, 0.05], "k": 20, "rrf_k": 60 },
+  "vector": { "field": "embedding", "values": [0.12, -0.44, 0.88, 0.05], "k": 20 },
+  "hybrid": { "rrf_k": 60 },
   "filter": "lang = en"
 }`,
       },
@@ -193,7 +231,7 @@ Authorization: Bearer $SEARCHHQ_ADMIN_KEY
         heading: 'Starting a 3-node Raft quorum',
         body: 'Pass `--raft-node-id` and `--raft-peers` on each voting node over your private VPC network. Every voter persists term, vote and replicated log entries atomically to a CRC32-verified `raft.bin` file. Public reverse proxies (`rpx` and `caddy`) block `/v1/raft/*` outside the private CIDR.',
         codeLabel: 'Node 1 of 3',
-        code: `zig-search serve /mnt/zig-search-data \\
+        code: `ZIG_SEARCH_ADMIN_KEY=$ZIG_SEARCH_ADMIN_KEY zig-search serve /mnt/zig-search-data \\
   --host 0.0.0.0 --port 8108 \\
   --raft-node-id 1 \\
   --raft-peers 1=http://10.42.0.10:8108,2=http://10.42.0.11:8108,3=http://10.42.0.12:8108`,
@@ -203,9 +241,7 @@ Authorization: Bearer $SEARCHHQ_ADMIN_KEY
         body: 'Query `GET /v1/raft/status` over the private VPC to inspect current term, role, commit index and quorum state. Writes sent to a follower return `409` with `leader_url` or forward transparently to the leader.',
         codeLabel: 'Private VPC health check',
         code: `GET /v1/raft/status
-Authorization: Bearer $ZIG_SEARCH_ADMIN_KEY
-
-{"node_id":1,"role":"leader","term":4,"commit_index":1280,"quorum":2}`,
+Authorization: Bearer $ZIG_SEARCH_ADMIN_KEY`,
       },
     ],
   },
@@ -218,17 +254,6 @@ Authorization: Bearer $ZIG_SEARCH_ADMIN_KEY
       {
         heading: 'Linux mmap, NVMe XFS and hardened systemd defaults',
         body: 'Every BYOC cluster provisioned by ts-cloud applies `vm.max_map_count=262144`, `vm.swappiness=1`, BBR TCP congestion control, `THP=madvise`, XFS `noatime` formatting with `none` I/O scheduler and 64 KB read-ahead, hardened systemd (`MemorySwapMax=0`, `OOMScoreAdjust=-500`, `LimitNOFILE=262144`), HTTP/3 + Zstd TLS termination, default-deny host firewall and idle-IO zero-copy S3 snapshots.',
-        codeLabel: 'ts-cloud cluster plan',
-        code: `import { planZigSearchCluster } from '@stacksjs/ts-cloud'
-
-const plan = planZigSearchCluster('create', {
-  clusterId: 'prod-us-east',
-  provider: 'aws',
-  region: 'us-east-1',
-  size: 'm-4vcpu-8gb',
-  consensus: 'raft',
-  apiKey: process.env.ZIG_SEARCH_ADMIN_KEY!,
-})`,
       },
     ],
   },
@@ -240,13 +265,13 @@ const plan = planZigSearchCluster('create', {
     sections: [
       {
         heading: 'Stacks zig-search driver in embedded mode',
-        body: 'Select SEARCH_ENGINE_DRIVER=zig-search and ZIG_SEARCH_MODE=embedded to open collections directly on disk inside your Bun process.',
+        body: 'Set SEARCH_ENGINE_DRIVER=zig-search, ZIG_SEARCH_MODE=embedded and ZIG_SEARCH_DATA_DIR=./storage/search in `.env` to open collections directly on disk inside your Bun process.',
         codeLabel: 'TypeScript · Stacks ORM / Search',
         code: `import { useZigSearch } from '@stacksjs/search-engine'
 
-const search = await useZigSearch({ mode: 'embedded', dataDir: './storage/search' })
+const search = await useZigSearch()
 await search.addDocuments('posts', [{ id: '1', title: 'Zero-server search' }])
-const hits = await search.search('posts', 'zero server')`,
+const { hits } = await search.search('posts', { q: 'zero server' })`,
       },
     ],
   },
@@ -266,19 +291,16 @@ const hits = await search.search('posts', 'zero server')`,
   endpoint="https://pool.searchhq.org"
   collection="docs"
   protocol="native"
-  api-key="shq_pub_your_scoped_search_key"
+  api-key="searchhq_pk_your_search_only_key"
   shortcut="k"
   theme="auto"
-  stem="en"
 ></searchhq-search>`,
       },
       {
-        heading: 'Install via npm or Pantry and handle selection events',
-        body: 'Prefer bundling with Vite, Bun or Stacks? Install @searchhq/elements and import it once. Both <searchhq-search> and <searchhq-search-box> emit composed searchhq:select, searchhq:results and searchhq:error custom events, support Native, Typesense and Meilisearch protocols, and auto-sync with host dark mode.',
+        heading: 'Handle selection events',
+        body: 'Both <searchhq-search> and <searchhq-search-box> emit composed searchhq:select, searchhq:results and searchhq:error custom events, support Native, Typesense and Meilisearch protocols, and auto-sync with host dark mode.',
         codeLabel: 'TypeScript · Custom Events + Theming',
-        code: `import '@searchhq/elements'
-
-const palette = document.querySelector('searchhq-search')
+        code: `const palette = document.querySelector('searchhq-search')
 palette?.addEventListener('searchhq:select', (event) => {
   const { item, query } = (event as CustomEvent).detail
   console.log('Selected:', item.title, 'for query:', query)
