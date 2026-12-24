@@ -3,7 +3,7 @@ import { config } from '@stacksjs/config'
 import { resetRateLimiters } from '@stacksjs/router'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
-import { changeTeamPlan, ensureTeamBilling, getTierSpec, recordServedSearches, updateTeamSpendCap } from '../../app/Billing/billing'
+import { changeTeamPlan, ensureTeamBilling, getTierSpec, recordSearchUsage, recordServedSearches, updateTeamSpendCap } from '../../app/Billing/billing'
 import { billingRecipients } from '../../app/Billing/notices'
 import { run } from '../../app/Billing/sql'
 import { syncPoolUsage } from '../../app/Billing/usage-sync'
@@ -107,6 +107,43 @@ describe('metering at the edges', () => {
     expect(await searches()).toBe(10)
     setSystemTime(new Date(Date.parse('2026-12-01T00:00:00Z') + 61 * MINUTE))
     expect(await searches()).toBe(0)
+  })
+
+  it('lets a team search in the new month while the old one waits for its last sync', async () => {
+    await recordServedSearches(team.teamId, getTierSpec('free').includedSearches)
+    expect((await recordSearchUsage(team.teamId)).allowed).toBe(false)
+    run('UPDATE pool_namespaces SET metered_at = ?', ['2026-11-30T23:55:00.000Z'])
+    setSystemTime(new Date('2026-12-01T00:02:00Z'))
+    expect((await recordSearchUsage(team.teamId)).allowed).toBe(true)
+  })
+
+  it('bills a month that ended on the plan it was made on, whenever the team changes it', async () => {
+    await ensureTeamBilling(team.teamId)
+    run('UPDATE pool_namespaces SET metered_at = ?', ['2026-11-30T23:55:00.000Z'])
+    setSystemTime(new Date('2026-12-01T00:02:00Z'))
+    run('DELETE FROM pool_namespaces')
+    run('UPDATE projects SET archived_at = ? WHERE team_id = ?', ['2026-11-20 00:00:00', team.teamId])
+    await changeTeamPlan(team.teamId, 'starter')
+    const [november] = run('SELECT plan_tier, total_cents FROM billing_periods WHERE team_id = ?', [team.teamId])
+    expect(november).toMatchObject({ plan_tier: 'free', total_cents: 0 })
+  })
+
+  it('bills what a project served before it was archived', async () => {
+    engine.searches = 7
+    run('UPDATE pool_namespaces SET status = ?', ['suspended'])
+    await syncPoolUsage()
+    expect(await searches()).toBe(7)
+  })
+
+  it('changes neither cap nor address when the field is missing or misspelled', async () => {
+    const patch = async (path: string, body: unknown) => (await actingAs(team.user).patch(`/api/billing/${path}`, body as never)).status
+    await updateTeamSpendCap(team.teamId, 5000)
+    for (const body of [{}, { spendCapCents: 9000 }, { spend_cap_cents: true }, { spend_cap_cents: [] }, { spend_cap_cents: ' ' }, { spend_cap_cents: 1e15 }])
+      expect([body, await patch('spend-cap', body)]).toEqual([body, 422])
+    expect(await patch('email', { email: 'pay@example.test' })).toBe(200)
+    expect(await patch('email', { billingEmail: 'new@example.test' })).toBe(422)
+    const row = await ensureTeamBilling(team.teamId)
+    expect([Number(row.spendCapCents), String(row.billingEmail)]).toEqual([5000, 'pay@example.test'])
   })
 
   it('tells ops once about a Free team far past its limit', async () => {
