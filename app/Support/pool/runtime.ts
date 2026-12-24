@@ -25,11 +25,13 @@ export function getPoolRuntime(): PoolRuntimeOverride {
   }
 }
 
-interface EngineRequest extends RequestInit {
+export interface EngineAccess {
   apiKey: string
   /** Act in this namespace with the pool's own admin key. */
   namespace?: string
 }
+
+type EngineRequest = RequestInit & EngineAccess
 
 /** A request to the pool. Resolves with a successful response, unread; anything else throws. */
 export async function engineResponse(path: string, { apiKey, namespace, ...init }: EngineRequest): Promise<Response> {

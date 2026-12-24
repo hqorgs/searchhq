@@ -1,3 +1,4 @@
+import type { EngineAccess } from './runtime'
 import type { SearchHit, SearchQueryInput, SearchResponse } from './types'
 import { engineFetch, enginePathPart } from './runtime'
 
@@ -5,19 +6,19 @@ import { engineFetch, enginePathPart } from './runtime'
  * Searches on a live node, through whichever of its APIs the query asks for,
  * answered in one shape (`SearchApi` in types.ts says what differs).
  */
-export async function searchLive(key: string, collection: string, query: SearchQueryInput): Promise<SearchResponse> {
+export async function searchLive(access: EngineAccess, collection: string, query: SearchQueryInput): Promise<SearchResponse> {
   const started = performance.now()
-  const result = await (query.api === 'typesense' ? searchTypesense(key, collection, query) : searchNative(key, collection, query))
+  const result = await (query.api === 'typesense' ? searchTypesense(access, collection, query) : searchNative(access, collection, query))
   return { ...result, took_ms: Number((performance.now() - started).toFixed(2)) }
 }
 
 type Answer = Omit<SearchResponse, 'took_ms'>
 
-async function searchNative(key: string, collection: string, query: SearchQueryInput): Promise<Answer> {
+async function searchNative(access: EngineAccess, collection: string, query: SearchQueryInput): Promise<Answer> {
   const vector = query.hybrid ?? query.vector
   const res = await engineFetch(`/v1/collections/${enginePathPart(collection, 'collection name')}/search`, {
     method: 'POST',
-    apiKey: key,
+    ...access,
     body: JSON.stringify({
       // With text beside the vector the engine fuses the two, which is `hybrid`.
       q: query.vector && !query.hybrid ? '' : query.q ?? '',
@@ -32,7 +33,7 @@ async function searchNative(key: string, collection: string, query: SearchQueryI
     }),
   })
   const hits = (Array.isArray(res.hits) ? res.hits : []) as Array<{ document: Record<string, unknown>, score?: Record<string, number>, hybrid_score?: number, vector_distance?: number }>
-  const idField = hits.length && hits.some(hit => hit.document.id === undefined) ? await idFieldOf(key, collection) : 'id'
+  const idField = hits.length && hits.some(hit => hit.document.id === undefined) ? await idFieldOf(access, collection) : 'id'
   return {
     found: Number(res.found ?? 0),
     partial: Boolean(res.partial),
@@ -47,9 +48,9 @@ async function searchNative(key: string, collection: string, query: SearchQueryI
   }
 }
 
-async function searchTypesense(key: string, collection: string, query: SearchQueryInput): Promise<Answer> {
+async function searchTypesense(access: EngineAccess, collection: string, query: SearchQueryInput): Promise<Answer> {
   const part = enginePathPart(collection, 'collection name')
-  const described = await engineFetch(`/v1/collections/${part}`, { method: 'GET', apiKey: key }) as { id: string, fields: string[] }
+  const described = await engineFetch(`/v1/collections/${part}`, { method: 'GET', ...access }) as { id: string, fields: string[] }
   const limit = query.limit ?? 20
   const params = new URLSearchParams({
     q: query.q || '*',
@@ -65,7 +66,7 @@ async function searchTypesense(key: string, collection: string, query: SearchQue
     params.set('sort_by', query.sort)
   if (query.facets?.length)
     params.set('facet_by', query.facets.join(','))
-  const res = await engineFetch(`/collections/${part}/documents/search?${params}`, { method: 'GET', apiKey: key })
+  const res = await engineFetch(`/collections/${part}/documents/search?${params}`, { method: 'GET', ...access })
   const hits = (Array.isArray(res.hits) ? res.hits : []) as Array<{ document: Record<string, unknown>, text_match?: number, curated?: boolean }>
   const facets = (Array.isArray(res.facet_counts) ? res.facet_counts : []) as Array<{ field_name: string, counts: Array<{ value: unknown, count: number }> }>
   return {
@@ -82,7 +83,7 @@ async function searchTypesense(key: string, collection: string, query: SearchQue
 }
 
 /** A collection may keep its documents' ids in another field than `id`. */
-async function idFieldOf(key: string, collection: string): Promise<string> {
-  const described = await engineFetch(`/v1/collections/${enginePathPart(collection, 'collection name')}`, { method: 'GET', apiKey: key })
+async function idFieldOf(access: EngineAccess, collection: string): Promise<string> {
+  const described = await engineFetch(`/v1/collections/${enginePathPart(collection, 'collection name')}`, { method: 'GET', ...access })
   return String(described.id ?? 'id')
 }

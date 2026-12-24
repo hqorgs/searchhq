@@ -178,7 +178,7 @@ export function checkSearch(query: SearchQueryInput): void {
 export async function searchCollection(project: PoolProject, collection: string, query: SearchQueryInput): Promise<SearchResponse> {
   checkSearch(query)
   const { namespace, key } = await projectEngineKey(project)
-  return isLivePool() ? await searchLive(key, collection, query) : memSearch(getMemNamespace(namespace), collection, query)
+  return isLivePool() ? await searchLive({ apiKey: key }, collection, query) : memSearch(getMemNamespace(namespace), collection, query)
 }
 
 // ---------------------------------------------------------------------------

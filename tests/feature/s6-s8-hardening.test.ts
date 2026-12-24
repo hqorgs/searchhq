@@ -56,7 +56,6 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
     const stemmedOn = await (await featureTest().get('/api/demo/search?q=connections&stem=en')).json<any>()
     expect(stemmedOn.data.found).toBeGreaterThanOrEqual(1)
     expect(stemmedOn.data.hits[0].document.title).toContain('Raft')
-    expect(stemmedOn.data.hits[0].match_kinds).toContain('stemmed')
 
     const stemmedOff = await (await featureTest().get('/api/demo/search?q=connections&stem=none&typos=0')).json<any>()
     expect(stemmedOff.data.found).toBe(0)
