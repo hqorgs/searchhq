@@ -2382,10 +2382,76 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "key_expiry_notices",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "key_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "key_expires_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 32
+          },
+          {
+            "name": "days",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "key_expiry_notices_key_date_days_unique",
+            "columns": [
+              "key_id",
+              "key_expires_at",
+              "days"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "34f6f0ac12d1f7cffce8d32dea680821eee16aaae3104f99bb5184e3bf6f1239",
+  "hash": "7e91825127544e0b43906bb2818c8b005f01ce93a30344f79ce7abd57730a2a4",
   "dialect": "postgres",
-  "updatedAt": "2026-12-24T23:17:11.445Z"
+  "updatedAt": "2026-12-24T23:31:58.377Z"
 }

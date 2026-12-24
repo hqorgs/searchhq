@@ -4,6 +4,7 @@ import { actingAs, lastEmail, mailFake, queueFake, restoreMail, restoreQueue, se
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { ensureTeamBilling, getTierSpec, recordServedSearches } from '../../app/Billing/billing'
 import { noticeDocuments } from '../../app/Billing/notices'
+import SendKeyExpiryNotice from '../../app/Jobs/SendKeyExpiryNotice'
 import SendDocumentNotice from '../../app/Jobs/SendDocumentNotice'
 import SendUsageNotice from '../../app/Jobs/SendUsageNotice'
 import SendWelcomeEmail from '../../app/Jobs/SendWelcomeEmail'
@@ -11,6 +12,7 @@ import welcome from '../../app/Listeners/Accounts/SendWelcome'
 import PoolNamespace from '../../app/Models/PoolNamespace'
 import Project from '../../app/Models/Project'
 import type { NamespaceRow } from '../../app/Support/rows'
+import { announceExpiringKeys } from '../../app/Support/keyExpiry'
 import { createCollection, upsertDocuments } from '../../app/Support/zigSearchPool'
 import type { Person } from '../fixtures/accounts'
 import { owner, person, TeamMember } from '../fixtures/accounts'
@@ -30,6 +32,64 @@ describe('mail', () => {
   afterAll(() => {
     restoreMail()
     restoreQueue()
+  })
+
+  describe('keys about to expire', () => {
+    const DAY = 24 * 60 * 60 * 1000
+
+    it('is queued once at 14 days and once at 3, and again for a new date', async () => {
+      const { user, teamId } = await owner('Expiring')
+      const project = await projectOf(user, teamId)
+      const made = async (name: string, days: number | null) => {
+        const res = await actingAs(user).post(`/api/projects/${project.uuid}/keys`, { name, type: 'search', ...(days ? { expires_at: new Date(Date.now() + days * DAY).toISOString() } : {}) })
+        expect(res.status).toBe(201)
+        return Number((await db.selectFrom('api_keys').select(['id']).where('name', '=', name).executeTakeFirst() as { id: number }).id)
+      }
+      const website = await made('Website', 30)
+      await made('Forever', null)
+      // Made for less time than the first step: nobody forgot about it.
+      const trial = await made('Trial', 10)
+      const at = (days: number) => new Date(Date.now() + days * DAY)
+      const queue = queueFake()
+      try {
+        const told = async (days: number) => {
+          const before = queue.dispatched('SendKeyExpiryNotice').length
+          await announceExpiringKeys(at(days))
+          return queue.dispatched('SendKeyExpiryNotice').slice(before).flatMap(({ data }) => data.keyIds as number[])
+        }
+        expect(await told(1)).toEqual([])
+        expect(await told(8)).toEqual([trial])
+        expect(await told(17)).toEqual([website])
+        expect(await told(20)).toEqual([])
+        expect(await told(28)).toEqual([website])
+        expect(await told(29)).toEqual([])
+        await db.updateTable('api_keys').set({ expires_at: at(40).toISOString() } as never).where('id', '=', website).execute()
+        expect(await told(29)).toEqual([website])
+      }
+      finally {
+        restoreQueue()
+      }
+    })
+
+    it('tells those who manage keys, unless the key was dealt with', async () => {
+      const { user, teamId } = await owner('Expiry Mail')
+      const viewer = await person('Expiry Viewer')
+      await TeamMember.create({ team_id: teamId, user_id: viewer.id, role: 'viewer', status: 'active' })
+      const project = await projectOf(user, teamId)
+      const res = await actingAs(user).post(`/api/projects/${project.uuid}/keys`, { name: 'Checkout', type: 'search', expires_at: new Date(Date.now() + 2 * DAY).toISOString() })
+      const { data } = await res.json<{ data: any }>()
+      const { id } = await db.selectFrom('api_keys').select(['id']).where('name', '=', 'Checkout').executeTakeFirst() as { id: number }
+      const payload = { projectId: Number(project.id), keyIds: [Number(id)] }
+
+      await run(SendKeyExpiryNotice, payload)
+      expect(sentEmails().map(mail => mail.to)).toEqual([user.email])
+      expect(lastEmail()!.subject).toContain('Checkout expires soon')
+      expect(lastEmail()!.html).toContain('/dashboard/keys?project=')
+
+      expect((await actingAs(user).post(`/api/projects/${project.uuid}/keys/${data.id}/revoke`)).status).toBe(200)
+      await run(SendKeyExpiryNotice, payload)
+      expect(sentEmails()).toHaveLength(1)
+    })
   })
 
   describe('welcome', () => {

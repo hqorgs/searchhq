@@ -100,6 +100,20 @@ export async function sendWebhookNotice(to: string[], notice: { team: string, ho
   })
 }
 
+export async function sendKeyExpiryNotice(to: string[], notice: { team: string, project: string, projectUuid: string, keys: Array<{ name: string, expiresAt: Date }> }): Promise<void> {
+  const { team, project, keys } = notice
+  const when = (date: Date) => `${date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })} (UTC)`
+  const [first] = keys
+  await deliverNotice(to, {
+    subject: keys.length === 1 ? `${team}: the API key ${first!.name} expires soon` : `${team}: ${keys.length} API keys of ${project} expire soon`,
+    level: 'warning',
+    message: `${keys.map(key => `${key.name} stops working on ${when(key.expiresAt)}.`).join(' ')} Whatever uses ${keys.length === 1 ? 'it' : 'them'} to reach ${project} is refused from then on. Rotate ${keys.length === 1 ? 'the key' : 'the keys'}, or choose a later date, before that.`,
+    actionUrl: siteUrl(`/dashboard/keys?project=${notice.projectUuid}`),
+    actionLabel: 'Open API keys',
+    footerNote: 'Sent to the people who manage this team\'s API keys.',
+  })
+}
+
 async function sendNotice(to: string[], subject: string, percent: number, message: string): Promise<void> {
   await deliverNotice(to, {
     subject,
