@@ -11,6 +11,11 @@ defineClientPayload({ pinned })
 <script client>
 import type { CopyState } from '~/resources/functions/copyText'
 import { copyLabel, copyText } from '~/resources/functions/copyText'
+import { loadElements } from '~/resources/functions/siteSearch'
+
+onMount(() => {
+  loadElements()
+})
 const mode = state<'modal' | 'inline'>('modal')
 const protocol = state<'native' | 'typesense' | 'meilisearch'>('native')
 const theme = state<'auto' | 'light' | 'dark'>('auto')

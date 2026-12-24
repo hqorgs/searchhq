@@ -1,67 +1,61 @@
-{{-- Site-wide Command Palette powered by SearchHQ's own publishable
-  <searchhq-search> Web Component (@searchhq/elements). Uses Shadow DOM and the
-  native Top-Layer <dialog>.showModal() so the full-viewport backdrop escapes
-  the sticky blurred header cleanly, combining instant site navigation with
-  live /api/demo/search results. --}}
-<script server>
-import { docPages } from '~/resources/data/docs'
-import { engines } from '~/resources/data/engines'
-import { features } from '~/resources/data/features'
+{{-- The header's search over the site's pages and the demo documents, on our
+  own <searchhq-search>. Until someone uses it, it is only the button below:
+  the widget and the list of pages load on the first click or shortcut. --}}
+<script client>
+import type { SearchPalette } from '~/resources/components/elements/modal'
+import { fillSiteSearch, openSiteSearch } from '~/resources/functions/siteSearch'
 
-interface PaletteItem {
-  id: string
-  title: string
-  subtitle?: string
-  category: string
-  href: string
-  keywords: string
+const palette = useRef('site-search')
+const loading = state(false)
+
+async function open(): Promise<void> {
+  if (loading())
+    return
+  loading.set(true)
+  try {
+    await openSiteSearch(palette.current as unknown as SearchPalette)
+  }
+  catch {
+    navigate('/docs')
+  }
+  finally {
+    loading.set(false)
+  }
 }
 
-const paletteItems: PaletteItem[] = [
-  { id: 'home', title: 'Home', subtitle: 'On-disk zig-search overview and architecture', category: 'Pages', href: '/', keywords: 'landing overview zig-search' },
-  { id: 'pricing', title: 'Pricing & Cloud Calculator', subtitle: 'Free shared pool and flat-rate BYOC cloud estimator', category: 'Pages', href: '/pricing', keywords: 'cost calculator aws hetzner gcp byoc forge free' },
-  { id: 'demo', title: 'Instant-Search Demo', subtitle: 'Try prefix FST, Porter2 stemming and typo tolerance live', category: 'Pages', href: '/demo', keywords: 'playground interactive stemming typo prefix' },
-  { id: 'benchmarks', title: 'Reproducible Benchmarks', subtitle: 'Measured latency, memory and ANN recall@10 gates', category: 'Pages', href: '/benchmarks', keywords: 'latency throughput memory ann hnsw' },
-  { id: 'features', title: 'All Features', subtitle: 'Engine, APIs, stemming, Raft consensus and BYOC cloud', category: 'Pages', href: '/features', keywords: 'capabilities architecture diagrams web component' },
-  { id: 'docs', title: 'Documentation Hub', subtitle: 'Guides, API reference, Pantry CLI and Web Component embed', category: 'Docs', href: '/docs', keywords: 'guides api reference quickstart embed widget' },
-  { id: 'status', title: 'System Status', subtitle: 'Live operational health and real-time endpoint probe', category: 'Pages', href: '/status', keywords: 'status uptime health operational probe' },
-  ...engines.flatMap(e => [
-    { id: `compare-${e.id}`, title: `SearchHQ vs ${e.name}`, subtitle: `Protocol parity, memory architecture and benchmarks vs ${e.name}`, category: 'Compare', href: `/compare/${e.id}`, keywords: `compare ${e.id} compatibility parity` },
-    { id: `migrate-${e.id}`, title: `Migrate from ${e.name}`, subtitle: `Two-line SDK swap and bulk export script from ${e.name}`, category: 'Migrate', href: `/migrate/${e.id}`, keywords: `migration switch ${e.id} script` },
-  ]),
-  ...docPages.map(d => ({
-    id: `doc-${d.slug}`,
-    title: d.title,
-    subtitle: d.summary,
-    category: 'Docs',
-    href: `/docs/${d.slug}`,
-    keywords: `${d.category.toLowerCase()} ${d.slug}`,
-  })),
-  ...features.map(f => ({
-    id: `feat-${f.slug}`,
-    title: f.name,
-    subtitle: f.tagline,
-    category: 'Features',
-    href: `/features/${f.slug}`,
-    keywords: `${f.family} ${f.slug}`,
-  })),
-]
+/** Once the widget is defined it answers the shortcut itself. */
+useEventListener('keydown', (event: KeyboardEvent) => {
+  if (customElements.get('searchhq-search') || event.altKey || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'k')
+    return
+  event.preventDefault()
+  open()
+})
 
-export const encodedItems = encodeURIComponent(JSON.stringify(paletteItems))
+onMount(() => {
+  // A page that shows the widgets defines them without anyone opening this one.
+  customElements.whenDefined('searchhq-search').then(() => fillSiteSearch(palette.current as unknown as SearchPalette))
+})
 </script>
 
 <searchhq-search
+  ref="site-search"
   endpoint="/api/demo/search"
   protocol="demo"
   collection="demo"
-  placeholder="Jump to docs, features, or search live zig-search..."
-  button-label="Search"
+  placeholder="Search pages, docs and the demo..."
   aria-label="Search site"
-  shortcut="k"
-  theme="auto"
-  stem="en"
-  typos="1"
-  suggestions="hopeman c,connections,raft quorum,typesnse"
+  suggestions="raft quorum,connections,typesnse"
   fallback-href="/demo"
-  items="{{ encodedItems }}"
-></searchhq-search>
+>
+  <button
+    type="button"
+    @click="open()"
+    :aria-busy="loading()"
+    aria-label="Search site"
+    aria-haspopup="dialog"
+    class="inline-flex gap-2 items-center px-2.5 py-1.5 font-medium text-fg-muted hover:text-fg text-xs bg-surface hover:bg-surface-hover border border-line rounded-control"
+  >
+    <span class="size-3.5 i-hugeicons-search-01" aria-hidden="true"></span>
+    <span class="hidden sm:inline">Search</span>
+  </button>
+</searchhq-search>

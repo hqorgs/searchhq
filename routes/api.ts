@@ -82,6 +82,9 @@ route.get('/status/{cluster}', 'Actions/Cluster/ClusterStatusAction')
 // Public instant-search demo endpoint (feeds `/demo`).
 route.get('/demo/search', 'Actions/Demo/DemoSearchAction')
 
+// What the search in the marketing header lists.
+route.get('/site-search', 'Actions/Site/SiteSearchAction')
+
 // Public operational health and OpenAPI 3.1 specification.
 route.get('/health', 'Actions/HealthAction')
 route.get('/openapi.json', 'Actions/OpenApiAction')

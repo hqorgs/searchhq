@@ -8,6 +8,8 @@ export interface SearchPalette extends SearchWidget {
   opened: boolean
   shortcut: string
   readonly updateComplete: Promise<void>
+  open: () => void
+  runSearch: (text: string) => void
 }
 
 interface ModalState {

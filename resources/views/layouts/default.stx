@@ -20,7 +20,6 @@ interface InheritedContext {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     @include('head')
-    <script type="module" src="/searchhq-elements.js"></script>
   </head>
   <body class="flex flex-col min-h-screen antialiased text-fg bg-page">
     <a href="#main" class="focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:px-4 focus:py-2 focus:text-fg focus:bg-panel focus:rounded-control focus:shadow-lg sr-only focus:not-sr-only">Skip to content</a>
