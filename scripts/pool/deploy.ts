@@ -98,7 +98,9 @@ async function main(): Promise<void> {
     try {
       await run(['scp', '-q', ...options, binary, `${login}:${remote}/zig-search`])
       await run(['scp', '-q', ...options, join(import.meta.dir, 'provision.sh'), `${login}:${remote}/provision.sh`])
-      await run(['ssh', ...options, login, `sudo -n bash ${remote}/provision.sh ${commit} ${remote}/zig-search`])
+      await run(['scp', '-q', ...options, join(import.meta.dir, 'backup.sh'), `${login}:${remote}/backup.sh`])
+      const rotate = process.argv.includes('--rotate-key') ? ' --rotate-key' : ''
+      await run(['ssh', ...options, login, `sudo -n bash ${remote}/provision.sh ${commit} ${remote}/zig-search${rotate}`])
     }
     finally {
       await run(['ssh', ...options, login, `rm -r ${remote}`])

@@ -7,6 +7,7 @@ import { tsCloud } from '../../config/cloud'
 import { isLinuxArm64, pinnedEngine, trustedBuild } from '../../scripts/pool/deploy'
 
 const provision = readFileSync(resolve(import.meta.dir, '../../scripts/pool/provision.sh'), 'utf8')
+const backup = readFileSync(resolve(import.meta.dir, '../../scripts/pool/backup.sh'), 'utf8')
 const dir = mkdtempSync(join(tmpdir(), 'searchhq-pool-key-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -19,6 +20,13 @@ describe('the production pool', () => {
       expect(site!.env).toMatchObject({ ZIG_SEARCH_POOL_URL: `http://127.0.0.1:${port}`, ZIG_SEARCH_POOL_ADMIN_KEY_FILE: '/etc/searchhq/pool.key' })
     expect(provision).toContain('readonly ETC=/etc/searchhq\n')
     expect(provision).toContain('$ETC/pool.key')
+  })
+
+  it('is watched where it is installed', () => {
+    for (const site of [tsCloud.sites!.main, tsCloud.sites!.api])
+      expect(site!.env).toMatchObject({ ZIG_SEARCH_POOL_DATA_PATH: '/data/searchhq/pool', ZIG_SEARCH_POOL_BACKUP_STAMP: '/data/searchhq/backup-ok' })
+    for (const line of ['readonly HOME_DIR=/data/searchhq\n', 'readonly MOUNT=$HOME_DIR/pool\n', 'readonly STAMP=$HOME_DIR/backup-ok\n'])
+      expect(backup).toContain(line)
   })
 
   it('runs the commit CI tests against', () => {
@@ -45,7 +53,8 @@ describe('the production pool', () => {
   })
 
   it('never prints the root key and stays valid shell', () => {
-    expect(Bun.spawnSync(['bash', '-n', resolve(import.meta.dir, '../../scripts/pool/provision.sh')]).exitCode).toBe(0)
+    for (const script of ['provision.sh', 'backup.sh'])
+      expect(Bun.spawnSync(['bash', '-n', resolve(import.meta.dir, '../../scripts/pool', script)]).exitCode, script).toBe(0)
     expect(provision).not.toMatch(/^\s*(echo|cat)\b[^>|]*pool\.(key|env)[^>|]*$/m)
   })
 })

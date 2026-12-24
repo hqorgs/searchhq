@@ -19,7 +19,7 @@ export function configurePoolRuntime(override: PoolRuntimeOverride | null): void
 
 let keyFromFile: { path: string, key: string } | null = null
 
-/** The key in `path`, read once. A file that is missing or empty is asked for again next time. */
+/** The key in `path`, read once until the engine refuses it. A file that is missing or empty is asked for again next time. */
 export function readKeyFile(path: string): string {
   if (!path)
     return ''
@@ -35,6 +35,15 @@ export function readKeyFile(path: string): string {
     log.error(`[pool] the root key could not be read from ${path}`, error)
     return ''
   }
+}
+
+/** Whether the file holds another key than `refused`: `deploy.ts --rotate-key` replaced it since it was read. */
+function keyWasReplaced(refused: string): boolean {
+  if (!keyFromFile || keyFromFile.key !== refused)
+    return false
+  const { path } = keyFromFile
+  keyFromFile = null
+  return ![refused, ''].includes(readKeyFile(path))
 }
 
 export function getPoolRuntime(): PoolRuntimeOverride {
@@ -73,6 +82,10 @@ export async function engineResponse(path: string, { apiKey, namespace, ...init 
   }
   if (res.ok)
     return res
+  if (res.status === 401 && keyWasReplaced(apiKey) && !(init.body instanceof ReadableStream)) {
+    await res.body?.cancel()
+    return await engineResponse(path, { ...init, namespace, apiKey: getPoolRuntime().adminKey })
+  }
   const { code, message } = readEngineError(await bodyText(res))
   throw engineError(res.status, message || `The search engine answered ${res.status}.`, code)
 }
@@ -206,6 +219,8 @@ export async function poolHealth(timeoutMs = 2000): Promise<PoolHealth> {
     const { url, adminKey } = getPoolRuntime()
     const res = await fetch(`${url}/v1/namespaces/default`, { headers: { Authorization: `Bearer ${adminKey}` }, signal: AbortSignal.timeout(timeoutMs) })
     await res.arrayBuffer()
+    if (res.status === 401 && keyWasReplaced(adminKey))
+      return await poolHealth(timeoutMs)
     if (res.status === 401 || res.status === 403)
       return 'refused'
     return res.ok || res.status === 404 ? 'ok' : 'unreachable'

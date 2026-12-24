@@ -16,6 +16,9 @@ const POOL_PORT = 8118
 const POOL_ENV = {
   ZIG_SEARCH_POOL_URL: `http://127.0.0.1:${POOL_PORT}`,
   ZIG_SEARCH_POOL_ADMIN_KEY_FILE: '/etc/searchhq/pool.key',
+  // Watched by the job that runs every minute (app/Support/watch.ts).
+  ZIG_SEARCH_POOL_DATA_PATH: '/data/searchhq/pool',
+  ZIG_SEARCH_POOL_BACKUP_STAMP: '/data/searchhq/backup-ok',
 }
 
 /**
@@ -98,7 +101,6 @@ export const tsCloud: TsCloudConfig = {
           cloudflare: {
             cache: {
               documentEdgeTtl: 0,
-              assetBrowserTtl: 86_400,
               bypassPaths: ['/api', '/dashboard', '/admin', '/login', '/register', '/logout', '/billing', '/status'],
             },
             skipOriginProbe: true,
@@ -155,10 +157,12 @@ export const tsCloud: TsCloudConfig = {
       liveness: { path: '/robots.txt' },
       // What runs the jobs the app dispatches. Production queues every job to
       // the database, password reset and verification emails included, and
-      // with no worker they are accepted and never run. `emails` goes first,
-      // customers' webhooks last.
+      // with no worker they are accepted and never run. Emails have a worker of
+      // their own, so a password reset never waits for a slow engine or a
+      // customer's webhook.
       queues: [
-        { connection: 'database', queue: 'emails,default,webhooks', processes: 1, timeout: 120, tries: 5, memory: 256, stopWaitSecs: 60 },
+        { connection: 'database', queue: 'emails', processes: 1, timeout: 120, tries: 5, memory: 256, stopWaitSecs: 60 },
+        { connection: 'database', queue: 'default,webhooks', processes: 1, timeout: 240, tries: 5, memory: 256, stopWaitSecs: 60 },
       ],
       // Runs app/Scheduler.ts: usage metering and namespace provisioning.
       scheduler: true,

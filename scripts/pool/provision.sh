@@ -3,7 +3,9 @@
 # root, sent by scripts/pool/deploy.ts. Safe to run again: it keeps the data and
 # the key, and puts the previous engine back when the new one does not answer.
 #
-#   provision.sh <commit> <path of the uploaded binary>
+#   provision.sh <commit> <path of the uploaded binary> [--rotate-key]
+#
+# backup.sh must lie beside it.
 #
 # The host is shared with every HQ app, so the pool gets a filesystem of a fixed
 # size and hard memory and CPU limits: it can run out itself, never them.
@@ -11,8 +13,11 @@ set -euo pipefail
 
 commit=${1:?commit}
 upload=${2:?binary}
+rotate=${3:-}
+backup=$(dirname "$0")/backup.sh
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "Not a full commit: $commit" >&2; exit 2; }
 [[ -f $upload ]] || { echo "No such file: $upload" >&2; exit 2; }
+[[ -f $backup ]] || { echo "No such file: $backup" >&2; exit 2; }
 
 readonly VOLUME=/data
 readonly HOME_DIR=$VOLUME/searchhq
@@ -78,7 +83,10 @@ install -d -m 0700 -o "$OWNER" -g "$OWNER" "$MOUNT/data"
 install -d -m 0700 "$ETC"
 (
   umask 077
-  [[ -s $ETC/pool.key ]] || openssl rand -hex 32 > "$ETC/pool.key"
+  if [[ ! -s $ETC/pool.key || $rotate == --rotate-key ]]; then
+    openssl rand -hex 32 > "$ETC/pool.key.new"
+    mv "$ETC/pool.key.new" "$ETC/pool.key"
+  fi
   printf 'ZIG_SEARCH_ADMIN_KEY=%s\n' "$(cat "$ETC/pool.key")" > "$ETC/pool.env"
 )
 
@@ -158,6 +166,43 @@ use() {
   systemctl restart "$UNIT"
 }
 
+# --- backup ----------------------------------------------------------------
+install -m 0755 "$backup" "$BIN_DIR/backup.sh"
+cat > /etc/systemd/system/searchhq-pool-backup.service <<UNIT
+[Unit]
+Description=Back up the SearchHQ search pool
+RequiresMountsFor=$MOUNT
+
+[Service]
+Type=oneshot
+ExecStart=$BIN_DIR/backup.sh
+# Whatever stopped it, the pool must be able to write again.
+ExecStopPost=-/usr/sbin/fsfreeze --unfreeze $MOUNT
+TimeoutStartSec=20min
+Nice=15
+IOSchedulingClass=idle
+MemoryMax=1G
+UNIT
+cat > /etc/systemd/system/searchhq-pool-backup.timer <<UNIT
+[Unit]
+Description=Back up the SearchHQ search pool every night
+
+[Timer]
+OnCalendar=*-*-* 03:40:00 UTC
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable -q --now searchhq-pool-backup.timer
+
+# An older engine can be put back, but not the data a newer one has changed.
+if [[ -n $previous && $previous != "$commit" ]]; then
+  systemctl start searchhq-pool-backup.service || { echo "The backup failed, so the engine was not changed." >&2; exit 1; }
+fi
+
 use "$commit" || true
 if ! healthy; then
   echo "The engine at $commit did not answer:" >&2
@@ -179,4 +224,5 @@ fi
     rm -r -- "$BIN_DIR/$name"
   fi
 done
-echo "The pool runs zig-search ${commit:0:7} on 127.0.0.1:$PORT."
+systemctl start searchhq-pool-backup.service || { echo "The engine runs, but its backup failed." >&2; exit 1; }
+echo "The pool runs zig-search ${commit:0:7} on 127.0.0.1:$PORT and is backed up every night."
