@@ -169,7 +169,7 @@ load()
         <label for="default-project" class="sr-only">Default project</label>
         <select id="default-project" :disabled="busy() !== ''" @change="chooseDefault($event)" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-border rounded-control">
           <option value="" :selected="!settings().default_project">No default</option>
-          <option :for="project in settings().projects" :value="project.uuid" :selected="project.uuid === settings().default_project">{{ project.name }}</option>
+          <option :for="project in settings().projects" :key="project.uuid" :value="project.uuid" :selected="project.uuid === settings().default_project">{{ project.name }}</option>
         </select>
       </div>
       <p :if="!canManage()" class="mt-4 font-medium text-fg text-sm">{{ settings().projects.find(project => project.uuid === settings().default_project)?.name || 'No default' }}</p>

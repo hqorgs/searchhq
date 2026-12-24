@@ -87,7 +87,7 @@ load()
   <div class="flex gap-2 items-center">
     <label for="an-project" class="font-medium text-fg-muted text-xs">Project</label>
     <select id="an-project" :value="selectedProject()" @change="selectedProject.set(($event.target as HTMLSelectElement).value); loadAnalytics()" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
-      <option :for="p in projects()" :value="p.uuid">{{ p.name }}</option>
+      <option :for="p in projects()" :key="p.uuid" :value="p.uuid">{{ p.name }}</option>
     </select>
   </div>
 
@@ -146,7 +146,7 @@ load()
       <h2 class="font-semibold text-fg text-xs">Query mode mix</h2>
       <div :if="modeEntries().length === 0" class="mt-3 text-fg-muted text-xs">No searches recorded yet.</div>
       <div :if="modeEntries().length > 0" class="flex flex-wrap gap-2 mt-4">
-        <span :for="entry in modeEntries()" class="inline-flex gap-2 items-center px-3 py-1.5 font-mono text-xs bg-surface border border-line rounded-control">
+        <span :for="entry in modeEntries()" :key="entry.name" class="inline-flex gap-2 items-center px-3 py-1.5 font-mono text-xs bg-surface border border-line rounded-control">
           <span class="text-fg-muted">{{ entry.name }}</span>
           <span class="font-semibold text-accent">{{ entry.count }}</span>
         </span>
@@ -159,7 +159,7 @@ load()
       <h2 class="font-semibold text-fg text-sm">Top queries</h2>
       <p :if="analytics()!.topQueries.length === 0" class="mt-3 text-fg-muted text-sm">Run searches in the playground or via API to populate query analytics.</p>
       <ul :if="analytics()!.topQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
-        <li :for="item in analytics()!.topQueries" class="flex justify-between p-2 bg-surface border border-line rounded-control">
+        <li :for="item in analytics()!.topQueries" :key="item.query" class="flex justify-between p-2 bg-surface border border-line rounded-control">
           <span class="font-mono text-fg">{{ item.query }}</span>
           <span class="text-fg-muted">{{ item.count }}x · {{ item.avgHits }} avg hits · {{ item.avgLatencyMs }} ms</span>
         </li>
@@ -173,7 +173,7 @@ load()
       </div>
       <p :if="analytics()!.noResultQueries.length === 0" class="mt-3 text-fg-muted text-sm">No zero-result queries recorded.</p>
       <ul :if="analytics()!.noResultQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
-        <li :for="item in analytics()!.noResultQueries" class="flex justify-between p-2 bg-surface border border-line rounded-control">
+        <li :for="item in analytics()!.noResultQueries" :key="item.query" class="flex justify-between p-2 bg-surface border border-line rounded-control">
           <span class="font-mono text-fg">{{ item.query }}</span>
           <span class="text-danger">{{ item.count }} misses</span>
         </li>

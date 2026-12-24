@@ -531,7 +531,7 @@ load()
       <div>
         <label for="key-project" class="block mb-1.5 font-medium text-fg-muted text-xs">Project</label>
         <select id="key-project" :value="projectId()" @change="pickProject($event)" class="px-3.5 py-2 min-w-64 text-fg text-sm bg-surface border border-border rounded-control" data-keys="project">
-          <option :for="project in projects()" :value="project.uuid" :selected="project.uuid === projectId()">{{ project.name }}</option>
+          <option :for="project in projects()" :key="project.uuid" :value="project.uuid" :selected="project.uuid === projectId()">{{ project.name }}</option>
         </select>
       </div>
       <div class="flex flex-wrap gap-3 items-center">
@@ -566,7 +566,7 @@ load()
             </tr>
           </thead>
           <tbody class="divide-line divide-y">
-            <tr :for="key in shownKeys()" :data-key="key.id" :data-key-type="key.type">
+            <tr :for="key in shownKeys()" :key="key.id" :data-key="key.id" :data-key-type="key.type">
               <td class="px-4 py-3 align-top">
                 <p class="font-medium text-fg">{{ key.name }}</p>
                 <p class="mt-0.5 font-mono text-fg-muted text-xs">{{ key.hint }}</p>
@@ -574,7 +574,7 @@ load()
               </td>
               <td class="px-4 py-3 align-top">
                 <div class="flex flex-wrap gap-1 max-w-64">
-                  <span :for="held in actionSummary(key)" class="px-2 py-0.5 font-mono text-fg text-xs bg-surface border border-line rounded-pill">{{ held }}</span>
+                  <span :for="held in actionSummary(key)" :key="held" class="px-2 py-0.5 font-mono text-fg text-xs bg-surface border border-line rounded-pill">{{ held }}</span>
                 </div>
               </td>
               <td class="px-4 py-3 max-w-48 text-fg text-xs align-top"><span class="break-all font-mono">{{ collectionSummary(key) }}</span></td>
@@ -633,7 +633,7 @@ load()
       <fieldset :if="form().type === 'scoped'" data-keys="actions">
         <legend class="mb-1.5 font-medium text-fg-muted text-xs">Actions</legend>
         <div class="grid gap-2 sm:grid-cols-2">
-          <label :for="choice in keyRules.actions" class="flex gap-2 items-start text-fg text-sm">
+          <label :for="choice in keyRules.actions" :key="choice" class="flex gap-2 items-start text-fg text-sm">
             <input type="checkbox" :value="choice" :checked="form().actions.includes(choice)" @change="toggleAction(choice, $event)" class="mt-1">
             <span><span class="block font-mono text-xs">{{ choice }}</span><span class="block text-fg-muted text-xs">{{ ACTION_LABELS[choice] || '' }}</span></span>
           </label>
@@ -707,7 +707,7 @@ load()
     </DialogDescription>
     <label for="rotation-overlap" class="block mb-1.5 mt-4 font-medium text-fg-muted text-xs">Keep the current key working for</label>
     <select id="rotation-overlap" data-keys="overlap" @change="rotationOverlap.set(Number($event.target.value))" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
-      <option :for="option in overlapOptions" :value="option.seconds" :selected="rotationOverlap() === option.seconds">{{ option.label }}</option>
+      <option :for="option in overlapOptions" :key="option.seconds" :value="option.seconds" :selected="rotationOverlap() === option.seconds">{{ option.label }}</option>
     </select>
     <div class="flex gap-3 justify-end mt-6">
       <button type="button" @click="rotating.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>

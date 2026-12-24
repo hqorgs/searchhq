@@ -155,7 +155,7 @@ load()
       </EmptyState>
     </div>
     <ul :if="projects().length > 0" class="grid gap-3 md:grid-cols-2" data-overview="projects">
-      <li :for="project in projects()" class="flex flex-col p-5 bg-panel border border-line rounded-panel" :data-project="project.uuid">
+      <li :for="project in projects()" :key="project.uuid" class="flex flex-col p-5 bg-panel border border-line rounded-panel" :data-project="project.uuid">
         <div class="flex gap-2 items-start justify-between">
           <div class="min-w-0">
             <p class="font-semibold text-fg truncate">{{ project.name }}</p>

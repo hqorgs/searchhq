@@ -194,10 +194,10 @@ load()
 <div :if="view() === 'ready'" class="flex flex-col gap-6 mt-6">
   <div class="flex flex-wrap gap-3 items-center">
     <select :value="selectedProject()" @change="selectedProject.set(($event.target as HTMLSelectElement).value); loadCollections()" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
-      <option :for="p in projects()" :value="p.uuid">{{ p.name }}</option>
+      <option :for="p in projects()" :key="p.uuid" :value="p.uuid">{{ p.name }}</option>
     </select>
     <select :value="selectedCollection()" @change="selectedCollection.set(($event.target as HTMLSelectElement).value); loadRules()" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
-      <option :for="c in collections()" :value="c.name">{{ c.name }}</option>
+      <option :for="c in collections()" :key="c.name" :value="c.name">{{ c.name }}</option>
     </select>
     <span :if="activeCollectionObj()?.stem && activeCollectionObj()?.stem !== 'none'" class="px-2 py-1 font-mono text-accent-soft-ink text-xs bg-accent-soft rounded-control">Active stemmer: {{ activeCollectionObj()?.stem }}</span>
   </div>
@@ -219,7 +219,7 @@ load()
       </form>
       <p :if="synonyms().length === 0" class="text-fg-muted text-xs">No synonym rules configured on this collection yet.</p>
       <ul :if="synonyms().length > 0" class="flex flex-col gap-2">
-        <li :for="rule in synonyms()" class="flex items-center justify-between p-2.5 text-xs bg-surface border border-line rounded-control">
+        <li :for="rule in synonyms()" :key="rule.id" class="flex items-center justify-between p-2.5 text-xs bg-surface border border-line rounded-control">
           <span><strong class="font-mono">{{ rule.id }}</strong>: {{ rule.root ? `${rule.root} -> ` : '' }}{{ rule.synonyms.join(', ') }}</span>
           <button type="button" @click="removeSynonym(rule.id)" class="text-danger">Delete</button>
         </li>
@@ -248,7 +248,7 @@ load()
       </form>
       <p :if="curations().length === 0" class="text-fg-muted text-xs">No curation overrides configured on this collection yet.</p>
       <ul :if="curations().length > 0" class="flex flex-col gap-2">
-        <li :for="rule in curations()" class="flex items-center justify-between p-2.5 text-xs bg-surface border border-line rounded-control">
+        <li :for="rule in curations()" :key="rule.id" class="flex items-center justify-between p-2.5 text-xs bg-surface border border-line rounded-control">
           <span><strong class="font-mono">{{ rule.id }}</strong>: "{{ rule.rule.query }}" ({{ rule.rule.match }})</span>
           <button type="button" @click="removeCuration(rule.id)" class="text-danger">Delete</button>
         </li>
