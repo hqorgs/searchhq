@@ -8,7 +8,7 @@ import Cluster from '../../Models/Cluster'
 import { auditCluster } from '../../Support/audit'
 import { requireTeamFeature } from '../../Support/plan-features'
 import { buildClusterPlan, clusterHostname, findClusterProvider, findClusterRegion, findClusterSize, presentCluster, uniqueClusterSlug, validateClusterVersion, validateConsensusMode, validateProxyEngine, validateReplicas } from '../../Support/clusters'
-import { requireTeamId } from '../../Support/projects'
+import { requireTeamId, withUniqueSlug } from '../../Support/projects'
 
 export default new Action({
   name: 'CreateClusterAction',
@@ -50,38 +50,39 @@ export default new Action({
       await requireTeamFeature(teamId, 'raft_quorum')
     const replicas = validateReplicas(request.get('replicas') ?? (consensus === 'raft' ? 2 : 0), consensus)
     const version = validateClusterVersion(request.get('version'))
-    const slug = await uniqueClusterSlug(teamId, name)
-    const hostname = clusterHostname(teamId, slug)
+    const cluster = await withUniqueSlug(() => uniqueClusterSlug(teamId, name), async (slug) => {
+      const hostname = clusterHostname(teamId, slug)
 
-    const plan = buildClusterPlan({
-      action: 'create',
-      slug,
-      hostname,
-      provider: providerSpec.id,
-      region: regionSpec.id,
-      size: sizeSpec.id,
-      replicas,
-      consensus,
-      version,
-      proxyEngine,
-    })
+      const plan = buildClusterPlan({
+        action: 'create',
+        slug,
+        hostname,
+        provider: providerSpec.id,
+        region: regionSpec.id,
+        size: sizeSpec.id,
+        replicas,
+        consensus,
+        version,
+        proxyEngine,
+      })
 
-    const cluster = await Cluster.create({
-      team_id: teamId,
-      name,
-      slug,
-      region: regionSpec.id,
-      size: sizeSpec.id,
-      replicas: plan.replicas,
-      vcpus: sizeSpec.vcpus,
-      memoryMb: sizeSpec.memoryMb,
-      storageGb: sizeSpec.storageGb,
-      hourlyCents: sizeSpec.hourlyCents,
-      hostname,
-      version,
-      // Billing starts when a provisioner reports it running (markClusterRunning).
-      status: 'provisioning',
-      planJson: JSON.stringify(plan),
+      return await Cluster.create({
+        team_id: teamId,
+        name,
+        slug,
+        region: regionSpec.id,
+        size: sizeSpec.id,
+        replicas: plan.replicas,
+        vcpus: sizeSpec.vcpus,
+        memoryMb: sizeSpec.memoryMb,
+        storageGb: sizeSpec.storageGb,
+        hourlyCents: sizeSpec.hourlyCents,
+        hostname,
+        version,
+        // Billing starts when a provisioner reports it running (markClusterRunning).
+        status: 'provisioning',
+        planJson: JSON.stringify(plan),
+      })
     })
 
     await auditCluster('created', teamId, cluster, {
@@ -89,7 +90,7 @@ export default new Action({
         provider: providerSpec.id,
         region: regionSpec.id,
         size: sizeSpec.id,
-        replicas: plan.replicas,
+        replicas: Number(cluster.replicas),
         consensus,
         version,
       },

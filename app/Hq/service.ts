@@ -12,7 +12,7 @@ import Project from '../Models/Project'
 import { activeKeyCount, checkKeyRules, projectOwner } from '../Support/apiKeys'
 import { auditKey } from '../Support/audit'
 import { issueProjectKey } from '../Support/projectKeys'
-import { uniqueSlug } from '../Support/projects'
+import { uniqueSlug, withUniqueSlug } from '../Support/projects'
 import { getNamespaceUsage, requestProjectNamespace } from '../Support/zigSearchPool'
 import { createSearchhqAdapter } from './adapter'
 
@@ -77,7 +77,7 @@ export const sqlProjectStore: ProjectStore = {
     const trimmed = name.trim().slice(0, 100)
     let project: ProjectRow
     try {
-      project = await Project.create({ name: trimmed, slug: await uniqueSlug(teamId, trimmed), team_id: teamId }) as ProjectRow
+      project = await withUniqueSlug(() => uniqueSlug(teamId, trimmed), slug => Project.create({ name: trimmed, slug, team_id: teamId })) as ProjectRow
     }
     catch (error) {
       // Two approvals racing for one name: the unique (team_id, slug) lets

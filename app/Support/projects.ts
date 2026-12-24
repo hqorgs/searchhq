@@ -6,6 +6,7 @@
 import type { TeamAuthRequest } from '@stacksjs/auth'
 import { resolveAuthenticatedTeamId } from '@stacksjs/auth'
 import { HttpError } from '@stacksjs/error-handling'
+import { isUniqueViolation } from '@stacksjs/orm'
 import { slugify } from '@stacksjs/strings'
 import Project from '../Models/Project'
 
@@ -18,7 +19,6 @@ export function projectSlug(name: string): string {
   return slugify(name, { strict: true, lower: true }).slice(0, 100).replace(/-+$/, '') || 'project'
 }
 
-/** The requester's current team id, or 403. */
 /**
  * The team this request acts on: the one the person has selected. A dashboard
  * page also names the team it was loaded for (`X-Team-Id`, SettingsApi.ts) on
@@ -52,5 +52,21 @@ export async function uniqueSlug(teamId: number, name: string, exceptId?: number
     const clash = await Project.where('team_id', teamId).where('slug', candidate).first()
     if (!clash || clash.id === exceptId)
       return candidate
+  }
+}
+
+/**
+ * Save something under the slug `pick` finds free. Two requests can find the
+ * same one free; the database lets one of them have it, and the other picks again.
+ */
+export async function withUniqueSlug<T>(pick: () => Promise<string>, save: (slug: string) => T | Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await save(await pick())
+    }
+    catch (error) {
+      if (attempt === 5 || !isUniqueViolation(error))
+        throw error
+    }
   }
 }
