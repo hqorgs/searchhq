@@ -4,7 +4,7 @@ import { configureWebhooks, deliverWebhook, disableWebhookEndpoint, resetWebhook
 import { resetRateLimiters } from '@stacksjs/router'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
-import { dispatchAuditWebhooks } from '../../app/Audit/webhooks'
+import { announceDisabledWebhooks, dispatchAuditWebhooks } from '../../app/Audit/webhooks'
 import { responseMessage } from '../../resources/components/SettingsApi'
 import { docPages } from '../../resources/data/docs'
 import { owner } from '../fixtures/accounts'
@@ -126,6 +126,32 @@ describe('audit webhooks', () => {
       expect((await actingAs(team.user).post(api, { url: at(path) })).status).toBe(201)
     expect((await actingAs(team.user).post(api, { url: at('/3') })).status).toBe(422)
     expect((await json(await actingAs(team.user).get(api))).data).toHaveLength(3)
+  })
+
+  it('serves the other teams when one of them has a broken address', async () => {
+    const [broken, fine] = [await owner('Broken'), await owner('Fine')]
+    const { data } = await json(await actingAs(broken.user).post(api, { url: at('/broken') }))
+    await actingAs(fine.user).post(api, { url: at('/fine') })
+    await entry(broken, 'stuck')
+    await entry(fine, 'goes out')
+    const enqueue = async (id: string) => {
+      const [row] = await db.selectFrom('outbound_webhook_deliveries').select(['endpoint_id']).where('id', '=', id).execute() as Array<{ endpoint_id: string }>
+      if (row?.endpoint_id === data.id)
+        throw new Error('no room')
+      queued.push(id)
+    }
+    configureWebhooks({ enqueue, outbound: { allowHttp: true, allowPrivate: true } })
+    expect(await run()).toEqual(['goes out'])
+  })
+
+  it('tells a team once that an address was switched off for failing', async () => {
+    const team = await owner('Told')
+    const { data } = await json(await actingAs(team.user).post(api, { url: at('/gone') }))
+    await disableWebhookEndpoint(data.id)
+    expect(await announceDisabledWebhooks()).toBe(0)
+    await db.updateTable('outbound_webhook_endpoints').set({ failure_count: 20 } as never).where('id', '=', data.id).execute()
+    expect(await announceDisabledWebhooks()).toBe(1)
+    expect(await announceDisabledWebhooks()).toBe(0)
   })
 
   it('belongs to one team, and its changes are in the audit log', async () => {

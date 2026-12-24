@@ -60,9 +60,12 @@ export async function noticeDocuments(ns: NamespaceRow, documents: number): Prom
 
 /** Who hears about a team's bill: its billing address if it set one, else everyone who may manage billing. */
 export async function billingRecipients(teamId: number, billingEmail?: string | null): Promise<string[]> {
-  if (billingEmail)
-    return [billingEmail]
-  const roles = config.searchhq.teamPermissions['billing.manage'] as readonly string[]
+  return billingEmail ? [billingEmail] : await teamPeople(teamId, 'billing.manage')
+}
+
+/** The addresses of a team's active members whose role may do `permission`. */
+export async function teamPeople(teamId: number, permission: keyof typeof config.searchhq.teamPermissions): Promise<string[]> {
+  const roles = config.searchhq.teamPermissions[permission] as readonly string[]
   const rows = await db.selectFrom('team_members')
     .innerJoin('users', 'users.id', '=', 'team_members.user_id')
     .select(['users.email as email', 'team_members.role as role'])
@@ -86,18 +89,41 @@ export async function sendDocumentNotice(to: string[], notice: { team: string, p
   await sendNotice(to, subject, percent, `${project} holds ${count(notice.documents)} of the ${count(notice.maxDocuments)} documents your plan includes for a project. ${consequence} Searches keep working.`)
 }
 
+export async function sendWebhookNotice(to: string[], notice: { team: string, host: string }): Promise<void> {
+  await deliverNotice(to, {
+    subject: `${notice.team}: the audit webhook to ${notice.host} was switched off`,
+    level: 'error',
+    message: `${notice.host} kept refusing or not answering, so we stopped sending audit entries there. Fix the receiver, then switch the webhook back on. If it is your only webhook, the entries since then are kept and sent when you do.`,
+    actionUrl: siteUrl('/dashboard/audit'),
+    actionLabel: 'Open the audit log',
+    footerNote: 'Sent to the people who manage this team\'s settings.',
+  })
+}
+
 async function sendNotice(to: string[], subject: string, percent: number, message: string): Promise<void> {
-  const reached = percent >= 100
+  await deliverNotice(to, {
+    subject,
+    level: percent >= 100 ? 'error' : 'warning',
+    message,
+    actionUrl: siteUrl('/dashboard/billing'),
+    actionLabel: 'Open Billing',
+    footerNote: 'Sent to the people who manage billing for this team.',
+  })
+}
+
+interface Notice { subject: string, level: 'warning' | 'error', message: string, actionUrl: string, actionLabel: string, footerNote: string }
+
+async function deliverNotice(to: string[], { subject, level, message, actionUrl, actionLabel, footerNote }: Notice): Promise<void> {
   const { html, text } = await template('notification', {
     subject,
     variables: {
       subject,
-      level: reached ? 'error' : 'warning',
+      level,
       headingParts: [{ text: subject }],
       paragraphs: [[{ text: message }]],
-      actionUrl: siteUrl('/dashboard/billing'),
-      actionLabel: 'Open Billing',
-      footerNote: 'Sent to the people who manage billing for this team.',
+      actionUrl,
+      actionLabel,
+      footerNote,
     },
   })
   const failures: unknown[] = []
@@ -107,7 +133,7 @@ async function sendNotice(to: string[], subject: string, percent: number, messag
     }
     catch (error) {
       failures.push(error)
-      log.error(`[billing] a usage notice could not be sent: ${error instanceof Error ? error.message : String(error)}`)
+      log.error(`[notices] a notice could not be sent: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
   // Someone heard: trying again would send them a second copy.

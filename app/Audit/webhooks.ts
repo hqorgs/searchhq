@@ -6,8 +6,10 @@
  */
 
 import type { WebhookEndpoint } from '@stacksjs/notifications/webhooks'
+import { cache } from '@stacksjs/cache'
 import { db } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
+import { log } from '@stacksjs/logging'
 import {
   createWebhookEndpoint,
   deleteWebhookEndpoint,
@@ -21,6 +23,7 @@ import {
   WebhookError,
 } from '@stacksjs/notifications/webhooks'
 import { logActivity } from '@stacksjs/orm'
+import { job } from '@stacksjs/queue'
 import { auditEntriesAfter } from './log'
 
 const EVENT = 'audit.entry'
@@ -124,28 +127,78 @@ export async function testTeamWebhook(teamId: number, id: string): Promise<void>
 /**
  * Queue every entry not sent yet, oldest first. While all of a team's
  * addresses are switched off its entries wait, and go out once one is back.
+ * One team's trouble stays its own: the others are still served.
  */
-export async function dispatchAuditWebhooks(): Promise<{ entries: number }> {
+export async function dispatchAuditWebhooks(): Promise<{ entries: number, failed: number }> {
   let entries = 0
+  let failed = 0
   const owners = await db.selectFrom('outbound_webhook_endpoints').select(['owner_id'])
     .where('owner_type', '=', 'Team').where('status', '=', 'active').distinct().execute() as Array<{ owner_id: string }>
   for (const teamId of owners.map(row => Number(row.owner_id))) {
-    const team = await db.selectFrom('teams').select(['audit_sent_id']).where('id', '=', teamId).executeTakeFirst() as { audit_sent_id: number | null } | undefined
-    if (!team)
-      continue
-    let sent = Number(team.audit_sent_id ?? 0)
-    let batch: Awaited<ReturnType<typeof auditEntriesAfter>>
-    do {
-      batch = await auditEntriesAfter(teamId, sent, BATCH, SETTLED_MS)
+    try {
+      entries += await dispatchTeamEntries(teamId)
+    }
+    catch (error) {
+      failed++
+      log.error(`[audit] the webhooks of team ${teamId} could not be served: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return { entries, failed }
+}
+
+async function dispatchTeamEntries(teamId: number): Promise<number> {
+  const team = await db.selectFrom('teams').select(['audit_sent_id']).where('id', '=', teamId).executeTakeFirst() as { audit_sent_id: number | null } | undefined
+  if (!team)
+    return 0
+  let entries = 0
+  let sent = Number(team.audit_sent_id ?? 0)
+  let batch: Awaited<ReturnType<typeof auditEntriesAfter>>
+  do {
+    batch = await auditEntriesAfter(teamId, sent, BATCH, SETTLED_MS)
+    try {
       for (const entry of batch) {
-        // The key makes a second run after a crash skip what the first one queued.
-        await dispatchWebhook(ownerOf(teamId), EVENT, entry, { idempotencyKey: `audit:${entry.id}` })
+        try {
+          // The key makes a second run after a crash skip what the first one queued.
+          await dispatchWebhook(ownerOf(teamId), EVENT, entry, { idempotencyKey: `audit:${entry.id}` })
+          entries++
+        }
+        catch (error) {
+          // Refused for what it is, such as its size: it would be refused every time.
+          if (!(error instanceof WebhookError))
+            throw error
+          log.error(`[audit] entry ${entry.id} of team ${teamId} cannot be sent: ${error.message}`)
+        }
         sent = entry.id
-        entries++
       }
+    }
+    finally {
       if (batch.length > 0)
         await db.updateTable('teams').set({ audit_sent_id: sent } as never).where('id', '=', teamId).execute()
-    } while (batch.length === BATCH)
+    }
+  } while (batch.length === BATCH)
+  return entries
+}
+
+/**
+ * Tell a team, once, about an address that was switched off because it kept
+ * failing. Its own people switching one off is in the audit log instead.
+ */
+export async function announceDisabledWebhooks(): Promise<number> {
+  const rows = await db.selectFrom('outbound_webhook_endpoints').selectAll()
+    .where('owner_type', '=', 'Team').where('status', '=', 'disabled').where('failure_count', '>', 0).execute() as Array<{ id: string, owner_id: string, url: string, disabled_at: number | string | null }>
+  let told = 0
+  for (const row of rows) {
+    const key = `webhook-off:${row.id}:${row.disabled_at}`
+    if (!await cache.add(key, 1, 90 * 86_400))
+      continue
+    try {
+      await job('SendWebhookNotice', { teamId: Number(row.owner_id), host: new URL(row.url).host }).dispatch()
+      told++
+    }
+    catch (error) {
+      await cache.forget(key)
+      throw error
+    }
   }
-  return { entries }
+  return told
 }
