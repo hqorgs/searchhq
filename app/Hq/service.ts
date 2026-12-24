@@ -11,7 +11,7 @@ import Project from '../Models/Project'
 import { activeKeyCount, checkKeyRules, kindFor, originsFor, projectOwner, scopesFor } from '../Support/apiKeys'
 import { auditKey } from '../Support/audit'
 import { uniqueSlug } from '../Support/projects'
-import { getNamespaceUsage, provisionProjectNamespace } from '../Support/zigSearchPool'
+import { getNamespaceUsage, requestProjectNamespace } from '../Support/zigSearchPool'
 import { createSearchhqAdapter } from './adapter'
 
 /**
@@ -93,7 +93,7 @@ export const sqlProjectStore: ProjectStore = {
         return existing
       throw error
     }
-    await provisionProjectNamespace(project)
+    await requestProjectNamespace(project)
     return toHqProject(project)
   },
 

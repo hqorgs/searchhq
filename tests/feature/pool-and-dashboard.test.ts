@@ -26,7 +26,7 @@ describe('S2 shared pool & S4 search dashboard APIs', () => {
     expect(created.status).toBe(201)
     const body = await created.json<{ data: { uuid: string }, pool: { namespace: string, tier: string, status: string } }>()
     projectUuid = body.data.uuid
-    expect(body.pool.namespace).toContain('storefront')
+    expect(body.pool.namespace).toMatch(/^t\d+-p\d+$/)
     expect(body.pool.tier).toBe('free')
     expect(body.pool.status).toBe('provisioned')
   }, 60_000)
@@ -214,7 +214,7 @@ describe('S2 live zig-search binary E2E (signup -> pool -> index -> search)', ()
     const created = await actingAs(alice).post('/api/projects', { name: 'Live Engine App' })
     expect(created.status).toBe(201)
     const { data: project, pool } = await created.json<any>()
-    expect(pool.namespace).toContain('live-engine-app')
+    expect(pool.namespace).toMatch(/^t\d+-p\d+$/)
 
     const col = await actingAs(alice).post(`/api/projects/${project.uuid}/collections`, {
       name: 'streets',

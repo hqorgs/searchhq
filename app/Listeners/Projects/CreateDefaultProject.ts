@@ -3,7 +3,7 @@ import { defineListener } from '@stacksjs/events'
 import { log } from '@stacksjs/logging'
 import Project from '../../Models/Project'
 import { uniqueSlug } from '../../Support/projects'
-import { provisionProjectNamespace } from '../../Support/zigSearchPool'
+import { requestProjectNamespace } from '../../Support/zigSearchPool'
 
 /** The project a new account starts with: keys need one to belong to. */
 export const DEFAULT_PROJECT_NAME = 'Default project'
@@ -35,7 +35,7 @@ export async function ensureDefaultProject(userId: number): Promise<number | nul
   if (await Project.where('team_id', teamId).first())
     return teamId
   const project = await Project.create({ name: DEFAULT_PROJECT_NAME, slug: await uniqueSlug(teamId, DEFAULT_PROJECT_NAME), team_id: teamId })
-  await provisionProjectNamespace(project)
+  await requestProjectNamespace(project)
   await db.updateTable('teams')
     .set({ default_project_id: Number(project.id) } as never)
     .where('id', '=', teamId)

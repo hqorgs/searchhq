@@ -2,7 +2,10 @@ import { Buffer } from 'node:buffer'
 import process from 'node:process'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
+import { log } from '@stacksjs/logging'
+import { run } from '../Billing/sql'
 import PoolNamespace from '../Models/PoolNamespace'
+import Project from '../Models/Project'
 import TeamBilling from '../Models/TeamBilling'
 
 export type PoolTierId = keyof typeof config.searchhq.pool.tiers
@@ -195,10 +198,14 @@ export function getPoolRuntime(): PoolRuntimeOverride {
   }
 }
 
-/** Deterministic, engine-valid namespace identifier for a project. */
-export function namespaceNameFor(teamId: number, projectSlug: string): string {
-  const clean = projectSlug.toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'default'
-  return `t${teamId}-${clean}`
+/**
+ * A project's namespace on the engine. Built from ids, never from the slug: a
+ * slug follows the project's name, so another project can take it later and
+ * would then be given the first one's data. Rows made before this keep the
+ * name they have.
+ */
+export function namespaceNameFor(teamId: number, projectId: number): string {
+  return `t${teamId}-p${projectId}`
 }
 
 export function resolveTierQuota(tier: string): PoolQuota {
@@ -251,6 +258,26 @@ function getMemNamespace(name: string): MemNamespace {
   const ns = memNamespaces.get(name)
   if (!ns)
     throw new HttpError(404, `Namespace "${name}" does not exist.`)
+  return ns
+}
+
+function ensureMemNamespace(name: string, quota: PoolQuota): MemNamespace {
+  let ns = memNamespaces.get(name)
+  if (!ns) {
+    ns = {
+      name,
+      max_collections: quota.maxCollections,
+      max_documents: quota.maxDocuments,
+      searches_per_second: quota.searchesPerSecond,
+      collections: new Map(),
+      searches: 0,
+      documents_put: 0,
+      documents_deleted: 0,
+      bytes_in: 0,
+      limited: 0,
+    }
+    memNamespaces.set(name, ns)
+  }
   return ns
 }
 
@@ -690,21 +717,117 @@ export async function resolveTeamPlanTier(teamId: number): Promise<PoolTierId> {
   return (tier in config.searchhq.pool.tiers ? tier : 'free') as PoolTierId
 }
 
-export async function provisionProjectNamespace(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
-  tierOverride?: PoolTierId,
-) {
+/** What provisioning reads of a project. */
+export interface PoolProject { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown }
+
+type NamespaceRow = NonNullable<ReturnType<typeof PoolNamespace.first>>
+
+function findNamespace(projectId: number) {
+  return PoolNamespace.where('project_id', projectId).first()
+}
+
+/** The project's row, created `pending` when it has none. Two requests at once get the same one. */
+async function claimNamespace(project: PoolProject, quota: PoolQuota): Promise<NamespaceRow> {
   const projectId = Number(project.id)
   const teamId = Number(project.team_id ?? project.teamId)
-  const slug = String(project.slug)
-  const tier = tierOverride ?? await resolveTeamPlanTier(teamId)
-  const quota = resolveTierQuota(tier)
+  const existing = await findNamespace(projectId)
+  if (existing)
+    return existing as NamespaceRow
+  try {
+    return await PoolNamespace.create({
+      project_id: projectId,
+      team_id: teamId,
+      namespace: namespaceNameFor(teamId, projectId),
+      planTier: quota.tier,
+      maxCollections: quota.maxCollections,
+      maxDocuments: quota.maxDocuments,
+      searchesPerSecond: quota.searchesPerSecond,
+      status: 'pending',
+    }) as NamespaceRow
+  }
+  catch (error) {
+    const winner = await findNamespace(projectId)
+    if (winner)
+      return winner as NamespaceRow
+    throw error
+  }
+}
 
-  const existing = await PoolNamespace.where('project_id', projectId).first()
-  const nsName = existing ? String(existing.namespace) : namespaceNameFor(teamId, slug)
+/**
+ * The namespace's own admin key, when the row holds one the live engine knows.
+ * A row from before the pool went live holds an in-memory key, which it does
+ * not.
+ */
+function liveEngineKey(row: NamespaceRow): string {
+  const id = String(row.engineKeyId ?? '')
+  const key = String(row.engineAdminKey ?? '')
+  return id && key && !id.startsWith('mem_') && !key.startsWith('zs_mem_') ? key : ''
+}
 
-  let engineKeyId = existing?.engineKeyId ? String(existing.engineKeyId) : ''
-  let engineAdminKey = existing?.engineAdminKey ? String(existing.engineAdminKey) : ''
+/**
+ * Write the secret through the model's static `update`, the only update that
+ * encrypts: `row.update()`, `row.save()` and a query's `update()` store an
+ * `encrypted` column as plain text.
+ */
+async function storeEngineKey(row: NamespaceRow, changes: { engineKeyId?: string, engineAdminKey: string }): Promise<void> {
+  await PoolNamespace.update(Number(row.id), changes)
+}
+
+const KEY_WRITE_WAIT_MS = 50
+const KEY_WRITE_ATTEMPTS = 40
+
+/**
+ * Give the row an engine admin key unless it has one. The id is claimed with a
+ * conditional update, so when two requests mint at once one wins and the other
+ * deletes the key it made. The secret follows in a second write, encrypted, so a row can briefly have an id and no secret: wait for it.
+ */
+async function ensureEngineKey(row: NamespaceRow, quota: PoolQuota): Promise<void> {
+  let current = row
+  for (let attempt = 0; attempt < KEY_WRITE_ATTEMPTS; attempt++) {
+    if (liveEngineKey(current))
+      return
+    const id = String(current.engineKeyId ?? '')
+    if (!id || id.startsWith('mem_'))
+      break
+    await Bun.sleep(KEY_WRITE_WAIT_MS)
+    current = (await PoolNamespace.find(row.id))! as NamespaceRow
+  }
+
+  const { adminKey } = getPoolRuntime()
+  const namespace = String(row.namespace)
+  const minted = await engineFetch('/v1/keys', {
+    method: 'POST',
+    apiKey: adminKey,
+    body: JSON.stringify({
+      namespace,
+      role: 'admin',
+      collections: '*',
+      searches_per_second: quota.searchesPerSecond,
+      description: `searchhq control-plane admin key for ${namespace}`,
+    }),
+  })
+  const mintedId = String(minted.id ?? '')
+  const claimed = run(
+    'UPDATE pool_namespaces SET engine_key_id = ? WHERE id = ? AND COALESCE(engine_key_id, \'\') = ? RETURNING id',
+    [mintedId, row.id, String(current.engineKeyId ?? '')],
+  )
+  if (!claimed.length) {
+    await engineFetch(`/v1/keys/${encodeURIComponent(mintedId)}`, { method: 'DELETE', apiKey: adminKey })
+    return ensureEngineKey((await PoolNamespace.find(row.id))! as NamespaceRow, quota)
+  }
+  await storeEngineKey(row, { engineAdminKey: String(minted.key ?? '') })
+}
+
+/**
+ * Create the project's namespace on the engine, or bring its quotas in line
+ * with the team's plan. Safe to repeat. Throws when the engine cannot be
+ * reached; the row then stays `pending` and the next use, or the scheduled
+ * ProvisionPendingNamespaces job, finishes it.
+ */
+export async function provisionProjectNamespace(project: PoolProject, tierOverride?: PoolTierId): Promise<NamespaceRow> {
+  const quota = resolveTierQuota(tierOverride ?? await resolveTeamPlanTier(Number(project.team_id ?? project.teamId)))
+  const row = await claimNamespace(project, quota)
+  const nsName = String(row.namespace)
 
   if (isLivePool()) {
     const { adminKey } = getPoolRuntime()
@@ -717,100 +840,91 @@ export async function provisionProjectNamespace(
         searches_per_second: quota.searchesPerSecond,
       }),
     })
-    if (!engineAdminKey) {
-      const created = await engineFetch('/v1/keys', {
-        method: 'POST',
-        apiKey: adminKey,
-        body: JSON.stringify({
-          namespace: nsName,
-          role: 'admin',
-          collections: '*',
-          searches_per_second: quota.searchesPerSecond,
-          description: `searchhq control-plane admin key for ${nsName}`,
-        }),
-      })
-      engineKeyId = String(created.id ?? '')
-      engineAdminKey = String(created.key ?? '')
-    }
+    await ensureEngineKey(row, quota)
   }
   else {
-    const cur = memNamespaces.get(nsName)
-    if (cur) {
-      cur.max_collections = quota.maxCollections
-      cur.max_documents = quota.maxDocuments
-      cur.searches_per_second = quota.searchesPerSecond
-    }
-    else {
-      memNamespaces.set(nsName, {
-        name: nsName,
-        max_collections: quota.maxCollections,
-        max_documents: quota.maxDocuments,
-        searches_per_second: quota.searchesPerSecond,
-        collections: new Map(),
-        searches: 0,
-        documents_put: 0,
-        documents_deleted: 0,
-        bytes_in: 0,
-        limited: 0,
-      })
-    }
-    if (!engineAdminKey) {
-      engineKeyId = `mem_${nsName}`
-      engineAdminKey = `zs_mem_${nsName}`
-      memKeys.set(engineKeyId, { id: engineKeyId, key: engineAdminKey, namespace: nsName, role: 'admin', collections: '*' })
+    const ns = ensureMemNamespace(nsName, quota)
+    ns.max_collections = quota.maxCollections
+    ns.max_documents = quota.maxDocuments
+    ns.searches_per_second = quota.searchesPerSecond
+    if (!row.engineAdminKey) {
+      const id = `mem_${nsName}`
+      const key = `zs_mem_${nsName}`
+      memKeys.set(id, { id, key, namespace: nsName, role: 'admin', collections: '*' })
+      await storeEngineKey(row, { engineKeyId: id, engineAdminKey: key })
     }
   }
 
-  const now = new Date().toISOString()
-  if (existing) {
-    await existing.update({
-      planTier: quota.tier,
-      maxCollections: quota.maxCollections,
-      maxDocuments: quota.maxDocuments,
-      searchesPerSecond: quota.searchesPerSecond,
-      engineKeyId: engineKeyId || existing.engineKeyId,
-      engineAdminKey: engineAdminKey || existing.engineAdminKey,
-      status: 'provisioned',
-      lastSyncedAt: now,
-    })
-    return (await PoolNamespace.find(existing.id))!
-  }
-
-  return await PoolNamespace.create({
-    project_id: projectId,
-    team_id: teamId,
-    namespace: nsName,
+  const fresh = (await PoolNamespace.find(row.id))!
+  await fresh.update({
     planTier: quota.tier,
     maxCollections: quota.maxCollections,
     maxDocuments: quota.maxDocuments,
     searchesPerSecond: quota.searchesPerSecond,
-    engineKeyId,
-    engineAdminKey,
     status: 'provisioned',
-    lastSyncedAt: now,
+    lastSyncedAt: new Date().toISOString(),
   })
+  return (await PoolNamespace.find(row.id))! as NamespaceRow
 }
 
-export async function ensureProjectNamespace(project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown }) {
-  const existing = await PoolNamespace.where('project_id', Number(project.id)).first()
-  if (existing) {
-    if (!isLivePool() && !memNamespaces.has(String(existing.namespace))) {
-      memNamespaces.set(String(existing.namespace), {
-        name: String(existing.namespace),
-        max_collections: Number(existing.maxCollections),
-        max_documents: Number(existing.maxDocuments),
-        searches_per_second: Number(existing.searchesPerSecond),
-        collections: new Map(),
-        searches: 0,
-        documents_put: 0,
-        documents_deleted: 0,
-        bytes_in: 0,
-        limited: 0,
-      })
-    }
-    return existing
+/**
+ * Provision for a project that was just created or restored. The project is
+ * already saved, so an engine that is down or not set up yet must not turn
+ * that into an error: the namespace stays `pending` and is finished later.
+ */
+export async function requestProjectNamespace(project: PoolProject): Promise<NamespaceRow> {
+  const quota = resolveTierQuota(await resolveTeamPlanTier(Number(project.team_id ?? project.teamId)))
+  const row = await claimNamespace(project, quota)
+  if (row.status === 'suspended')
+    await row.update({ status: 'pending' })
+  if (poolMode() === 'unavailable')
+    return row
+  try {
+    return await provisionProjectNamespace(project)
   }
-  return await provisionProjectNamespace(project)
+  catch (error) {
+    log.warn(`[pool] namespace ${String(row.namespace)} stays pending: ${error instanceof Error ? error.message : String(error)}`)
+    return (await PoolNamespace.find(row.id))! as NamespaceRow
+  }
+}
+
+/** Finish every namespace still waiting for the engine. */
+export async function provisionPendingNamespaces(): Promise<{ provisioned: number, failed: number }> {
+  const result = { provisioned: 0, failed: 0 }
+  if (poolMode() === 'unavailable')
+    return result
+  for (const row of await PoolNamespace.where('status', 'pending').get()) {
+    const project = await Project.find(Number(row.project_id))
+    if (!project || project.archivedAt)
+      continue
+    try {
+      await provisionProjectNamespace(project)
+      result.provisioned++
+    }
+    catch (error) {
+      result.failed++
+      log.error(`[pool] could not provision ${String(row.namespace)}`, error)
+    }
+  }
+  return result
+}
+
+/** The project's namespace, provisioned now if it was still waiting. */
+export async function ensureProjectNamespace(project: PoolProject): Promise<NamespaceRow> {
+  const existing = await findNamespace(Number(project.id)) as NamespaceRow | null
+  if (!existing || existing.status === 'pending')
+    return await provisionProjectNamespace(project)
+  if (existing.status === 'suspended')
+    return existing
+  if (isLivePool())
+    return liveEngineKey(existing) ? existing : await provisionProjectNamespace(project)
+  ensureMemNamespace(String(existing.namespace), {
+    tier: 'free',
+    maxCollections: Number(existing.maxCollections),
+    maxDocuments: Number(existing.maxDocuments),
+    searchesPerSecond: Number(existing.searchesPerSecond),
+  })
+  return existing
 }
 
 /**
@@ -819,7 +933,7 @@ export async function ensureProjectNamespace(project: { id: unknown, team_id?: u
  * left alone: on the engine a limit of 0 means unlimited, not none. An engine
  * failure throws, so the row never says "suspended" while the key still works.
  */
-export async function suspendProjectNamespace(project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown }) {
+export async function suspendProjectNamespace(project: PoolProject) {
   const existing = await PoolNamespace.where('project_id', Number(project.id)).first()
   if (!existing)
     return null
@@ -865,7 +979,7 @@ export async function namespaceSearchCount(namespace: string): Promise<number | 
   return ns ? ns.searches : null
 }
 
-export async function getNamespaceUsage(project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown }): Promise<NamespaceUsage> {
+export async function getNamespaceUsage(project: PoolProject): Promise<NamespaceUsage> {
   const record = await ensureProjectNamespace(project)
   const nsName = String(record.namespace)
   if (isLivePool()) {
@@ -881,20 +995,15 @@ export async function getNamespaceUsage(project: { id: unknown, team_id?: unknow
 // ---------------------------------------------------------------------------
 // Namespace-scoped search operations (S4 Dashboard & API)
 // ---------------------------------------------------------------------------
-async function projectEngineKey(project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown }): Promise<{ namespace: string, key: string }> {
+async function projectEngineKey(project: PoolProject): Promise<{ namespace: string, key: string }> {
   const record = await ensureProjectNamespace(project)
   // An archived project's key was revoked; only RestoreProjectAction re-issues one.
   if (record.status === 'suspended')
     throw new HttpError(409, 'This project is archived. Restore it to use its search data.')
-  let key = String(record.engineAdminKey || '')
-  if (isLivePool() && (!key || key.startsWith('zs_mem_'))) {
-    const provisioned = await provisionProjectNamespace(project)
-    key = String(provisioned.engineAdminKey || '')
-  }
-  return { namespace: String(record.namespace), key }
+  return { namespace: String(record.namespace), key: String(record.engineAdminKey ?? '') }
 }
 
-export async function listCollections(project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown }): Promise<CollectionInfo[]> {
+export async function listCollections(project: PoolProject): Promise<CollectionInfo[]> {
   const { namespace, key } = await projectEngineKey(project)
   if (isLivePool()) {
     const res = await engineFetch('/v1/collections', { method: 'GET', apiKey: key })
@@ -919,7 +1028,7 @@ export async function listCollections(project: { id: unknown, team_id?: unknown,
 }
 
 export async function createCollection(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   input: CollectionSchemaInput,
 ): Promise<{ name: string }> {
   if (!/^[\w.-]{1,128}$/.test(input.name))
@@ -975,7 +1084,7 @@ export async function createCollection(
 }
 
 export async function deleteCollection(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   name: string,
 ): Promise<{ dropped: boolean }> {
   const { namespace, key } = await projectEngineKey(project)
@@ -988,7 +1097,7 @@ export async function deleteCollection(
 }
 
 export async function upsertDocuments(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   collection: string,
   documents: Array<Record<string, unknown>>,
 ): Promise<{ put: number, failed: number }> {
@@ -1040,7 +1149,7 @@ export async function upsertDocuments(
 }
 
 export async function listDocuments(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   collection: string,
   limit = 20,
   after = '',
@@ -1075,7 +1184,7 @@ export async function listDocuments(
 }
 
 export async function deleteDocument(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   collection: string,
   docId: string,
 ): Promise<{ deleted: boolean }> {
@@ -1098,7 +1207,7 @@ export async function deleteDocument(
 }
 
 export async function searchCollection(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   collection: string,
   query: SearchQueryInput,
 ): Promise<SearchResponse> {
@@ -1142,7 +1251,7 @@ export async function searchCollection(
 }
 
 export async function listSynonyms(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   collection: string,
 ): Promise<SynonymRule[]> {
   const { namespace, key } = await projectEngineKey(project)
@@ -1157,7 +1266,7 @@ export async function listSynonyms(
 }
 
 export async function upsertSynonym(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   collection: string,
   rule: SynonymRule,
 ): Promise<SynonymRule> {
@@ -1180,7 +1289,7 @@ export async function upsertSynonym(
 }
 
 export async function deleteSynonym(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   collection: string,
   id: string,
 ): Promise<{ id: string }> {
@@ -1197,7 +1306,7 @@ export async function deleteSynonym(
 }
 
 export async function listCurations(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   collection: string,
 ): Promise<CurationRule[]> {
   const { namespace, key } = await projectEngineKey(project)
@@ -1212,7 +1321,7 @@ export async function listCurations(
 }
 
 export async function upsertCuration(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   collection: string,
   rule: CurationRule,
 ): Promise<CurationRule> {
@@ -1235,7 +1344,7 @@ export async function upsertCuration(
 }
 
 export async function deleteCuration(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   collection: string,
   id: string,
 ): Promise<{ id: string }> {
@@ -1252,7 +1361,7 @@ export async function deleteCuration(
 }
 
 export async function snapshotCollection(
-  project: { id: unknown, team_id?: unknown, teamId?: unknown, slug: unknown },
+  project: PoolProject,
   collection: string,
   targetPath: string,
 ): Promise<{ path: string, files: Array<{ name: string, size: number, sha256: string }> }> {

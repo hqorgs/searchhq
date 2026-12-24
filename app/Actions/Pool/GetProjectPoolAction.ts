@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
 import { findTeamProject } from '../../Support/projects'
-import { ensureProjectNamespace, getNamespaceUsage, getPoolRuntime } from '../../Support/zigSearchPool'
+import { ensureProjectNamespace, getNamespaceUsage, poolMode, requestProjectNamespace } from '../../Support/zigSearchPool'
 
 export default new Action({
   name: 'GetProjectPoolAction',
@@ -10,9 +10,10 @@ export default new Action({
 
   async handle(request) {
     const project = await findTeamProject(request, String(request.getParam('project')))
-    const record = await ensureProjectNamespace(project)
-    const usage = await getNamespaceUsage(project)
-    const runtime = getPoolRuntime()
+    const mode = poolMode()
+    // With no engine there is nothing to count, but the plan's quotas still apply.
+    const record = mode === 'unavailable' ? await requestProjectNamespace(project) : await ensureProjectNamespace(project)
+    const usage = mode === 'unavailable' ? null : await getNamespaceUsage(project)
 
     return response.json({
       data: {
@@ -21,17 +22,17 @@ export default new Action({
         status: record.status,
         // Whether a live engine serves the project. Never its address: that is
         // the internal pool URL, and customers reach search through this API.
-        mode: runtime.url ? 'live' : 'in-process',
+        mode: mode === 'memory' ? 'in-process' : mode,
         quotas: {
-          maxCollections: usage.max_collections,
-          maxDocuments: usage.max_documents,
-          searchesPerSecond: usage.searches_per_second,
+          maxCollections: usage?.max_collections ?? record.maxCollections,
+          maxDocuments: usage?.max_documents ?? record.maxDocuments,
+          searchesPerSecond: usage?.searches_per_second ?? record.searchesPerSecond,
         },
         counts: {
-          collections: usage.collections,
-          documents: usage.documents,
+          collections: usage?.collections ?? 0,
+          documents: usage?.documents ?? 0,
         },
-        usage: usage.usage,
+        usage: usage?.usage ?? null,
         lastSyncedAt: record.lastSyncedAt ?? null,
       },
     })
