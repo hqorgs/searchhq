@@ -13,8 +13,6 @@ import { defineEvents } from '@stacksjs/events'
  * defaults behind them.
  */
 export default defineEvents({
-  // Also app/Listeners/Projects/CreateDefaultProject.ts, which declares its own `listensTo`.
   // eventName: ['Listener1', 'Listener2'] -> listeners resolve from ./app/Listeners/*, then ./app/Actions/*
-  'user:registered': ['SendWelcomeEmail'],
-  'user:created': ['NotifyUser'],
+  // Listeners under app/Listeners name their own event (`listensTo`), so none is listed here.
 })

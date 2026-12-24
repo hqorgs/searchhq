@@ -14,7 +14,8 @@ export default new Job({
 
   async handle(payload: { email: string, name?: string }) {
     const { email } = payload
-    // Untrusted, as in the action of the same name: a first name or nothing.
+    // Untrusted: the address is unconfirmed and the name is whatever was typed
+    // at sign-up. A first name, or no name at all, and never a link.
     const name = greetingName(payload.name) || 'there'
 
     if (!email) {
@@ -29,8 +30,6 @@ export default new Job({
       variables: { name, userName: name, email },
     })
 
-    // The app's own name, read when the mail is sent, as in the action of the
-    // same name.
     const appName = config.app.name || 'our app'
 
     await mail.send({
@@ -43,26 +42,3 @@ export default new Job({
     log.info(`[job] Welcome email sent to ${email}`)
   },
 })
-
-/**
- * Usage examples (no imports needed — jobs are auto-imported):
- *
- * // Dispatch to queue
- * await SendWelcomeEmail.dispatch({ email: 'user@example.com', name: 'Chris' })
- *
- * // Dispatch only if condition is met
- * await SendWelcomeEmail.dispatchIf(user.isNew, { email: user.email, name: user.name })
- *
- * // Dispatch with a 60-second delay
- * await SendWelcomeEmail.dispatchAfter(60, { email: user.email, name: user.name })
- *
- * // Execute immediately (bypass queue)
- * await SendWelcomeEmail.dispatchNow({ email: user.email, name: user.name })
- *
- * // Using the job() helper (by name, also auto-imported)
- * await job('SendWelcomeEmail', { email: 'user@example.com', name: 'Chris' })
- *   .onQueue('emails')
- *   .tries(5)
- *   .delay(30)
- *   .dispatch()
- */
