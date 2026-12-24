@@ -10,6 +10,18 @@ import { requireTeamFeature } from '../../Support/plan-features'
 import { buildClusterPlan, clusterHostname, findClusterProvider, findClusterRegion, findClusterSize, presentCluster, uniqueClusterSlug, validateClusterVersion, validateConsensusMode, validateProxyEngine, validateReplicas } from '../../Support/clusters'
 import { requireTeamId, withUniqueSlug } from '../../Support/projects'
 
+/** Refuses a cluster past the team's limit; with `madeId`, takes that one, just made, back. */
+export async function requireRoomForCluster(teamId: number, madeId?: number): Promise<void> {
+  const { maxPerTeam } = config.searchhq.clusters
+  const live = (await Cluster.where('team_id', teamId).get()).filter(c => !c.deletedAt && c.status !== 'deleted')
+  const counted = madeId === undefined ? live.length + 1 : live.filter(c => Number(c.id) <= madeId).length
+  if (counted <= maxPerTeam)
+    return
+  if (madeId !== undefined)
+    await Cluster.delete(madeId)
+  throw new HttpError(409, `A team can have ${maxPerTeam} dedicated clusters. Delete one to create another.`)
+}
+
 export default new Action({
   name: 'CreateClusterAction',
   description: 'Plan a dedicated zig-search cluster for a cloud account of the customer',
@@ -27,10 +39,7 @@ export default new Action({
     if (!name)
       return response.error('A cluster name of 1 to 100 characters is required.', 422)
 
-    const live = (await Cluster.where('team_id', teamId).get()).filter(c => !c.deletedAt && c.status !== 'deleted')
-    const maxPerTeam = config.searchhq.clusters.maxPerTeam
-    if (live.length >= maxPerTeam)
-      throw new HttpError(409, `A team can have ${maxPerTeam} dedicated clusters. Delete one to create another.`)
+    await requireRoomForCluster(teamId)
 
     // A team at its spend cap gets no new hourly charges.
     const billing = await ensureTeamBilling(teamId)
@@ -84,6 +93,9 @@ export default new Action({
         planJson: JSON.stringify(plan),
       })
     })
+
+    // Two requests at once both saw room for one more: the one past the limit goes again.
+    await requireRoomForCluster(teamId, Number(cluster.id))
 
     await auditCluster('created', teamId, cluster, {
       properties: {
