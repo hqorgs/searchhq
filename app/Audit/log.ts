@@ -36,7 +36,6 @@ const TARGET = /^([A-Z]\w{0,99})(?::(\d+))?$/
 
 const present = (value: unknown): value is string | number => value !== undefined && value !== null && value !== ''
 
-
 function parseDate(value: unknown, name: string): Date {
   const date = new Date(String(value))
   if (Number.isNaN(date.getTime()))
@@ -75,7 +74,10 @@ function json(value: unknown): any {
  * - `limit`: 1 to 100, default 50
  */
 export async function listAuditLog(teamId: number, filters: AuditFilters): Promise<{ data: AuditEntry[], next_before: number | null }> {
-  const limit = present(filters.limit) ? positiveInt(filters.limit, 'limit', 100) : 50
+  return await readPage(teamId, filters, present(filters.limit) ? positiveInt(filters.limit, 'limit', 100) : 50)
+}
+
+async function readPage(teamId: number, filters: AuditFilters, limit: number): Promise<{ data: AuditEntry[], next_before: number | null }> {
   let query = db.selectFrom('activities')
     .select(['id', 'type', 'description', 'causer', 'user_id', 'subject_type', 'subject_id', 'properties', 'changes', 'ip_address', 'request_id', 'created_at'])
     .where('team_id', '=', teamId)
@@ -135,6 +137,56 @@ export async function listAuditLog(teamId: number, filters: AuditFilters): Promi
     })),
     next_before: rows.length > limit ? Number(page[page.length - 1]!.id) : null,
   }
+}
+
+const CSV_PAGE = 1000
+const CSV_COLUMNS: Array<[string, (entry: AuditEntry) => unknown]> = [
+  ['id', entry => entry.id],
+  ['time', entry => entry.created_at],
+  ['action', entry => entry.action],
+  ['description', entry => entry.description],
+  ['actor_id', entry => entry.actor.user_id],
+  ['actor', entry => entry.actor.name ?? (entry.actor.user_id === null ? 'System' : `User #${entry.actor.user_id}`)],
+  ['target_type', entry => entry.target.type],
+  ['target_id', entry => entry.target.id],
+  ['properties', entry => entry.properties],
+  ['changes', entry => entry.changes],
+  ['ip_address', entry => entry.ip_address],
+  ['request_id', entry => entry.request_id],
+]
+
+/** One CSV cell. A spreadsheet runs text that starts like a formula, and names are typed by people. */
+function csvCell(value: unknown): string {
+  if (value === null || value === undefined)
+    return ''
+  const text = typeof value === 'object' ? JSON.stringify(value) : String(value)
+  const safe = typeof value === 'string' && /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
+  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
+}
+
+const csvLine = (cells: unknown[]): string => `${cells.map(csvCell).join(',')}\r\n`
+
+/** Every entry the filters match as CSV, newest first, read as it is sent. Bad filters throw before it starts. */
+export async function auditLogCsv(teamId: number, filters: AuditFilters): Promise<ReadableStream<Uint8Array>> {
+  let page: Awaited<ReturnType<typeof readPage>> | null = await readPage(teamId, filters, CSV_PAGE)
+  const encoder = new TextEncoder()
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(encoder.encode(csvLine(CSV_COLUMNS.map(([name]) => name))))
+    },
+    async pull(controller) {
+      if (!page) {
+        controller.close()
+        return
+      }
+      const { data, next_before } = page
+      if (data.length > 0)
+        controller.enqueue(encoder.encode(data.map(entry => csvLine(CSV_COLUMNS.map(([, read]) => read(entry)))).join('')))
+      page = next_before === null ? null : await readPage(teamId, { ...filters, before: next_before }, CSV_PAGE)
+      if (!page)
+        controller.close()
+    },
+  })
 }
 
 /**

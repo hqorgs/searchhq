@@ -300,6 +300,7 @@ load()
       </div>
       <button :if="filtered()" type="button" @click="clearFilters()" class="px-3 py-2 text-link text-sm underline underline-offset-4 hover:text-link-hover">Clear filters</button>
     </div>
+    <a :href="`/api/audit-log/export?${query()}`" download class="px-3 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control" data-audit="export">{{ filtered() ? 'Export these entries' : 'Export CSV' }}</a>
   </div>
   <p class="mt-2 text-fg-muted text-xs">Nobody can change or delete an entry.</p>
 

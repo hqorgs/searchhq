@@ -98,6 +98,30 @@ describe('analytics of playground searches', () => {
   })
 })
 
+describe('the audit log as CSV', () => {
+  it('has every entry the filters match, and no formulas', async () => {
+    const { user, teamId } = await owner('Exporter')
+    const at = sqlDateTime(new Date())
+    const entry = (id: number, extra = {}) => ({ type: 'project.updated', description: `Entry ${id}`, subject_type: 'Project', subject_id: id, team_id: teamId, user_id: user.id, created_at: at, ...extra })
+    await db.insertInto('activities').values(Array.from({ length: 1001 }, (_, index) => entry(index + 1))).execute()
+    await db.insertInto('activities').values([entry(2000, { type: 'api_key.created', description: '=HYPERLINK("https://evil.example")', properties: '{"name":"a,b"}' })]).execute()
+
+    const all = await actingAs(user).get('/api/audit-log/export')
+    expect(all.status).toBe(200)
+    expect(all.headers.get('content-disposition')).toMatch(/^attachment; filename="searchhq-audit-log-\d{4}-\d\d-\d\d\.csv"$/)
+    const lines = (await all.text()).trimEnd().split('\r\n')
+    expect(lines[0]).toStartWith('id,time,action,description,actor_id,actor,')
+    expect(lines).toHaveLength(1003)
+
+    const keys = (await (await actingAs(user).get('/api/audit-log/export?action=api_key.*')).text()).trimEnd().split('\r\n')
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toContain(`"'=HYPERLINK(""https://evil.example"")"`)
+    expect(keys[1]).toContain('Exporter')
+    expect(keys[1]).toContain('"{""name"":""a,b""}"')
+    expect((await actingAs(user).get('/api/audit-log/export?from=yesterday')).status).toBe(422)
+  })
+})
+
 describe('the audit log\'s System filter', () => {
   it('finds everything the page labels System', async () => {
     const at = sqlDateTime(new Date())

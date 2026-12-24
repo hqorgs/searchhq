@@ -70,6 +70,7 @@ const routes: Access[] = [
   { route: 'get /desktop/overview', who: EVERYONE },
   { route: 'get /csrf-token', who: 'public' },
   { route: 'get /audit-log', who: MANAGERS },
+  { route: 'get /audit-log/export', who: MANAGERS },
   { route: 'get /audit-log/actors', who: MANAGERS },
 ]
 
