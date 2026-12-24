@@ -1,0 +1,482 @@
+<script server>
+/**
+ * Your account: the signed-in person's name, email address, password,
+ * two-factor authentication, sessions and personal data. It belongs to the
+ * person, not to a team, so it is in the user menu and not in the sidebar.
+ *
+ * Everything here is the framework's (defaults/routes/auth.ts); the requests
+ * are `accountApi` in resources/components/SettingsApi.ts. The link that
+ * confirms a new address lands on `auth.emailChange.redirectTo` with
+ * `?email_changed=1`, or `0` and a `reason`.
+ */
+import auth from '~/config/auth'
+
+definePageMeta({ middleware: ['auth'] })
+
+const pageTitle = 'Your account'
+const navActive = '/dashboard/account'
+const shortest = auth.passwordPolicy.minLength
+
+defineClientPayload({ shortest })
+</script>
+
+<script client>
+import { deviceName } from '~/resources/functions/deviceName'
+import { moment } from '~/resources/functions/time'
+import { accountApi, fieldError, renamed, responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
+
+interface Person { name: string, email: string, verified: boolean }
+interface Session { id: string, current: boolean, userAgent: string | null, ipAddress: string | null, lastSeenAt: string | null }
+
+// loading | ready | error
+const view = state('loading')
+const pageError = state('')
+const notice = state('')
+const actionError = state('')
+// '' or which request is in flight.
+const busy = state('')
+
+const person = state<Person>({ name: '', email: '', verified: false })
+const nameValue = state('')
+const nameError = state('')
+
+const newEmail = state('')
+const emailPassword = state('')
+const emailErrors = state({ email: '', password: '' })
+
+const passwords = state({ current: '', next: '', again: '' })
+const passwordErrors = state({ current: '', next: '', again: '' })
+
+/** Null while it is not known. */
+const twoFactor = state<{ enabled: boolean, codesLeft: number } | null>(null)
+const twoFactorError = state('')
+/** The secret being set up, until a code from it is confirmed. */
+const setup = state<{ secret: string, qr: string } | null>(null)
+const code = state('')
+const codeError = state('')
+const codeField = useRef('codeField')
+/** Shown once, then gone. */
+const recoveryCodes = state<string[]>([])
+const confirming = state<'' | 'disable' | 'codes' | 'everywhere'>('')
+const confirmPassword = state('')
+
+const sessions = state<Session[]>([])
+const sessionsError = state('')
+
+const routeInfo = useRoute()
+const loginRedirect = toLogin(routeInfo, navigate)
+
+function send(request: Parameters<typeof sendSettingsRequest>[0]) {
+  return sendSettingsRequest(request, { onUnauthorized: loginRedirect })
+}
+
+/** Run one change at a time, with the messages of the last one cleared. */
+async function during(what: string, work: () => Promise<void>): Promise<void> {
+  if (busy())
+    return
+  busy.set(what)
+  notice.set('')
+  actionError.set('')
+  try {
+    await work()
+  }
+  finally {
+    busy.set('')
+  }
+}
+
+/** Say how following the link sent to a new address went. */
+function readEmailChange(): void {
+  const answer = new URLSearchParams(routeInfo.query)
+  if (answer.get('email_changed') === '1')
+    notice.set(`Your email address is now ${person().email}.`)
+  else if (answer.get('email_changed') === '0')
+    actionError.set(answer.get('reason') === 'taken' ? 'Another account uses that address now, so yours was not changed.' : 'That link was wrong, already used or has expired. Your address was not changed. Ask for a new link below.')
+}
+
+async function load(): Promise<void> {
+  const me = await send(accountApi.me())
+  if (me.status !== 200 || !me.data?.email) {
+    pageError.set(responseMessage(me.data, 'Your account could not be loaded.'))
+    view.set('error')
+    return
+  }
+  person.set({ name: String(me.data.name ?? ''), email: String(me.data.email), verified: Boolean(me.data.email_verified_at) })
+  nameValue.set(person().name)
+  readEmailChange()
+  view.set('ready')
+  await Promise.all([loadTwoFactor(), loadSessions()])
+}
+
+async function loadTwoFactor(): Promise<void> {
+  twoFactorError.set('')
+  const { status, data } = await send(accountApi.twoFactor())
+  if (status !== 200 || typeof data?.enabled !== 'boolean') {
+    twoFactorError.set(responseMessage(data, 'Whether two-factor authentication is on could not be read.'))
+    return
+  }
+  twoFactor.set({ enabled: data.enabled, codesLeft: Number(data.recovery_codes_remaining) || 0 })
+}
+
+async function loadSessions(): Promise<void> {
+  sessionsError.set('')
+  const { status, data } = await send(accountApi.sessions())
+  if (status !== 200 || !Array.isArray(data?.data)) {
+    sessionsError.set(responseMessage(data, 'Your sessions could not be loaded.'))
+    return
+  }
+  sessions.set([...data.data].sort((a: Session, b: Session) => Number(b.current) - Number(a.current)))
+}
+
+function rename(event: Event): Promise<void> {
+  event.preventDefault()
+  return during('name', async () => {
+    nameError.set('')
+    const { status, data } = await send(accountApi.rename(nameValue().trim()))
+    if (status !== 200) {
+      nameError.set(fieldError(data, 'name') || responseMessage(data, 'Your name could not be saved.'))
+      return
+    }
+    person.set({ ...person(), name: String(data.name) })
+    nameValue.set(person().name)
+    renamed('person', person().name)
+    notice.set('Your name was saved.')
+  })
+}
+
+function changeEmail(event: Event): Promise<void> {
+  event.preventDefault()
+  return during('email', async () => {
+    emailErrors.set({ email: '', password: '' })
+    const { status, data } = await send(accountApi.changeEmail(newEmail().trim(), emailPassword()))
+    emailPassword.set('')
+    if (status !== 202) {
+      const errors = { email: fieldError(data, 'email'), password: fieldError(data, 'password') }
+      emailErrors.set(errors)
+      if (!errors.email && !errors.password)
+        actionError.set(responseMessage(data, 'Your address could not be changed.'))
+      return
+    }
+    newEmail.set('')
+    notice.set(responseMessage(data, 'We sent a link to the new address. Your address changes when you follow it.'))
+  })
+}
+
+function setPassword(field: 'current' | 'next' | 'again', event: Event): void {
+  passwords.set({ ...passwords(), [field]: (event.target as HTMLInputElement).value })
+}
+
+function changePassword(event: Event): Promise<void> {
+  event.preventDefault()
+  return during('password', async () => {
+    passwordErrors.set({ current: '', next: '', again: '' })
+    const { current, next, again } = passwords()
+    if (next !== again) {
+      passwordErrors.set({ current: '', next: '', again: 'The passwords do not match.' })
+      return
+    }
+    const { status, data } = await send(accountApi.changePassword(current, next, again))
+    if (status !== 200) {
+      const errors = { current: fieldError(data, 'current_password'), next: fieldError(data, 'password'), again: fieldError(data, 'password_confirmation') }
+      passwordErrors.set(errors)
+      if (!errors.current && !errors.next && !errors.again)
+        actionError.set(responseMessage(data, 'Your password could not be changed.'))
+      return
+    }
+    passwords.set({ current: '', next: '', again: '' })
+    notice.set('Your password was changed, and every other browser was signed out.')
+    await loadSessions()
+  })
+}
+
+function startTwoFactor(): Promise<void> {
+  return during('two-factor', async () => {
+    const { status, data } = await send(accountApi.startTwoFactor())
+    if (status !== 200 || !data?.secret) {
+      actionError.set(responseMessage(data, 'Two-factor authentication could not be set up.'))
+      return
+    }
+    code.set('')
+    codeError.set('')
+    setup.set({ secret: String(data.secret), qr: String(data.qrDataUri) })
+    await nextTick()
+    codeField.current?.focus()
+  })
+}
+
+function enableTwoFactor(event: Event): Promise<void> {
+  event.preventDefault()
+  return during('two-factor', async () => {
+    codeError.set('')
+    const { status, data } = await send(accountApi.enableTwoFactor(code().replace(/\s/g, '')))
+    if (status !== 200) {
+      codeError.set(responseMessage(data, 'That code did not work.'))
+      return
+    }
+    setup.set(null)
+    code.set('')
+    recoveryCodes.set(Array.isArray(data?.recoveryCodes) ? data.recoveryCodes.map(String) : [])
+    notice.set('Two-factor authentication is on.')
+    await loadTwoFactor()
+  })
+}
+
+function ask(what: 'disable' | 'codes' | 'everywhere'): void {
+  code.set('')
+  codeError.set('')
+  confirmPassword.set('')
+  confirming.set(what)
+}
+
+function closeConfirm(): void {
+  confirming.set('')
+  code.set('')
+  confirmPassword.set('')
+  codeError.set('')
+}
+
+function disableTwoFactor(event: Event): Promise<void> {
+  event.preventDefault()
+  return during('two-factor', async () => {
+    codeError.set('')
+    // Not through `send`: a 401 here is a wrong password, not a session that ended.
+    const { status, data } = await sendSettingsRequest(accountApi.disableTwoFactor(confirmPassword()))
+    confirmPassword.set('')
+    if (status !== 200) {
+      codeError.set(status === 401 ? 'That password is not right.' : responseMessage(data, 'Two-factor authentication could not be turned off.'))
+      return
+    }
+    closeConfirm()
+    notice.set('Two-factor authentication is off.')
+    await loadTwoFactor()
+  })
+}
+
+function newRecoveryCodes(event: Event): Promise<void> {
+  event.preventDefault()
+  return during('two-factor', async () => {
+    codeError.set('')
+    const { status, data } = await send(accountApi.newRecoveryCodes(code().trim()))
+    if (status !== 200 || !Array.isArray(data?.recoveryCodes)) {
+      codeError.set(responseMessage(data, 'New recovery codes could not be made.'))
+      return
+    }
+    closeConfirm()
+    recoveryCodes.set(data.recoveryCodes.map(String))
+    await loadTwoFactor()
+  })
+}
+
+function endSession(session: Session): Promise<void> {
+  return during('sessions', async () => {
+    const { status, data } = await send(accountApi.endSession(session.id))
+    if (status !== 200) {
+      actionError.set(responseMessage(data, 'That browser could not be signed out.'))
+      return
+    }
+    notice.set(`Signed out ${deviceName(session.userAgent)}.`)
+    await loadSessions()
+  })
+}
+
+function signOutEverywhere(): Promise<void> {
+  return during('sessions', async () => {
+    const { status, data } = await send(accountApi.signOutEverywhere())
+    closeConfirm()
+    if (status !== 200) {
+      actionError.set(responseMessage(data, 'You could not be signed out everywhere.'))
+      return
+    }
+    navigate('/login')
+  })
+}
+
+load()
+</script>
+
+@extends('dashboard')
+@section('content')
+<PageHeader title="Your account" description="Your name, how you sign in, and where you are signed in. This is yours, whichever team you are in." />
+
+<div class="flex flex-col py-8 max-w-3xl">
+  <p :if="view() === 'loading'" class="text-fg-muted text-sm">Loading...</p>
+  <div :if="view() === 'error'" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
+
+  <div :if="view() === 'ready'" class="flex flex-col gap-8">
+    <div :if="notice()" role="status" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel">{{ notice() }}</div>
+    <div :if="actionError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ actionError() }}</div>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" data-account="name" aria-labelledby="name-title">
+      <h2 id="name-title" class="font-semibold text-base text-fg">Name</h2>
+      <p class="mt-1 text-fg-muted text-sm">Shown to your teams and in the audit log.</p>
+      <form @submit="rename" class="flex flex-wrap gap-3 items-start mt-4">
+        <div>
+          <label for="account-name" class="sr-only">Name</label>
+          <input id="account-name" type="text" required maxlength="80" autocomplete="name" :model="nameValue" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control" :aria-invalid="nameError() ? 'true' : 'false'">
+          <p :if="nameError()" role="alert" class="mt-1 text-danger text-xs">{{ nameError() }}</p>
+        </div>
+        <button type="submit" :disabled="busy() !== '' || nameValue().trim() === person().name" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save</button>
+      </form>
+    </section>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" data-account="email" aria-labelledby="email-title">
+      <h2 id="email-title" class="font-semibold text-base text-fg">Email address</h2>
+      <p class="mt-1 text-fg-muted text-sm">You sign in with <span class="font-medium text-fg">{{ person().email }}</span>.<span :if="!person().verified"> It is not verified yet. <a href="/email/verify" class="text-link underline underline-offset-4 hover:text-link-hover">Verify it</a></span></p>
+      <form @submit="changeEmail" class="flex flex-col gap-4 mt-4">
+        <div>
+          <label for="account-email" class="block mb-1.5 font-medium text-fg-muted text-xs">New address</label>
+          <input id="account-email" type="email" required maxlength="255" autocomplete="email" :model="newEmail" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control" :aria-invalid="emailErrors().email ? 'true' : 'false'">
+          <p :if="emailErrors().email" role="alert" class="mt-1 text-danger text-xs">{{ emailErrors().email }}</p>
+        </div>
+        <div>
+          <label for="account-email-password" class="block mb-1.5 font-medium text-fg-muted text-xs">Your password</label>
+          <input id="account-email-password" type="password" required autocomplete="current-password" :model="emailPassword" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control" :aria-invalid="emailErrors().password ? 'true' : 'false'">
+          <p :if="emailErrors().password" role="alert" class="mt-1 text-danger text-xs">{{ emailErrors().password }}</p>
+        </div>
+        <p class="text-fg-muted text-xs">We send a link to the new address. Until you follow it, nothing changes.</p>
+        <div><button type="submit" :disabled="busy() !== ''" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Send the link</button></div>
+      </form>
+    </section>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" data-account="password" aria-labelledby="password-title">
+      <h2 id="password-title" class="font-semibold text-base text-fg">Password</h2>
+      <p class="mt-1 text-fg-muted text-sm">Changing it signs you out of every other browser. <a href="/forgot-password" class="text-link underline underline-offset-4 hover:text-link-hover">Forgot it?</a></p>
+      <form @submit="changePassword" class="flex flex-col gap-4 mt-4">
+        <div>
+          <label for="password-current" class="block mb-1.5 font-medium text-fg-muted text-xs">Current password</label>
+          <input id="password-current" type="password" required autocomplete="current-password" :value="passwords().current" @input="setPassword('current', $event)" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control" :aria-invalid="passwordErrors().current ? 'true' : 'false'">
+          <p :if="passwordErrors().current" role="alert" class="mt-1 text-danger text-xs">{{ passwordErrors().current }}</p>
+        </div>
+        <div>
+          <label for="password-next" class="block mb-1.5 font-medium text-fg-muted text-xs">New password, at least {{ shortest }} characters</label>
+          <input id="password-next" type="password" required minlength="{{ shortest }}" maxlength="255" autocomplete="new-password" :value="passwords().next" @input="setPassword('next', $event)" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control" :aria-invalid="passwordErrors().next ? 'true' : 'false'">
+          <p :if="passwordErrors().next" role="alert" class="mt-1 text-danger text-xs">{{ passwordErrors().next }}</p>
+        </div>
+        <div>
+          <label for="password-again" class="block mb-1.5 font-medium text-fg-muted text-xs">New password again</label>
+          <input id="password-again" type="password" required autocomplete="new-password" :value="passwords().again" @input="setPassword('again', $event)" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control" :aria-invalid="passwordErrors().again ? 'true' : 'false'">
+          <p :if="passwordErrors().again" role="alert" class="mt-1 text-danger text-xs">{{ passwordErrors().again }}</p>
+        </div>
+        <div><button type="submit" :disabled="busy() !== ''" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Change password</button></div>
+      </form>
+    </section>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" data-account="two-factor" aria-labelledby="two-factor-title">
+      <h2 id="two-factor-title" class="font-semibold text-base text-fg">Two-factor authentication</h2>
+      <p class="mt-1 text-fg-muted text-sm">Signing in also asks for a code from an app on your phone, such as 1Password or Google Authenticator.</p>
+      <div :if="twoFactorError()" class="mt-4 text-sm">
+        <p role="alert" class="text-danger">{{ twoFactorError() }}</p>
+        <button type="button" @click="loadTwoFactor()" class="mt-1 text-link underline underline-offset-4 hover:text-link-hover">Try again</button>
+      </div>
+      <div :if="twoFactor()?.enabled" class="flex flex-wrap gap-3 items-center mt-4">
+        <p class="w-full text-fg text-sm">It is on. You have {{ twoFactor()?.codesLeft }} recovery {{ twoFactor()?.codesLeft === 1 ? 'code' : 'codes' }} left.</p>
+        <button type="button" :disabled="busy() !== ''" @click="ask('codes')" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Make new recovery codes</button>
+        <button type="button" :disabled="busy() !== ''" @click="ask('disable')" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Turn off</button>
+      </div>
+      <button :if="twoFactor()?.enabled === false && !setup()" type="button" :disabled="busy() !== ''" @click="startTwoFactor()" class="mt-4 px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Set it up</button>
+      <form :if="setup()" @submit="enableTwoFactor" class="flex flex-col gap-4 mt-4" data-account="two-factor-setup">
+        <p class="text-fg text-sm">Scan this with your authenticator app, then type the 6-digit code it shows.</p>
+        <img :src="setup()?.qr" alt="QR code for your authenticator app" width="180" height="180" class="rounded-control">
+        <p class="text-fg-muted text-xs">Cannot scan it? Type this into the app: <code class="break-all font-mono text-fg">{{ setup()?.secret }}</code></p>
+        <div>
+          <label for="two-factor-code" class="block mb-1.5 font-medium text-fg-muted text-xs">Code</label>
+          <input id="two-factor-code" ref="codeField" type="text" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" :model="code" class="px-3.5 py-2 w-40 font-mono text-fg text-sm bg-surface border border-line-strong rounded-control" :aria-invalid="codeError() ? 'true' : 'false'">
+          <p :if="codeError()" role="alert" class="mt-1 text-danger text-xs">{{ codeError() }}</p>
+        </div>
+        <div class="flex gap-3">
+          <button type="submit" :disabled="busy() !== ''" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Turn on</button>
+          <button type="button" @click="setup.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" data-account="sessions" aria-labelledby="sessions-title">
+      <h2 id="sessions-title" class="font-semibold text-base text-fg">Where you are signed in</h2>
+      <div :if="sessionsError()" class="mt-4 text-sm">
+        <p role="alert" class="text-danger">{{ sessionsError() }}</p>
+        <button type="button" @click="loadSessions()" class="mt-1 text-link underline underline-offset-4 hover:text-link-hover">Try again</button>
+      </div>
+      <ul :if="sessions().length > 0" class="flex flex-col gap-2 mt-4">
+        <li :for="session in sessions()" :key="session.id" class="flex gap-3 items-center justify-between p-3 text-sm bg-surface border border-line rounded-control">
+          <div class="min-w-0">
+            <p class="text-fg">{{ deviceName(session.userAgent) }}<span :if="session.current" class="text-fg-muted"> (this browser)</span></p>
+            <p class="text-fg-muted text-xs">{{ [session.ipAddress, session.lastSeenAt ? `last used ${moment(session.lastSeenAt)}` : ''].filter(Boolean).join(', ') }}</p>
+          </div>
+          <button :if="!session.current" type="button" :disabled="busy() !== ''" :aria-label="`Sign out ${deviceName(session.userAgent)}`" @click="endSession(session)" class="shrink-0 px-3 py-1.5 text-danger text-xs hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Sign out</button>
+        </li>
+      </ul>
+      <button type="button" :disabled="busy() !== ''" @click="ask('everywhere')" class="mt-4 px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Sign out everywhere</button>
+    </section>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" data-account="data" aria-labelledby="data-title">
+      <h2 id="data-title" class="font-semibold text-base text-fg">Your data</h2>
+      <p class="mt-1 text-fg-muted text-sm">Everything SearchHQ keeps about you, as a JSON file. Up to three downloads an hour.</p>
+      <a href="/me/data-export" download class="inline-block mt-4 px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Download your data</a>
+    </section>
+  </div>
+</div>
+
+<Dialog :open="recoveryCodes().length > 0" @close="recoveryCodes.set([])" closeOnBackdrop="false">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Your recovery codes</DialogTitle>
+    <DialogDescription>Each signs you in once if you lose your phone. They are shown this once, and older ones no longer work. Keep them somewhere safe.</DialogDescription>
+    <ul class="grid gap-2 grid-cols-2 mt-4 p-4 font-mono text-fg text-sm bg-surface border border-line rounded-control" data-account="recovery-codes">
+      <li :for="recovery in recoveryCodes()" :key="recovery">{{ recovery }}</li>
+    </ul>
+    <div class="flex justify-end mt-6">
+      <button type="button" @click="recoveryCodes.set([])" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">I have saved them</button>
+    </div>
+  </DialogPanel>
+</Dialog>
+
+<Dialog :open="confirming() === 'disable'" @close="closeConfirm()">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Turn off two-factor authentication?</DialogTitle>
+    <DialogDescription>Your password alone will sign you in, and your recovery codes stop working.</DialogDescription>
+    <form @submit="disableTwoFactor" class="flex flex-col gap-4 mt-4">
+      <div>
+        <label for="disable-password" class="block mb-1.5 font-medium text-fg-muted text-xs">Your password</label>
+        <input id="disable-password" type="password" required autocomplete="current-password" :model="confirmPassword" class="px-3.5 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+      </div>
+      <p :if="codeError()" role="alert" class="text-danger text-sm">{{ codeError() }}</p>
+      <div class="flex gap-3 justify-end">
+        <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Keep it on</button>
+        <button type="submit" :disabled="busy() !== ''" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Turn off</button>
+      </div>
+    </form>
+  </DialogPanel>
+</Dialog>
+
+<Dialog :open="confirming() === 'codes'" @close="closeConfirm()">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Make new recovery codes?</DialogTitle>
+    <DialogDescription>The codes you have now stop working.</DialogDescription>
+    <form @submit="newRecoveryCodes" class="flex flex-col gap-4 mt-4">
+      <div>
+        <label for="codes-code" class="block mb-1.5 font-medium text-fg-muted text-xs">A code from your app, or a recovery code</label>
+        <input id="codes-code" type="text" required minlength="6" maxlength="64" autocomplete="one-time-code" :model="code" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-line-strong rounded-control">
+      </div>
+      <p :if="codeError()" role="alert" class="text-danger text-sm">{{ codeError() }}</p>
+      <div class="flex gap-3 justify-end">
+        <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
+        <button type="submit" :disabled="busy() !== ''" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Make new codes</button>
+      </div>
+    </form>
+  </DialogPanel>
+</Dialog>
+
+<Dialog :open="confirming() === 'everywhere'" @close="closeConfirm()">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Sign out everywhere?</DialogTitle>
+    <DialogDescription>Every browser and app you are signed in with is signed out, this one included. API keys keep working.</DialogDescription>
+    <div class="flex gap-3 justify-end mt-6">
+      <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Stay signed in</button>
+      <button type="button" :disabled="busy() !== ''" @click="signOutEverywhere()" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Sign out everywhere</button>
+    </div>
+  </DialogPanel>
+</Dialog>
+@endsection

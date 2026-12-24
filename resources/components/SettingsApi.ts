@@ -175,17 +175,18 @@ export function roleSentence(role: string | null | undefined): string {
   return `${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words}`
 }
 
-const nameListeners = new Set<(name: string) => void>()
+type Named = 'team' | 'person'
+const nameListeners: Record<Named, Set<(name: string) => void>> = { team: new Set(), person: new Set() }
 
-/** Hear the current team's new name when it is changed on this page. Returns how to stop. */
-export function onTeamRenamed(listener: (name: string) => void): () => void {
-  nameListeners.add(listener)
+/** Hear a new name of the current team or the signed-in person given on this page. Returns how to stop. */
+export function onRenamed(what: Named, listener: (name: string) => void): () => void {
+  nameListeners[what].add(listener)
   return () => {
-    nameListeners.delete(listener)
+    nameListeners[what].delete(listener)
   }
 }
 
-/** Tell the rest of the page the current team's new name. */
-export function teamRenamed(name: string): void {
-  nameListeners.forEach(listener => listener(name))
+/** Tell the rest of the page the new name. */
+export function renamed(what: Named, name: string): void {
+  nameListeners[what].forEach(listener => listener(name))
 }

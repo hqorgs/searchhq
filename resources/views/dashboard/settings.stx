@@ -17,7 +17,7 @@ const navActive = '/dashboard/settings'
 </script>
 
 <script client>
-import { fieldError, responseMessage, roleLabel, sendSettingsRequest, settingsApi, toLogin } from '../../components/SettingsApi'
+import { fieldError, renamed, responseMessage, roleSentence, sendSettingsRequest, settingsApi, toLogin } from '../../components/SettingsApi'
 
 interface TeamContext {
   team: { id: number, name: string, default_project: string | null }
@@ -62,13 +62,6 @@ function send(request: Parameters<typeof sendSettingsRequest>[0]) {
 }
 
 const canManage = (): boolean => context().permissions['settings.manage'] === true
-
-/** "an owner", "a billing member": the member's role in a sentence. */
-function roleSentence(): string {
-  const role = context().role
-  const words = role === 'billing' ? 'billing member' : roleLabel(role).toLowerCase()
-  return `${/^[aeiou]/.test(words) ? 'an' : 'a'} ${words}`
-}
 
 async function load(): Promise<void> {
   const [team, saved] = await Promise.all([send(settingsApi.teamContext()), send(settingsApi.teamSettings())])
@@ -177,6 +170,7 @@ async function rename(event: Event): Promise<void> {
     context.set({ ...context(), team: { ...context().team, name: saved } })
     settings.set({ ...settings(), name: saved })
     nameValue.set(saved)
+    renamed('team', saved)
     notice.set(`The team is now called "${saved}".`)
   }
   finally {
@@ -187,7 +181,8 @@ async function rename(event: Event): Promise<void> {
 async function chooseDefault(event: Event): Promise<void> {
   if (busy())
     return
-  const uuid = (event.target as HTMLSelectElement).value || null
+  const select = event.target as HTMLSelectElement
+  const uuid = select.value || null
   busy.set('project')
   actionError.set('')
   notice.set('')
@@ -195,6 +190,8 @@ async function chooseDefault(event: Event): Promise<void> {
     const { status, data } = await send(settingsApi.updateTeamSettings({ default_project: uuid }))
     if (status !== 200 || !data?.data) {
       actionError.set(responseMessage(data, 'The default project could not be saved.'))
+      // Show the one that is still in force.
+      select.value = settings().default_project ?? ''
       return
     }
     settings.set(data.data)
@@ -222,7 +219,7 @@ load()
     <div :if="notice()" role="status" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel">{{ notice() }}</div>
     <div :if="actionError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ actionError() }}</div>
 
-    <p class="text-fg-muted text-sm" data-settings="role">You are {{ roleSentence() }} of {{ context().team.name }}.<span :if="!canManage()"> Its owners and admins change these settings.</span></p>
+    <p class="text-fg-muted text-sm" data-settings="role">You are {{ roleSentence(context().role) }} of {{ context().team.name }}.<span :if="!canManage()"> Its owners and admins change these settings.</span></p>
 
     <section class="p-6 bg-panel border border-line rounded-panel" data-settings="name" aria-labelledby="team-name-title">
       <h2 id="team-name-title" class="font-semibold text-base text-fg">Team name</h2>

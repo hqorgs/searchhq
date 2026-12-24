@@ -117,6 +117,11 @@ export default {
     sendOnRegister: true,
   },
 
+  /** Where the link in the new address's inbox ends: the page shows the new address. */
+  emailChange: {
+    redirectTo: '/dashboard/account',
+  },
+
   /**
    * API keys (app/Support/apiKeys.ts). A key is sent in `X-SearchHQ-Key` or
    * as a bearer token. Search-only keys are `searchhq_pk_`, safe to publish in

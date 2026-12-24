@@ -17,7 +17,7 @@ defineClientPayload({ commands })
 </script>
 
 <script client>
-import { responseMessage, sendSettingsRequest, settingsApi } from './SettingsApi'
+import { onRenamed, responseMessage, sendSettingsRequest, settingsApi } from './SettingsApi'
 // The composable's own module, not the barrel: a page's module registry
 // serves an imported module whole, and the barrel is every composable.
 import { useHotkey } from '@stacksjs/stx/composables/use-keyboard'
@@ -37,12 +37,21 @@ sendSettingsRequest(settingsApi.teamContext()).then(({ status, data }) => {
   user.set(data.data.user)
 })
 
+onDestroy(onRenamed('person', name => user.set({ ...user(), name })))
+
 function isMatch(text: string, requires: string) {
   if (permissions()[requires] === false)
     return false
   const q = query().trim().toLowerCase()
   return q === '' || text.includes(q)
 }
+
+/** The keys that open the palette, as this computer's keyboard names them. */
+const shortcut = state('⌘K')
+onMount(() => {
+  if (!/Mac|iPhone|iPad/.test(navigator.platform))
+    shortcut.set('Ctrl K')
+})
 
 function openPalette() {
   query.set('')
@@ -114,7 +123,7 @@ useHotkey(['meta+k', 'ctrl+k'], (event: KeyboardEvent) => {
   >
     <span class="shrink-0 size-4 i-hugeicons-search-01" aria-hidden="true"></span>
     <span class="flex-1 truncate">Search or jump to</span>
-    <kbd class="hidden sm:inline-block px-1.5 text-fg-soft text-xs border border-line rounded-control">⌘K</kbd>
+    <kbd class="hidden sm:inline-block px-1.5 text-fg-soft text-xs border border-line rounded-control">{{ shortcut() }}</kbd>
   </button>
 
   <div class="flex gap-1 items-center ml-auto">
@@ -131,6 +140,7 @@ useHotkey(['meta+k', 'ctrl+k'], (event: KeyboardEvent) => {
           <p class="text-fg-soft text-xs truncate" data-user="email">{{ user().email }}</p>
         </div>
         <div class="py-1">
+          <DropdownItem as="a" href="/dashboard/account" className="block px-4 py-2 text-fg text-sm hover:bg-surface-hover">Your account</DropdownItem>
           <DropdownItem as="a" href="/dashboard/settings" className="block px-4 py-2 text-fg text-sm hover:bg-surface-hover">Team settings</DropdownItem>
           <DropdownItem as="a" href="/" className="block px-4 py-2 text-fg text-sm hover:bg-surface-hover">SearchHQ home</DropdownItem>
         </div>

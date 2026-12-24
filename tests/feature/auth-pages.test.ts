@@ -19,14 +19,30 @@ describe('sign-in and sign-up pages', () => {
     expect(await source('views/register.stx')).toContain('<RegisterDashboard default-redirect="/dashboard"')
   })
 
-  it('renders both on the marketing layout, not indexed', async () => {
+  it('renders each on the marketing layout, not indexed', async () => {
     const options = await loadStxConfig(process.cwd())
-    for (const name of ['login', 'register']) {
+    for (const name of ['login', 'register', 'forgot-password', 'password/reset/[token]']) {
       const html = await renderTemplate(view(`views/${name}.stx`), { options })
       expect(html, name).toContain('site-header')
       expect(html, name).toContain('noindex')
       expect(html, name).toContain('<form')
     }
+  })
+
+  it('does not tell search engines a reset link\'s address', async () => {
+    const html = await renderTemplate(view('views/password/reset/[token].stx'), { options: await loadStxConfig(process.cwd()), context: { params: { token: 'secret-token' } } })
+    expect(html).not.toContain('rel="canonical"')
+  })
+})
+
+describe('the page for an address that has none', () => {
+  it('sits on the marketing layout, with one <main> and somewhere to go', async () => {
+    const html = await renderTemplate(view('views/errors/404.stx'), { options: await loadStxConfig(process.cwd()) })
+    expect(html).toContain('site-header')
+    expect(html).toContain('noindex')
+    expect(html.match(/<main\b/g)).toHaveLength(1)
+    for (const href of ['/docs', '/features', '/migrate', '/dashboard', '/'])
+      expect(html).toContain(`href="${href}"`)
   })
 })
 

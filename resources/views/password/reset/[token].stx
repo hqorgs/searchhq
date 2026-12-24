@@ -1,0 +1,16 @@
+<script server>
+/**
+ * Where a mailed reset link lands, at `/password/reset/{token}`, on the
+ * marketing layout. The form is the framework's: it checks the token before it
+ * asks for a new password. The page names no canonical address, because its
+ * own holds the token.
+ */
+const pageTitle = 'Choose a new password'
+const pageDescription = 'Choose a new password for your SearchHQ account.'
+const noindex = true
+</script>
+
+@extends('default')
+@section('content')
+<ResetPasswordDashboard icon="i-hugeicons-search-01" eyebrow="SearchHQ" />
+@endsection

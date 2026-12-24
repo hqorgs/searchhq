@@ -1,0 +1,36 @@
+<script server>
+/** The page for an address that has none. stx shows it for every unmatched path, in place of the framework's. */
+const pageTitle = 'Page not found'
+const pageDescription = 'There is no page at this address.'
+const noindex = true
+
+const links = [
+  { label: 'Documentation', href: '/docs', about: 'Set up search, step by step', icon: 'i-hugeicons-book-open-01' },
+  { label: 'Features', href: '/features', about: 'What SearchHQ can do', icon: 'i-hugeicons-search-01' },
+  { label: 'Migration guides', href: '/migrate', about: 'Move from another search engine', icon: 'i-hugeicons-arrow-right-02' },
+  { label: 'Dashboard', href: '/dashboard', about: 'Your projects and API keys', icon: 'i-hugeicons-dashboard-square-01' },
+]
+</script>
+
+@extends('default')
+@section('content')
+<section class="mx-auto px-4 py-16 sm:px-6 sm:py-24 max-w-3xl" aria-labelledby="missing-title">
+  <p class="font-medium font-mono text-accent text-sm">404</p>
+  <h1 id="missing-title" class="mt-3 font-semibold text-4xl text-fg tracking-tight sm:text-5xl">Page not found</h1>
+  <p class="mt-4 text-fg-muted text-lg">There is no page at this address. It may have moved, or the link may be wrong. Try the search at the top, or start here:</p>
+  <ul class="grid gap-3 sm:grid-cols-2 mt-8">
+    @foreach(links as link)
+      <li>
+        <a href="{{ link.href }}" class="flex gap-3 items-start p-5 h-full bg-panel hover:bg-surface-hover border border-line rounded-panel transition-colors">
+          <span class="shrink-0 mt-0.5 size-5 text-accent {{ link.icon }}" aria-hidden="true"></span>
+          <span>
+            <span class="block font-medium text-fg">{{ link.label }}</span>
+            <span class="block mt-0.5 text-fg-muted text-sm">{{ link.about }}</span>
+          </span>
+        </a>
+      </li>
+    @endforeach
+  </ul>
+  <p class="mt-8"><a href="/" class="font-medium text-link hover:text-link-hover">Back to the home page</a></p>
+</section>
+@endsection

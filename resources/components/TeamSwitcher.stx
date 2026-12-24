@@ -6,7 +6,7 @@
   then reloads the page so everything on it follows the new team. Requests
   are in resources/components/SettingsApi.ts. --}}
 <script client>
-import { responseMessage, roleLabel, sendSettingsRequest, settingsApi } from './SettingsApi'
+import { onRenamed, responseMessage, roleLabel, sendSettingsRequest, settingsApi } from './SettingsApi'
 
 interface SwitcherTeam {
   id: number
@@ -52,6 +52,11 @@ async function choose(item: SwitcherTeam): Promise<void> {
   }
   location.reload()
 }
+
+onDestroy(onRenamed('team', (name) => {
+  current.set({ ...current(), name })
+  list.set(list().map(item => item.current ? { ...item, name } : item))
+}))
 
 load()
 </script>

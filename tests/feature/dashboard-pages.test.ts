@@ -4,7 +4,7 @@ import { loadStxConfig, renderTemplate } from '@stacksjs/stx'
 import { KEY_ACTIONS, KEY_TYPES } from '../../app/Support/apiKeys'
 import auth from '../../config/auth'
 import searchhq from '../../config/searchhq'
-import { settingsApi } from '../../resources/components/SettingsApi'
+import { accountApi, onRenamed, renamed, roleSentence, settingsApi } from '../../resources/components/SettingsApi'
 import { dashboardGroups } from '../../resources/data/navigation'
 
 /**
@@ -41,6 +41,15 @@ describe('dashboard pages', () => {
     }
   }, 120_000)
 
+  it('has an account page, linked from the user menu and not from the navigation', async () => {
+    const html = await render('account')
+    expect(html).toContain('data-area="dashboard"')
+    expect(html).toMatch(/<meta name="robots" content="noindex/)
+    expect(html.split('<h1').length - 1).toBe(1)
+    expect(html).toContain('href="/dashboard/account"')
+    expect(html).toContain(`minlength="${auth.passwordPolicy.minLength}"`)
+  }, 60_000)
+
   it('offers the three key types and every action a scoped key can hold', async () => {
     const html = await render('keys')
     for (const type of KEY_TYPES)
@@ -73,5 +82,27 @@ describe('dashboard pages', () => {
     expect(settingsApi.updateTeamSettings({ default_project: null })).toEqual({ method: 'PATCH', path: '/api/team/settings', body: { default_project: null } })
     expect(settingsApi.renameTeam(7, 'Acme')).toEqual({ method: 'PATCH', path: '/api/teams/7', body: { name: 'Acme' } })
     expect(settingsApi.switchTeam(7)).toEqual({ method: 'POST', path: '/api/teams/7/switch', body: {} })
+  })
+  it('sends the account requests the framework defines', async () => {
+    const routes = await Bun.file(resolve('node_modules/@stacksjs/defaults/routes/auth.ts')).text()
+    const requests = [accountApi.me(), accountApi.rename('Ada'), accountApi.changePassword('a', 'b', 'b'), accountApi.changeEmail('a@example.test', 'a'), accountApi.sessions(), accountApi.signOutEverywhere(), accountApi.twoFactor(), accountApi.startTwoFactor(), accountApi.enableTwoFactor('123456'), accountApi.disableTwoFactor('a'), accountApi.newRecoveryCodes('123456')]
+    for (const { method, path } of requests)
+      expect(routes, path).toContain(`route.${method.toLowerCase()}('${path}'`)
+    expect(accountApi.endSession('a/b')).toEqual({ method: 'DELETE', path: '/me/sessions/a%2Fb' })
+    expect(accountApi.changePassword('old', 'new', 'again').body).toEqual({ current_password: 'old', password: 'new', password_confirmation: 'again' })
+  })
+
+  it('tells the rest of the page about a new name until it stops listening', () => {
+    const heard: string[] = []
+    const stop = onRenamed('team', name => heard.push(name))
+    renamed('person', 'Ada')
+    renamed('team', 'Acme')
+    stop()
+    renamed('team', 'Later')
+    expect(heard).toEqual(['Acme'])
+  })
+
+  it('says each role in a sentence', () => {
+    expect(['owner', 'admin', 'billing', 'member', 'viewer'].map(roleSentence)).toEqual(['an owner', 'an admin', 'a billing member', 'a member', 'a viewer'])
   })
 })
