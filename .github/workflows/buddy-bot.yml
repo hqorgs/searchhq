@@ -50,11 +50,14 @@ on:
         type: boolean
 
 env:
-  # The built-in token is enough for commits, pull requests and issues.
-  # BUDDY_BOT_TOKEN (a PAT with `repo` and `workflow` scope) is only needed if
-  # you want buddy-bot to update workflow files themselves.
+  # BUDDY_TOKEN is a personal access token with `repo` and `workflow` scope.
+  # The built-in token cannot replace it for pull requests: this repository does
+  # not let Actions open them, and GitHub starts no CI for a pull request the
+  # built-in token opened, so updates would arrive untested.
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  BUDDY_BOT_TOKEN: ${{ secrets.BUDDY_BOT_TOKEN }}
+  BUDDY_TOKEN: ${{ secrets.BUDDY_TOKEN }}
+  # Pinned: this runs with write access to the repository.
+  BUDDY_BOT: '@buddysh/buddy@0.11.23'
 
 permissions:
   contents: write
@@ -75,7 +78,7 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           # Rebasing an open branch needs the history it was cut from.
@@ -96,17 +99,27 @@ jobs:
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
+      - name: Can pull requests be opened?
+        id: token
+        run: |
+          if [ -n "$BUDDY_TOKEN" ]; then
+            echo 'present=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'present=false' >> "$GITHUB_OUTPUT"
+            echo '::notice::No BUDDY_TOKEN secret, so update pull requests are not opened. The dependency dashboard still lists the updates.'
+          fi
+
       - name: Open and refresh update pull requests
-        if: ${{ github.event.schedule == '0 */2 * * *' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all", "update"]'), inputs.job)) }}
-        run: bunx @buddysh/buddy update --strategy "${{ inputs.strategy || 'patch' }}" ${{ inputs.dry_run && '--dry-run' || '' }}
+        if: ${{ steps.token.outputs.present == 'true' && (github.event.schedule == '0 */2 * * *' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all", "update"]'), inputs.job))) }}
+        run: bunx "$BUDDY_BOT" update --strategy "${{ inputs.strategy || 'patch' }}" ${{ inputs.dry_run && '--dry-run' || '' }}
 
       # `dashboard` has no --dry-run (it rejects the option and fails the run),
       # so a dry run previews with `scan`, which lists what the dashboard would
       # show and writes nothing - as the framework's own workflow does.
       - name: Update the dependency dashboard
         if: ${{ github.event.schedule == '15 */2 * * *' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all", "dashboard"]'), inputs.job)) }}
-        run: bunx @buddysh/buddy ${{ inputs.dry_run && 'scan' || 'dashboard' }}
+        run: bunx "$BUDDY_BOT" ${{ inputs.dry_run && 'scan' || 'dashboard' }}
 
       - name: Close landed pull requests and clean up branches
         if: ${{ github.event.schedule == '0 4 * * *' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all", "check"]'), inputs.job)) }}
-        run: bunx @buddysh/buddy update-check ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: bunx "$BUDDY_BOT" update-check ${{ inputs.dry_run && '--dry-run' || '' }}
