@@ -32,7 +32,7 @@ Current prices: https://searchhq.org/pricing (the figures below follow config/se
 - Embeddable Web Components: https://searchhq.org/features/web-component
 - Pricing & Cloud Calculator: https://searchhq.org/pricing
 - Live Instant-Search Demo: https://searchhq.org/demo
-- Reproducible Benchmarks: https://searchhq.org/benchmarks
+- Reproducible Benchmarks (zig-search, Typesense and Meilisearch): https://searchhq.org/benchmarks
 - Documentation: https://searchhq.org/docs
 - API Reference: https://searchhq.org/docs/api-reference
 - Filters, Sorting and Facets: https://searchhq.org/docs/filters-sorting-facets

@@ -13,7 +13,7 @@ export const siteSearchItems: SiteSearchItem[] = [
   { id: 'home', title: 'Home', subtitle: 'What SearchHQ is', category: 'Pages', href: '/', keywords: 'landing overview zig-search' },
   { id: 'pricing', title: 'Pricing', subtitle: 'Plans, and what your workload would cost', category: 'Pages', href: '/pricing', keywords: 'cost calculator aws hetzner gcp byoc free plan' },
   { id: 'demo', title: 'Demo', subtitle: 'Search sample documents with prefixes, stemming and typos', category: 'Pages', href: '/demo', keywords: 'playground interactive stemming typo prefix' },
-  { id: 'benchmarks', title: 'Benchmarks', subtitle: 'Measured latency, memory and recall, with the commands', category: 'Pages', href: '/benchmarks', keywords: 'latency throughput memory ann hnsw' },
+  { id: 'benchmarks', title: 'Benchmarks', subtitle: 'zig-search, Typesense and Meilisearch measured side by side', category: 'Pages', href: '/benchmarks', keywords: 'latency throughput memory speed comparison typesense meilisearch ann hnsw' },
   { id: 'features', title: 'Features', subtitle: 'The engine, its APIs and hosting', category: 'Pages', href: '/features', keywords: 'capabilities architecture diagrams web component' },
   { id: 'docs', title: 'Documentation', subtitle: 'Guides and the API reference', category: 'Docs', href: '/docs', keywords: 'guides api reference quickstart embed widget' },
   { id: 'status', title: 'System status', subtitle: 'Whether SearchHQ is working right now', category: 'Pages', href: '/status', keywords: 'status uptime health operational' },
