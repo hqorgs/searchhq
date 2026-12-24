@@ -11,18 +11,12 @@ on:
     types: [completed]
     branches: [main]
 
-  # Ship a specific commit without pushing, and reach environments that no
-  # branch maps to.
+  # Ship main again without pushing. The same gate applies: the `current` job
+  # refuses a commit whose CI did not pass.
   workflow_dispatch:
-    inputs:
-      environment:
-        description: Which environment to deploy
-        type: choice
-        options: [production, staging, development]
-        default: production
 
 concurrency:
-  group: deploy-${{ github.event.inputs.environment || 'production' }}
+  group: deploy-production
   # Never cancel a deploy in flight. Half of one is a release uploaded but not
   # activated, or services restarted against the previous release's env.
   cancel-in-progress: false
@@ -31,59 +25,77 @@ permissions:
   contents: read
 
 jobs:
-  # Is the commit CI passed still the tip of main?
-  #
-  # Deploys queue one at a time, and each checks out the commit its CI run
-  # was for. CI runs are not ordered: when two pushes land close together the
-  # older one can finish CI last, and its deploy then replaces the newer
-  # release with both deploys green. Checked here, when the deploy's turn
-  # comes: if main has moved on, the newer commit's own CI run deploys it.
-  current:
-    if: github.event_name == 'workflow_run'
+  # CI on main failed, so nothing ships. Say so in red: a skipped deploy shows
+  # as a green run, which is how main went days without shipping unnoticed.
+  blocked:
+    name: CI failed, not deploying
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    steps:
+      - env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN: ${{ github.event.workflow_run.html_url }}
+        run: |
+          echo "::error::CI failed for ${SHA:0:8}, so production still runs an older commit. See $RUN"
+          exit 1
+
+  # Is this commit the newest one on main that CI passed?
+  #
+  # Deploys queue one at a time, and CI runs are not ordered: when two pushes
+  # land close together the older one can finish CI last, and its deploy would
+  # then replace the newer release. So only the newest commit with a green CI
+  # run ships. A newer commit whose CI is still running or failed does not hold
+  # this one back.
+  current:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     permissions:
       contents: read
+      actions: read
     outputs:
-      latest: ${{ steps.tip.outputs.latest }}
+      latest: ${{ steps.newest.outputs.latest }}
     steps:
-      - id: tip
+      - id: newest
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ github.event.workflow_run.head_sha }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
-          tip=$(gh api "repos/${{ github.repository }}/commits/main" --jq .sha)
-          if [ "$tip" = "$SHA" ]; then
+          newest=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
+          if [ "$newest" = "$SHA" ]; then
             echo "latest=true" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = 'workflow_dispatch' ]; then
+            echo "::error::${SHA:0:8} is not the newest commit on main with a passing CI run (that is ${newest:0:8}), so it cannot be deployed."
+            exit 1
           else
             echo "latest=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Skipping ${SHA:0:8}: main is at ${tip:0:8}, whose CI run deploys it."
+            echo "::notice::Skipping ${SHA:0:8}: ${newest:0:8} is newer and also passed CI."
           fi
 
   deploy:
     needs: current
-    # `workflow_run` fires for failed runs too — that is the point of the
-    # gate, so check the conclusion.
-    #
-    # And check what CI ran on. CI also runs for pull requests, and
-    # `branches: [main]` matches the head branch name, so a fork's PR from a
-    # branch called `main` that passed CI would deploy the fork's commit with
-    # the production secrets. Only a push to this repository ships.
-    #
-    # `always()` because `current` is skipped for a manual dispatch, which
-    # ships whatever it was pointed at.
-    if: >-
-      always() && (
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      needs.current.outputs.latest == 'true'))
+    # `current` decides, and it only accepts a push to this repository: CI also
+    # runs for pull requests, and `branches: [main]` matches the head branch
+    # name, so a fork's PR from a branch called `main` must not ship with the
+    # production secrets.
+    if: needs.current.outputs.latest == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Longer than the Deploy and smoke steps' own limits, so one that hangs
+    # fails its step and is rolled back instead of cancelling the whole job.
+    timeout-minutes: 35
     # Attach a GitHub Environment to get required reviewers and to scope these
     # secrets to it.
-    environment: ${{ github.event.inputs.environment || 'production' }}
+    environment: production
 
     steps:
       # A fresh app has nowhere to deploy to, and a red X on day one is worse
@@ -107,14 +119,16 @@ jobs:
 
       - name: Checkout
         if: steps.check.outputs.configured == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The exact commit CI approved, not whatever main points at now.
           ref: ${{ github.event.workflow_run.head_sha || github.ref }}
 
       - name: Setup Bun
         if: steps.check.outputs.configured == 'true'
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
 
       - name: Setup Pantry
         if: steps.check.outputs.configured == 'true'
@@ -134,7 +148,8 @@ jobs:
       - name: Deploy
         id: deploy
         if: steps.check.outputs.configured == 'true'
-        run: ./buddy deploy --${{ github.event.inputs.environment == 'staging' && 'staging' || github.event.inputs.environment == 'development' && 'dev' || 'prod' }} --yes
+        timeout-minutes: 20
+        run: ./buddy deploy --prod --yes
         env:
           # Decrypts .env.production, which carries DEPLOY_SSH_KEY (trusted by
           # the shared HQ host), Cloudflare and Porkbun DNS credentials, and
@@ -143,6 +158,14 @@ jobs:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
           COPYFILE_DISABLE: '1'
 
+      # Up is not the same as working: ask the live site for its pages, its API
+      # and its database before calling the release good.
+      - name: Smoke check
+        id: smoke
+        if: steps.check.outputs.configured == 'true'
+        timeout-minutes: 3
+        run: bun run scripts/smoke.ts --url https://searchhq.org --api https://api.searchhq.org
+
       # A deploy that failed half way must not leave the half it finished live.
       #
       # Each site's own cutover already refuses a release that crashes, never
@@ -150,14 +173,16 @@ jobs:
       # back. What it cannot undo is the site deployed before the one that
       # failed, left on a different commit from the rest. This rolls back every
       # site whose live release is this commit, and only those, then fails the
-      # job. Add a smoke check after Deploy (give it `id: smoke`) and include it
-      # in the condition to roll back releases that are up but wrong as well.
+      # job. A release that is up but fails the smoke check goes back as well.
+      #
+      # It cannot undo a migration, so migrations stay compatible with the
+      # release before them (tests/unit/migration-safety.test.ts).
       #
       # Needs @stacksjs/ts-cloud 0.16.34 or newer for --all and --only-if-live.
       - name: Roll back what this deploy made live
-        if: failure() && steps.deploy.outcome == 'failure'
+        if: failure() && (steps.deploy.outcome == 'failure' || steps.smoke.outcome == 'failure')
         run: |
-          ./buddy deploy:rollback --env ${{ github.event.inputs.environment || 'production' }} --all --only-if-live "$TARGET_SHA" || echo "::error::The rollback did not complete; check which release each site serves."
+          ./buddy deploy:rollback --env production --all --only-if-live "$TARGET_SHA" || echo "::error::The rollback did not complete; check which release each site serves."
           echo "::error::Deploy of ${TARGET_SHA::7} failed; sites it had switched were rolled back."
           exit 1
         env:
