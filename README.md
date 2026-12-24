@@ -83,7 +83,7 @@ That installs the zig-search commit named by `ZIG_SEARCH_REF` in `.github/workfl
 The data lives on a filesystem of its own, in `/data/searchhq/pool.img`, so the pool cannot fill the disk it shares. Monitoring warns at 70% and again at 85%. To grow it to 2 GB, on the host:
 
 ```bash
-sudo truncate -s 2G /data/searchhq/pool.img
+sudo fallocate -l 2G /data/searchhq/pool.img
 dev=$(findmnt -no SOURCE /data/searchhq/pool)
 sudo losetup -c "$dev" && sudo resize2fs "$dev"
 ```
