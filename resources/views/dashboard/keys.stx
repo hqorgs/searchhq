@@ -56,7 +56,9 @@ defineClientPayload({ keyRules, overlapOptions })
 </script>
 
 <script client>
-import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
+import { loadProjectPage, projectPath, rememberProject } from '../../components/ProjectPage'
+import { responseMessage, sendSettingsRequest } from '../../components/SettingsApi'
+import { newestOnly } from '~/resources/functions/newestOnly'
 import { day, moment, parseTime } from '~/resources/functions/time'
 
 interface Project {
@@ -117,6 +119,7 @@ const forbidden = state({ message: '' })
 
 const projects = state<Project[]>([])
 const projectId = state('')
+const keysTurn = newestOnly()
 const keys = state<ApiKey[]>([])
 const keysLoading = state(false)
 const keysError = state('')
@@ -145,7 +148,7 @@ const rotationOverlap = state<number>(keyRules.overlapSeconds)
 const revoking = state<ApiKey | null>(null)
 
 // The full key from a create or rotate response, until its dialog closes.
-const issued = state({ open: false, name: '', type: '', hint: '', key: '', previousValidUntil: '' })
+const issued = state({ open: false, name: '', type: '', hint: '', key: '', previousValidUntil: '', overlap: 0 })
 const copiedEmbed = state(false)
 
 function embedSnippet(): string {
@@ -169,29 +172,11 @@ function loginRedirect(): void {
   navigate(`/login?next=${encodeURIComponent(next)}`)
 }
 
-async function call(path: string, method = 'GET', body?: unknown): Promise<{ status: number, data: any }> {
-  try {
-    const res = await fetch(path, {
-      method,
-      credentials: 'same-origin',
-      headers: method === 'GET'
-        ? { Accept: 'application/json' }
-        : withCsrfHeader({ 'Content-Type': 'application/json', 'Accept': 'application/json' }),
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
-    if (res.status === 401)
-      loginRedirect()
-    const data = await res.json().catch(() => ({}))
-    return { status: res.status, data }
-  }
-  catch {
-    return { status: 0, data: { error: 'Network error. Please check your connection and try again.' } }
-  }
+function call(path: string, method: 'GET' | 'POST' | 'PATCH' = 'GET', body?: Record<string, unknown>) {
+  return sendSettingsRequest({ method, path, body }, { onUnauthorized: loginRedirect })
 }
 
-function message(data: any, fallback: string): string {
-  return String(data?.error || data?.message || fallback)
-}
+const message = responseMessage
 
 /** A refusal of a change: for the member's role, the page stops offering changes. */
 function refused(code: number, data: any, fallback: string): string {
@@ -253,30 +238,36 @@ function lines(text: string): string[] {
 }
 
 async function load(): Promise<void> {
-  const [{ status, data }, me] = await Promise.all([call('/api/projects'), call('/me')])
+  const wanted = new URLSearchParams(routeInfo.query).get('project') || ''
+  const [page, me] = await Promise.all([
+    loadProjectPage(request => sendSettingsRequest(request, { onUnauthorized: loginRedirect }), wanted),
+    call('/me'),
+  ])
   unverified.set(me.status === 200 && !me.data?.email_verified_at)
-  if (status === 403) {
+  if (page.forbidden) {
     // A role without `keys.view`: the API says so.
-    forbidden.set({ message: message(data, 'You cannot see this team\'s API keys.') })
+    forbidden.set({ message: page.error })
     view.set('forbidden')
     return
   }
-  if (status !== 200) {
-    pageError.set(message(data, 'Your projects could not be loaded.'))
+  if (page.error) {
+    pageError.set(page.error)
     view.set('error')
     return
   }
-  const list: Project[] = Array.isArray(data.data) ? data.data.map((p: any) => ({ uuid: String(p.uuid), name: String(p.name) })) : []
-  projects.set(list)
-  const wanted = new URLSearchParams(routeInfo.query).get('project') || ''
+  if (!page.permissions['keys.manage'])
+    manageRefused.set('Your role can see API keys but not change them.')
+  projects.set(page.projects)
   view.set('ready')
-  const first = list.find(p => p.uuid === wanted) || list[0]
-  if (first)
-    await chooseProject(first.uuid)
+  if (page.selected)
+    await chooseProject(page.selected)
 }
 
 async function chooseProject(uuid: string): Promise<void> {
+  if (uuid !== projectId())
+    keys.set([])
   projectId.set(uuid)
+  rememberProject(uuid)
   notice.set('')
   actionError.set('')
   if (typeof history !== 'undefined' && typeof location !== 'undefined')
@@ -291,10 +282,13 @@ function pickProject(event: Event): void {
 async function loadKeys(): Promise<void> {
   if (!projectId())
     return
+  const current = keysTurn()
   keysLoading.set(true)
   keysError.set('')
   try {
-    const { status, data } = await call(`/api/projects/${encodeURIComponent(projectId())}/keys`)
+    const { status, data } = await call(projectPath(projectId(), 'keys'))
+    if (!current())
+      return
     if (status !== 200) {
       keysError.set(message(data, 'The keys could not be loaded.'))
       keys.set([])
@@ -303,7 +297,8 @@ async function loadKeys(): Promise<void> {
     keys.set(Array.isArray(data.data) ? data.data : [])
   }
   finally {
-    keysLoading.set(false)
+    if (current())
+      keysLoading.set(false)
   }
 }
 
@@ -406,7 +401,7 @@ async function saveKey(event: Event): Promise<void> {
     const limits: Record<string, unknown> = !keyRules.limits
       ? {}
       : f.type === 'search' ? { allowed_origins: lines(f.origins) } : { allowed_ips: lines(f.ips) }
-    const base = `/api/projects/${encodeURIComponent(projectId())}/keys`
+    const base = projectPath(projectId(), 'keys')
     const target = `${base}/${encodeURIComponent(formKey()?.id ?? '')}`
     if (formMode() === 'edit') {
       const { status, data } = await call(target, 'PATCH', { name: f.name.trim(), ...limits })
@@ -430,7 +425,7 @@ async function saveKey(event: Event): Promise<void> {
         return
       }
       formOpen.set(false)
-      issued.set({ open: true, name: data.data.name, type: data.data.type, hint: data.data.hint, key: data.data.key, previousValidUntil: String(data.data.previousKeyValidUntil || '') })
+      issued.set({ open: true, name: data.data.name, type: data.data.type, hint: data.data.hint, key: data.data.key, previousValidUntil: String(data.data.previousKeyValidUntil || ''), overlap: rotate ? rotationOverlap() : 0 })
     }
     await loadKeys()
   }
@@ -446,7 +441,7 @@ async function revoke(): Promise<void> {
   busy.set(true)
   actionError.set('')
   try {
-    const { status, data } = await call(`/api/projects/${encodeURIComponent(projectId())}/keys/${encodeURIComponent(key.id)}/revoke`, 'POST', {})
+    const { status, data } = await call(projectPath(projectId(), 'keys', key.id, 'revoke'), 'POST', {})
     revoking.set(null)
     if (status !== 200) {
       actionError.set(refused(status, data, 'The key could not be revoked.'))
@@ -464,7 +459,7 @@ async function revoke(): Promise<void> {
 
 function closeIssued(): void {
   // The key leaves memory with the dialog; nothing can show it again.
-  issued.set({ open: false, name: '', type: '', hint: '', key: '', previousValidUntil: '' })
+  issued.set({ open: false, name: '', type: '', hint: '', key: '', previousValidUntil: '', overlap: 0 })
 }
 
 load()
@@ -519,7 +514,7 @@ load()
         <button :if="canManage()" type="button" :disabled="atLimit() || unverified()" @click="openCreate" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60" data-keys="create">Create key</button>
       </div>
     </div>
-    <p :if="canManage() && atLimit()" class="mt-2 text-warning text-xs">This project has {{ keyRules.maxPerProject }} active keys, the most it can have. Revoke one to create another.</p>
+    <p :if="canManage() && atLimit()" class="mt-2 text-warning text-xs">This project has {{ keyRules.maxPerProject }} active keys, the most it can have. Revoke one to create or rotate another.</p>
 
     <Section title="Keys" description="A revoked key is refused at once. To change what a key may do, rotate it and give the new one other actions or collections.">
       <div :if="keysError()" role="alert" class="mb-4 px-3 py-2 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-control">{{ keysError() }}</div>
@@ -563,7 +558,7 @@ load()
               <td class="px-4 py-3 text-right whitespace-nowrap align-top">
                 <div :if="canManage() && !key.revokedAt" class="flex gap-2 justify-end">
                   <button type="button" @click="openEdit(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Edit</button>
-                  <button :if="keyState(key) === 'active' && !unverified()" type="button" @click="openRotate(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Rotate</button>
+                  <button :if="keyState(key) === 'active' && !unverified()" type="button" :disabled="atLimit()" @click="openRotate(key)" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-border rounded-control disabled:opacity-60">Rotate</button>
                   <button type="button" @click="revoking.set(key)" class="px-3 py-1.5 text-danger text-xs hover:bg-danger-soft border border-danger-line rounded-control">Revoke</button>
                 </div>
               </td>
@@ -584,7 +579,7 @@ load()
     <form @submit="saveKey" class="flex flex-col gap-5 mt-4">
       <div :if="formError()" role="alert" class="px-3 py-2 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-control">{{ formError() }}</div>
 
-      <p :if="formMode() === 'rotate'" class="text-fg text-sm">A new key replaces "{{ form().name }}" and is shown once. The current key, <span class="font-mono">{{ formKey()?.hint }}</span>, keeps working for the overlap you choose so your clients can move without an outage, then stops on its own.</p>
+      <p :if="formMode() === 'rotate'" class="text-fg text-sm">A new key replaces "{{ form().name }}" and is shown once. The current key, <span class="font-mono">{{ formKey()?.hint }}</span>, {{ rotationOverlap() === 0 ? 'stops working at once, so every client that uses it needs the new one right away.' : 'keeps working for the overlap you choose so your clients can move without an outage, then stops on its own.' }}</p>
 
       <div :if="formMode() !== 'rotate'">
         <label for="key-name" class="block mb-1.5 font-medium text-fg-muted text-xs">Name</label>
@@ -679,7 +674,8 @@ load()
       </div>
       <pre class="overflow-x-auto px-3 py-2.5 break-words font-mono leading-5 text-[11px] text-zinc-200 whitespace-pre-wrap">{{ embedSnippet() }}</pre>
     </div>
-    <p :if="issued().previousValidUntil" class="mt-3 text-fg text-sm">The key it replaces keeps working until {{ moment(issued().previousValidUntil) }}, then stops. Move your clients to the new key before then.</p>
+    <p :if="issued().previousValidUntil && issued().overlap === 0" class="mt-3 text-fg text-sm">The key it replaces has stopped working. Move your clients to the new key now.</p>
+    <p :if="issued().previousValidUntil && issued().overlap > 0" class="mt-3 text-fg text-sm">The key it replaces keeps working until {{ moment(issued().previousValidUntil) }}, then stops. Move your clients to the new key before then.</p>
     <div class="flex justify-end mt-6">
       <button type="button" @click="closeIssued()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">I have copied it</button>
     </div>

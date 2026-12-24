@@ -11,10 +11,13 @@ defineClientPayload({ stemmingLanguages })
 </script>
 
 <script client>
-import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+import { newestOnly } from '~/resources/functions/newestOnly'
+import { indexOutcome, loadProjectPage, projectPath, rememberProject } from '../../components/ProjectPage'
+import { responseMessage, sendSettingsRequest } from '../../components/SettingsApi'
 
 interface ProjectRow { uuid: string, name: string, slug: string }
-interface CollectionRow { name: string, documents: number, fields: string[], stem?: string, columns: Array<{ name: string, type: string }> }
+/** `id` names the field that identifies a document, which need not be "id". */
+interface CollectionRow { name: string, id?: string, documents: number, fields: string[], stem?: string, columns: Array<{ name: string, type: string }> }
 
 const view = state('loading')
 const pageError = state('')
@@ -27,6 +30,18 @@ const selectedProject = state('')
 const collections = state<CollectionRow[]>([])
 const selectedCollection = state('')
 const documents = state<Array<Record<string, unknown>>>([])
+const nextPage = state('')
+const loadError = state('')
+const dropping = state('')
+const permissions = state<Record<string, boolean>>({})
+const can = (permission: string): boolean => permissions()[permission] === true
+const collectionTurn = newestOnly()
+const documentTurn = newestOnly()
+
+const idOf = (doc: Record<string, unknown>): string => {
+  const field = collections().find(c => c.name === selectedCollection())?.id || 'id'
+  return String(doc[field] ?? '')
+}
 
 const newName = state('')
 const newFields = state('title, body')
@@ -42,40 +57,56 @@ function send(request: Parameters<typeof sendSettingsRequest>[0]) {
   return sendSettingsRequest(request, { onUnauthorized: () => navigate(`/login?next=${encodeURIComponent(routeInfo.path)}`) })
 }
 
-async function loadDocuments(collection: string): Promise<void> {
+async function loadDocuments(collection: string, after = ''): Promise<void> {
+  const current = documentTurn()
   selectedCollection.set(collection)
-  if (!collection || !selectedProject()) {
+  if (!after) {
     documents.set([])
+    nextPage.set('')
+  }
+  if (!collection)
+    return
+  const res = await send({ method: 'GET', path: `${projectPath(selectedProject(), 'collections', collection, 'documents')}?limit=25${after ? `&after=${encodeURIComponent(after)}` : ''}` })
+  if (!current())
+    return
+  if (res.status !== 200 || !Array.isArray(res.data?.data)) {
+    loadError.set(responseMessage(res.data, 'The documents could not be loaded.'))
     return
   }
-  const res = await send({ method: 'GET', path: `/api/projects/${encodeURIComponent(selectedProject())}/collections/${encodeURIComponent(collection)}/documents?limit=25` })
-  documents.set(res.status === 200 && Array.isArray(res.data?.data) ? res.data.data : [])
+  documents.set(after ? [...documents(), ...res.data.data] : res.data.data)
+  nextPage.set(String(res.data.next ?? ''))
 }
 
-async function loadCollections(): Promise<void> {
-  if (!selectedProject()) {
+async function loadCollections(open = selectedCollection()): Promise<void> {
+  const current = collectionTurn()
+  loadError.set('')
+  const project = selectedProject()
+  if (!project)
+    return
+  const res = await send({ method: 'GET', path: projectPath(project, 'collections') })
+  if (!current())
+    return
+  if (res.status !== 200 || !Array.isArray(res.data?.data)) {
     collections.set([])
-    documents.set([])
+    await loadDocuments('')
+    loadError.set(responseMessage(res.data, 'The collections could not be loaded.'))
     return
   }
-  const res = await send({ method: 'GET', path: `/api/projects/${encodeURIComponent(selectedProject())}/collections` })
-  const list: CollectionRow[] = res.status === 200 && Array.isArray(res.data?.data) ? res.data.data : []
+  const list: CollectionRow[] = res.data.data
   collections.set(list)
-  const active = list.find(c => c.name === selectedCollection())?.name ?? list[0]?.name ?? ''
-  await loadDocuments(active)
+  await loadDocuments(list.find(c => c.name === open)?.name ?? list[0]?.name ?? '')
 }
 
 async function load(): Promise<void> {
-  const ctx = await send(settingsApi.teamContext())
-  if (ctx.status !== 200) {
-    pageError.set(responseMessage(ctx.data, 'Could not load team context.'))
+  const page = await loadProjectPage(send)
+  if (page.error) {
+    pageError.set(page.error)
     view.set('error')
     return
   }
-  const res = await send({ method: 'GET', path: '/api/projects' })
-  const rows: ProjectRow[] = res.status === 200 && Array.isArray(res.data?.data) ? res.data.data : []
-  projects.set(rows)
-  selectedProject.set(ctx.data.data.team.default_project || rows[0]?.uuid || '')
+  permissions.set(page.permissions)
+  projects.set(page.projects)
+  selectedProject.set(page.selected)
   await loadCollections()
   view.set('ready')
 }
@@ -101,7 +132,7 @@ async function createCol(event: Event): Promise<void> {
       : []
     const res = await send({
       method: 'POST',
-      path: `/api/projects/${encodeURIComponent(selectedProject())}/collections`,
+      path: projectPath(selectedProject(), 'collections'),
       body: { name: newName().trim(), fields: newFields(), stem: newStem(), columns, vectors },
     })
     if (res.status !== 201) {
@@ -111,21 +142,23 @@ async function createCol(event: Event): Promise<void> {
     const createdName = newName().trim()
     newName.set('')
     notice.set(`Created collection "${createdName}".`)
-    await loadCollections()
-    await loadDocuments(createdName)
+    await loadCollections(createdName)
   }
   finally {
     busy.set(false)
   }
 }
 
-async function dropCol(name: string): Promise<void> {
-  if (busy() || !selectedProject())
+async function dropCol(): Promise<void> {
+  const name = dropping()
+  if (busy() || !name)
     return
   busy.set(true)
   actionError.set('')
+  notice.set('')
   try {
-    const res = await send({ method: 'DELETE', path: `/api/projects/${encodeURIComponent(selectedProject())}/collections/${encodeURIComponent(name)}` })
+    const res = await send({ method: 'DELETE', path: projectPath(selectedProject(), 'collections', name) })
+    dropping.set('')
     if (res.status !== 200) {
       actionError.set(responseMessage(res.data, 'Could not drop collection.'))
       return
@@ -150,14 +183,16 @@ async function indexDoc(event: Event): Promise<void> {
     const docs = Array.isArray(parsed) ? parsed : [parsed]
     const res = await send({
       method: 'POST',
-      path: `/api/projects/${encodeURIComponent(selectedProject())}/collections/${encodeURIComponent(selectedCollection())}/documents`,
+      path: projectPath(selectedProject(), 'collections', selectedCollection(), 'documents'),
       body: { documents: docs },
     })
     if (res.status !== 200) {
       actionError.set(responseMessage(res.data, 'Could not index document.'))
       return
     }
-    notice.set(`Indexed ${res.data.data.put} document(s) into "${selectedCollection()}".`)
+    const outcome = indexOutcome(res.data.data, selectedCollection())
+    const say = outcome.ok ? notice : actionError
+    say.set(outcome.message)
     await loadCollections()
   }
   catch (err: any) {
@@ -172,8 +207,15 @@ async function removeDoc(docId: string): Promise<void> {
   if (busy() || !selectedProject() || !selectedCollection())
     return
   busy.set(true)
+  actionError.set('')
+  notice.set('')
   try {
-    await send({ method: 'DELETE', path: `/api/projects/${encodeURIComponent(selectedProject())}/collections/${encodeURIComponent(selectedCollection())}/documents/${encodeURIComponent(docId)}` })
+    const res = await send({ method: 'DELETE', path: projectPath(selectedProject(), 'collections', selectedCollection(), 'documents', docId) })
+    if (res.status !== 200) {
+      actionError.set(responseMessage(res.data, 'The document could not be deleted.'))
+      return
+    }
+    notice.set(`Deleted document "${docId}".`)
     await loadCollections()
   }
   finally {
@@ -181,9 +223,12 @@ async function removeDoc(docId: string): Promise<void> {
   }
 }
 
-async function selectProject(event: Event): Promise<void> {
+function selectProject(event: Event): void {
   selectedProject.set((event.target as HTMLSelectElement).value)
-  await loadCollections()
+  rememberProject(selectedProject())
+  actionError.set('')
+  notice.set('')
+  void loadCollections()
 }
 
 load()
@@ -196,7 +241,13 @@ load()
 <p :if="view() === 'loading'" class="mt-6 text-fg-muted text-sm">Loading...</p>
 <div :if="view() === 'error'" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
 
-<div :if="view() === 'ready'" class="flex flex-col gap-6 mt-6">
+<div :if="view() === 'ready' && projects().length === 0" class="mt-6">
+  <EmptyState title="No projects yet" description="Collections belong to a project. Create one to start.">
+    <a :if="can('projects.manage')" href="/dashboard/projects" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Create a project</a>
+  </EmptyState>
+</div>
+
+<div :if="view() === 'ready' && projects().length > 0" class="flex flex-col gap-6 mt-6">
   <div class="flex flex-wrap gap-3 items-center justify-between">
     <div class="flex gap-2 items-center">
       <label for="col-project" class="font-medium text-fg-muted text-xs">Project</label>
@@ -208,9 +259,11 @@ load()
   </div>
 
   <div :if="actionError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ actionError() }}</div>
+  <div :if="loadError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ loadError() }}</div>
   <div :if="notice()" role="status" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel">{{ notice() }}</div>
 
-  <form @submit="createCol" class="grid gap-3 md:grid-cols-6 p-5 bg-panel border border-line rounded-panel" data-collections="create">
+  <p :if="!can('projects.manage')" class="text-fg-muted text-sm">Your role can browse collections and documents. Members, admins and owners change them.</p>
+  <form :if="can('projects.manage')" @submit="createCol" class="grid gap-3 md:grid-cols-6 p-5 bg-panel border border-line rounded-panel" data-collections="create">
     <div>
       <label for="col-name" class="block mb-1 font-medium text-fg-muted text-xs">Collection name</label>
       <input id="col-name" type="text" required maxlength="64" pattern="[A-Za-z0-9_\-]+" title="Letters, digits, _ and -" placeholder="products" :model="newName" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-border rounded-control">
@@ -247,7 +300,7 @@ load()
   <div class="grid gap-6 lg:grid-cols-3">
     <div class="p-4 bg-panel border border-line rounded-panel">
       <h2 class="font-semibold text-fg text-sm">Collections ({{ collections().length }})</h2>
-      <p :if="collections().length === 0" class="mt-3 text-fg-muted text-sm">No collections yet.</p>
+      <p :if="collections().length === 0 && !loadError()" class="mt-3 text-fg-muted text-sm">No collections yet.</p>
       <ul :if="collections().length > 0" class="flex flex-col gap-2 mt-3">
         <li :for="col in collections()" :key="col.name" class="flex gap-2 items-center justify-between p-2.5 bg-surface border border-line rounded-control">
           <button type="button" @click="loadDocuments(col.name)" class="min-w-0 text-left">
@@ -257,14 +310,14 @@ load()
             </div>
             <p class="text-fg-muted text-xs">{{ col.documents }} docs · {{ col.fields.join(', ') }}</p>
           </button>
-          <button type="button" @click="dropCol(col.name)" class="px-2 py-1 text-danger text-xs hover:bg-danger-soft rounded-control">Drop</button>
+          <button :if="can('projects.manage')" type="button" :aria-label="`Drop ${col.name}`" @click="dropping.set(col.name)" class="px-2 py-1 text-danger text-xs hover:bg-danger-soft rounded-control">Drop</button>
         </li>
       </ul>
     </div>
 
     <div class="flex flex-col gap-4 lg:col-span-2 p-4 bg-panel border border-line rounded-panel">
       <h2 class="font-semibold text-fg text-sm">Document browser <span :if="selectedCollection()" class="font-mono text-fg-muted">· {{ selectedCollection() }}</span></h2>
-      <form :if="selectedCollection()" @submit="indexDoc" class="flex flex-col gap-2">
+      <form :if="selectedCollection() && can('projects.manage')" @submit="indexDoc" class="flex flex-col gap-2">
         <label for="doc-json" class="font-medium text-fg-muted text-xs">Upsert JSON document (or array)</label>
         <textarea id="doc-json" rows="3" :model="newDocJson" class="p-3 font-mono text-fg text-xs bg-surface border border-border rounded-control"></textarea>
         <div>
@@ -272,14 +325,27 @@ load()
         </div>
       </form>
 
-      <div :if="documents().length === 0" class="text-fg-muted text-sm">No documents indexed in this collection yet.</div>
+      <p :if="documents().length === 0 && !loadError()" class="text-fg-muted text-sm">{{ selectedCollection() ? 'No documents in this collection yet.' : 'Create a collection to add documents to it.' }}</p>
       <ul :if="documents().length > 0" class="flex flex-col gap-2">
-        <li :for="doc in documents()" :key="doc.id" class="flex gap-3 items-start justify-between p-3 bg-surface border border-line rounded-control">
+        <li :for="doc in documents()" :key="idOf(doc)" class="flex gap-3 items-start justify-between p-3 bg-surface border border-line rounded-control">
           <pre class="overflow-x-auto font-mono text-fg text-xs">{{ JSON.stringify(doc) }}</pre>
-          <button type="button" @click="removeDoc(String(doc.id ?? ''))" class="shrink-0 px-2 py-1 text-danger text-xs hover:bg-danger-soft rounded-control">Delete</button>
+          <button :if="can('projects.manage')" type="button" :aria-label="`Delete document ${idOf(doc)}`" :disabled="busy()" @click="removeDoc(idOf(doc))" class="shrink-0 px-2 py-1 text-danger text-xs hover:bg-danger-soft rounded-control">Delete</button>
         </li>
       </ul>
+      <button :if="nextPage()" type="button" @click="loadDocuments(selectedCollection(), nextPage())" class="self-start px-4 py-1.5 font-medium text-fg text-xs hover:bg-surface-hover border border-border rounded-control">Load more</button>
     </div>
   </div>
 </div>
+
+<Dialog :open="dropping() !== ''" @close="dropping.set('')">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Drop "{{ dropping() }}"?</DialogTitle>
+    <DialogDescription>Its documents, synonyms and curation rules are deleted with it. This cannot be undone, and searches on it fail at once.</DialogDescription>
+    <div class="flex gap-3 justify-end mt-6">
+      <button type="button" @click="dropping.set('')" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-border rounded-control">Cancel</button>
+      <button type="button" :disabled="busy()" @click="dropCol" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60" data-collections="drop">Drop collection</button>
+    </div>
+  </DialogPanel>
+</Dialog>
 @endsection
