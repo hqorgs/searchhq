@@ -31,7 +31,6 @@
     "make": "./buddy make",
     "make:component": "./buddy make:component",
     "make:function": "./buddy make:function",
-    "make:database": "./buddy make:migration",
     "make:migration": "./buddy make:migration",
     "make:notification": "./buddy make:notification",
     "make:factory": "./buddy make:factory",
@@ -46,10 +45,8 @@
     "release:major": "./buddy release --bump major",
     "changelog": "./buddy changelog",
     "generate": "./buddy generate",
-    "typecheck": "bun run typecheck:app",
-    "typecheck:app": "bun x --bun tsc --noEmit -p tsconfig.tests.json --pretty false",
+    "typecheck": "bun x --bun tsc --noEmit -p tsconfig.tests.json --pretty false",
     "typecheck:views": "bun x --bun stx typecheck --lib node_modules/@stacksjs/defaults/project/storage/framework/types/request-context.d.ts --lib node_modules/@stacksjs/defaults/project/storage/framework/types/browser-composables.d.ts --lib config/searchhq.ts 'resources/**/*.stx'",
-    "typecheck:clean": "bunx --bun rimraf storage/framework/.cache/typescript",
     "types:check": "bun run typecheck",
     "types:fix": "./buddy types:fix",
     "test": "./buddy test",
@@ -82,7 +79,6 @@
     "commit-msg": "bun x gitlint --edit \"$1\""
   },
   "devDependencies": {
-    "@actions/expressions": "0.3.61",
     "@stacksjs/components": "0.2.1077",
     "better-dx": "^0.2.42",
     "bun-plugin-stx": "0.2.1077"

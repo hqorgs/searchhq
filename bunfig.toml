@@ -25,8 +25,7 @@ preload = [
 # `bun run` was never affected - it resolves modules rather than scanning for
 # files - which is why an application works while its suite does not.
 #
-# This matches what `buddy test` already runs (`bun test ./tests/feature/**
-# ./tests/unit/**`). A package under `storage/framework/core/*` with tests of
+# `buddy test` runs all of it: unit, feature and performance tests. A package under `storage/framework/core/*` with tests of
 # its own carries its own bunfig and is unaffected.
 root = "tests"
 
