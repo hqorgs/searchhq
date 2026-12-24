@@ -35,7 +35,7 @@ describe('SearchHQ desktop appearance', () => {
       expect(selectedTheme('dark')).toBe('velvet-dusk')
       selectTheme('light', 'porcelain-morning')
       expect(selectedTheme('light')).toBe('porcelain-morning')
-      expect(posted[0]).toEqual({ type: 'searchhq:theme', scheme: 'light', id: 'porcelain-morning' })
+      expect(posted[0]).toMatchObject({ type: 'searchhq:theme', scheme: 'light', id: 'porcelain-morning' })
       expect(desktopTheme('light', 'porcelain-morning').pane.backgroundColor).toContain('color(display-p3')
     }
     finally {

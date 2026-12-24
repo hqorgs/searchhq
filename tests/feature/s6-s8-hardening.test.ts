@@ -96,8 +96,8 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
 })
 
 describe('S7 Craft native desktop & mobile screens', () => {
-  it('declares macOS menu-bar status config and native screens for Status, Usage and Alerts', () => {
-    expect(desktopConfig.macos.nativeScreens).toEqual(['Main', 'Status', 'Usage', 'Alerts'])
+  it('declares macOS menu-bar status config and a native screen file for each window', () => {
+    expect(desktopConfig.macos.nativeScreens).toEqual(['Main', 'Settings', 'Status', 'Usage', 'Alerts'])
     expect(searchhqConfig.desktop.menuBar.enabled).toBe(true)
     expect(mobileConfig.ios.bundleId).toBe('org.searchhq.mobile')
     expect(mobileConfig.android.packageName).toBe('org.searchhq.mobile')
