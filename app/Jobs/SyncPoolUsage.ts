@@ -10,7 +10,9 @@ export default new Job({
 
   async handle() {
     const result = await syncPoolUsage()
-    if (result.billedSearches > 0 || result.failed > 0)
-      log.info(`[job] SyncPoolUsage: ${result.billedSearches} searches billed across ${result.namespaces} namespaces, ${result.failed} failed`)
+    if (result.billedSearches > 0)
+      log.info(`[job] SyncPoolUsage: ${result.billedSearches} searches billed across ${result.namespaces} namespaces`)
+    if (result.failed > 0)
+      throw new Error(`${result.failed} namespaces could not be metered. The log says why.`)
   },
 })

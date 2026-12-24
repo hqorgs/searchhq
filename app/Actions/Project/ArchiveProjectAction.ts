@@ -1,6 +1,8 @@
 import { Action } from '@stacksjs/actions/runtime'
 import { listApiKeys } from '@stacksjs/auth'
 import { response } from '@stacksjs/router'
+import { syncNamespaceUsage } from '../../Billing/usage-sync'
+import PoolNamespace from '../../Models/PoolNamespace'
 import { projectOwner } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
 import { revokeProjectKey } from '../../Support/projectKeys'
@@ -35,6 +37,10 @@ export default new Action({
         }
       }
     }
+    // The usage sync skips suspended namespaces, so bill what is left first.
+    const namespace = await PoolNamespace.where('project_id', Number(project.id)).where('status', 'provisioned').first()
+    if (namespace)
+      await syncNamespaceUsage(namespace)
     await suspendProjectNamespace(project)
     return response.json({ data: project })
   },

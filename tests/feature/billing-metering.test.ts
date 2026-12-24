@@ -2,16 +2,18 @@ import { afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { config } from '@stacksjs/config'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
-import { calculateInvoicePreview, changeTeamPlan, closeClusterSegment, ensureTeamBilling, getTierSpec, openClusterSegment, recordSearchUsage, repriceClusterSegment, updateTeamSpendCap } from '../../app/Billing/billing'
+import { calculateInvoicePreview, changeTeamPlan, closeClusterSegment, closeEndedPeriods, ensureTeamBilling, getTierSpec, openClusterSegment, recordSearchUsage, recordServedSearches, repriceClusterSegment, updateTeamSpendCap, usageLimit } from '../../app/Billing/billing'
+import { billingRecipients } from '../../app/Billing/notices'
 import { syncPoolUsage } from '../../app/Billing/usage-sync'
 import BillingPeriod from '../../app/Models/BillingPeriod'
 import Cluster from '../../app/Models/Cluster'
+import ClusterUsageSegment from '../../app/Models/ClusterUsageSegment'
 import PoolNamespace from '../../app/Models/PoolNamespace'
 import Project from '../../app/Models/Project'
 import TeamBilling from '../../app/Models/TeamBilling'
 import { markClusterRunning } from '../../app/Support/clusters'
 import { clearOpsAlerts, listRecentOpsAlerts } from '../../app/Support/opsAlerts'
-import { configurePoolRuntime, createCollection, resetMemoryPool, searchCollection, upsertDocuments } from '../../app/Support/zigSearchPool'
+import { configurePoolRuntime, createCollection, provisionPendingNamespaces, resetMemoryPool, searchCollection, upsertDocuments } from '../../app/Support/zigSearchPool'
 import { owner, person, TeamMember } from '../fixtures/accounts'
 
 const HOUR = 3_600_000
@@ -109,6 +111,34 @@ describe('Billing and metering', () => {
     })
   })
 
+  describe('limit notices', () => {
+    it('says how close the team is, and records one notice at 80% and one at 100%', async () => {
+      const { teamId } = await owner('NoticeSteps')
+      const { includedSearches } = getTierSpec('free')
+      const told = async () => Number((await billingOf(teamId)).usageNoticePercent)
+
+      await recordSearchUsage(teamId, includedSearches * 0.8 - 1)
+      expect(await told()).toBe(0)
+      await recordSearchUsage(teamId, 1)
+      expect(await told()).toBe(80)
+      expect(usageLimit(await billingOf(teamId), 0)).toMatchObject({ by: 'free', percent: 80, reached: false })
+      // API traffic counts too, and cannot be refused.
+      expect(await recordServedSearches(teamId, includedSearches * 0.2)).toEqual({ recorded: true, overLimit: false })
+      expect(await told()).toBe(100)
+      expect(usageLimit(await billingOf(teamId), 0)).toMatchObject({ percent: 100, reached: true })
+    })
+
+    it('writes to the people who manage billing, or to the billing address', async () => {
+      const { user, teamId } = await owner('NoticeWho')
+      const finance = await person('finance NoticeWho')
+      const viewer = await person('viewer NoticeWho')
+      await TeamMember.create({ team_id: teamId, user_id: finance.id, role: 'billing', status: 'active' })
+      await TeamMember.create({ team_id: teamId, user_id: viewer.id, role: 'viewer', status: 'active' })
+      expect((await billingRecipients(teamId)).sort()).toEqual([String(user.email), String(finance.email)].sort())
+      expect(await billingRecipients(teamId, 'invoices@example.test')).toEqual(['invoices@example.test'])
+    })
+  })
+
   describe('dedicated cluster ledger', () => {
     it('bills each cluster its own hours, not the team total times every cluster', async () => {
       const { teamId } = await owner('LedgerTwo')
@@ -143,6 +173,30 @@ describe('Billing and metering', () => {
 
       const lines = (await calculateInvoicePreview(await billingOf(teamId), teamId)).lineItems.filter(l => l.code === 'cluster.ledger-resize')
       expect(lines.map(l => [l.unitCents, l.quantity])).toEqual([[10, 2], [22, 1]])
+    })
+
+    it('bills a started hour once, however often the cluster is resized in it', async () => {
+      const { teamId } = await owner('LedgerResizes')
+      const { startMs } = await currentMonth(teamId)
+      const since = new Date(Math.max(startMs, Date.now() - 10 * HOUR))
+      const cluster = await runningCluster(teamId, 'Ledger Often', since, 10)
+      // Three resizes in ten minutes, then an hour and a half at the last size.
+      for (const [minute, cents] of [[3, 40], [6, 20], [9, 30]] as const) {
+        await cluster.update({ hourlyCents: cents })
+        await repriceClusterSegment((await Cluster.find(cluster.id))!, new Date(since.getTime() + minute * 60_000))
+      }
+      await closeClusterSegment(Number(cluster.id), new Date(since.getTime() + 90 * 60_000))
+
+      const lines = (await calculateInvoicePreview(await billingOf(teamId), teamId)).lineItems.filter(l => l.code === 'cluster.ledger-often')
+      // The first hour at the highest price it saw, the second at the price it had.
+      expect(lines.map(l => [l.unitCents, l.quantity])).toEqual([[40, 1], [30, 1]])
+    })
+
+    it('keeps one open segment for a cluster, whoever asks', async () => {
+      const { teamId } = await owner('LedgerOpenOnce')
+      const cluster = await runningCluster(teamId, 'Ledger Once', new Date())
+      await Promise.all([openClusterSegment(cluster), openClusterSegment(cluster), markClusterRunning(cluster)])
+      expect((await ClusterUsageSegment.where('cluster_id', Number(cluster.id)).get()).length).toBe(1)
     })
 
     it('does not bill a cluster that never came up', async () => {
@@ -188,7 +242,63 @@ describe('Billing and metering', () => {
     })
   })
 
+  describe('months nobody visits', () => {
+    it('closes each one with its plan fee and its cluster hours', async () => {
+      const { teamId } = await owner('PeriodSkipped')
+      await changeTeamPlan(teamId, 'starter')
+      const billing = await ensureTeamBilling(teamId)
+      await billing.update({ periodStart: '2026-08-01T00:00:00.000Z', periodEnd: '2026-08-31T23:59:59.000Z', monthlySearches: 7 })
+      // From half an hour before September to half an hour into October.
+      const cluster = await runningCluster(teamId, 'Skipped Months', new Date('2026-08-31T23:30:00.000Z'), 10)
+      await closeClusterSegment(Number(cluster.id), new Date('2026-10-01T00:30:00.000Z'))
+
+      expect((await closeEndedPeriods(new Date('2026-11-10T00:00:00.000Z'))).failed).toBe(0)
+
+      const periods = await BillingPeriod.where('team_id', teamId).orderBy('period_start').get()
+      const fee = getTierSpec('starter').monthlyCents
+      expect(periods.map((p: any) => [String(p.periodStart).slice(0, 7), Number(p.searches), Number(p.dedicatedCents), Number(p.totalCents)])).toEqual([
+        // 721 hours in all, each billed in the month it starts in.
+        ['2026-08', 7, 10, fee + 10],
+        ['2026-09', 0, 7200, fee + 7200],
+        ['2026-10', 0, 0, fee],
+      ])
+      const now = (await TeamBilling.where('team_id', teamId).first())!
+      expect(String(now.periodStart)).toBe('2026-11-01T00:00:00.000Z')
+    })
+  })
+
   describe('plan changes', () => {
+    it('starts a cheaper plan with the next period, and bills this one as it was', async () => {
+      const { user, teamId } = await owner('PlanDowngrade')
+      expect((await actingAs(user).post('/api/projects', { name: 'Downgrade App' })).status).toBe(201)
+      await changeTeamPlan(teamId, 'scale')
+      const scale = getTierSpec('scale')
+      await recordSearchUsage(teamId, scale.includedSearches + 1)
+
+      const res = (await (await actingAs(user).post('/api/billing/plan', { plan: 'free' })).json<any>()).data
+      expect([res.plan.id, res.nextPlan.id]).toEqual(['scale', 'free'])
+      expect(res.upcomingInvoice.totalCents).toBe(scale.monthlyCents + scale.overageCentsPer100k)
+      const billing = await billingOf(teamId)
+      const quotas = async () => String((await PoolNamespace.where('team_id', teamId).first())!.planTier)
+      expect(await quotas()).toBe('scale')
+
+      await ensureTeamBilling(teamId, new Date(new Date(String(billing.periodEnd)).getTime() + 60_000))
+      const [closed] = await BillingPeriod.where('team_id', teamId).get()
+      expect(Number(closed!.totalCents)).toBe(scale.monthlyCents + scale.overageCentsPer100k)
+      const next = (await TeamBilling.where('team_id', teamId).first())!
+      expect([next.planTier, next.pendingPlanTier]).toEqual(['free', null])
+      // The scheduled job brings the engine's quotas in line.
+      await provisionPendingNamespaces()
+      expect(await quotas()).toBe('free')
+    })
+
+    it('forgets a waiting downgrade when the current plan is chosen again', async () => {
+      const { teamId } = await owner('PlanKeep')
+      await changeTeamPlan(teamId, 'growth')
+      expect((await changeTeamPlan(teamId, 'starter')).pendingPlanTier).toBe('starter')
+      expect((await changeTeamPlan(teamId, 'growth')).pendingPlanTier).toBeNull()
+    })
+
     it('leaves the plan alone when a namespace cannot take the new quotas', async () => {
       const { user, teamId } = await owner('PlanRollback')
       expect((await actingAs(user).post('/api/projects', { name: 'Rollback App' })).status).toBe(201)
@@ -284,6 +394,52 @@ describe('Billing and metering', () => {
       // A second sync with nothing new bills nothing.
       await syncPoolUsage()
       expect(Number((await billingOf(teamId)).monthlySearches)).toBe(start + 5)
+    })
+
+    it('leaves the counter alone when the bill cannot be written', async () => {
+      const { teamId, project } = await seededProject('PoolAtomic')
+      await syncPoolUsage()
+      await searchCollection(project, 'items', { q: 'widget' })
+      const ns = (await PoolNamespace.where('project_id', Number(project.id)).first())!
+      const before = Number((await billingOf(teamId)).monthlySearches)
+      let threw = false
+      try {
+        await recordServedSearches(teamId, 1, (query) => {
+          query('UPDATE pool_namespaces SET engine_searches_seen = engine_searches_seen + 1 WHERE id = ?', [ns.id])
+          throw new Error('the connection dropped')
+        })
+      }
+      catch {
+        threw = true
+      }
+      expect(threw).toBe(true)
+      expect(Number((await PoolNamespace.find(ns.id))!.engineSearchesSeen)).toBe(Number(ns.engineSearchesSeen))
+      await syncPoolUsage()
+      expect(Number((await billingOf(teamId)).monthlySearches)).toBe(before + 1)
+    })
+
+    it('bills what an archived project searched since the last sync', async () => {
+      const { user, teamId, project, projectRef } = await seededProject('PoolArchive')
+      await syncPoolUsage()
+      const start = Number((await billingOf(teamId)).monthlySearches)
+      await searchCollection(project, 'items', { q: 'widget' })
+      expect((await actingAs(user).post(`/api/projects/${projectRef}/archive`)).status).toBe(200)
+      expect(Number((await billingOf(teamId)).monthlySearches)).toBe(start + 1)
+    })
+
+    it('tells ops once when searches have gone unmetered', async () => {
+      const { project } = await seededProject('PoolUnmetered')
+      const old = new Date(Date.now() - 2 * HOUR).toISOString()
+      await PoolNamespace.where('project_id', Number(project.id)).update({ meteredAt: old } as any)
+      configurePoolRuntime({ url: 'http://127.0.0.1:9', adminKey: 'zs_unreachable' })
+      clearOpsAlerts()
+      expect((await syncPoolUsage()).failed).toBeGreaterThan(0)
+      await syncPoolUsage()
+      expect(listRecentOpsAlerts().filter(a => a.subject.includes('not being metered')).length).toBe(1)
+
+      configurePoolRuntime(null)
+      await syncPoolUsage()
+      expect((await PoolNamespace.where('project_id', Number(project.id)).first())!.meteringAlertedAt).toBeNull()
     })
 
     it('gives back a playground search that failed', async () => {

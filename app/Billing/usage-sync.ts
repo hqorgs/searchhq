@@ -1,5 +1,8 @@
+import { config } from '@stacksjs/config'
+import { parseSqlDateTime } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import PoolNamespace from '../Models/PoolNamespace'
+import { sendOpsAlert } from '../Support/opsAlerts'
 import { namespaceSearchCount } from '../Support/zigSearchPool'
 import { recordServedSearches } from './billing'
 import { run } from './sql'
@@ -24,47 +27,74 @@ export interface UsageSyncResult {
 }
 
 /**
- * Bill every provisioned namespace's searches since the last sync. The
- * counter is claimed with a conditional UPDATE on the value this run read, so
- * two syncs at once bill each search once. A counter that went down means the
- * engine restarted: everything it counted since then is new.
+ * Bill one namespace's searches since the last sync, and say how many. The
+ * counter is claimed with a conditional UPDATE on the value this run read, in
+ * the transaction that bills them: two syncs at once bill each search once,
+ * and an error in between bills it next time instead of never. A counter that
+ * went down means the engine restarted: everything it counted since is new.
+ * Null when the engine does not have the namespace.
  */
+export async function syncNamespaceUsage(ns: any): Promise<number | null> {
+  const current = await namespaceSearchCount(String(ns.namespace))
+  if (current === null)
+    return null
+  run('UPDATE pool_namespaces SET metered_at = ?, metering_alerted_at = NULL WHERE id = ?', [new Date().toISOString(), ns.id])
+
+  const seen = Number(ns.engineSearchesSeen ?? 0)
+  const delta = current >= seen ? current - seen : current
+  if (delta === 0)
+    return 0
+  const alreadyBilled = Math.min(Number(ns.pendingAppSearches ?? 0), delta)
+  const served = delta - alreadyBilled
+  const { recorded } = await recordServedSearches(Number(ns.team_id), served, query => query(
+    'UPDATE pool_namespaces SET engine_searches_seen = ?, pending_app_searches = pending_app_searches - ? WHERE id = ? AND engine_searches_seen = ? RETURNING id',
+    [current, alreadyBilled, ns.id, seen],
+  ).length > 0)
+  return recorded ? served : 0
+}
+
+/**
+ * Tell ops, once an outage, that searches have gone unmetered for a while.
+ * The mark is given back when the alert could not be delivered.
+ */
+async function alertUnmetered(failed: any[]): Promise<void> {
+  const staleBefore = Date.now() - config.searchhq.pool.meteringAlertAfterSeconds * 1000
+  const stale = failed.filter(ns => !ns.meteringAlertedAt && (parseSqlDateTime(ns.meteredAt ?? ns.created_at)?.getTime() ?? 0) < staleBefore)
+  if (!stale.length)
+    return
+  const alert = await sendOpsAlert({
+    severity: 'critical',
+    category: 'billing',
+    subject: `Searches are not being metered on ${stale.length} ${stale.length === 1 ? 'namespace' : 'namespaces'}`,
+    message: 'The usage sync cannot read the search engine, so searches customers make now are not billed and their limits do not apply. They are billed when it can read the counters again, unless the engine restarts first.',
+    details: { namespaces: stale.slice(0, 20).map(ns => String(ns.namespace)) },
+  })
+  if (!alert.delivered)
+    return
+  for (const ns of stale)
+    run('UPDATE pool_namespaces SET metering_alerted_at = ? WHERE id = ?', [alert.createdAt, ns.id])
+}
+
+/** Bill every provisioned namespace's searches since the last sync. */
 export async function syncPoolUsage(): Promise<UsageSyncResult> {
   const result: UsageSyncResult = { namespaces: 0, billedSearches: 0, failed: 0 }
-  const namespaces = await PoolNamespace.where('status', 'provisioned').get()
+  const failed: any[] = []
 
-  for (const ns of namespaces) {
+  for (const ns of await PoolNamespace.where('status', 'provisioned').get()) {
     try {
-      const current = await namespaceSearchCount(String(ns.namespace))
-      if (current === null)
+      const billed = await syncNamespaceUsage(ns)
+      if (billed === null)
         continue
       result.namespaces++
-
-      const seen = Number(ns.engineSearchesSeen ?? 0)
-      const delta = current >= seen ? current - seen : current
-      if (delta === 0)
-        continue
-      const pending = Number(ns.pendingAppSearches ?? 0)
-      const alreadyBilled = Math.min(pending, delta)
-
-      const claimed = run(
-        'UPDATE pool_namespaces SET engine_searches_seen = ?, pending_app_searches = pending_app_searches - ? WHERE id = ? AND engine_searches_seen = ? RETURNING id',
-        [current, alreadyBilled, ns.id, seen],
-      )
-      if (!claimed.length)
-        continue
-
-      const served = delta - alreadyBilled
-      if (served > 0) {
-        await recordServedSearches(Number(ns.team_id), served)
-        result.billedSearches += served
-      }
+      result.billedSearches += billed
     }
     catch (error) {
-      result.failed++
+      failed.push(ns)
       log.error(`[usage-sync] could not sync namespace ${String(ns.namespace)}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
+  result.failed = failed.length
+  await alertUnmetered(failed)
   return result
 }

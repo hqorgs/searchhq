@@ -59,6 +59,8 @@ const searchhq = {
       { id: 'it', label: 'Italian' },
       { id: 'nl', label: 'Dutch' },
     ],
+    /** Ops hears about it when a namespace's searches could not be read for this long. */
+    meteringAlertAfterSeconds: 1800,
     tiers: {
       free: {
         id: 'free',
