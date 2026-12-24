@@ -307,6 +307,25 @@ export async function suspendProjectNamespace(project: PoolProject) {
   return existing
 }
 
+/** Erase a namespace on the engine, with its documents and every key to it. One it does not have is fine. */
+export async function dropNamespace(name: string): Promise<void> {
+  if (!isLivePool()) {
+    memNamespaces.delete(name)
+    for (const [id, key] of memKeys) {
+      if (key.namespace === name)
+        memKeys.delete(id)
+    }
+    return
+  }
+  try {
+    await engineFetch(`/v1/namespaces/${encodeURIComponent(name)}`, { method: 'DELETE', apiKey: getPoolRuntime().adminKey })
+  }
+  catch (error) {
+    if (!(error instanceof HttpError && error.status === 404))
+      throw error
+  }
+}
+
 export interface NamespaceCounters {
   /** Searches since the engine started. */
   searches: number

@@ -27,6 +27,7 @@ const routes: Access[] = [
   { route: 'patch /projects/{project}', who: WRITERS, body: { name: 'Taken over' } },
   { route: 'post /projects/{project}/archive', who: WRITERS },
   { route: 'post /projects/{project}/restore', who: WRITERS },
+  { route: 'delete /projects/{project}', who: MANAGERS, body: {} },
   { route: 'get /projects/{project}/keys', who: READERS },
   { route: 'post /projects/{project}/keys', who: WRITERS, body: { name: 'Stolen', type: 'admin' } },
   { route: 'patch /projects/{project}/keys/{key}', who: WRITERS, body: { name: 'Renamed' } },

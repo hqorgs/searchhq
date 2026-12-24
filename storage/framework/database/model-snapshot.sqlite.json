@@ -2332,10 +2332,58 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "namespace_purges",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "namespace",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "namespace_purges_namespace_unique",
+            "columns": [
+              "namespace"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "e9862870494dada1e7e9d70cc1a52fdb1f623f28e4f936d4cd28d8d45aac5081",
+  "hash": "213aa4336992e37be65caf6e814c88d671f0d8d68ff467976570147b19bfba44",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-24T06:32:14.414Z"
+  "updatedAt": "2026-12-24T23:17:10.045Z"
 }

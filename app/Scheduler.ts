@@ -19,6 +19,8 @@ export default function (): void {
   schedule.job('ProvisionPendingNamespaces').everyFiveMinutes()
   // End rotated keys on time, and revocations the engine missed.
   schedule.job('ReconcileEngineKeys').everyMinute()
+  // Have the engine erase the documents of deleted projects.
+  schedule.job('PurgeNamespaces').everyMinute()
   // Send new audit entries to the webhooks teams asked for.
   schedule.job('DispatchAuditWebhooks').everyMinute()
   // The history on the status page.

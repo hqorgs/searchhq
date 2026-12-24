@@ -283,6 +283,8 @@ const searchhq = {
     'keys.view': ['owner', 'admin', 'member', 'viewer'],
     'keys.manage': ['owner', 'admin', 'member'],
     'projects.manage': ['owner', 'admin', 'member'],
+    // For good, with every document. Archiving is `projects.manage`.
+    'projects.delete': ['owner', 'admin'],
     'clusters.manage': ['owner', 'admin'],
     'members.manage': ['owner', 'admin'],
     'settings.manage': ['owner', 'admin'],

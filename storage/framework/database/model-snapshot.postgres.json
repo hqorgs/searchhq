@@ -2334,10 +2334,58 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "namespace_purges",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "namespace",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "maxLength": 255
+          },
+          {
+            "name": "created_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": true,
+            "defaultValue": "UTC_TIMESTAMP"
+          },
+          {
+            "name": "updated_at",
+            "type": "datetime",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "namespace_purges_namespace_unique",
+            "columns": [
+              "namespace"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "338cb483469d99d6bbe626fca09deac3ecc254b550746883be9f0993ee8a20f8",
+  "hash": "34f6f0ac12d1f7cffce8d32dea680821eee16aaae3104f99bb5184e3bf6f1239",
   "dialect": "postgres",
-  "updatedAt": "2026-12-24T06:32:15.117Z"
+  "updatedAt": "2026-12-24T23:17:11.445Z"
 }

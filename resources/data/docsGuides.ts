@@ -43,6 +43,7 @@ const ACTIONS: Record<KeyAction, string> = {
 const PERMISSIONS: Record<keyof SearchhqConfig['teamPermissions'], string> = {
   'projects.view': 'See projects, collections, documents, analytics and clusters',
   'projects.manage': 'Create and archive projects; change collections, documents, synonyms and curations',
+  'projects.delete': 'Delete archived projects for good',
   'keys.view': 'See API keys, without their full value',
   'keys.manage': 'Create, change, rotate and revoke API keys, and search in the playground',
   'clusters.manage': 'Plan, resize and remove dedicated clusters',

@@ -32,6 +32,7 @@ route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
   route.patch('/{project}', 'Actions/Project/UpdateProjectAction').middleware(teamCan('projects.manage'))
   route.post('/{project}/archive', 'Actions/Project/ArchiveProjectAction').middleware(teamCan('projects.manage')).rateLimit(30, 'minute')
   route.post('/{project}/restore', 'Actions/Project/RestoreProjectAction').middleware(teamCan('projects.manage')).rateLimit(30, 'minute')
+  route.delete('/{project}', 'Actions/Project/DeleteProjectAction').middleware(teamCan('projects.delete')).rateLimit(30, 'minute')
 
   // API keys of a project: admin, search-only and scoped (app/Support/apiKeys.ts).
   // Creating and rotating issue a new key, so they need a verified email
