@@ -3,6 +3,7 @@ import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import Project from '../../Models/Project'
 import { requireRoomForProject, requireTeamId, uniqueSlug, withUniqueSlug } from '../../Support/projects'
+import { offerDefaultProject } from '../../Support/team-settings'
 import { requestProjectNamespace } from '../../Support/zigSearchPool'
 
 export default new Action({
@@ -25,6 +26,7 @@ export default new Action({
     await requireRoomForProject(teamId)
     const project = await withUniqueSlug(() => uniqueSlug(teamId, name), slug => Project.create({ name, slug, team_id: teamId }))
     await requireRoomForProject(teamId, Number(project.id))
+    await offerDefaultProject(teamId, Number(project.id))
     const pool = await requestProjectNamespace(project)
     return response.json({ data: project, pool: { namespace: pool.namespace, tier: pool.planTier, status: pool.status } }, 201)
   },

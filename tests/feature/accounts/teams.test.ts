@@ -83,12 +83,13 @@ describe('teams', () => {
       const res = await actingAs(team.people.viewer).get('/api/team/settings')
       expect(res.status).toBe(200)
       const { data } = await res.json<{ data: any }>()
-      expect(data).toMatchObject({ id: team.id, name: 'Settled', default_project: null })
+      expect(data).toMatchObject({ id: team.id, name: 'Settled', default_project: uuid })
       expect(data.projects).toContainEqual({ uuid, name: 'Website' })
     })
 
     it('lets an admin choose the default project, and files the change', async () => {
       const team = await teamWithRoles('Chosen')
+      const first = await project(team.people.owner, 'Website')
       const uuid = await project(team.people.owner, 'Mobile App')
       const res = await actingAs(team.people.admin).patch('/api/team/settings', { default_project: uuid })
       expect(res.status).toBe(200)
@@ -96,7 +97,7 @@ describe('teams', () => {
       expect((await (await actingAs(team.people.viewer).get('/api/team')).json<{ data: any }>()).data.team.default_project).toBe(uuid)
 
       const log = await (await actingAs(team.people.owner).get('/api/audit-log?action=team.settings_updated')).json<{ data: Array<{ changes: any, actor: { user_id: number } }> }>()
-      expect(log.data[0]!.changes).toEqual({ default_project: { from: null, to: uuid } })
+      expect(log.data[0]!.changes).toEqual({ default_project: { from: first, to: uuid } })
       expect(log.data[0]!.actor.user_id).toBe(team.people.admin.id)
     })
 

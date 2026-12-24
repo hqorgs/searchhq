@@ -4,6 +4,7 @@ import { log } from '@stacksjs/logging'
 import { isUniqueViolation } from '@stacksjs/orm'
 import Project from '../../Models/Project'
 import { uniqueSlug } from '../../Support/projects'
+import { offerDefaultProject } from '../../Support/team-settings'
 import { requestProjectNamespace } from '../../Support/zigSearchPool'
 
 /** The project a new account starts with: keys need one to belong to. */
@@ -47,11 +48,7 @@ export async function ensureDefaultProject(userId: number): Promise<number | nul
     throw error
   }
   await requestProjectNamespace(project)
-  await db.updateTable('teams')
-    .set({ default_project_id: Number(project.id) } as never)
-    .where('id', '=', teamId)
-    .where('default_project_id', 'is', null)
-    .execute()
+  await offerDefaultProject(teamId, Number(project.id))
   return teamId
 }
 

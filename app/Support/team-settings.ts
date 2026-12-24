@@ -79,6 +79,14 @@ export async function updateTeamSettings(teamId: number, input: Record<string, u
   return (await teamSettings(teamId))!
 }
 
+/** Make a project the team's default when it has none, so the dashboard and new keys have one to open on. */
+export async function offerDefaultProject(teamId: number, projectId: number): Promise<void> {
+  await db.updateTable('teams').set({ default_project_id: projectId, updated_at: new Date().toISOString() } as never)
+    .where('id', '=', teamId)
+    .where('default_project_id', 'is', null)
+    .execute()
+}
+
 /** Clear the default project when it is archived, so the dashboard never opens on one. */
 export async function clearDefaultProject(teamId: number, projectId: number): Promise<void> {
   await db.updateTable('teams').set({ default_project_id: null, updated_at: new Date().toISOString() } as never)
