@@ -128,8 +128,6 @@ jobs:
     # they are in production: a newer client writes dumps an older server refuses.
     runs-on: ubuntu-26.04
     timeout-minutes: 20
-    # Reports without holding up a release until it has passed once.
-    continue-on-error: true
     services:
       postgres:
         # The major version whose pg_dump the runner has: an older one refuses
