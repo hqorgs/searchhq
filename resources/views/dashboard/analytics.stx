@@ -6,10 +6,13 @@ const navActive = '/dashboard/analytics'
 </script>
 
 <script client>
-import { responseMessage, sendSettingsRequest, settingsApi } from '../../components/SettingsApi'
+import { loadProjectPage, projectPath, rememberProject } from '../../components/ProjectPage'
+import { responseMessage, sendSettingsRequest } from '../../components/SettingsApi'
+import { newestOnly } from '~/resources/functions/newestOnly'
 
 interface ProjectRow { uuid: string, name: string }
 interface AnalyticsData {
+  range: { days: number }
   summary: { totalSearches: number, zeroResultCount: number, zeroResultRate: number, p50LatencyMs: number, p95LatencyMs: number, avgLatencyMs: number }
   traffic: { days: Array<{ day: string, searches: number }>, total: number }
   modes: Record<string, number>
@@ -21,8 +24,12 @@ interface AnalyticsData {
 const view = state('loading')
 const pageError = state('')
 const loadError = state('')
+const permissions = state<Record<string, boolean>>({})
 const projects = state<ProjectRow[]>([])
 const selectedProject = state('')
+const RANGES = [7, 30, 90]
+const rangeDays = state(30)
+const turn = newestOnly()
 const analytics = state<AnalyticsData | null>(null)
 // For the markup shown once it is loaded: a template cannot say `analytics()!`.
 const data = (): AnalyticsData => analytics() as AnalyticsData
@@ -68,10 +75,11 @@ async function loadAnalytics(): Promise<void> {
   // Another project's numbers must never stand under this one's name.
   analytics.set(null)
   loadError.set('')
+  const current = turn()
   if (!project)
     return
-  const res = await send({ method: 'GET', path: `/api/projects/${encodeURIComponent(project)}/analytics` })
-  if (selectedProject() !== project)
+  const res = await send({ method: 'GET', path: `${projectPath(project, 'analytics')}?days=${rangeDays()}` })
+  if (!current())
     return
   if (res.status === 200 && res.data?.data)
     analytics.set(res.data.data)
@@ -80,23 +88,28 @@ async function loadAnalytics(): Promise<void> {
 }
 
 async function load(): Promise<void> {
-  const ctx = await send(settingsApi.teamContext())
-  if (ctx.status !== 200) {
-    pageError.set(responseMessage(ctx.data, 'Could not load team context.'))
+  const page = await loadProjectPage(send)
+  if (page.error) {
+    pageError.set(page.error)
     view.set('error')
     return
   }
-  const res = await send({ method: 'GET', path: '/api/projects' })
-  if (res.status !== 200) {
-    pageError.set(responseMessage(res.data, 'Could not load your projects.'))
-    view.set('error')
-    return
-  }
-  const rows: ProjectRow[] = Array.isArray(res.data?.data) ? res.data.data : []
-  projects.set(rows)
-  selectedProject.set(ctx.data.data.team.default_project || rows[0]?.uuid || '')
-  await loadAnalytics()
+  permissions.set(page.permissions)
+  projects.set(page.projects)
+  selectedProject.set(page.selected)
   view.set('ready')
+  await loadAnalytics()
+}
+
+function selectProject(event: Event): void {
+  selectedProject.set((event.target as HTMLSelectElement).value)
+  rememberProject(selectedProject())
+  void loadAnalytics()
+}
+
+function selectRange(event: Event): void {
+  rangeDays.set(Number((event.target as HTMLSelectElement).value))
+  void loadAnalytics()
 }
 
 load()
@@ -110,14 +123,20 @@ load()
 <div :if="view() === 'error'" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ pageError() }}</div>
 
 <div :if="view() === 'ready' && projects().length === 0" class="mt-6">
-  <EmptyState title="No projects yet" description="Create a project to see how it is searched." />
+  <EmptyState title="No projects yet" description="Create a project to see how it is searched.">
+    <a :if="permissions()['projects.manage']" href="/dashboard/projects" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Create a project</a>
+  </EmptyState>
 </div>
 
 <div :if="view() === 'ready' && projects().length > 0" class="mt-6">
   <div class="flex gap-2 items-center">
     <label for="an-project" class="font-medium text-fg-muted text-xs">Project</label>
-    <select id="an-project" :value="selectedProject()" @change="selectedProject.set($event.target.value); loadAnalytics()" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
+    <select id="an-project" :value="selectedProject()" @change="selectProject($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
       <option :for="p in projects()" :key="p.uuid" :value="p.uuid">{{ p.name }}</option>
+    </select>
+    <label for="an-range" class="ml-2 font-medium text-fg-muted text-xs">Period</label>
+    <select id="an-range" :value="String(rangeDays())" @change="selectRange($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-border rounded-control">
+      <option :for="range in RANGES" :key="range" :value="String(range)" :selected="range === rangeDays()">Last {{ range }} days</option>
     </select>
   </div>
   <div :if="loadError()" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ loadError() }}</div>
@@ -128,7 +147,7 @@ load()
   <section class="p-5 bg-panel border border-line rounded-panel" data-analytics="traffic">
     <div class="flex flex-wrap gap-3 items-end justify-between">
       <div>
-        <h2 class="text-fg-muted text-xs">Searches, last 30 days</h2>
+        <h2 class="text-fg-muted text-xs">Searches, last {{ data().range.days }} days</h2>
         <p class="mt-1 font-semibold text-fg text-2xl">{{ data().traffic.total.toLocaleString() }}</p>
       </div>
       <p :if="shownDay()" class="text-fg-muted text-xs" aria-hidden="true">{{ dayName(shownDay()?.day ?? '') }}: <span class="font-semibold text-fg">{{ (shownDay()?.searches ?? 0).toLocaleString() }}</span></p>
@@ -156,12 +175,12 @@ load()
 
   <div>
     <h2 class="font-semibold text-base text-fg">Playground searches</h2>
-    <p class="mt-1 text-fg-muted text-xs">Queries, results and speed are recorded for searches made in the playground. The engine does not report them for API searches.</p>
+    <p class="mt-1 text-fg-muted text-xs">Queries, results and speed are recorded for searches made in the playground, over the same {{ data().range.days }} days. The engine does not report them for API searches.</p>
   </div>
   <dl class="grid gap-3 sm:grid-cols-4">
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Playground searches</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ data().summary.totalSearches }}</dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ data().summary.totalSearches.toLocaleString() }}</dd>
     </div>
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">p50 / p95 latency</dt>
@@ -211,7 +230,7 @@ load()
 
     <section class="p-5 bg-panel border border-line rounded-panel">
       <h2 class="font-semibold text-fg text-xs">Query mode mix</h2>
-      <div :if="modeEntries().length === 0" class="mt-3 text-fg-muted text-xs">No searches recorded yet.</div>
+      <div :if="modeEntries().length === 0" class="mt-3 text-fg-muted text-xs">No playground searches in this period.</div>
       <div :if="modeEntries().length > 0" class="flex flex-wrap gap-2 mt-4">
         <span :for="entry in modeEntries()" :key="entry.name" class="inline-flex gap-2 items-center px-3 py-1.5 font-mono text-xs bg-surface border border-line rounded-control">
           <span class="text-fg-muted">{{ entry.name }}</span>
@@ -224,7 +243,7 @@ load()
   <div class="grid gap-6 lg:grid-cols-2">
     <section class="p-5 bg-panel border border-line rounded-panel">
       <h2 class="font-semibold text-fg text-sm">Top queries</h2>
-      <p :if="data().topQueries.length === 0" class="mt-3 text-fg-muted text-sm">Run a search in the playground and it shows up here.</p>
+      <p :if="data().topQueries.length === 0" class="mt-3 text-fg-muted text-sm">No playground searches in this period. Run one and it shows up here.</p>
       <ul :if="data().topQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
         <li :for="item in data().topQueries" :key="item.query" class="flex justify-between p-2 bg-surface border border-line rounded-control">
           <span class="font-mono text-fg">{{ item.query }}</span>
@@ -238,7 +257,7 @@ load()
         <h2 class="font-semibold text-fg text-sm">Zero-result queries</h2>
         <a href="/dashboard/relevance" class="text-link text-xs hover:text-link-hover">Add synonyms &rarr;</a>
       </div>
-      <p :if="data().noResultQueries.length === 0" class="mt-3 text-fg-muted text-sm">No zero-result queries recorded.</p>
+      <p :if="data().noResultQueries.length === 0" class="mt-3 text-fg-muted text-sm">{{ data().summary.totalSearches === 0 ? 'No playground searches in this period.' : 'Every playground search in this period found something.' }}</p>
       <ul :if="data().noResultQueries.length > 0" class="flex flex-col gap-2 mt-3 text-xs">
         <li :for="item in data().noResultQueries" :key="item.query" class="flex justify-between p-2 bg-surface border border-line rounded-control">
           <span class="font-mono text-fg">{{ item.query }}</span>

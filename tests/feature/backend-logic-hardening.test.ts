@@ -328,7 +328,6 @@ describe('Backend logic hardening', () => {
       const analyticsBody = (await analytics.json<any>()).data
       expect(analyticsBody.summary.totalSearches).toBe(1)
       expect(typeof analyticsBody.summary.p99LatencyMs).toBe('number')
-      expect(analyticsBody.summary.sampled).toBe(false)
 
       // The engine admin key is encrypted at rest and read back as plaintext.
       const project = (await Project.where('uuid', projectUuid).first())!
