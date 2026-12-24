@@ -44,7 +44,8 @@ function current(): NonNullable<typeof latest> {
 
 /**
  * - `down` (503): no database, so nothing works.
- * - `degraded` (200): accounts and the dashboard work, searches do not.
+ * - `degraded` (200): accounts and the dashboard work, searches or the
+ *   background jobs do not.
  * - `operational` (200).
  *
  * The deploy and monitors read this. The box's own liveness probe must not: it
@@ -59,7 +60,7 @@ export default new Action({
   async handle() {
     const { checks: asked, jobsRanAt } = current()
     const [checks, ranAt] = await Promise.all([asked, jobsRanAt])
-    const status = checks.database !== 'ok' ? 'down' : searchWorks(checks.search) ? 'operational' : 'degraded'
+    const status = checks.database !== 'ok' ? 'down' : searchWorks(checks.search) && checks.cache === 'ok' ? 'operational' : 'degraded'
     const payload = {
       ok: status === 'operational',
       service: 'searchhq',

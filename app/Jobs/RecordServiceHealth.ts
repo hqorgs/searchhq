@@ -1,7 +1,7 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { checkServices, recordChecks, searchWorks } from '../Support/serviceHealth'
-import { pruneFailedJobs, watch, watchFailedJobs, watchPoolBackup, watchPoolDisk } from '../Support/watch'
+import { pruneFailedJobs, reportCache, watch, watchFailedJobs, watchPoolBackup, watchPoolDisk } from '../Support/watch'
 
 export default new Job({
   name: 'RecordServiceHealth',
@@ -14,6 +14,9 @@ export default new Job({
     if (!searchWorks(checks.search))
       log.warn(`[job] RecordServiceHealth: search is ${checks.search}`)
     recordChecks(checks)
+    // `watch` counts in the cache, so nothing after this works without it.
+    if (!await reportCache(checks.cache === 'ok'))
+      return
     // A database that is down cannot run this job; .github/workflows/uptime.yml
     // looks from outside.
     await watch({

@@ -8,7 +8,8 @@ import { db, sqlDateTime } from '@stacksjs/database'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { oneAtATime } from '../../app/Support/oneAtATime'
 import { clearOpsAlerts, listRecentOpsAlerts, sendOpsAlert } from '../../app/Support/opsAlerts'
-import { poolDiskUse, pruneFailedJobs, watch, watchFailedJobs, watchPoolBackup, watchPoolDisk } from '../../app/Support/watch'
+import { checkServices } from '../../app/Support/serviceHealth'
+import { poolDiskUse, pruneFailedJobs, reportCache, watch, watchFailedJobs, watchPoolBackup, watchPoolDisk } from '../../app/Support/watch'
 
 const dir = mkdtempSync(join(tmpdir(), 'searchhq-watch-'))
 const subjects = () => listRecentOpsAlerts().map(alert => alert.subject).reverse()
@@ -33,6 +34,39 @@ describe('what operators are told', () => {
     await check(true)
     await check(true)
     expect(subjects()).toEqual(['The thing is down', 'Over: The thing is down'])
+  })
+
+  it('tries again until somebody was told', async () => {
+    // With no address and no channel, nobody hears of it.
+    const to = config.searchhq.ops.alertEmail
+    config.searchhq.ops.alertEmail = ''
+    const check = () => watch({ name: 'thing', ok: false, category: 'pool', severity: 'critical', subject: 'The thing is down', message: 'x' })
+    try {
+      for (let i = 0; i < 5; i++)
+        await check()
+      expect(subjects()).toHaveLength(3)
+    }
+    finally {
+      config.searchhq.ops.alertEmail = to
+    }
+    await check()
+    await check()
+    expect(subjects()).toHaveLength(4)
+  })
+
+  it('says that the cache is down without using it', async () => {
+    const set = spyOn(cache, 'set').mockRejectedValue(new Error('ECONNREFUSED'))
+    try {
+      expect((await checkServices()).cache).toBe('unreachable')
+      for (let i = 0; i < 5; i++)
+        expect(await reportCache(false)).toBe(false)
+      expect(subjects()).toEqual(['The cache is down'])
+    }
+    finally {
+      set.mockRestore()
+    }
+    expect((await checkServices()).cache).toBe('ok')
+    expect(await reportCache(true)).toBe(true)
   })
 
   it('warns as the search disk fills up', async () => {

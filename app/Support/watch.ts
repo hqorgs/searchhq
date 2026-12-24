@@ -30,9 +30,10 @@ export async function watch({ name, ok, after = FAILING_CHECKS, ...alert }: Watc
   if (!ok) {
     if (failed >= after)
       return
+    // Counted only once somebody was told: the next check tries again.
+    if (failed + 1 === after && !(await sendOpsAlert(alert)).delivered)
+      return
     await cache.set(key, failed + 1, REMEMBER_SECONDS)
-    if (failed + 1 === after)
-      await sendOpsAlert(alert)
     return
   }
   if (failed === 0)
@@ -40,6 +41,23 @@ export async function watch({ name, ok, after = FAILING_CHECKS, ...alert }: Watc
   await cache.forget(key)
   if (failed >= after)
     await sendOpsAlert({ category: alert.category, severity: 'info', subject: `Over: ${alert.subject}`, message: 'It works again.' })
+}
+
+/** Counted here rather than in the cache, which is what is down. */
+let cacheFailures = 0
+
+/** `watch` for the cache itself. Says whether it works. */
+export async function reportCache(ok: boolean): Promise<boolean> {
+  if (ok) {
+    cacheFailures = 0
+    return true
+  }
+  if (cacheFailures >= FAILING_CHECKS)
+    return false
+  const alert = { category: 'jobs', severity: 'critical', subject: 'The cache is down', message: 'Redis does not answer, so no scheduled job runs: searches are not metered and revoked keys can live on. On its host: systemctl status redis' } as const
+  if (cacheFailures + 1 < FAILING_CHECKS || (await sendOpsAlert(alert)).delivered)
+    cacheFailures++
+  return false
 }
 
 /** How full the search pool's disk is, 0 to 1, or null when it is not on this host. */
@@ -107,12 +125,14 @@ export async function watchFailedJobs(): Promise<void> {
   if (seen !== undefined && seen !== null && last > Number(seen)) {
     const rows = await db.selectFrom('failed_jobs').select(['payload', 'queue']).where('id', '>', Number(seen)).orderBy('id', 'asc').limit(50).execute() as Array<{ payload: string, queue: string }>
     const names = [...new Set(rows.map(row => `${jobName(row.payload)} (${row.queue})`))]
-    await sendOpsAlert({
+    const { delivered } = await sendOpsAlert({
       category: 'jobs',
       severity: 'warning',
       subject: `${rows.length} background ${rows.length === 1 ? 'job' : 'jobs'} failed`,
       message: `They used up their attempts: ${names.join(', ')}. The table failed_jobs has the errors.`,
     })
+    if (!delivered)
+      return
   }
   await cache.set(key, last, REMEMBER_SECONDS)
 }

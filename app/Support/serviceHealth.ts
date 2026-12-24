@@ -1,4 +1,5 @@
 import type { PoolHealth } from './zigSearchPool'
+import { cache } from '@stacksjs/cache'
 import { db } from '@stacksjs/database'
 import { run } from '../Billing/sql'
 import HealthDay from '../Models/HealthDay'
@@ -10,7 +11,9 @@ const MINUTES_A_DAY = 1440
 
 export type DatabaseHealth = 'ok' | 'unreachable'
 
-export interface ServiceChecks { database: DatabaseHealth, search: PoolHealth }
+export type CacheHealth = 'ok' | 'unreachable'
+
+export interface ServiceChecks { database: DatabaseHealth, search: PoolHealth, cache: CacheHealth }
 
 export const SERVICES = ['database', 'search'] as const
 export type Service = typeof SERVICES[number]
@@ -25,10 +28,21 @@ async function databaseHealth(): Promise<DatabaseHealth> {
   }
 }
 
-/** Ask the database and the search engine whether they answer. */
+/** Sign-in limits, locks and every scheduled job need the cache. */
+async function cacheHealth(): Promise<CacheHealth> {
+  try {
+    await cache.set('health', 1, 60)
+    return Number(await cache.get('health')) === 1 ? 'ok' : 'unreachable'
+  }
+  catch {
+    return 'unreachable'
+  }
+}
+
+/** Ask the database, the search engine and the cache whether they answer. */
 export async function checkServices(): Promise<ServiceChecks> {
-  const [database, search] = await Promise.all([databaseHealth(), poolHealth()])
-  return { database, search }
+  const [database, search, cached] = await Promise.all([databaseHealth(), poolHealth(), cacheHealth()])
+  return { database, search, cache: cached }
 }
 
 export function searchWorks(search: PoolHealth): boolean {
