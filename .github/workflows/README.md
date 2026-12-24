@@ -10,6 +10,7 @@ This folder contains the following GitHub Actions:
   - runs on `ubuntu-latest`
 - [CodeQL][CodeQL] - static analysis of the TypeScript, reported to code scanning
 - [Dependency Review][Dependency Review] - fails a pull request that adds a dependency with a high or critical vulnerability
+- [Performance][Performance] - runs Lighthouse against its budgets every week
 - [Release][Release] - on a `v*` tag, generates the changelog and creates the GitHub release
 - [Labeler][Labeler] - labels pull requests from `.github/labeler.yml`
 - [Deploy][Deploy] - deploys each green push to `main` with `buddy deploy`
@@ -18,6 +19,7 @@ This folder contains the following GitHub Actions:
 [CI]: ./ci.yml
 [CodeQL]: ./codeql.yml
 [Dependency Review]: ./dependency-review.yml
+[Performance]: ./performance.yml
 [Release]: ./release.yml
 [Labeler]: ./labeler.yml
 [Deploy]: ./deploy.yml

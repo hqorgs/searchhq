@@ -12,8 +12,10 @@ import { auditLighthouse, formatLighthouseResult } from '@stacksjs/testing/light
  * first paint (a classic `<script src>` in the head) and everything the page
  * loads, and the same for every dashboard page, signed in. With `PERF_LIGHTHOUSE=1`: Lighthouse on a mid-range phone profile,
  * holding largest contentful paint, total blocking time (the lab stand-in
- * for interaction latency) and layout shift under their bars. CI runs both
- * in the performance job; a failing budget blocks the merge.
+ * for interaction latency) and layout shift under their bars. CI runs the
+ * first with the test suite, so a page over its budget does not deploy, and
+ * Lighthouse every week (.github/workflows/performance.yml): shared runners
+ * vary too much for its timings to hold back a release.
  *
  * The servers are the production ones (`NODE_ENV=production`: minified client
  * code, no debug bar), the site and the API it proxies sign-in to, as

@@ -83,7 +83,8 @@ jobs:
         run: bun buddy key:generate
 
       - name: Typecheck
-        run: bun buddy test:types
+        # The app and its tests (tsconfig.tests.json).
+        run: bun run typecheck
 
       - name: Typecheck views
         run: bun run typecheck:views
