@@ -8,7 +8,7 @@ import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { run } from '../Billing/sql'
 import PoolNamespace from '../Models/PoolNamespace'
-import { engineRole, kindFor, originsFor, projectOwner, scopesFor } from './apiKeys'
+import { engineRole, kindFor, originsFor, projectOwner, requireRoomForKey, scopesFor } from './apiKeys'
 import { dropEngineKey, engineKeyId, listEngineKeys, projectEngineKey, registerEngineKey } from './zigSearchPool'
 
 /**
@@ -48,8 +48,10 @@ export async function issueProjectKey(project: ProjectRef, { name, rules, expire
     expiresAt,
   })
   const role = engineRole(rules.actions)
-  if (role) {
-    try {
+  try {
+    // Checked again: two requests at once both saw room for one more.
+    await requireRoomForKey(Number(project.id), Number(created.key.id))
+    if (role) {
       await registerEngineKey(namespace, {
         plaintext: created.plaintext,
         role,
@@ -58,10 +60,10 @@ export async function issueProjectKey(project: ProjectRef, { name, rules, expire
         description: `searchhq key ${created.key.uuid}`,
       })
     }
-    catch (error) {
-      await revokeApiKey(created.key.id)
-      throw error
-    }
+  }
+  catch (error) {
+    await revokeApiKey(created.key.id)
+    throw error
   }
   return created
 }

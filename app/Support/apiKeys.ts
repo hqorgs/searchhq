@@ -30,7 +30,9 @@ import type { ApiKeyKind, ApiKeyRecord, TeamAuthRequest } from '@stacksjs/auth'
 import type { EngineRole } from './pool/keys'
 import { listApiKeys } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
+import { sqlDateTime } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
+import { run } from '../Billing/sql'
 import { findTeamProject } from './projects'
 
 export const KEY_TYPES = ['admin', 'search', 'scoped'] as const
@@ -131,9 +133,34 @@ export function isKeyActive(key: Pick<ApiKeyRecord, 'revokedAt' | 'expiresAt'>, 
   return !key.revokedAt && (!key.expiresAt || key.expiresAt.getTime() > at.getTime())
 }
 
-/** The project's keys that count toward `keys.maxPerProject`: the active ones. */
-export async function activeKeyCount(projectId: number): Promise<number> {
-  return (await listApiKeys(projectOwner(projectId))).filter(key => isKeyActive(key)).length
+/** How many of the project's keys count toward `keys.maxPerProject`: the active ones. */
+export async function activeKeyCount(projectId: number, upToId = Number.POSITIVE_INFINITY): Promise<number> {
+  return (await listApiKeys(projectOwner(projectId))).filter(key => isKeyActive(key) && Number(key.id) <= upToId).length
+}
+
+/** Refuses a key past `keys.maxPerProject`. With `madeId`, whether a key just made is within it. */
+export async function requireRoomForKey(projectId: number, madeId?: number): Promise<void> {
+  const max = config.searchhq.keys.maxPerProject
+  if (madeId === undefined ? await activeKeyCount(projectId) >= max : await activeKeyCount(projectId, madeId) > max)
+    throw new HttpError(409, `A project can have at most ${max} active keys. Revoke one first.`)
+}
+
+/** How many active keys of each type the team's projects have. */
+export function activeKeysByProject(teamId: number): Map<number, Record<KeyType, number>> {
+  const rows = run(
+    `SELECT k.owner_id, k.kind, k.scopes FROM api_keys k JOIN projects p ON CAST(p.id AS TEXT) = CAST(k.owner_id AS TEXT)
+     WHERE p.team_id = ? AND k.owner_type = ? AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > ?)`,
+    [teamId, projectOwner(0).type, sqlDateTime()],
+  )
+  const counts = new Map<number, Record<KeyType, number>>()
+  for (const row of rows) {
+    const id = Number(row.owner_id)
+    const scopes = (typeof row.scopes === 'string' ? JSON.parse(row.scopes) : row.scopes ?? []) as string[]
+    const count = counts.get(id) ?? { admin: 0, search: 0, scoped: 0 }
+    count[keyType({ kind: row.kind as ApiKeyRecord['kind'], scopes })]++
+    counts.set(id, count)
+  }
+  return counts
 }
 
 export interface KeyRules {

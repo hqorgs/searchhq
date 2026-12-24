@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
-import { activeKeyCount, checkKeyRules, findTeamKey, isKeyActive, keyActions, keyCollections, keyOrigins, keyType, presentKey, stringList } from '../../Support/apiKeys'
+import { checkKeyRules, findTeamKey, isKeyActive, keyActions, keyCollections, keyOrigins, keyType, presentKey, requireRoomForKey, stringList } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
 import { issueProjectKey, retireProjectKey } from '../../Support/projectKeys'
 
@@ -31,9 +31,7 @@ export default new Action({
     if (key.suspendedAt)
       throw new HttpError(409, 'The key is suspended; contact support before rotating it.')
     // The successor is one more active key until the old one's overlap ends.
-    const max = config.searchhq.keys.maxPerProject
-    if (await activeKeyCount(project.id as number) >= max)
-      throw new HttpError(409, `A project can have at most ${max} active keys; revoke one before rotating.`)
+    await requireRoomForKey(Number(project.id))
     const overlapSeconds = rotationOverlap(request.get('overlap_seconds'))
     const given = (name: string, current: string[]) => request.get(name) === undefined || request.get(name) === null ? current : stringList(request.get(name))
     const rules = checkKeyRules({

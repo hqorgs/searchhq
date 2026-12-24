@@ -54,7 +54,7 @@ export async function updateTeamSettings(teamId: number, input: Record<string, u
       throw new HttpError(422, 'default_project must be a project id or null.')
     let projectId: number | null = null
     if (typeof value === 'string') {
-      const project = (await activeProjects(teamId)).find(candidate => candidate.uuid === value)
+      const project = await db.selectFrom('projects').select(['id']).where('team_id', '=', teamId).where('uuid', '=', value).where('archived_at', 'is', null).executeTakeFirst()
       if (!project)
         throw new HttpError(422, 'default_project must be one of the team\'s projects that is not archived.')
       projectId = Number(project.id)

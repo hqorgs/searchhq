@@ -18,8 +18,12 @@ export default new Action({
 
   async handle(request) {
     const { project, key } = await findTeamKey(request, String(request.getParam('project')), String(request.getParam('key')))
+    if (project.archivedAt)
+      throw new HttpError(409, 'This project is archived. Restore it before changing its keys.')
     if (key.revokedAt)
       throw new HttpError(409, 'The key is revoked.')
+    if (key.suspendedAt)
+      throw new HttpError(409, 'The key is suspended. Contact support before changing it.')
     const changed = (name: string, current: string[]) => request.get(name) !== undefined && request.get(name) !== null
       && stringList(request.get(name)).sort().join() !== [...current].sort().join()
     if (changed('actions', keyActions(key)) || changed('collections', keyCollections(key)))

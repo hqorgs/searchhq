@@ -1,10 +1,9 @@
 import type { KeyType } from '../../Support/apiKeys'
 import { Action } from '@stacksjs/actions/runtime'
-import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
-import { activeKeyCount, checkKeyRules, KEY_TYPES, presentKey, stringList } from '../../Support/apiKeys'
+import { checkKeyRules, KEY_TYPES, presentKey, requireRoomForKey, stringList } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
 import { issueProjectKey } from '../../Support/projectKeys'
 import { findTeamProject } from '../../Support/projects'
@@ -28,9 +27,7 @@ export default new Action({
     const project = await findTeamProject(request, String(request.getParam('project')))
     if (project.archivedAt)
       throw new HttpError(409, 'The project is archived.')
-    const max = config.searchhq.keys.maxPerProject
-    if (await activeKeyCount(project.id as number) >= max)
-      throw new HttpError(409, `A project can have at most ${max} active keys; revoke one first.`)
+    await requireRoomForKey(Number(project.id))
 
     const rules = checkKeyRules({
       type: String(request.get('type')) as KeyType,

@@ -3,8 +3,7 @@
  * The dashboard overview: the team, its projects and their active keys, and
  * the clusters it has planned.
  *
- * It reads `/api/team`, `/api/projects` and each project's keys
- * (routes/api.ts). A role without `projects.view` sees the team alone.
+ * It reads `/api/team`, `/api/projects` and `/api/clusters` (routes/api.ts). A role without `projects.view` sees the team alone.
  */
 import searchhq from '~/config/searchhq'
 
@@ -31,8 +30,8 @@ interface ProjectRow {
   uuid: string
   name: string
   slug: string
-  /** Active keys by type, or null when the keys could not be read. */
-  keys: { admin: number, search: number, scoped: number } | null
+  /** Active keys by type. */
+  keys: { admin: number, search: number, scoped: number }
 }
 
 // loading | ready | forbidden | error
@@ -51,29 +50,11 @@ function send(request: Parameters<typeof sendSettingsRequest>[0]) {
 }
 
 const can = (permission: string): boolean => context().permissions[permission] === true
-const keyTotal = (row: ProjectRow): number => row.keys ? row.keys.admin + row.keys.search + row.keys.scoped : 0
+const keyTotal = (row: ProjectRow): number => row.keys.admin + row.keys.search + row.keys.scoped
 /** A count, or "Unknown" when what it counts could not be read. */
 const projectCount = (): string => projectsError() ? 'Unknown' : String(projects().length)
-const allKeys = (): string => projectsError() || projects().some(row => !row.keys) ? 'Unknown' : String(projects().reduce((sum, row) => sum + keyTotal(row), 0))
+const allKeys = (): string => projectsError() ? 'Unknown' : String(projects().reduce((sum, row) => sum + keyTotal(row), 0))
 const canPlanClusters = (): boolean => can('clusters.manage') && context().plan.features.includes('byoc_clusters')
-
-function isActive(key: any): boolean {
-  if (key.revokedAt)
-    return false
-  return !key.expiresAt || new Date(String(key.expiresAt)).getTime() > Date.now()
-}
-
-async function keysOf(uuid: string): Promise<ProjectRow['keys']> {
-  const { status, data } = await send({ method: 'GET', path: `/api/projects/${encodeURIComponent(uuid)}/keys` })
-  if (status !== 200 || !Array.isArray(data?.data))
-    return null
-  const counts = { admin: 0, search: 0, scoped: 0 }
-  for (const key of data.data.filter(isActive)) {
-    if (key.type === 'admin' || key.type === 'search' || key.type === 'scoped')
-      counts[key.type as keyof typeof counts]++
-  }
-  return counts
-}
 
 async function load(): Promise<void> {
   const team = await send(settingsApi.teamContext())
@@ -94,9 +75,8 @@ async function load(): Promise<void> {
       send({ method: 'GET', path: '/api/clusters' }),
     ])
     if (list.status === 200 && Array.isArray(list.data?.data)) {
-      const rows: ProjectRow[] = list.data.data.map((row: any) => ({ uuid: String(row.uuid), name: String(row.name), slug: String(row.slug || ''), keys: null }))
-      const counts = await Promise.all(rows.map(row => keysOf(row.uuid)))
-      projects.set(rows.map((row, index) => ({ ...row, keys: counts[index] ?? null })))
+      const rows: ProjectRow[] = list.data.data.map((row: any) => ({ uuid: String(row.uuid), name: String(row.name), slug: String(row.slug || ''), keys: row.keys }))
+      projects.set(rows)
     }
     else {
       projectsError.set(responseMessage(list.data, 'Your projects could not be loaded.'))
