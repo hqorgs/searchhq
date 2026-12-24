@@ -9,6 +9,14 @@ const APP_DOMAIN = env.APP_DOMAIN || 'searchhq.org'
 // ports: MapsHQ has 3000/3008, StatusHQ 3050/3058, PredictHQ 3070/3078.
 const WEB_PORT = 3080
 const API_PORT = 3088
+/** PORT in scripts/pool/provision.sh. */
+const POOL_PORT = 8118
+
+/** How the app, its worker and its API reach the pool, and where its root key is kept. */
+const POOL_ENV = {
+  ZIG_SEARCH_POOL_URL: `http://127.0.0.1:${POOL_PORT}`,
+  ZIG_SEARCH_POOL_ADMIN_KEY_FILE: '/etc/searchhq/pool.key',
+}
 
 /**
  * The SearchHQ control plane (plan S0): the site, the dashboard and the
@@ -16,12 +24,13 @@ const API_PORT = 3088
  * which provides Postgres and Redis. It holds accounts, projects, keys and
  * billing only.
  *
- * The search nodes are not here. The shared pool and the dedicated clusters
- * are separate machines that run zig-search, and search requests go to them
- * directly, never through this app. They are added with the ts-cloud
- * `zigSearch` service once it exists. Until ZIG_SEARCH_POOL_URL and
- * ZIG_SEARCH_POOL_ADMIN_KEY name a running pool, production refuses every
- * search operation with a 503 (`poolMode` in app/Support/zigSearchPool.ts).
+ * The shared pool is a zig-search node of its own on the same host, installed
+ * by `bun run scripts/pool/deploy.ts`, never by a release of this app: a
+ * release must not restart it, and two of them must never open one data
+ * directory. Customers' search requests reach it at pool.searchhq.org without
+ * passing through this app; the app itself talks to it on loopback. Without a
+ * pool, production refuses every search operation with a 503 (`poolMode` in
+ * app/Support/pool/runtime.ts). Dedicated clusters will be separate machines.
  */
 export const tsCloud: TsCloudConfig = {
   project: {
@@ -159,6 +168,7 @@ export const tsCloud: TsCloudConfig = {
         PORT: String(WEB_PORT),
         PORT_API: String(API_PORT),
         API_URL: `http://127.0.0.1:${API_PORT}`,
+        ...POOL_ENV,
       },
     },
 
@@ -174,10 +184,17 @@ export const tsCloud: TsCloudConfig = {
       liveness: { path: '/api/openapi.json' },
       env: {
         HOST: '127.0.0.1',
+        ...POOL_ENV,
         PORT_API: String(API_PORT),
         APP_ENV: 'production',
         NODE_ENV: 'production',
       },
+    },
+
+    // Routed and given a certificate here; run by scripts/pool/provision.sh.
+    pool: {
+      domain: `pool.${APP_DOMAIN}`,
+      proxyTo: `127.0.0.1:${POOL_PORT}`,
     },
 
     www: {

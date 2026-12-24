@@ -1,0 +1,58 @@
+import { afterAll, describe, expect, it } from 'bun:test'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { readKeyFile } from '../../app/Support/pool/runtime'
+import { tsCloud } from '../../config/cloud'
+import { isLinuxArm64, pinnedEngine } from '../../scripts/pool/deploy'
+
+const provision = readFileSync(resolve(import.meta.dir, '../../scripts/pool/provision.sh'), 'utf8')
+const dir = mkdtempSync(join(tmpdir(), 'searchhq-pool-key-'))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+describe('the production pool', () => {
+  it('is routed to, and reached at, the port it listens on', () => {
+    const port = /^readonly PORT=(\d+)$/m.exec(provision)![1]
+    const { pool, main, api } = tsCloud.sites!
+    expect(pool).toEqual({ domain: 'pool.searchhq.org', proxyTo: `127.0.0.1:${port}` })
+    for (const site of [main, api])
+      expect(site!.env).toMatchObject({ ZIG_SEARCH_POOL_URL: `http://127.0.0.1:${port}`, ZIG_SEARCH_POOL_ADMIN_KEY_FILE: '/etc/searchhq/pool.key' })
+    expect(provision).toContain('readonly ETC=/etc/searchhq\n')
+    expect(provision).toContain('$ETC/pool.key')
+  })
+
+  it('runs the commit CI tests against', () => {
+    expect(pinnedEngine().commit).toMatch(/^[0-9a-f]{40}$/)
+    expect(() => pinnedEngine('ZIG_SEARCH_REF: main')).toThrow('ZIG_SEARCH_REF')
+  })
+
+  it('refuses a program for another system', () => {
+    const header = new Uint8Array(20)
+    header.set([0x7F, 0x45, 0x4C, 0x46, 2])
+    header.set([0xB7, 0], 18)
+    expect(isLinuxArm64(header)).toBe(true)
+    header.set([0x3E, 0], 18)
+    expect(isLinuxArm64(header)).toBe(false)
+    expect(isLinuxArm64(new Uint8Array())).toBe(false)
+  })
+
+  it('never prints the root key and stays valid shell', () => {
+    expect(Bun.spawnSync(['bash', '-n', resolve(import.meta.dir, '../../scripts/pool/provision.sh')]).exitCode).toBe(0)
+    expect(provision).not.toMatch(/^\s*(echo|cat)\b[^>|]*pool\.(key|env)[^>|]*$/m)
+  })
+})
+
+describe('the root key file', () => {
+  it('is read again until it has a key, then once', () => {
+    const path = join(dir, 'pool.key')
+    expect(readKeyFile('')).toBe('')
+    expect(readKeyFile(path)).toBe('')
+    writeFileSync(path, '\n')
+    expect(readKeyFile(path)).toBe('')
+    writeFileSync(path, 'first-key\n')
+    chmodSync(path, 0o600)
+    expect(readKeyFile(path)).toBe('first-key')
+    rmSync(path)
+    expect(readKeyFile(path)).toBe('first-key')
+  })
+})
