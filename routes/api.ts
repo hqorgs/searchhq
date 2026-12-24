@@ -73,7 +73,7 @@ route.group({ prefix: '/clusters', middleware: ['auth', 'team'] }, () => {
   route.post('/{cluster}/resize', 'Actions/Cluster/ResizeClusterAction').middleware([teamCan('clusters.manage'), 'plan:byoc_clusters'])
   route.post('/{cluster}/replace', 'Actions/Cluster/ReplaceClusterAction').middleware([teamCan('clusters.manage'), 'plan:byoc_clusters'])
   route.delete('/{cluster}', 'Actions/Cluster/DestroyClusterAction').middleware(teamCan('clusters.manage'))
-  route.get('/{cluster}/status', 'Actions/Cluster/ClusterStatusAction').middleware(teamCan('projects.view'))
+  route.get('/{cluster}/status', 'Actions/Cluster/TeamClusterStatusAction').middleware(teamCan('projects.view'))
 })
 
 // Public per-cluster status endpoint (feeds `/status/{cluster}`).
