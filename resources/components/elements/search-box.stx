@@ -18,6 +18,8 @@
     "categoryField": { "type": "string", "default": "category" },
     "filter": { "type": "string", "default": "" },
     "facets": { "type": "string", "default": "" },
+    "limit": { "type": "number", "default": 6 },
+    "resultsHref": { "type": "string", "default": "" },
     "items": { "type": "string", "default": "" },
     "suggestions": { "type": "string", "default": "" },
     "label": { "type": "string", "default": "Search" },
@@ -49,6 +51,7 @@ import {
   facetRows,
   followTheme,
   isComposing,
+  moreHref,
   moveActive,
   resultAt,
   resultCount,
@@ -74,6 +77,10 @@ function rows() {
 
 function count(): string {
   return resultCount(this)
+}
+
+function seeAll(): string {
+  return moreHref(this)
 }
 
 function activeId(): string {
@@ -266,6 +273,10 @@ function onSelectItem(event: Event): void {
       </div>
     @endif
 
+    @if(this.seeAll())
+      <a class="shq-more" href="{{ this.seeAll() }}">See all results</a>
+    @endif
+
     @if(!this.hideBranding)
       <div class="shq-foot">
         <span aria-hidden="true">{{ this.count() }}</span>
@@ -390,6 +401,14 @@ function onSelectItem(event: Event): void {
   border-radius: 6px;
   cursor: pointer;
 }
+.shq-more {
+  display: block;
+  padding: 10px 16px;
+  font: 500 12.5px/1.35 var(--shq-font-sans);
+  color: var(--shq-accent);
+  text-decoration: none;
+}
+.shq-more:hover { text-decoration: underline; }
 .shq-chip:hover { color: var(--shq-fg); border-color: var(--shq-line-strong); }
 .shq-chip-on,
 .shq-chip-on:hover { color: var(--shq-accent-ink); background: var(--shq-accent-soft); border-color: var(--shq-accent-border); }

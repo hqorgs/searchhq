@@ -13,7 +13,7 @@ import {
   resolveProtocol,
   searchUrl,
 } from '../../resources/components/elements/search-client'
-import { facetRows, toggleFacet } from '../../resources/components/elements/widget'
+import { facetRows, moreHref, resultRows, search, toggleFacet } from '../../resources/components/elements/widget'
 import { ENGINE_BIN, startEngine } from '../fixtures/engine'
 import { importSample } from '../fixtures/samples'
 
@@ -82,6 +82,10 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
     expect(filtersFor('native', ' price < 4 OR sale = true ', chosen)).toEqual(['price < 4 OR sale = true', 'kind = "a \\"b\\" \\\\ c"'])
     expect(filtersFor('typesense', '', [{ field: 'kind', value: 'foot wear' }])).toEqual(['kind:=`foot wear`'])
     expect(filtersFor('native')).toEqual([])
+    // Any value of one field will do; different fields must all match.
+    const several = [{ field: 'kind', value: 'a' }, { field: 'brand', value: 'x' }, { field: 'kind', value: 'b' }]
+    expect(filtersFor('native', '', several)).toEqual(['kind = "a" OR kind = "b"', 'brand = "x"'])
+    expect(filtersFor('typesense', '', several)).toEqual(['kind:=`a` || kind:=`b`', 'brand:=`x`'])
   })
 
   it('lists a chosen value even when nothing matches it any more, and takes it back', () => {
@@ -120,12 +124,88 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
         expect((await ask('foot wear')).hits.map(hit => hit.id).sort(), protocol).toEqual(['1', '2'])
         expect((await ask(odd)).hits.map(hit => hit.id), protocol).toEqual(['3'])
         expect((await ask('coats')).found, protocol).toBe(0)
+        // Two values of one field widen the results, and every value keeps its count.
+        const both = await queryEndpoint({ endpoint: node.url, apiKey: node.adminKey, collection: 'shop', protocol, query: 'red', queryBy: 'title', filter, facets: ['kind'], chosen: [{ field: 'kind', value: 'foot wear' }, { field: 'kind', value: odd }] })
+        expect(both.found, protocol).toBe(3)
+        expect((await ask('foot wear')).facets, protocol).toEqual(all.facets)
       }
     }
     finally {
       await node.stop()
     }
   }, 40_000)
+
+  it.skipIf(!ENGINE_BIN)('marks what the engine matched, and follows `typos` and `limit`', async () => {
+    const node = await startEngine()
+    try {
+      const send = async (path: string, body: unknown) => {
+        const res = await fetch(`${node.url}${path}`, { method: 'POST', headers: { 'Authorization': `Bearer ${node.adminKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        expect(res.ok, await res.text()).toBe(true)
+      }
+      await send('/collections', { name: 'shoes', fields: [{ name: 'title', type: 'string', stem: true, locale: 'en' }, { name: 'subtitle', type: 'string' }] })
+      const documents = Array.from({ length: 9 }, (_, at) => ({ id: String(at), title: `Running <shoes> ${at}`, subtitle: 'For the road' }))
+      for (const document of documents)
+        await send('/collections/shoes/documents', document)
+      await send('/indexes/boots/documents', documents)
+      const widget = (query: string, hits: unknown[]) => ({ query, results: hits, activeIdx: 0 }) as any
+      for (const [protocol, collection] of [['typesense', 'shoes'], ['meilisearch', 'boots']]) {
+        const query = 'runing shoez'
+        const { hits } = await queryEndpoint({ endpoint: node.url, apiKey: node.adminKey, collection, protocol, query, limit: 8 })
+        expect(hits, protocol).toHaveLength(8)
+        const [row] = resultRows(widget(query, hits))
+        expect(row!.titleHtml, protocol).toMatch(/^<mark class="shq-mark">Running<\/mark> &lt;<mark class="shq-mark">shoes<\/mark>&gt; \d$/)
+        expect(row!.subtitleHtml, protocol).toBe('For the road')
+      }
+      const typed = (typos: number) => queryEndpoint({ endpoint: node.url, apiKey: node.adminKey, collection: 'shoes', protocol: 'typesense', query: 'shoez', typos })
+      expect((await typed(0)).found).toBe(0)
+      expect((await typed(1)).found).toBe(9)
+    }
+    finally {
+      await node.stop()
+    }
+  }, 40_000)
+
+  it('links to the page\'s own search page when there is more to see', () => {
+    const widget = { query: ' red shoe ', results: [1, 2], totalFound: 9, pending: false, notice: '', resultsHref: '/search' } as any
+    expect(moreHref(widget)).toBe('/search?q=red%20shoe')
+    expect(moreHref({ ...widget, resultsHref: '/search?in=docs' })).toBe('/search?in=docs&q=red%20shoe')
+    for (const change of [{ totalFound: 2 }, { query: '' }, { pending: true }, { resultsHref: '' }, { resultsHref: 'javascript:alert(1)' }])
+      expect(moreHref({ ...widget, ...change })).toBe('')
+  })
+
+  it('tells the console why a search failed, and the visitor only that it did', async () => {
+    const server = Bun.serve({ port: 0, fetch: () => Response.json({ error: { message: 'A key is needed.' } }, { status: 401 }) })
+    const said: string[] = []
+    const events: any[] = []
+    const { error } = console
+    console.error = (text: string) => said.push(text)
+    const widget = { endpoint: server.url.origin, collection: 'docs', protocol: 'native', items: '', chosen: [], facets: '', results: [], dispatchEvent: (event: CustomEvent) => events.push(event.detail) } as any
+    try {
+      search(widget, 'raft', { idleItems: 0 })
+      for (let tries = 0; widget.pending && tries < 100; tries++)
+        await Bun.sleep(20)
+    }
+    finally {
+      console.error = error
+      server.stop(true)
+    }
+    expect(widget.notice).toBe('Search is not working right now. Try again in a moment.')
+    expect(said).toHaveLength(1)
+    expect(said[0]).toContain('(401): A key is needed.')
+    expect(said[0]).toContain('Check `api-key`')
+    expect(events).toEqual([{ message: 'A key is needed.', status: 401, query: 'raft' }])
+  })
+
+  it('has every attribute of the widgets in the README', () => {
+    const folder = resolve(ROOT, 'resources/components/elements')
+    const readme = readFileSync(resolve(folder, 'README.md'), 'utf8')
+    for (const file of ['search-box.stx', 'search-palette.stx']) {
+      const { properties } = JSON.parse(/<script component[^>]*>([\s\S]*?)<\/script>/.exec(readFileSync(resolve(folder, file), 'utf8'))![1]!)
+      const attributes = Object.entries<{ attribute?: boolean }>(properties).filter(([, property]) => property.attribute !== false).map(([name]) => name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`))
+      // `stem` is for our own demo alone: a collection has it set.
+      expect(attributes.filter(name => name !== 'stem' && !readme.includes(`\`${name}\``)), file).toEqual([])
+    }
+  })
 
   it.skipIf(!ENGINE_BIN)('holds a visitor to the filter in a key signed the way the docs show', async () => {
     const sample = docPages.find(page => page.slug === 'web-component')!.sections.map(section => section.code ?? '').find(code => code.includes('scopedKey'))!

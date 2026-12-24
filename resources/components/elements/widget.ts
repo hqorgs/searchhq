@@ -1,5 +1,5 @@
 import type { FacetChoice, FacetCount, SearchItem } from './search-client'
-import { detectHostDarkMode, filterLocalItems, highlightText, isSafeUrl, parseItems, parseSuggestions, queryEndpoint } from './search-client'
+import { detectHostDarkMode, filterLocalItems, highlightText, isSafeUrl, markedHtml, parseItems, parseSuggestions, queryEndpoint, SearchError } from './search-client'
 
 /**
  * What <searchhq-search> and <searchhq-search-box> share.
@@ -23,6 +23,8 @@ export interface SearchWidget extends HTMLElement {
   categoryField: string
   filter: string
   facets: string
+  limit: number
+  resultsHref: string
   items: string
   query: string
   results: unknown[]
@@ -81,6 +83,32 @@ function inside(widget: SearchWidget): Internals {
 const NOT_WORKING = 'Search is not working right now. Try again in a moment.'
 const DEBOUNCE_MS = 80
 const FACET_VALUES = 8
+const DEFAULT_LIMIT = 6
+
+/** How many results the endpoint is asked for, and how many of the page's own items are listed. */
+function resultLimit(widget: SearchWidget): number {
+  const limit = Math.floor(Number(widget.limit))
+  return limit >= 1 ? Math.min(limit, 100) : DEFAULT_LIMIT
+}
+
+const withQuery = (href: string, query: string) => `${href}${href.includes('?') ? '&' : '?'}q=${encodeURIComponent(query)}`
+
+/** What the person setting the widget up can do about a failure. Visitors are told only that it does not work. */
+function hintFor(status: number | undefined, widget: SearchWidget): string {
+  if (status === undefined)
+    return `No usable answer from "${widget.endpoint}". Check \`endpoint\` and \`protocol\`, and that the server lets this site's origin ask.`
+  if (status === 401)
+    return 'The key was not accepted. Check `api-key`: a search-only key starts with searchhq_pk_. A scoped key needs protocol="typesense".'
+  if (status === 403)
+    return `This key may not search "${widget.collection}".`
+  if (status === 404)
+    return `There is no collection "${widget.collection}". Check \`collection\`, \`endpoint\` and \`protocol\`.`
+  if (status === 429)
+    return 'Too many searches a second for the plan.'
+  if (status < 500)
+    return 'Check `query-by`, `filter` and `facets`: they must name fields of the collection, and `filter` is written as `protocol` writes filters.'
+  return 'The search engine could not answer. Try again in a moment.'
+}
 
 export function localItems(widget: SearchWidget): SearchItem[] {
   const own = inside(widget)
@@ -120,7 +148,7 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
   const endpoint = String(widget.endpoint || '').trim()
   const chosen = query ? widget.chosen as FacetChoice[] : []
   // The page's own items have no such fields, so none of them can match a choice.
-  const local = chosen.length ? [] : query ? filterLocalItems(localItems(widget), query, 6) : localItems(widget).slice(0, idleItems)
+  const local = chosen.length ? [] : query ? filterLocalItems(localItems(widget), query, resultLimit(widget)) : localItems(widget).slice(0, idleItems)
 
   widget.query = text
   widget.activeIdx = 0
@@ -159,7 +187,7 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
         apiKey: widget.apiKey,
         protocol: widget.protocol,
         query,
-        limit: 6,
+        limit: resultLimit(widget),
         stem: widget.stemEnabled ? (widget.stem || 'en') : 'none',
         typos: Number(widget.typos ?? 1),
         queryBy: widget.queryBy,
@@ -173,7 +201,7 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
         signal: request.signal,
       })
       settle(() => {
-        const elsewhere = fallbackHref ? `${fallbackHref}${fallbackHref.includes('?') ? '&' : '?'}q=${encodeURIComponent(query)}` : undefined
+        const elsewhere = fallbackHref ? withQuery(fallbackHref, query) : undefined
         widget.results = [...local, ...answer.hits.map(hit => ({ ...hit, href: hit.href || elsewhere }))]
         widget.tookMs = answer.tookMs
         widget.totalFound = answer.found + local.length
@@ -183,8 +211,11 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
     }
     catch (error) {
       settle(() => {
+        const status = error instanceof SearchError ? error.status : undefined
+        const message = error instanceof Error ? error.message : NOT_WORKING
         widget.notice = NOT_WORKING
-        notify(widget, 'searchhq:error', { message: error instanceof Error ? error.message : NOT_WORKING, query })
+        console.error(`[searchhq] Search failed${status ? ` (${status})` : ''}: ${message}\n${hintFor(status, widget)}`)
+        notify(widget, 'searchhq:error', { message, status, query })
       })
     }
   }, DEBOUNCE_MS)
@@ -214,8 +245,8 @@ export function resultRows(widget: SearchWidget): ResultRow[] {
     id: `shq-option-${idx}`,
     active: idx === widget.activeIdx,
     href: isSafeUrl(item.href) ? item.href! : null,
-    titleHtml: highlightText(item.title, widget.query),
-    subtitleHtml: item.subtitle ? highlightText(item.subtitle, widget.query) : '',
+    titleHtml: item.titleMarks ? markedHtml(item.titleMarks) : highlightText(item.title, widget.query),
+    subtitleHtml: item.subtitleMarks ? markedHtml(item.subtitleMarks) : item.subtitle ? highlightText(item.subtitle, widget.query) : '',
     category: item.category ?? '',
     badges: item.badges ?? [],
     live: item.source === 'live',
@@ -289,6 +320,13 @@ export function resultCount(widget: SearchWidget): string {
   if (widget.pending || widget.notice || !widget.query.trim())
     return ''
   return widget.totalFound === 1 ? '1 result' : `${widget.totalFound} results`
+}
+
+/** The page's own search page for this query, when it has one and there is more to see there. */
+export function moreHref(widget: SearchWidget): string {
+  const query = widget.query.trim()
+  const more = query && !widget.pending && !widget.notice && widget.totalFound > widget.results.length
+  return more && isSafeUrl(widget.resultsHref) ? withQuery(widget.resultsHref.trim(), query) : ''
 }
 
 /** Keep `data-resolved-theme` in step with the page. Returns what stops it. */

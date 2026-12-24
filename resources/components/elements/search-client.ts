@@ -9,6 +9,9 @@ export interface SearchItem {
   keywords?: string
   badges?: string[]
   source?: 'local' | 'live'
+  /** The title and subtitle with the engine's own matches between MARK_START and MARK_END, where it marked any. */
+  titleMarks?: string
+  subtitleMarks?: string
 }
 
 /** A value somebody narrowed the results to. */
@@ -44,6 +47,13 @@ export interface SearchQueryOptions {
   facets?: string[]
   chosen?: FacetChoice[]
   signal?: AbortSignal
+}
+
+/** A search the endpoint refused, or that never reached it: then there is no status. */
+export class SearchError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message)
+  }
 }
 
 export interface SearchQueryResult {
@@ -190,6 +200,20 @@ export function highlightText(text: string, query: string): string {
     .join('')
 }
 
+// Private-use characters, which text does not have: the engine puts them where
+// a match is, and the text around them is escaped before they become markup.
+const MARK_START = '\uE000'
+const MARK_END = '\uE001'
+
+/** Text the engine marked, as escaped HTML. It knows of matches the query's letters do not show, such as a stem or a corrected typo. */
+export function markedHtml(text: string): string {
+  const [before = '', ...rest] = text.split(MARK_START)
+  return escapeHtml(before) + rest.map((part) => {
+    const [match = '', after = ''] = part.split(MARK_END)
+    return `<mark class="shq-mark">${escapeHtml(match)}</mark>${escapeHtml(after)}`
+  }).join('')
+}
+
 export function loadRecentQueries(storageKey: string): string[] {
   try {
     const raw = globalThis.localStorage?.getItem(storageKey)
@@ -248,13 +272,23 @@ export function detectHostDarkMode(theme?: string): 'light' | 'dark' {
   return 'light'
 }
 
+/** The first of these fields that has text. */
+function fieldWithText(doc: Record<string, unknown>, field: string, fallbacks: string[]): string {
+  return [field, ...fallbacks].find((key) => {
+    const value = doc[key]
+    return typeof value === 'string' && value.trim() !== ''
+  }) ?? ''
+}
+
 function readField(doc: Record<string, unknown>, field: string, fallbacks: string[]): string {
-  for (const key of [field, ...fallbacks]) {
-    const val = doc[key]
-    if (typeof val === 'string' && val.trim())
-      return val.trim()
-  }
-  return ''
+  return String(doc[fieldWithText(doc, field, fallbacks)] ?? '').trim()
+}
+
+/** A field as the engine marked it, or nothing when it marked nothing there. */
+function readMarks(row: Record<string, unknown>, field: string): string | undefined {
+  const typesense = isRecord(row.highlight) ? row.highlight[field] : undefined
+  const marked = isRecord(typesense) ? typesense.value : isRecord(row._formatted) ? row._formatted[field] : undefined
+  return typeof marked === 'string' && marked.includes(MARK_START) ? marked.trim() : undefined
 }
 
 const SEARCH_PATHS = {
@@ -270,15 +304,21 @@ export function searchUrl(endpoint: string, protocol: keyof typeof SEARCH_PATHS,
   return FULL_SEARCH_PATH.test(base) ? base : `${base}${SEARCH_PATHS[protocol](encodeURIComponent(collection))}`
 }
 
-/** The page's own filter and the visitor's choices, all of which must hold. */
+/**
+ * The page's own filter and one for each field the visitor chose values of.
+ * All must hold; of several values of one field, any will do.
+ */
 export function filtersFor(protocol: keyof typeof SEARCH_PATHS, filter = '', chosen: FacetChoice[] = []): string[] {
   const quoted = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
   const own = filter.trim()
+  const one = ({ field, value }: FacetChoice) => protocol === 'typesense' ? `${field}:=\`${value}\`` : `${field} = ${quoted(value)}`
   return [
     ...(own ? [own] : []),
-    ...chosen.map(({ field, value }) => protocol === 'typesense' ? `${field}:=\`${value}\`` : `${field} = ${quoted(value)}`),
+    ...chosenFields(chosen).map(field => chosen.filter(choice => choice.field === field).map(one).join(protocol === 'typesense' ? ' || ' : ' OR ')),
   ]
 }
+
+const chosenFields = (chosen: FacetChoice[]) => [...new Set(chosen.map(({ field }) => field))]
 
 const allOf = (filters: string[], and: string) => filters.length > 1 ? filters.map(filter => `(${filter})`).join(and) : filters[0]
 
@@ -303,7 +343,30 @@ function readFacets(root: Record<string, unknown>): FacetCount[] {
     .map(facet => ({ ...facet, values: facet.values.sort((a, b) => b.count - a.count) }))
 }
 
+/**
+ * Search the endpoint. A field the visitor chose values of is counted by a
+ * second search that leaves those choices out, or the other values, which can
+ * still be added, would have no counts.
+ */
 export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQueryResult> {
+  const chosen = opts.chosen ?? []
+  const again = chosenFields(chosen).filter(field => opts.facets?.includes(field))
+  const [answer, ...counts] = await Promise.all([
+    askEndpoint(opts),
+    ...again.map(field => askEndpoint({ ...opts, limit: 0, facets: [field], chosen: chosen.filter(choice => choice.field !== field) })),
+  ])
+  const facets = answer.facets.map((facet) => {
+    const all = counts[again.indexOf(facet.field)]?.facets.find(({ field }) => field === facet.field)
+    if (!all)
+      return facet
+    // Only the most common values are counted: a chosen one may not be among them.
+    const missing = facet.values.filter(({ value }) => !all.values.some(entry => entry.value === value) && chosen.some(choice => choice.field === facet.field && choice.value === value))
+    return { ...facet, values: [...all.values, ...missing] }
+  })
+  return { ...answer, facets }
+}
+
+async function askEndpoint(opts: SearchQueryOptions): Promise<SearchQueryResult> {
   const base = opts.endpoint.trim().replace(/\/+$/, '')
   if (!base)
     return { hits: [], found: 0, tookMs: 0, facets: [] }
@@ -317,6 +380,7 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
   const subtitleField = opts.subtitleField || 'subtitle'
   const urlField = opts.urlField || 'url'
   const categoryField = opts.categoryField || 'category'
+  const queryBy = opts.queryBy || `${titleField},${subtitleField}`
   const filters = proto === 'demo' ? [] : filtersFor(proto, opts.filter, opts.chosen)
   const facets = opts.facets ?? []
   const started = performance.now()
@@ -336,8 +400,12 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
   else if (proto === 'typesense') {
     const params = new URLSearchParams({
       q: opts.query,
-      query_by: opts.queryBy || `${titleField},${subtitleField}`,
+      query_by: queryBy,
       per_page: String(limit),
+      num_typos: String(opts.typos ?? 1),
+      highlight_full_fields: queryBy,
+      highlight_start_tag: MARK_START,
+      highlight_end_tag: MARK_END,
       ...(filters.length ? { filter_by: allOf(filters, ' && ')! } : {}),
       ...(facets.length ? { facet_by: facets.join(',') } : {}),
     })
@@ -354,6 +422,9 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
     init.body = JSON.stringify({
       q: opts.query,
       limit,
+      attributesToHighlight: [titleField, subtitleField, ...parseSuggestions(opts.queryBy)],
+      highlightPreTag: MARK_START,
+      highlightPostTag: MARK_END,
       ...(filters.length ? { filter: filters } : {}),
       ...(facets.length ? { facets } : {}),
     })
@@ -377,7 +448,7 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
   const payload = await res.json().catch(() => null)
   if (!res.ok) {
     const msg = payload?.error?.message || payload?.message || `Search request failed (${res.status})`
-    throw new Error(String(msg))
+    throw new SearchError(String(msg), res.status)
   }
 
   const elapsed = Math.max(0.1, Number((performance.now() - started).toFixed(1)))
@@ -391,8 +462,10 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
   const hits: SearchItem[] = rawHits.slice(0, limit).map((entry: unknown, idx: number) => {
     const row = isRecord(entry) ? entry : {}
     const doc = isRecord(row.document) ? row.document : row
-    const title = readField(doc, titleField, ['title', 'name', 'heading', 'id']) || `Result #${idx + 1}`
-    const subtitle = readField(doc, subtitleField, ['subtitle', 'description', 'excerpt', 'body', 'city'])
+    const titleKey = fieldWithText(doc, titleField, ['title', 'name', 'heading', 'id'])
+    const subtitleKey = fieldWithText(doc, subtitleField, ['subtitle', 'description', 'excerpt', 'body', 'city'])
+    const title = readField(doc, titleKey, []) || `Result #${idx + 1}`
+    const subtitle = readField(doc, subtitleKey, [])
     const href = readField(doc, urlField, ['url', 'href', 'path', 'permalink'])
     const category = readField(doc, categoryField, ['category', 'type', 'section', 'group'])
     return {
@@ -402,6 +475,8 @@ export async function queryEndpoint(opts: SearchQueryOptions): Promise<SearchQue
       href: href || undefined,
       category: category || undefined,
       source: 'live',
+      titleMarks: readMarks(row, titleKey),
+      subtitleMarks: readMarks(row, subtitleKey),
     }
   })
 
