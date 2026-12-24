@@ -105,9 +105,14 @@ export function apiCaller(onUnauthorized: () => void) {
     sendSettingsRequest({ method, path, body }, { onUnauthorized })
 }
 
-/** The message a response carries, or `fallback`. */
+/**
+ * The reason a refusal gives, or `fallback`. A field's own message says more
+ * than "Validation failed", and where an answer has both `message` and
+ * `error`, `error` only names the status ("Unprocessable Entity").
+ */
 export function responseMessage(data: any, fallback: string): string {
-  return String(data?.error || data?.message || fallback)
+  const field = Object.values(data?.errors ?? {}).flat().find(message => typeof message === 'string' && message)
+  return String(field || data?.message || data?.error || fallback)
 }
 
 /** The first message for one field of a 422 (`{ errors: { field: [message] } }`). */

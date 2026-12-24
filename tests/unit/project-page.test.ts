@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { indexOutcome, loadProjectPage, pinnedDocuments, projectPath, splitList, withFacet } from '../../resources/components/ProjectPage'
+import { responseMessage } from '../../resources/components/SettingsApi'
 import { newestOnly } from '../../resources/functions/newestOnly'
 
 /** Answers `/api/team` and `/api/projects` as given. */
@@ -28,6 +29,18 @@ describe('the project a dashboard page opens', () => {
     expect(await loadProjectPage(api(team, { status: 500, data: {} }))).toMatchObject({ error: 'Your projects could not be loaded.', forbidden: false })
     expect(await loadProjectPage(api(team, { status: 403, data: { message: 'No keys.view' } }))).toMatchObject({ error: 'No keys.view', forbidden: true })
     expect((await loadProjectPage(api({ status: 0, data: { message: 'Network error.' } }, rows))).error).toBe('Network error.')
+  })
+})
+
+describe('the reason a page shows for a refusal', () => {
+  it.each([
+    ['a refused request', { error: 'Unprocessable Entity', message: 'That name is taken.', status: 422 }, 'That name is taken.'],
+    ['a field that failed validation', { success: false, message: 'Validation failed', errors: { name: ['A name is required.'] } }, 'A name is required.'],
+    ['an answer with only an error', { error: 'This link has expired.' }, 'This link has expired.'],
+    ['no reason at all', {}, 'It did not work.'],
+    ['no answer at all', null, 'It did not work.'],
+  ])('comes from %s', (_, data, shown) => {
+    expect(responseMessage(data, 'It did not work.')).toBe(shown)
   })
 })
 

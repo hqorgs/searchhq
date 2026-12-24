@@ -12,6 +12,7 @@ const noindex = true
 <script client>
 import { withCsrfHeader } from '@stacksjs/browser/composables/csrf'
 import { withConnectReturn } from '@stacksjs/hq/connect-return'
+import { responseMessage } from '../../components/SettingsApi'
 
 /**
  * The approve page for `buddy hq:connect searchhq` (routes/hq.ts). The CLI
@@ -107,7 +108,7 @@ async function approve(event: Event): Promise<void> {
       return
     }
     if (!res.ok) {
-      error.set(data.error || 'Could not approve the connection.')
+      error.set(responseMessage(data, 'Could not approve the connection.'))
       return
     }
     connected.set(data.project?.name || appName())
