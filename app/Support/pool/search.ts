@@ -1,6 +1,6 @@
 import type { EngineAccess } from './runtime'
 import type { SearchHit, SearchQueryInput, SearchResponse } from './types'
-import { engineFetch, enginePathPart } from './runtime'
+import { engineCount, engineFetch, enginePathPart } from './runtime'
 
 /**
  * Searches on a live node, through whichever of its APIs the query asks for,
@@ -35,7 +35,7 @@ async function searchNative(access: EngineAccess, collection: string, query: Sea
   const hits = (Array.isArray(res.hits) ? res.hits : []) as Array<{ document: Record<string, unknown>, score?: Record<string, number>, hybrid_score?: number, vector_distance?: number }>
   const idField = hits.length && hits.some(hit => hit.document.id === undefined) ? await idFieldOf(access, collection) : 'id'
   return {
-    found: Number(res.found ?? 0),
+    found: engineCount(res.found),
     partial: Boolean(res.partial),
     hits: hits.map((hit): SearchHit => ({
       id: String(hit.document[idField] ?? ''),
@@ -70,7 +70,7 @@ async function searchTypesense(access: EngineAccess, collection: string, query: 
   const hits = (Array.isArray(res.hits) ? res.hits : []) as Array<{ document: Record<string, unknown>, text_match?: number, curated?: boolean }>
   const facets = (Array.isArray(res.facet_counts) ? res.facet_counts : []) as Array<{ field_name: string, counts: Array<{ value: unknown, count: number }> }>
   return {
-    found: Number(res.found ?? 0),
+    found: engineCount(res.found),
     partial: Boolean(res.search_cutoff),
     hits: hits.map((hit): SearchHit => ({
       id: String(hit.document[described.id] ?? hit.document.id ?? ''),

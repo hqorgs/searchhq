@@ -56,17 +56,39 @@ export async function engineResponse(path: string, { apiKey, namespace, ...init 
   throw engineError(res.status, message || `The search engine answered ${res.status}.`, code)
 }
 
-/** A JSON request to the pool. */
-export async function engineFetch(path: string, init: EngineRequest): Promise<any> {
+const UNREADABLE = 'The search engine sent an answer that could not be read.'
+
+async function engineJson(path: string, init: EngineRequest): Promise<unknown> {
   const text = await (await engineResponse(path, init)).text()
-  if (!text)
-    return {}
   try {
-    return JSON.parse(text)
+    return text ? JSON.parse(text) : {}
   }
   catch {
-    throw new HttpError(502, 'The search engine sent an answer that could not be read.')
+    throw new HttpError(502, UNREADABLE)
   }
+}
+
+/** A request the pool answers with a JSON object. Its fields are unknown until read. */
+export async function engineFetch(path: string, init: EngineRequest): Promise<Record<string, unknown>> {
+  const answer = await engineJson(path, init)
+  if (!answer || typeof answer !== 'object' || Array.isArray(answer))
+    throw new HttpError(502, UNREADABLE)
+  return answer as Record<string, unknown>
+}
+
+/** A request the pool answers with a JSON list. */
+export async function engineList(path: string, init: EngineRequest): Promise<unknown[]> {
+  const answer = await engineJson(path, init)
+  if (!Array.isArray(answer))
+    throw new HttpError(502, UNREADABLE)
+  return answer
+}
+
+/** A count in an answer. Guessing 0 for a missing one could bill or limit somebody wrongly. */
+export function engineCount(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value))
+    throw new HttpError(502, UNREADABLE)
+  return value
 }
 
 /** The native API answers `{ error: { code, message } }`, the Typesense one `{ message }`. */

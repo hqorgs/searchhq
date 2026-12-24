@@ -3,7 +3,7 @@ import type { CollectionInfo, CollectionSchemaInput, CurationRule, SearchQueryIn
 import { HttpError } from '@stacksjs/error-handling'
 import { getMemNamespace, memCollection, memPutDocuments, memSearch } from './memory'
 import { projectEngineKey } from './namespaces'
-import { engineFetch, enginePathPart, engineResponse, getPoolRuntime, isLivePool } from './runtime'
+import { engineCount, engineFetch, engineList, enginePathPart, engineResponse, isLivePool } from './runtime'
 import { searchLive } from './search'
 import { safeParseStemLanguage, validateStemLanguage } from './stemming'
 
@@ -19,9 +19,9 @@ export async function listCollections(project: PoolProject): Promise<CollectionI
   if (isLivePool()) {
     const res = await engineFetch('/v1/collections', { method: 'GET', apiKey: key })
     const raw = Array.isArray(res.collections) ? res.collections : []
-    return raw.map((c: any) => ({
+    return (raw as Array<Omit<CollectionInfo, 'stem'> & { stem?: unknown, text?: { stem?: unknown } }>).map(c => ({
       ...c,
-      stem: safeParseStemLanguage(c?.text?.stem ?? c?.stem ?? 'none'),
+      stem: safeParseStemLanguage(c.text?.stem ?? c.stem ?? 'none'),
     }))
   }
   const ns = getMemNamespace(namespace)
@@ -68,7 +68,7 @@ export async function createCollection(
 
   const { namespace, key } = await projectEngineKey(project)
   if (isLivePool()) {
-    return await engineFetch(`/v1/collections/${encodeURIComponent(input.name)}`, {
+    await engineFetch(`/v1/collections/${encodeURIComponent(input.name)}`, {
       method: 'PUT',
       apiKey: key,
       body: JSON.stringify({
@@ -79,6 +79,7 @@ export async function createCollection(
         vectors: input.vectors ?? [],
       }),
     })
+    return { name: input.name }
   }
   const ns = getMemNamespace(namespace)
   if (ns.collections.has(input.name))
@@ -103,7 +104,7 @@ export async function deleteCollection(project: PoolProject, name: string): Prom
     // name would otherwise take over.
     for (const kind of RULE_KINDS)
       await ignoreMissing(engineFetch(`/${kind}/${part}`, { method: 'DELETE', apiKey: key }))
-    return dropped
+    return { dropped: dropped.dropped === true }
   }
   memCollection(namespace, name)
   return { dropped: getMemNamespace(namespace).collections.delete(name) }
@@ -124,9 +125,9 @@ export async function upsertDocuments(project: PoolProject, collection: string, 
     body: `${documents.map(doc => JSON.stringify(doc)).join('\n')}\n`,
   })
   return {
-    put: Number(stored.put ?? 0),
-    failed: Number(stored.failed ?? 0),
-    refused: Number(stored.refused ?? 0),
+    put: engineCount(stored.put),
+    failed: engineCount(stored.failed ?? 0),
+    refused: engineCount(stored.refused ?? 0),
     errors: Array.isArray(stored.errors) ? stored.errors : [],
   }
 }
@@ -211,7 +212,7 @@ async function attachedSets(key: string, collection: string, kind: RuleKind): Pr
 async function listRules<T>(key: string, collection: string, kind: RuleKind): Promise<T[]> {
   if (!(await attachedSets(key, collection, kind)).includes(collection))
     return []
-  return await ignoreMissing(engineFetch(`/${kind}/${collection}/items`, { method: 'GET', apiKey: key })) ?? []
+  return (await ignoreMissing(engineList(`/${kind}/${collection}/items`, { method: 'GET', apiKey: key })) ?? []) as T[]
 }
 
 async function putRule(key: string, collection: string, kind: RuleKind, rule: { id: string }): Promise<void> {
