@@ -74,10 +74,13 @@ function plan(tier: Tier): SaasConfig['plans'] extends (infer P)[] | undefined ?
     description: describe(tier),
     pricing: [
       { key: `searchhq_${tier.id}_monthly`, price: tier.monthlyCents, interval: 'month', currency: 'usd' },
+      // Usage has product names of its own: Stripe prints them on the invoice,
+      // where a second line with the plan's name reads like a second plan.
+      //
       // Per search, in cents: $1.50 per 100,000 is 0.0015. Stripe takes a
       // fraction of a cent as `unit_amount_decimal`.
-      { key: overagePriceKey, price: tier.overageCentsPer100k / 100_000, interval: 'month', currency: 'usd', meter: STRIPE_SEARCH_METER },
-      { key: `searchhq_${tier.id}_dedicated_usage`, price: 1, interval: 'month', currency: 'usd', meter: STRIPE_DEDICATED_METER },
+      { key: overagePriceKey, price: tier.overageCentsPer100k / 100_000, interval: 'month', currency: 'usd', meter: STRIPE_SEARCH_METER, productName: `${appName} extra searches` },
+      { key: `searchhq_${tier.id}_dedicated_usage`, price: 1, interval: 'month', currency: 'usd', meter: STRIPE_DEDICATED_METER, productName: `${appName} dedicated clusters` },
     ],
     // Dedicated usage is unlimited and billed for all of it, so it has no
     // allowance and no overage: its metered price bills every cent reported.
