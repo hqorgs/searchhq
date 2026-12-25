@@ -36,24 +36,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
-        with:
-          version: '0.11.231'
-          install: 'false'
-
-      - name: Use cached node_modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: node_modules
-          key: node-modules-${{ hashFiles('bun.lock', 'pantry.lock') }}
-          restore-keys: |
-            node-modules-
-
-      - name: Install Dependencies
-        # Frozen: a lockfile that no longer matches package.json fails here,
-        # not in the deploy that installs from it.
-        run: bun install --frozen-lockfile
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Lint
         run: bun buddy lint
@@ -67,27 +51,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
-        with:
-          version: '0.11.231'
-          install: 'false'
-
-      - name: Use cached node_modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: node_modules
-          key: node-modules-${{ hashFiles('bun.lock', 'pantry.lock') }}
-          restore-keys: |
-            node-modules-
-
-      - name: Install dependencies
-        # Frozen: a lockfile that no longer matches package.json fails here,
-        # not in the deploy that installs from it.
-        run: bun install --frozen-lockfile
-
-      - name: Set Application Key
-        run: bun buddy key:generate
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Typecheck
         # The app and its tests (tsconfig.tests.json).
@@ -105,22 +70,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
-        with:
-          version: '0.11.231'
-          install: 'false'
-
-      - name: Use cached node_modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: node_modules
-          key: node-modules-${{ hashFiles('bun.lock', 'pantry.lock') }}
-          restore-keys: |
-            node-modules-
-
-      - name: Install Dependencies
-        run: bun install --frozen-lockfile
+      - name: Set up
+        uses: ./.github/actions/setup
 
       # Leaked credentials, vulnerable dependencies (bun audit against the
       # lockfile), dangerous calls, unsafe workflow steps and committed key
@@ -171,27 +122,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
-        with:
-          version: '0.11.231'
-          install: 'false'
-
-      - name: Use cached node_modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: node_modules
-          key: node-modules-${{ hashFiles('bun.lock', 'pantry.lock') }}
-          restore-keys: |
-            node-modules-
-
-      - name: Install Dependencies
-        # Frozen: a lockfile that no longer matches package.json fails here,
-        # not in the deploy that installs from it.
-        run: bun install --frozen-lockfile
-
-      - name: Set Application Key
-        run: bun buddy key:generate
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Migrate
         run: bun buddy migrate && bun buddy migrate:verify
@@ -208,11 +140,16 @@ jobs:
         run: bun buddy db:backup && bun buddy db:restore-test
 
   test:
-    name: Test
+    name: Test (${{ matrix.part }} of 2)
     # Not behind Lint: a style error must never hide a failing test. Deploy waits
     # for the whole run (deploy.yml), so all of these still gate a release.
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      # The other half says whether one mistake broke everything.
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     env:
       ZIG_SEARCH_BIN: ${{ github.workspace }}/../zig-search/zig-out/bin/zig-search
 
@@ -220,27 +157,8 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
-        with:
-          version: '0.11.231'
-          install: 'false'
-
-      - name: Use cached node_modules
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: node_modules
-          key: node-modules-${{ hashFiles('bun.lock', 'pantry.lock') }}
-          restore-keys: |
-            node-modules-
-
-      - name: Install Dependencies
-        # Frozen: a lockfile that no longer matches package.json fails here,
-        # not in the deploy that installs from it.
-        run: bun install --frozen-lockfile
-
-      - name: Set Application Key
-        run: bun buddy key:generate
+      - name: Set up
+        uses: ./.github/actions/setup
 
       # Feature tests query real tables, and a fresh checkout has no database
       # file at all: it is gitignored, being machine-local state. Without this
@@ -259,11 +177,12 @@ jobs:
         uses: ./.github/actions/engine
 
       - name: Test Suite
-        run: bun run test
+        run: bun test --isolate --timeout 30000 --shard=${{ matrix.part }}/2
 
-      # This upload is reached only after lint, types and the actual tests pass.
+      # The release takes a candidate only from a run that passed as a whole
+      # (`buddy release:accept`), so one half may keep it.
       - name: Retain Tested Library Candidate
-        if: steps.library.outputs.prepared == 'true' && steps.library.outputs.source_eligible == 'true' && github.event_name != 'pull_request'
+        if: matrix.part == 1 && steps.library.outputs.prepared == 'true' && steps.library.outputs.source_eligible == 'true' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: stacks-library-candidate

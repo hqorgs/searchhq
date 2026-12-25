@@ -64,17 +64,8 @@ jobs:
           curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8118/health
           kill $!
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
-        with:
-          version: '0.11.231'
-          install: 'false'
-
-      - name: Install Dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Set Application Key
-        run: bun buddy key:generate
+      - name: Set up
+        uses: ./.github/actions/setup
 
       - name: Migrate the database
         run: bun buddy migrate

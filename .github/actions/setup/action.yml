@@ -1,0 +1,29 @@
+name: Set up the app
+description: Bun, the packages the lockfile names, and an application key.
+
+runs:
+  using: composite
+  steps:
+    - name: Setup Pantry
+      uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+      with:
+        version: '0.11.231'
+        install: 'false'
+
+    - name: Use cached node_modules
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock', 'pantry.lock') }}
+        restore-keys: |
+          node-modules-${{ runner.os }}-${{ runner.arch }}-
+
+    # Frozen: a lockfile that no longer matches package.json fails here, not in
+    # the deploy that installs from it.
+    - name: Install dependencies
+      shell: bash
+      run: bun install --frozen-lockfile
+
+    - name: Set the application key
+      shell: bash
+      run: bun buddy key:generate
