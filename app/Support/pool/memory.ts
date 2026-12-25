@@ -1,4 +1,4 @@
-import type { CollectionSchemaInput, CurationRule, NamespaceUsage, PoolQuota, SearchHit, SearchQueryInput, SearchResponse, StemLanguage, SynonymRule, UpsertResult } from './types'
+import type { CollectionSchemaInput, CurationRule, NamespaceUsage, PoolQuota, SearchHit, SearchQueryInput, SearchResponse, StemLanguage, StopwordSet, SynonymRule, UpsertResult } from './types'
 import { Buffer } from 'node:buffer'
 import { HttpError } from '@stacksjs/error-handling'
 import { nativeFilter, typesenseFilter } from './filters'
@@ -25,6 +25,9 @@ export interface MemNamespace {
   max_documents: number
   searches_per_second: number
   collections: Map<string, MemCollection>
+  aliases: Map<string, string>
+  presets: Map<string, Record<string, unknown>>
+  stopwords: Map<string, StopwordSet>
   searches: number
   documents_put: number
   documents_deleted: number
@@ -56,6 +59,9 @@ export function ensureMemNamespace(name: string, quota: PoolQuota): MemNamespace
       max_documents: quota.maxDocuments,
       searches_per_second: quota.searchesPerSecond,
       collections: new Map(),
+      aliases: new Map(),
+      presets: new Map(),
+      stopwords: new Map(),
       searches: 0,
       documents_put: 0,
       documents_deleted: 0,
@@ -123,9 +129,10 @@ function boundedLevenshtein(a: string, b: string, max: number): number {
   return Math.min(previous[b.length]!, max + 1)
 }
 
-/** A collection of a namespace, or 404. */
+/** A collection of a namespace, by its name or an alias, or 404. */
 export function memCollection(namespace: string, name: string): MemCollection {
-  const col = getMemNamespace(namespace).collections.get(name)
+  const ns = getMemNamespace(namespace)
+  const col = ns.collections.get(ns.aliases.get(name) ?? name)
   if (!col)
     throw new HttpError(404, `Collection "${name}" not found.`)
   return col
@@ -214,6 +221,13 @@ export function memSearch(ns: MemNamespace, collection: string, query: SearchQue
   const col = memCollection(ns.name, collection)
 
   const typesense = query.api === 'typesense'
+  const { limit = 20, offset = 0, typos = 2 } = query
+  if (typesense && limit > 250)
+    throw new HttpError(422, 'Only upto 250 hits can be fetched per page.')
+  if (typesense && offset > 10_000)
+    throw new HttpError(422, 'Only upto 10000 hits can be fetched.')
+  if (!typesense && (limit > 1000 || offset > 10_000 || typos > 2))
+    throw new HttpError(400, 'limit, offset or typos is larger than this node allows.')
   const columns = new Set((col.schema.columns ?? []).map(column => column.name))
   const passes = query.filter?.trim() ? (typesense ? typesenseFilter : nativeFilter)(query.filter, columns) : () => true
   const sorts = sortSpecs(query.sort, typesense, columns)
@@ -305,10 +319,9 @@ export function memSearch(ns: MemNamespace, collection: string, query: SearchQue
     return [facet, [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([value, count]) => ({ value, count }))]
   }))
 
-  const offset = query.offset ?? 0
   return {
     found: hits.length,
-    hits: hits.slice(offset, offset + (query.limit ?? 20)),
+    hits: hits.slice(offset, offset + limit),
     facets: query.facets?.length ? facets : undefined,
     took_ms: Number((performance.now() - started).toFixed(2)),
   }

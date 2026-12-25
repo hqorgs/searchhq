@@ -5,6 +5,8 @@ import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 
 export const ENGINE_FETCH_TIMEOUT_MS = 10_000
+/** Changing a collection reads all its documents again. */
+export const ENGINE_REBUILD_TIMEOUT_MS = 60_000
 
 export interface PoolRuntimeOverride {
   url: string

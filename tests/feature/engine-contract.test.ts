@@ -4,20 +4,34 @@ import { HttpError } from '@stacksjs/error-handling'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import Project from '../../app/Models/Project'
 import {
+  changeSchema,
   configurePoolRuntime,
+  copyDocuments,
   createCollection,
+  deleteAlias,
   deleteCollection,
   deleteCuration,
   deleteDocument,
+  deleteDocumentsWhere,
+  deletePreset,
+  deleteStopwords,
   deleteSynonym,
   exportDocuments,
+  importRules,
+  listAliases,
   listCollections,
   listCurations,
   listDocuments,
+  listPresets,
+  listStopwords,
   listSynonyms,
   provisionProjectNamespace,
+  putAlias,
+  putPreset,
+  putStopwords,
   resetMemoryPool,
   searchCollection,
+  startCopy,
   upsertCuration,
   upsertDocuments,
   upsertSynonym,
@@ -229,6 +243,158 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
     expect([...first.documents, ...rest.documents].map(doc => doc.id).sort()).toEqual(['1', '2', '3'])
     expect(await deleteDocument(own, 'pages', '1')).toEqual({ deleted: true })
     expect((await listDocuments(own, 'pages')).documents).toHaveLength(2)
+  })
+
+  it('refuses pages further than it goes', async () => {
+    expect(await status(search({ q: 'x', limit: 1000, offset: 10_000 }))).toBe(200)
+    expect(await status(search({ q: 'x', limit: 1001 }))).toBe(400)
+    expect(await status(search({ q: 'x', offset: 10_001 }))).toBe(400)
+    expect(await status(search({ q: 'x', typos: 3 }))).toBe(400)
+    expect(await status(search({ api: 'typesense', q: 'x', limit: 250, offset: 9751 }))).toBe(200)
+    expect(await status(search({ api: 'typesense', q: 'x', limit: 251 }))).toBe(422)
+    expect(await status(search({ api: 'typesense', q: 'x', offset: 100_000 }))).toBe(422)
+    expect(await status(createCollection(project, { name: 'SHOES', fields: ['title'] }))).toBe(409)
+    expect(await status(createCollection(project, { name: 'twice', fields: ['title'], columns: [{ name: 'a', type: 'int' }, { name: 'a', type: 'float' }] }))).toBe(422)
+  })
+
+  describe('a collection that changes', () => {
+    let own: any
+    const find = async (query: SearchQueryInput, collection = 'boots') => (await searchCollection(own, collection, query)).hits.map(hit => hit.id).sort()
+    const described = async (name = 'boots') => (await listCollections(own)).find(collection => collection.name === name)
+
+    beforeAll(async () => {
+      own = await Project.create({ name: 'Changes', slug: 'changes', team_id: teamId })
+      await provisionProjectNamespace(own, 'growth')
+      await createCollection(own, { name: 'boots', id: 'sku', fields: ['title'], stem: 'en', columns: [{ name: 'price', type: 'int' }, { name: 'kind', type: 'keyword' }], vectors: [{ name: 'embedding', dims: 2 }] })
+      await upsertDocuments(own, 'boots', [
+        { sku: 'a', title: 'Walking boot', brand: 'Acme', price: 10, kind: 'hiking', tags: ['red', 'warm'], embedding: [1, 0] },
+        { sku: 'b', title: 'City boot', brand: 'Globex', price: 20, kind: 'town', tags: ['warm'], embedding: [0, 1] },
+        { sku: 'c', title: 'Rain boot', brand: 'Acme', price: 30, kind: 'town', embedding: [1, 1] },
+      ])
+      await upsertSynonym(own, 'boots', { id: 'wellies', synonyms: ['boot', 'wellington'] })
+      await upsertCuration(own, 'boots', { id: 'rain', rule: { query: 'rain', match: 'exact' }, includes: [{ id: 'a', position: 1 }] })
+    }, 60_000)
+
+    it('indexes what its documents already hold when it gets new fields', async () => {
+      expect(await status(searchCollection(own, 'boots', { q: '', filter: 'brand = Acme' }))).toBe(422)
+      const after = await changeSchema(own, 'boots', { fields: ['title', 'brand'], columns: [{ name: 'kind', type: 'keyword' }, { name: 'price', type: 'float' }, { name: 'brand', type: 'keyword' }, { name: 'tags', type: 'keyword' }] })
+      expect([...after.fields].sort()).toEqual(['brand', 'tags', 'title'])
+      expect(after.columns.map(column => `${column.name}:${column.type}`).sort()).toEqual(['brand:keyword', 'kind:keyword', 'price:float', 'tags:keyword'])
+      expect(await find({ q: '', filter: 'brand = Acme' })).toEqual(['a', 'c'])
+      expect(await find({ q: '', filter: 'tags = warm' })).toEqual(['a', 'b'])
+      expect(await find({ q: 'globex' })).toEqual(['b'])
+      // Nothing else about it is lost.
+      expect(await described()).toMatchObject({ id: 'sku', stem: 'en', documents: 3 })
+      expect(await find({ q: 'walks' })).toEqual(['a'])
+      expect(await find({ vector: { field: 'embedding', values: [1, 0] }, limit: 1 })).toEqual(['a'])
+      expect(await find({ api: 'typesense', q: 'wellington', typos: 0 })).toEqual(['a', 'b', 'c'])
+      expect((await listCurations(own, 'boots')).map(rule => rule.id)).toEqual(['rain'])
+    })
+
+    it('drops fields, and changes nothing when one change is wrong', async () => {
+      const columns = [{ name: 'price', type: 'float' as const }, { name: 'kind', type: 'keyword' as const }]
+      expect((await changeSchema(own, 'boots', { fields: ['title'], columns })).fields).toEqual(['title'])
+      expect(await status(searchCollection(own, 'boots', { q: '', filter: 'brand = Acme' }))).toBe(422)
+      const before = await described()
+      const wrong: Parameters<typeof changeSchema>[2][] = [
+        { fields: [], columns },
+        { fields: ['title', 'a b'], columns },
+        { fields: ['title', 'embedding'], columns },
+        { fields: ['title', 'size'], columns: [...columns, { name: 'size', type: 'int' }] },
+        { fields: ['title'], columns: [...columns, { name: 'size', type: 'nope' as 'int' }] },
+        { fields: ['title'], columns: [...columns, { name: 'price', type: 'int' }] },
+      ]
+      for (const change of wrong)
+        expect(await status(changeSchema(own, 'boots', change)), JSON.stringify(change)).toBe(422)
+      expect(await status(changeSchema(own, 'missing', { fields: ['title'], columns }))).toBe(404)
+      expect(await described()).toEqual(before!)
+    })
+
+    it('copies its schema, rules and documents into another project', async () => {
+      const other = await Project.create({ name: 'Copies', slug: 'copies', team_id: teamId })
+      await provisionProjectNamespace(other, 'growth')
+      expect(await startCopy(own, 'boots', other, 'boots-2')).toEqual({ name: 'boots-2', documents: 3 })
+      expect(await copyDocuments(own, 'boots', other, 'boots-2')).toEqual({ copied: 3, refused: 0 })
+      // A job that is tried again changes nothing.
+      expect(await copyDocuments(own, 'boots', other, 'boots-2')).toEqual({ copied: 3, refused: 0 })
+      const [copy] = await listCollections(other)
+      const { name: _, ...original } = (await described())!
+      expect(copy).toMatchObject({ name: 'boots-2', id: 'sku', stem: 'en', fields: original.fields, columns: original.columns, documents: 3 })
+      expect(copy!.vectors).toMatchObject([{ name: 'embedding', dims: 2 }])
+      expect((await listSynonyms(other, 'boots-2')).map(rule => rule.id)).toEqual(['wellies'])
+      expect((await listCurations(other, 'boots-2')).map(rule => rule.id)).toEqual(['rain'])
+      expect(await status(startCopy(own, 'boots', other, 'boots-2'))).toBe(409)
+      expect(await status(startCopy(own, 'missing', other, 'boots-3'))).toBe(404)
+    })
+
+    it('follows an alias to whichever collection it names', async () => {
+      await createCollection(own, { name: 'boots-v2', fields: ['title'] })
+      await upsertDocuments(own, 'boots-v2', [{ id: 'z', title: 'New boot' }])
+      await putAlias(own, 'live', 'boots')
+      expect(await find({ q: 'boot' }, 'live')).toEqual(['a', 'b', 'c'])
+      // A rule written through the alias is the collection's own.
+      await upsertSynonym(own, 'live', { id: 'through-alias', synonyms: ['rain', 'storm'] })
+      expect((await listSynonyms(own, 'boots')).map(rule => rule.id).sort()).toEqual(['through-alias', 'wellies'])
+      await deleteSynonym(own, 'live', 'through-alias')
+      await putAlias(own, 'live', 'boots-v2')
+      expect(await find({ q: 'boot' }, 'live')).toEqual(['z'])
+      expect(await listAliases(own)).toEqual([{ alias: 'live', collection: 'boots-v2' }])
+
+      expect(await status(putAlias(own, 'live', 'missing'))).toBe(404)
+      expect(await status(putAlias(own, 'again', 'live'))).toBe(404)
+      expect(await status(putAlias(own, 'boots', 'boots-v2'))).toBe(409)
+      expect(await status(putAlias(own, 'a.b', 'boots'))).toBe(422)
+      expect(await status(createCollection(own, { name: 'live', fields: ['title'] }))).toBe(409)
+      expect(await status(deleteCollection(own, 'live'))).toBe(404)
+      await deleteCollection(own, 'boots-v2')
+      expect(await listAliases(own)).toEqual([])
+      await putAlias(own, 'live', 'boots')
+      await deleteAlias(own, 'live')
+      expect(await status(deleteAlias(own, 'live'))).toBe(404)
+    })
+
+    it('deletes the documents a filter matches', async () => {
+      expect(await status(deleteDocumentsWhere(own, 'boots', ' '))).toBe(422)
+      expect([400, 422]).toContain(await status(deleteDocumentsWhere(own, 'boots', 'nope:=1')))
+      expect(await status(deleteDocumentsWhere(own, 'missing', 'price:>1'))).toBe(404)
+      expect(await deleteDocumentsWhere(own, 'boots', 'kind:=town && price:>25')).toEqual({ deleted: 1 })
+      expect(await deleteDocumentsWhere(own, 'boots', 'price:>1000')).toEqual({ deleted: 0 })
+      expect(await find({ q: '' })).toEqual(['a', 'b'])
+    })
+  })
+
+  it('takes many rules at once, or none of them', async () => {
+    for (const { id } of await listSynonyms(project, 'plain'))
+      await deleteSynonym(project, 'plain', id)
+    await upsertSynonym(project, 'plain', { id: 'kept', synonyms: ['a', 'b'] })
+    await upsertSynonym(project, 'plain', { id: 'changed', synonyms: ['a', 'b'] })
+    const good = { synonyms: [{ id: 'changed', synonyms: ['c', 'd'] }, { id: 'new', root: 'x', synonyms: ['y'] }], curations: [{ id: 'pin', rule: { query: 'boot', match: 'exact' as const }, includes: [{ id: '1', position: 1 }] }] }
+    expect(await status(importRules(project, 'plain', { ...good, curations: [{ id: 'bad', rule: { query: '', match: 'exact' } }] }))).toBe(422)
+    expect((await listSynonyms(project, 'plain')).map(rule => rule.id).sort()).toEqual(['changed', 'kept'])
+    expect(await importRules(project, 'plain', good)).toEqual({ synonyms: 2, curations: 1 })
+    expect((await listSynonyms(project, 'plain')).sort((a, b) => a.id < b.id ? -1 : 1)).toEqual([{ id: 'changed', synonyms: ['c', 'd'] }, { id: 'kept', synonyms: ['a', 'b'] }, { id: 'new', root: 'x', synonyms: ['y'] }])
+    expect((await plain({ api: 'typesense', q: 'boot' }))[0]).toBe('1')
+    expect(await status(importRules(project, 'missing', { synonyms: [], curations: [] }))).toBe(404)
+    for (const id of ['changed', 'kept', 'new'])
+      await deleteSynonym(project, 'plain', id)
+    await deleteCuration(project, 'plain', 'pin')
+  })
+
+  it('keeps presets and stopwords for the whole project', async () => {
+    await putPreset(project, 'listing', { query_by: 'title', per_page: 5 })
+    expect(await listPresets(project)).toEqual([{ name: 'listing', value: { query_by: 'title', per_page: 5 } }])
+    expect(await status(putPreset(project, 'a.b', { q: 'x' }))).toBe(422)
+    for (const value of [{}, 'x', [], { filter_by: { a: 1 } }])
+      expect(await status(putPreset(project, 'bad', value))).toBe(422)
+    await deletePreset(project, 'listing')
+    expect(await status(deletePreset(project, 'listing'))).toBe(404)
+
+    await putStopwords(project, 'english', ['the', ' a ', 'the'], 'en')
+    expect(await listStopwords(project)).toEqual([{ id: 'english', locale: 'en', stopwords: ['the', 'a'] }])
+    expect(await status(putStopwords(project, 'empty', [' ']))).toBe(422)
+    expect(await status(putStopwords(project, 'english', ['the'], 'English'))).toBe(422)
+    await deleteStopwords(project, 'english')
+    expect(await status(deleteStopwords(project, 'english'))).toBe(404)
   })
 
   it('exports every document as it was indexed', async () => {

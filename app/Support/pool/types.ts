@@ -26,13 +26,23 @@ export interface NamespaceUsage {
   }
 }
 
+export type ColumnType = 'int' | 'float' | 'keyword' | 'geo'
+
 export interface CollectionSchemaInput {
   name: string
   id?: string
   fields: string[]
   stem?: StemLanguage
-  columns?: Array<{ name: string, type: 'int' | 'float' | 'keyword' | 'geo' }>
+  columns?: Array<{ name: string, type: ColumnType }>
   vectors?: Array<{ name: string, dims: number, metric?: 'cosine' | 'dot' | 'l2', quantization?: 'int8' | 'binary' }>
+  /** How the engine splits text, beside `stem`: as it describes another collection, to make the same one. */
+  text?: Record<string, unknown>
+}
+
+/** The text fields and columns a collection is to have. */
+export interface SchemaChange {
+  fields: string[]
+  columns: Array<{ name: string, type: ColumnType }>
 }
 
 export interface CollectionInfo {
@@ -45,7 +55,17 @@ export interface CollectionInfo {
   fields: string[]
   stem: StemLanguage
   columns: Array<{ name: string, type: string }>
+  vectors?: Array<{ name: string, dims: number }>
 }
+
+/** Another name for a collection, which can move to a new one. */
+export interface CollectionAlias { alias: string, collection: string }
+
+/** Search parameters under a name, for `?preset=` in the Typesense API. */
+export interface SearchPreset { name: string, value: Record<string, unknown> }
+
+/** Words a Typesense search leaves out, for `?stopwords=`. */
+export interface StopwordSet { id: string, locale?: string, stopwords: string[] }
 
 /**
  * Which of the engine's search APIs answers. Both read the same collection,

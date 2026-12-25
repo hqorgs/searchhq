@@ -1,16 +1,17 @@
 import type { PoolProject } from './namespaces'
-import type { CollectionInfo, CollectionSchemaInput, CurationRule, SearchQueryInput, SearchResponse, SynonymRule, UpsertResult } from './types'
+import type { CollectionInfo, CollectionSchemaInput, SearchQueryInput, SearchResponse, UpsertResult } from './types'
 import { HttpError } from '@stacksjs/error-handling'
 import { getMemNamespace, memCollection, memPutDocuments, memSearch } from './memory'
 import { projectEngineKey } from './namespaces'
-import { engineCount, engineFetch, engineList, enginePathPart, engineResponse, isLivePool } from './runtime'
+import { ignoreMissing, RULE_KINDS } from './rules'
+import { engineCount, engineFetch, enginePathPart, engineResponse, isLivePool } from './runtime'
+import { COLUMN_TYPES, FIELD_NAME } from './schema'
 import { idFieldOf, RefusedSearch, searchLive } from './search'
 import { safeParseStemLanguage, validateStemLanguage } from './stemming'
 
 /** The engine's rule for collection, alias and rule set names. */
 export const COLLECTION_NAME = /^[\w-]{1,64}$/
 
-const VALID_COLUMN_TYPES = new Set(['int', 'float', 'keyword', 'geo'])
 const VALID_VECTOR_METRICS = new Set(['cosine', 'dot', 'l2'])
 const VALID_VECTOR_QUANTIZATIONS = new Set(['int8', 'binary'])
 
@@ -35,10 +36,9 @@ export async function listCollections(project: PoolProject): Promise<CollectionI
     fields: c.schema.fields,
     stem: c.schema.stem ?? 'none',
     columns: c.schema.columns ?? [],
+    ...(c.schema.vectors?.length ? { vectors: c.schema.vectors } : {}),
   }))
 }
-
-const FIELD_NAME = /^[a-zA-Z_][\w.-]{0,63}$/
 
 export async function createCollection(
   project: PoolProject,
@@ -56,9 +56,11 @@ export async function createCollection(
   for (const col of input.columns ?? []) {
     if (!col || !FIELD_NAME.test(String(col.name ?? '')))
       throw new HttpError(422, `Invalid column name "${String(col?.name ?? '')}".`)
-    if (!VALID_COLUMN_TYPES.has(String(col.type ?? '')))
-      throw new HttpError(422, `Invalid column type "${String(col.type ?? '')}". Supported: int, float, keyword, geo.`)
+    if (!COLUMN_TYPES.includes(col.type))
+      throw new HttpError(422, `Invalid column type "${String(col.type ?? '')}". Supported: ${COLUMN_TYPES.join(', ')}.`)
   }
+  if (new Set((input.columns ?? []).map(column => column.name)).size !== (input.columns ?? []).length)
+    throw new HttpError(422, 'Two columns have the same name.')
   for (const vec of input.vectors ?? []) {
     if (!vec || !FIELD_NAME.test(String(vec.name ?? '')))
       throw new HttpError(422, `Invalid vector field name "${String(vec?.name ?? '')}".`)
@@ -78,7 +80,7 @@ export async function createCollection(
       body: JSON.stringify({
         id: input.id ?? 'id',
         fields: normalizedFields,
-        ...(stem !== 'none' ? { text: { stem } } : {}),
+        ...(stem !== 'none' || input.text ? { text: { ...input.text, stem } } : {}),
         columns: input.columns ?? [],
         vectors: input.vectors ?? [],
       }),
@@ -86,8 +88,8 @@ export async function createCollection(
     return { name: input.name }
   }
   const ns = getMemNamespace(namespace)
-  if (ns.collections.has(input.name))
-    throw new HttpError(409, `Collection "${input.name}" already exists.`)
+  if ([...ns.collections.keys()].some(name => name.toLowerCase() === input.name.toLowerCase()) || ns.aliases.has(input.name))
+    throw new HttpError(409, `There is a collection or alias "${input.name}" already.`)
   if (ns.max_collections > 0 && ns.collections.size >= ns.max_collections)
     throw new HttpError(402, `Collection quota (${ns.max_collections}) exceeded for namespace "${namespace}".`)
   ns.collections.set(input.name, {
@@ -113,8 +115,15 @@ export async function deleteCollection(project: PoolProject, name: string): Prom
       throw new HttpError(404, `Collection "${name}" does not exist.`)
     return { dropped: dropped.dropped === true }
   }
-  memCollection(namespace, name)
-  return { dropped: getMemNamespace(namespace).collections.delete(name) }
+  const ns = getMemNamespace(namespace)
+  // Its own name only: an alias is not a collection to drop.
+  if (!ns.collections.delete(name))
+    throw new HttpError(404, `Collection "${name}" does not exist.`)
+  for (const [alias, collection] of ns.aliases) {
+    if (collection === name)
+      ns.aliases.delete(alias)
+  }
+  return { dropped: true }
 }
 
 /** The largest request the engine reads. */
@@ -243,146 +252,4 @@ export async function searchCollection(project: PoolProject, collection: string,
   catch (error) {
     throw error instanceof HttpError ? new RefusedSearch(error.status, error.message) : error
   }
-}
-
-// ---------------------------------------------------------------------------
-// Synonyms and curations
-//
-// The engine keeps rules in named sets that a collection points at. SearchHQ
-// gives each collection one set of each kind, named after it, made with its
-// first rule. They apply to searches through the Typesense API only.
-// ---------------------------------------------------------------------------
-const RULE_KINDS = ['synonym_sets', 'curation_sets'] as const
-type RuleKind = typeof RULE_KINDS[number]
-
-async function ignoreMissing<T>(request: Promise<T>): Promise<T | null> {
-  try {
-    return await request
-  }
-  catch (error) {
-    if (error instanceof HttpError && error.status === 404)
-      return null
-    throw error
-  }
-}
-
-/** The sets of `kind` a collection points at. Throws a 404 when there is no such collection. */
-async function attachedSets(key: string, collection: string, kind: RuleKind): Promise<string[]> {
-  const described = await engineFetch(`/collections/${enginePathPart(collection, 'collection name')}`, { method: 'GET', apiKey: key })
-  return Array.isArray(described[kind]) ? described[kind].map(String) : []
-}
-
-async function listRules<T>(key: string, collection: string, kind: RuleKind): Promise<T[]> {
-  if (!(await attachedSets(key, collection, kind)).includes(collection))
-    return []
-  return (await ignoreMissing(engineList(`/${kind}/${collection}/items`, { method: 'GET', apiKey: key })) ?? []) as T[]
-}
-
-const turns = new Map<string, Promise<unknown>>()
-
-/**
- * Run `work` after any other under the same name. A collection's first rule
- * makes its set, and two at once would each make one, the later without the
- * other's rule. The dashboard's API is one process, so this is enough.
- */
-async function inTurn<T>(name: string, work: () => Promise<T>): Promise<T> {
-  const mine = (turns.get(name) ?? Promise.resolve()).then(work, work)
-  turns.set(name, mine)
-  try {
-    return await mine
-  }
-  finally {
-    if (turns.get(name) === mine)
-      turns.delete(name)
-  }
-}
-
-async function putRule(key: string, collection: string, kind: RuleKind, rule: { id: string }): Promise<void> {
-  const path = `/${kind}/${collection}/items/${enginePathPart(rule.id, 'rule id')}`
-  const put = () => engineFetch(path, { method: 'PUT', apiKey: key, body: JSON.stringify(rule) })
-  if ((await attachedSets(key, collection, kind)).includes(collection) && await ignoreMissing(put()) !== null)
-    return
-  await inTurn(`${key}/${kind}/${collection}`, async () => {
-    // Asked again: the one before may have made the set.
-    const attached = await attachedSets(key, collection, kind)
-    if (attached.includes(collection) && await ignoreMissing(put()) !== null)
-      return
-    // A set the collection does not use is left from an earlier one of this
-    // name, dropped through the API. It starts over, rather than come back.
-    await engineFetch(`/${kind}/${collection}`, { method: 'PUT', apiKey: key, body: JSON.stringify({ items: [rule] }) })
-    // Beside any set the customer attached through the API, never instead of it.
-    if (!attached.includes(collection))
-      await engineFetch(`/collections/${collection}`, { method: 'PATCH', apiKey: key, body: JSON.stringify({ [kind]: [...attached, collection] }) })
-  })
-}
-
-async function deleteRule(key: string, collection: string, kind: RuleKind, id: string): Promise<void> {
-  await engineFetch(`/${kind}/${enginePathPart(collection, 'collection name')}/items/${enginePathPart(id, 'rule id')}`, { method: 'DELETE', apiKey: key })
-}
-
-export async function listSynonyms(project: PoolProject, collection: string): Promise<SynonymRule[]> {
-  const { namespace, key } = await projectEngineKey(project)
-  return isLivePool() ? await listRules(key, collection, 'synonym_sets') : [...memCollection(namespace, collection).synonyms.values()]
-}
-
-const MAX_RULE_ITEMS = 100
-const MAX_TERM_LENGTH = 200
-
-export async function upsertSynonym(project: PoolProject, collection: string, rule: SynonymRule): Promise<SynonymRule> {
-  if (!rule.id || !rule.synonyms?.length)
-    throw new HttpError(422, 'A synonym rule requires an id and at least one synonym term.')
-  if (rule.synonyms.length > MAX_RULE_ITEMS || [rule.root ?? '', ...rule.synonyms].some(word => word.length > MAX_TERM_LENGTH))
-    throw new HttpError(422, `A synonym rule holds at most ${MAX_RULE_ITEMS} terms of ${MAX_TERM_LENGTH} characters each.`)
-  enginePathPart(rule.id, 'rule id')
-  const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool())
-    await putRule(key, collection, 'synonym_sets', rule)
-  else
-    memCollection(namespace, collection).synonyms.set(rule.id, rule)
-  return rule
-}
-
-export async function deleteSynonym(project: PoolProject, collection: string, id: string): Promise<{ id: string }> {
-  const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool())
-    await deleteRule(key, collection, 'synonym_sets', id)
-  else if (!memCollection(namespace, collection).synonyms.delete(id))
-    throw new HttpError(404, `Synonym rule "${id}" not found.`)
-  return { id }
-}
-
-export async function listCurations(project: PoolProject, collection: string): Promise<CurationRule[]> {
-  const { namespace, key } = await projectEngineKey(project)
-  return isLivePool() ? await listRules(key, collection, 'curation_sets') : [...memCollection(namespace, collection).curations.values()]
-}
-
-export async function upsertCuration(project: PoolProject, collection: string, rule: CurationRule): Promise<CurationRule> {
-  if (!rule.id || !rule.rule?.query)
-    throw new HttpError(422, 'A curation rule requires an id and a rule query.')
-  if (rule.rule.query.length > MAX_TERM_LENGTH)
-    throw new HttpError(422, `The query of a curation rule has at most ${MAX_TERM_LENGTH} characters.`)
-  for (const list of [rule.includes ?? [], rule.excludes ?? []]) {
-    if (list.length > MAX_RULE_ITEMS)
-      throw new HttpError(422, `A curation rule pins or hides at most ${MAX_RULE_ITEMS} documents each.`)
-    if (!list.every(item => item && typeof item === 'object' && typeof item.id === 'string' && item.id))
-      throw new HttpError(422, 'Each document a curation rule pins or hides needs its `id`, as text.')
-  }
-  if (!(rule.includes ?? []).every(item => Number.isInteger(item.position) && item.position >= 1))
-    throw new HttpError(422, 'Each pinned document needs a `position`, from 1.')
-  enginePathPart(rule.id, 'rule id')
-  const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool())
-    await putRule(key, collection, 'curation_sets', rule)
-  else
-    memCollection(namespace, collection).curations.set(rule.id, rule)
-  return rule
-}
-
-export async function deleteCuration(project: PoolProject, collection: string, id: string): Promise<{ id: string }> {
-  const { namespace, key } = await projectEngineKey(project)
-  if (isLivePool())
-    await deleteRule(key, collection, 'curation_sets', id)
-  else if (!memCollection(namespace, collection).curations.delete(id))
-    throw new HttpError(404, `Curation rule "${id}" not found.`)
-  return { id }
 }
