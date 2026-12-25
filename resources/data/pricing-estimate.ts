@@ -92,7 +92,6 @@ export interface Estimate {
   totalNodes: number
   diskGb: number
   ramGb: number
-  inMemoryRamGb: number
   notes: string[]
 }
 
@@ -143,18 +142,18 @@ export function estimatePricing(input: EstimateInput, catalog: PricingCatalog): 
   const docs = Math.max(1_000, Math.round(input.documents))
   const searches = Math.max(0, Math.round(input.monthlySearches))
 
-  // zig-search on-disk footprint: ~120 B a document for the lexical index, plus
-  // an int8-quantized HNSW vector (~1.45 B a dimension + 96 B a document).
-  const lexicalBytes = 120
+  // A lexical document as in the recorded MapsHQ run (resources/data/benchmarks.ts:
+  // 2.8 GB for 15.2 million streets), plus an int8-quantized HNSW vector
+  // (~1.45 B a dimension + 96 B a document).
+  const lexicalBytes = 185
   const vectorBytes = input.vectorDims > 0 ? Math.round(input.vectorDims * 1.45) + 96 : 0
   const rawIndexGb = (docs * (lexicalBytes + vectorBytes)) / (1024 ** 3)
   // 2.2x disk headroom: a new release builds beside the live segments and WAL.
   const diskGb = Number(Math.max(0.2, rawIndexGb * 2.2).toFixed(2))
-  // Resident memory is page cache for hot blocks: ~38% of the index + 0.35 GB.
-  const ramGb = Number(Math.max(0.5, rawIndexGb * 0.38 + 0.35).toFixed(1))
-  // An in-memory engine needs ~3.5x the index (heap plus rebuild headroom).
-  const inMemoryRamGb = Math.max(2, Math.ceil(rawIndexGb * 3.5 + 1.5))
-  const footprint = { diskGb, ramGb, inMemoryRamGb }
+  // The most that run held at once, import and searches together: 61% of the
+  // index on top of 0.35 GB. Most of it is page cache, which can be given back.
+  const ramGb = Number(Math.max(0.5, rawIndexGb * 0.61 + 0.35).toFixed(1))
+  const footprint = { diskGb, ramGb }
 
   if (input.hosting === 'pool') {
     const tier = cheapestPoolTier(catalog, docs, searches)

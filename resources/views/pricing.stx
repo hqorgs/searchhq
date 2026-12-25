@@ -52,8 +52,6 @@ const estimate = derived(() => estimatePricing({
   clusters: clusters(),
 }, catalog))
 
-const ramRatioPct = derived(() => Math.max(8, Math.min(92, Math.round((estimate().ramGb / Math.max(estimate().inMemoryRamGb, 1)) * 100))))
-
 function selectConsensus(mode: 'single-writer' | 'raft'): void {
   consensus.set(mode)
   if (mode === 'raft' && replicas() < 2)
@@ -92,7 +90,7 @@ function copySummary(): void {
     <p class="mt-5 max-w-2xl text-fg-muted text-lg sm:text-xl">
       Every plan runs on the shared SearchHQ pool with Native, Typesense and Meilisearch compatible APIs. Paid plans add a larger allowance, spend caps, and dedicated clusters in your own {{ providers }} account.
     </p>
-    <p class="mt-4 text-fg text-sm">Running Stacks? <a class="underline underline-offset-4" href="https://hqorgs.com/?searchhq=starter#bundle">Save 20% on monthly platform fees for 12 months with two or more paid HQ apps.</a> Run <code>buddy hq:connect searchhq</code> in your Stacks project and select the bundle check to verify eligible monthly Stripe plans.</p>
+    <p class="mt-4 text-fg text-sm">Running Stacks? <a class="underline underline-offset-4" href="https://hqorgs.com/?searchhq=starter#bundle">Save 20% on monthly platform fees for 12 months with two or more paid HQ apps</a>{{ catalog.paidTiersEnabled ? '.' : ', once our paid plans open.' }} Run <code>buddy hq:connect searchhq</code> in your Stacks project and select the bundle check to verify eligible monthly Stripe plans.</p>
   </div>
 </section>
 
@@ -318,25 +316,17 @@ function copySummary(): void {
           </ul>
 
           <div class="mt-6 p-3.5 bg-surface border border-line rounded-control">
-            <div class="grid gap-2 grid-cols-3 text-center">
+            <div class="grid gap-2 grid-cols-2 text-center">
               <div>
                 <p class="text-[11px] text-fg-soft">Disk with headroom</p>
                 <p class="mt-0.5 font-mono font-semibold text-fg text-sm">{{ estimate().diskGb }} GB</p>
               </div>
               <div>
-                <p class="text-[11px] text-fg-soft">zig-search RAM</p>
-                <p class="mt-0.5 font-mono font-semibold text-sm text-success">~{{ estimate().ramGb }} GB</p>
-              </div>
-              <div>
-                <p class="text-[11px] text-fg-soft">In-memory engine RAM</p>
-                <p class="mt-0.5 font-mono font-semibold text-fg-muted text-sm">~{{ estimate().inMemoryRamGb }} GB</p>
+                <p class="text-[11px] text-fg-soft">Memory it uses</p>
+                <p class="mt-0.5 font-mono font-semibold text-fg text-sm">~{{ estimate().ramGb }} GB</p>
               </div>
             </div>
-            <div class="mt-3 pt-2.5 border-line border-t" aria-hidden="true">
-              <div class="overflow-hidden h-2 w-full bg-panel border border-line rounded-pill">
-                <div class="h-full bg-success rounded-pill duration-200 transition-all" :style="`width:${ramRatioPct()}%`"></div>
-              </div>
-            </div>
+            <p class="mt-3 pt-2.5 border-line border-t text-fg-muted text-xs">Worked out from our run with 15.2 million short documents. Longer ones need more. <a href="/benchmarks#mapshq-title" class="text-link underline underline-offset-4 hover:text-link-hover">The run, beside Typesense</a></p>
           </div>
         </div>
 

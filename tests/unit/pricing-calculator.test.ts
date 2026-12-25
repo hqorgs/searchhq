@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import searchhq from '../../config/searchhq'
 import { catalog, estimatePricing, planCards } from '../../resources/data/pricing'
+import { mapshqRun } from '../../resources/data/benchmarks'
 
 /**
  * The pricing estimator charges what billing charges (app/Billing/billing.ts):
@@ -59,7 +60,13 @@ describe('pricing estimator', () => {
     expect(est.cloudUsd).toBe(hetzner.instances['m-4vcpu-8gb'].monthlyUsd * 2)
     expect(est.searchhqCents).toBe(tiers.starter.monthlyCents + est.clusterFeeCents)
     expect(est.totalUsd).toBe(est.searchhqCents / 100 + est.cloudUsd)
-    expect(est.ramGb).toBeLessThan(est.inMemoryRamGb)
+  })
+
+  it('gives the memory and disk the recorded run used', () => {
+    const measured = mapshqRun.engines[0]
+    const est = estimatePricing({ hosting: 'dedicated', documents: mapshqRun.dataset.documents, monthlySearches: 1_000_000, vectorDims: 0 })
+    expect(Math.abs(est.ramGb - measured.peakRssBytes / 1024 ** 3)).toBeLessThan(0.1)
+    expect(Math.abs(est.diskGb / 2.2 - measured.diskBytes / 1024 ** 3)).toBeLessThan(0.1)
   })
 
   it('needs the plan with Raft for a Raft quorum, and counts its voters', () => {
