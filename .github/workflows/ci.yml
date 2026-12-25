@@ -134,7 +134,6 @@ jobs:
     name: Postgres
     # Production's database. The rest of the suite runs on SQLite, which takes
     # its locks and reads its parameters differently.
-    needs: [typecheck]
     # The runner's pg_dump and this server must be the same major version, as
     # they are in production: a newer client writes dumps an older server refuses.
     runs-on: ubuntu-26.04
@@ -198,7 +197,7 @@ jobs:
         uses: ./.github/actions/engine
 
       - name: Billing, projects and accounts on Postgres
-        run: bun test tests/feature/billing-metering.test.ts tests/feature/clusters-and-billing.test.ts tests/feature/pool-namespaces.test.ts tests/feature/hq-connect.test.ts tests/feature/erase.test.ts tests/feature/engine-keys.test.ts tests/feature/audit-webhooks.test.ts tests/feature/metering-edges.test.ts tests/feature/notices.test.ts
+        run: bun test tests/feature/billing-metering.test.ts tests/feature/clusters-and-billing.test.ts tests/feature/pool-namespaces.test.ts tests/feature/hq-connect.test.ts tests/feature/erase.test.ts tests/feature/engine-keys.test.ts tests/feature/audit-webhooks.test.ts tests/feature/metering-edges.test.ts tests/feature/notices.test.ts tests/feature/dashboard-data.test.ts tests/feature/health-history.test.ts tests/feature/concurrent-changes.test.ts tests/feature/watch.test.ts tests/feature/accounts
 
       # The rows those tests left are the data: a dump nobody has restored is
       # not known to be a backup.
@@ -209,7 +208,6 @@ jobs:
     name: Test
     # Not behind Lint: a style error must never hide a failing test. Deploy waits
     # for the whole run (deploy.yml), so all of these still gate a release.
-    needs: [typecheck]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

@@ -1,8 +1,8 @@
 name: Engine
 
 # The search engine as production runs it (scripts/pool/deploy.ts installs it):
-# the zig-search commit ci.yml tests against, built and started once on the kind
-# of machine that will run it.
+# the zig-search commit ci.yml tests against, built and tested on the kind of
+# machine that will run it.
 
 on:
   push:
@@ -63,6 +63,28 @@ jobs:
           ZIG_SEARCH_ADMIN_KEY=ci-root-key "$RUNNER_TEMP/zig-search/zig-out/bin/zig-search" serve "$RUNNER_TEMP/search" --port 8118 &
           curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8118/health
           kill $!
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Set Application Key
+        run: bun buddy key:generate
+
+      - name: Migrate the database
+        run: bun buddy migrate
+
+      # ci.yml tests another build, for the processors of its runners. This is
+      # the one production gets, so it must pass before anything can install it.
+      - name: Test this build
+        env:
+          ZIG_SEARCH_BIN: ${{ runner.temp }}/zig-search/zig-out/bin/zig-search
+        run: bun test tests/feature/engine-contract.test.ts tests/feature/engine-keys.test.ts tests/feature/docs-samples.test.ts tests/feature/web-component.test.ts
 
       - name: Keep the engine
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
