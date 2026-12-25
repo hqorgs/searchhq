@@ -155,7 +155,7 @@ load()
 </div>
 
 <div :if="view() === 'ready' && projects().length > 0" class="mt-6">
-  <div class="flex gap-2 items-center">
+  <div class="flex flex-wrap gap-2 items-center">
     <label for="an-project" class="font-medium text-fg-muted text-xs">Project</label>
     <select id="an-project" :value="selectedProject()" @change="selectProject($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line-strong rounded-control">
       <option :for="p in projects()" :key="p.uuid" :value="p.uuid" :selected="p.uuid === selectedProject()">{{ p.name }}</option>
@@ -163,6 +163,11 @@ load()
     <label for="an-range" class="ml-2 font-medium text-fg-muted text-xs">Period</label>
     <select id="an-range" :value="String(rangeDays())" @change="selectRange($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line-strong rounded-control">
       <option :for="range in RANGES" :key="range" :value="String(range)" :selected="range === rangeDays()">Last {{ range }} days</option>
+    </select>
+    <label :if="collections().length > 1" for="an-collection" class="ml-2 font-medium text-fg-muted text-xs">Playground searches of</label>
+    <select :if="collections().length > 1" id="an-collection" :value="selectedCollection()" @change="selectCollection($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line-strong rounded-control">
+      <option value="">All collections</option>
+      <option :for="name in collections()" :key="name" :value="name" :selected="name === selectedCollection()">{{ name }}</option>
     </select>
   </div>
   <div :if="loadError()" role="alert" class="mt-6 px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ loadError() }}</div>
@@ -202,10 +207,6 @@ load()
   <div>
     <div class="flex flex-wrap gap-3 items-center justify-between">
       <h2 class="font-semibold text-base text-fg">Playground searches</h2>
-      <select :if="collections().length > 1" aria-label="Collection" :value="selectedCollection()" @change="selectCollection($event)" class="px-3 py-1.5 text-fg text-sm bg-surface border border-line-strong rounded-control">
-        <option value="">All collections</option>
-        <option :for="name in collections()" :key="name" :value="name" :selected="name === selectedCollection()">{{ name }}</option>
-      </select>
     </div>
     <p class="mt-1 text-fg-muted text-xs">Queries, results and speed are recorded for searches made in the playground, over the same {{ data().range.days }} days. The engine does not report them for API searches.</p>
   </div>
