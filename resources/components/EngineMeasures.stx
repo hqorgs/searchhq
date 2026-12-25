@@ -1,37 +1,48 @@
-{{-- zig-search, Typesense and Meilisearch side by side, a card for each measure of
-  the recorded comparison (resources/data/benchmarks.ts). Bars start at zero and
-  are to scale within their card.
-  Props: `only`, the ids of the measures to show, separated by commas. All when left out. --}}
+{{-- The engines of a recorded run side by side, a card for each measure
+  (resources/data/benchmarks.ts). Bars start at zero and are to scale within their card.
+  Props: `run`, "engines" for zig-search, Typesense and Meilisearch on 100,000 streets
+  (the default) or "streets" for zig-search and Typesense on every MapsHQ street.
+  `only`, the ids of the measures to show, separated by commas. All when left out. --}}
 <script server>
-import type { EngineRun } from '~/resources/data/benchmarks'
-import { engineComparison } from '~/resources/data/benchmarks'
-import { milliseconds, twoDigits, wholeNumber } from '~/resources/functions/measurements'
+import { engineComparison, mapshqRun } from '~/resources/data/benchmarks'
+import { fileSize, milliseconds, twoDigits, wholeNumber } from '~/resources/functions/measurements'
 
-const { zigSearch, typesense, meilisearch } = engineComparison
-const contenders = [
-  { name: 'zig-search', ours: true, run: zigSearch },
-  { name: `Typesense ${typesense.version}`, ours: false, run: typesense },
-  { name: `Meilisearch ${meilisearch.version}`, ours: false, run: meilisearch },
-]
+interface Contender { name: string, ours: boolean, values: Record<string, number> }
 
 const megabytes = (value: number) => `${wholeNumber(value)} MB`
 const time = (value: number) => value < 1000 ? `${twoDigits(value)} ms` : milliseconds(value)
-const measures: Array<{ id: string, title: string, about: string, better: 'Lower' | 'Higher', pick: (run: EngineRun) => number, show: (value: number) => string }> = [
-  { id: 'mixed', title: 'Mixed searches', about: `Time that 95% of ${engineComparison.mixedQueries} different searches stay under`, better: 'Lower', pick: run => run.mixed.p95Ms, show: time },
-  { id: 'throughput', title: 'Searches a second', about: `The same searches from ${engineComparison.clients} clients at once`, better: 'Higher', pick: run => run.concurrentQps, show: wholeNumber },
-  { id: 'import', title: 'Documents imported a second', about: 'Until every document can be found', better: 'Higher', pick: run => run.importDocsPerSec, show: wholeNumber },
-  { id: 'memory', title: 'Memory after the import', about: 'Resident memory of the server', better: 'Lower', pick: run => run.rssAfterImportMb, show: megabytes },
-  { id: 'disk', title: 'Index on disk', about: 'Everything in the data directory', better: 'Lower', pick: run => run.diskMb, show: megabytes },
-  { id: 'write', title: 'Changing one document', about: 'Typical time until the write is done. Meilisearch spends most of it on its index of locations', better: 'Lower', pick: run => run.liveUpsert.p50Ms, show: time },
+const streets = String($props.run || '') === 'streets'
+
+const { zigSearch, typesense, meilisearch } = engineComparison
+const threeEngines: Contender[] = [zigSearch, typesense, meilisearch].map(run => ({
+  name: run === zigSearch ? run.engine : `${run.engine} ${run.version}`,
+  ours: run === zigSearch,
+  values: { mixed: run.mixed.p95Ms, throughput: run.concurrentQps, import: run.importDocsPerSec, memory: run.rssAfterImportMb, disk: run.diskMb, write: run.liveUpsert.p50Ms },
+}))
+const everyStreet: Contender[] = [mapshqRun.engines[0], mapshqRun.engines[2]].map((run, index) => ({
+  name: index === 0 ? run.engine : `${run.engine} ${run.version}`,
+  ours: index === 0,
+  values: { mixed: run.mixed.p95Ms, throughput: run.concurrent.qps, import: run.importDocsPerSec, memory: run.peakRssBytes, disk: run.diskBytes, write: run.liveUpsert.p50Ms },
+}))
+const contenders = streets ? everyStreet : threeEngines
+
+const measures: Array<{ id: string, title: string, about: string, better: 'Lower' | 'Higher', show: (value: number) => string }> = [
+  { id: 'mixed', title: 'Search time', about: `95% of ${engineComparison.mixedQueries} searches finish within this`, better: 'Lower', show: streets ? milliseconds : time },
+  { id: 'throughput', title: 'Searches a second', about: `From ${engineComparison.clients} clients at once`, better: 'Higher', show: wholeNumber },
+  { id: 'import', title: 'Imports a second', about: 'Documents, until all can be found', better: 'Higher', show: wholeNumber },
+  { id: 'memory', title: 'Memory', about: streets ? 'The most the server used' : 'Used by the server after the import', better: 'Lower', show: streets ? fileSize : megabytes },
+  { id: 'disk', title: 'Disk', about: 'Everything the engine stores', better: 'Lower', show: streets ? fileSize : megabytes },
+  { id: 'write', title: 'Changing one document', about: 'Typical time until the write is done', better: 'Lower', show: streets ? milliseconds : time },
 ]
 const only = String($props.only || '').split(',').map(id => id.trim()).filter(Boolean)
 export const cards = measures.filter(measure => !only.length || only.includes(measure.id)).map((measure) => {
-  const values = contenders.map(contender => measure.pick(contender.run))
+  const values = contenders.map(contender => contender.values[measure.id]!)
   const largest = Math.max(...values)
   return {
-    id: measure.id,
+    id: streets ? `streets-${measure.id}` : measure.id,
     title: measure.title,
-    about: `${measure.about}. ${measure.better} is better.`,
+    about: measure.about,
+    better: `${measure.better} is better`,
     rows: contenders.map((contender, index) => ({
       name: contender.name,
       ours: contender.ours,
@@ -46,8 +57,11 @@ export const cards = measures.filter(measure => !only.length || only.includes(me
   @foreach(cards as card)
     <figure class="p-5 bg-panel border border-line rounded-panel" data-measure="{{ card.id }}">
       <figcaption>
-        <h3 class="font-semibold text-base text-fg">{{ card.title }}</h3>
-        <p class="mt-1 text-fg-muted text-xs">{{ card.about }}</p>
+        <div class="flex gap-3 items-baseline justify-between">
+          <h3 class="font-semibold text-base text-fg">{{ card.title }}</h3>
+          <span class="text-fg-muted text-xs whitespace-nowrap">{{ card.better }}</span>
+        </div>
+        <p class="mt-1 text-fg-muted text-sm">{{ card.about }}</p>
       </figcaption>
       <dl class="flex flex-col gap-3 mt-4">
         @foreach(card.rows as row)
