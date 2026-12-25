@@ -83,6 +83,8 @@ onMount(() => check())
   </ul>
   <noscript><p class="text-fg-muted text-sm">This page needs JavaScript. The same report is at <a class="underline" href="/api/health">/api/health</a>.</p></noscript>
 
+  <Incidents />
+
   <StatusHistory />
 
   <div class="flex flex-wrap gap-4 items-center justify-between mt-10 p-6 bg-surface border border-line rounded-panel">

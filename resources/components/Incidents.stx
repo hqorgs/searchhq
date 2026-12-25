@@ -1,0 +1,54 @@
+{{-- What went wrong in the last 90 days, in our own words (`/api/health/incidents`). --}}
+<script client>
+interface Update { status: string, message: string, at: string }
+interface Incident { id: string, title: string, service: string, started_at: string, resolved_at: string | null, updates: Update[] }
+
+const REFRESH_MS = 60_000
+const LABELS: Record<string, string> = { investigating: 'Investigating', identified: 'Identified', monitoring: 'Monitoring', resolved: 'Resolved' }
+
+const incidents = state<Incident[]>([])
+const message = state('Loading...')
+
+const when = (iso: string): string => new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
+const span = (incident: Incident): string => incident.resolved_at ? `${when(incident.started_at)} to ${when(incident.resolved_at)}` : `Since ${when(incident.started_at)}`
+
+async function load(): Promise<void> {
+  try {
+    const response = await fetch('/api/health/incidents', { headers: { Accept: 'application/json' } })
+    if (!response.ok)
+      throw new Error(`The incidents answered ${response.status}`)
+    incidents.set((await response.json()).data)
+    message.set(incidents().length ? '' : 'No incidents in the last 90 days.')
+  }
+  catch {
+    if (!incidents().length)
+      message.set('The incidents could not be loaded. Reload the page to try again.')
+  }
+}
+
+useInterval(() => load(), REFRESH_MS)
+onMount(() => load())
+</script>
+
+<section class="mt-12" aria-labelledby="incidents-title" data-status="incidents">
+  <div class="flex flex-wrap gap-2 items-baseline justify-between">
+    <h2 id="incidents-title" class="font-semibold text-fg text-lg">Incidents</h2>
+    <a href="/status.xml" class="inline-flex gap-1.5 items-center text-link text-sm underline underline-offset-4 hover:text-link-hover"><span class="size-4 i-hugeicons-rss" aria-hidden="true"></span>Follow by RSS</a>
+  </div>
+  <p :if="message()" role="status" class="mt-3 text-fg-muted text-sm">{{ message() }}</p>
+  <article :for="incident in incidents()" :key="incident.id" class="mt-4 p-5 bg-panel border border-line rounded-panel">
+    <div class="flex flex-wrap gap-2 items-start justify-between">
+      <div>
+        <h3 class="font-semibold text-base text-fg">{{ incident.title }}</h3>
+        <p class="mt-1 text-fg-muted text-sm">{{ incident.service }}. {{ span(incident) }}</p>
+      </div>
+      <span :class="incident.resolved_at ? 'shrink-0 px-2.5 py-1 font-medium text-xs rounded-pill text-fg-muted bg-surface border border-line' : 'shrink-0 px-2.5 py-1 font-medium text-xs rounded-pill text-danger-soft-ink bg-danger-soft'">{{ incident.resolved_at ? 'Resolved' : 'Ongoing' }}</span>
+    </div>
+    <ol class="flex flex-col gap-3 mt-4 text-sm">
+      <li :for="(update, index) in incident.updates" :key="index">
+        <p class="text-fg"><strong class="font-medium">{{ LABELS[update.status] ?? update.status }}.</strong> {{ update.message }}</p>
+        <p class="mt-0.5 text-fg-muted text-xs">{{ when(update.at) }}</p>
+      </li>
+    </ol>
+  </article>
+</section>
