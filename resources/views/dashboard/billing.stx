@@ -9,6 +9,7 @@ const navActive = '/dashboard/billing'
 import type { Invoice } from '~/resources/functions/invoiceCsv'
 import { invoiceCsvHref } from '~/resources/functions/invoiceCsv'
 import { day } from '~/resources/functions/time'
+import { usageForecast } from '~/resources/functions/usageForecast'
 import { projectPath } from '../../components/ProjectPage'
 import { responseMessage, roleSentence, sendSettingsRequest, settingsApi, toLogin } from '../../components/SettingsApi'
 
@@ -106,6 +107,19 @@ function periodDay(iso: string): string {
 /** The first day of the next period, when a waiting plan change starts. */
 function nextPeriodDay(periodEnd: string): string {
   return periodDay(new Date(new Date(periodEnd).getTime() + 1000).toISOString())
+}
+
+const forecast = derived(() => {
+  const now = billing()
+  return now ? usageForecast(now.usage.monthlySearches, now.usage.includedSearches, now.upcomingInvoice.periodStart, now.upcomingInvoice.periodEnd) : null
+})
+
+function forecastText(): string {
+  const next = forecast()
+  if (!next)
+    return ''
+  const total = `At this pace about ${next.total.toLocaleString()} by the end of the period`
+  return next.passes ? `${total}. The included searches run out around ${periodDay(next.passes.toISOString())}.` : `${total}.`
 }
 
 function switchLabel(tier: PlanSpec): string {
@@ -297,6 +311,7 @@ load()
       <div class="overflow-hidden mt-2 h-1.5 w-full bg-surface rounded-pill">
         <div class="h-full bg-accent-solid rounded-pill" :style="`width: ${searchUsagePct()}%`"></div>
       </div>
+      <dd :if="forecast()" class="mt-2 text-fg-muted text-xs" data-billing="forecast">{{ forecastText() }}</dd>
     </div>
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Upcoming invoice</dt>
