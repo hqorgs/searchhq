@@ -164,11 +164,11 @@ describe('projects', () => {
     const switched = await actingAs(alice).post(`/api/teams/${bobTeam.team_id}/switch`)
     expect(switched.status).toBe(200)
     const cookie = switched.headers.get('set-cookie') ?? ''
-    // A write that carries cookies needs the CSRF token too, sent the way the
-    // dashboard sends it: read from its cookie into the matching header.
+    // A write that carries the sign-in cookie needs the CSRF token too, sent the
+    // way the dashboard sends it: read from its cookie into the matching header.
     const seeded = (await featureTest().get('/api/health')).headers.getSetCookie().find(c => c.startsWith('X-CSRF-Token='))
     const cookies = [cookie, seeded!].map(c => c.split(';')[0]!).join('; ')
-    expect((await actingAs(alice).withHeaders({ cookie: cookie.split(';')[0]! }).post('/api/projects', { name: 'No token' })).status).toBe(403)
+    expect((await actingAs(alice).withHeaders({ cookie: `${cookie.split(';')[0]}; auth-token=signed-in` }).post('/api/projects', { name: 'No token' })).status).toBe(403)
     const created = await actingAs(alice).withHeaders(withCsrfHeader({ cookie: cookies }, cookies)).post('/api/projects', { name: 'Shared' })
     expect(created.status).toBe(201)
     expect((await Project.where('slug', 'shared').first())?.team_id).toBe(bobTeam.team_id)
