@@ -77,19 +77,6 @@ systemctl enable --now "$MOUNT_UNIT"
 mountpoint -q "$MOUNT" || { echo "$MOUNT did not mount." >&2; exit 1; }
 install -d -m 0700 -o "$OWNER" -g "$OWNER" "$MOUNT/data"
 
-# --- root key --------------------------------------------------------------
-# Made here and never printed. The app reads pool.key through
-# ZIG_SEARCH_POOL_ADMIN_KEY_FILE (config/cloud.ts); the engine reads pool.env.
-install -d -m 0700 "$ETC"
-(
-  umask 077
-  if [[ ! -s $ETC/pool.key || $rotate == --rotate-key ]]; then
-    openssl rand -hex 32 > "$ETC/pool.key.new"
-    mv "$ETC/pool.key.new" "$ETC/pool.key"
-  fi
-  printf 'ZIG_SEARCH_ADMIN_KEY=%s\n' "$(cat "$ETC/pool.key")" > "$ETC/pool.env"
-)
-
 # --- engine ----------------------------------------------------------------
 previous=$(readlink "$BIN_DIR/current" 2>/dev/null || true)
 reinstall=
@@ -151,10 +138,13 @@ UNIT
 systemctl daemon-reload
 systemctl enable -q "$UNIT"
 
+# Opening a lot of data takes a while. An engine that crashes is given up at once,
+# after a few restarts, rather than at the end of the wait.
 healthy() {
-  local deadline=$((SECONDS + 30))
+  local deadline=$((SECONDS + 300))
   while ((SECONDS < deadline)); do
     curl -fsS -m 2 -o /dev/null "http://127.0.0.1:$PORT/health" 2>/dev/null && systemctl is-active -q "$UNIT" && return 0
+    (($(systemctl show -p NRestarts --value "$UNIT" 2>/dev/null || echo 0) < 5)) || return 1
     sleep 0.5
   done
   return 1
@@ -163,6 +153,7 @@ healthy() {
 use() {
   ln -sfn "$1" "$BIN_DIR/current.new"
   mv -T "$BIN_DIR/current.new" "$BIN_DIR/current"
+  systemctl reset-failed "$UNIT" 2>/dev/null || true
   systemctl restart "$UNIT"
 }
 
@@ -203,13 +194,34 @@ if [[ -n $previous && $previous != "$commit" ]]; then
   systemctl start searchhq-pool-backup.service || { echo "The backup failed, so the engine was not changed." >&2; exit 1; }
 fi
 
+# --- root key --------------------------------------------------------------
+# Made here and never printed. The app reads pool.key through
+# ZIG_SEARCH_POOL_ADMIN_KEY_FILE (config/cloud.ts); the engine reads pool.env.
+# Right before the restart below: until then the engine knows the old key only,
+# and a failed backup must not leave the app with one it refuses.
+install -d -m 0700 "$ETC"
+(
+  umask 077
+  if [[ ! -s $ETC/pool.key || $rotate == --rotate-key ]]; then
+    openssl rand -hex 32 > "$ETC/pool.key.new"
+    mv "$ETC/pool.key.new" "$ETC/pool.key"
+  fi
+  printf 'ZIG_SEARCH_ADMIN_KEY=%s\n' "$(cat "$ETC/pool.key")" > "$ETC/pool.env"
+)
+
 use "$commit" || true
 if ! healthy; then
   echo "The engine at $commit did not answer:" >&2
   journalctl -u "$UNIT" -n 20 --no-pager >&2 || true
   if [[ -n $previous && $previous != "$commit" ]]; then
     use "$previous" || true
-    healthy && echo "Put $previous back." >&2
+    if healthy; then
+      echo "Put $previous back." >&2
+    else
+      # It may be unable to read what the newer one has written.
+      echo "$previous does not answer either. The backup made before this upgrade is $(ls -1t "$HOME_DIR/backups"/pool-*.tar.gz | head -1)." >&2
+      echo "Put it back as README.md says under \"Search pool\"." >&2
+    fi
   else
     systemctl stop "$UNIT" || true
   fi
