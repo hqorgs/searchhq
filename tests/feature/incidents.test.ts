@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, describe, expect, it } from 'bun:test'
+import { beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { cache } from '@stacksjs/cache'
 import { featureTest } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
@@ -10,7 +10,8 @@ const at = (time: string) => new Date(`2026-12-20T${time}:00.000Z`)
 /** What the status page says went wrong. */
 describe('incidents', () => {
   beforeAll(() => refreshDatabase(), 60_000)
-  afterEach(async () => {
+  // Before each test: another file's health check may have left a failure counted.
+  beforeEach(async () => {
     run('DELETE FROM incident_updates')
     run('DELETE FROM incidents')
     await cache.forget('incident:search:failed')
