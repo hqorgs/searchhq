@@ -79,6 +79,10 @@ jobs:
       - name: Migrate the database
         run: bun buddy migrate
 
+      # The widgets' tests read the bundle a page would load.
+      - name: Build the widgets
+        run: bun buddy build:web-components
+
       # ci.yml tests another build, for the processors of its runners. This is
       # the one production gets, so it must pass before anything can install it.
       - name: Test this build
