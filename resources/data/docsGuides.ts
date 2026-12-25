@@ -256,7 +256,7 @@ X-TYPESENSE-API-KEY: $SEARCHHQ_SEARCH_KEY`,
       },
       {
         heading: 'In the dashboard',
-        body: 'The Relevance page edits both without any code, and shows the results of a rule before you save it. It keeps one set of each kind for a collection, under the collection\'s name. A change counts from the next search; nothing is indexed again.',
+        body: 'The Relevance page edits both without any code, and shows the results of a rule before you save it. It keeps one set of each kind for a collection, under the collection\'s name. A change counts from the next search; nothing is indexed again. Export rules saves every rule of a collection as one JSON file, and Import rules reads such a file, or the synonyms and overrides you exported from Typesense, into any collection. When one rule in the file is wrong, none is stored.',
       },
       {
         heading: 'Coming from an older Typesense',
@@ -297,7 +297,7 @@ X-TYPESENSE-API-KEY: $SEARCHHQ_SEARCH_KEY`,
       },
       {
         heading: 'Show visitors only their own documents',
-        body: 'Sign a key on your server that carries a filter, and give each visitor their own. The engine adds the filter to every search made with it. In the Typesense API this is a scoped search key: sign it with a search-only key, and add `"expires_at"` with a time in seconds to make it end. It works for `/collections/{collection}/documents/search` and `/multi_search`. In the Meilisearch API it is a tenant token, a JWT signed with HS256. There is a function that signs a scoped key on the page about [web components](/docs/web-component#limit-what-each-visitor-can-find).',
+        body: 'Sign a key on your server that carries a filter, and give each visitor their own. The engine adds the filter to every search made with it. In the Typesense API this is a scoped search key: sign it with a search-only key, and add `"expires_at"` with a time in seconds to make it end. It works for `/collections/{collection}/documents/search` and `/multi_search`. In the Meilisearch API it is a tenant token, a JWT signed with HS256. There is a function that signs a scoped key on the page about [web components](/docs/web-component#limit-what-each-visitor-can-find). For a single customer, the API keys page makes one in your browser, without sending either key to us.',
       },
     ],
   },
@@ -402,6 +402,18 @@ X-TYPESENSE-API-KEY: $SEARCHHQ_ADMIN_KEY
       {
         heading: 'Load a new version beside the old one',
         body: 'To replace everything without a gap, import into a new collection and then move an alias to it. Searches by the alias see the old documents until that moment and the new ones after it. There is an example on the page about the [native API](/docs/native-api).',
+      },
+      {
+        heading: 'Change the fields of a collection',
+        body: 'Change fields on the Collections page adds, drops or retypes text fields and columns, and says what will happen before you agree. The documents stay and are indexed again by the new fields. Stemming and the vector field are fixed when a collection is made. To try a change first, copy the collection there, with its rules, into the same project or another one, change the copy, and move an alias to it on the Aliases & presets page.',
+      },
+      {
+        heading: 'Delete what a filter finds',
+        body: 'The Collections page counts the documents a filter finds, shows you the number, and deletes them once you agree. The Typesense API does it with `DELETE /collections/{collection}/documents?filter_by=`.',
+      },
+      {
+        heading: 'Name search parameters and stopwords',
+        body: 'A preset keeps parameters of the Typesense API under a name, so an app sends `preset=listing` and you change what that means without a release. A stopword set holds words a search leaves out, and a search uses it with `stopwords=english`. Both are on the Aliases & presets page and belong to the whole project.',
       },
     ],
   },
