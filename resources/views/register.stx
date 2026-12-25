@@ -6,9 +6,13 @@
  * the user with a personal team, signs them in and mails the link that
  * verifies the address (config/auth.ts `emailVerification`); the team gets
  * its first project (app/Listeners/Projects/CreateDefaultProject.ts). It then
- * lands on the dashboard, which is where that project is.
+ * lands on the dashboard (or `?next=` / `?redirect=` for `buddy hq:connect`).
+ * Configured social providers (GitHub, Google, Apple) render automatically
+ * inside the `#social` slot once their credentials are set.
  */
 import { config } from '@stacksjs/config'
+import { configuredSocialProviders } from '@stacksjs/socials'
+import { requestedAuthReturn, socialSignInHref } from '../functions/authReturn'
 
 const pageTitle = 'Create account'
 const pageDescription = 'Create a SearchHQ account.'
@@ -18,9 +22,57 @@ const terms = config.auth?.registration?.terms
 const termsUrl = terms?.url ?? ''
 const privacyUrl = terms?.privacyUrl ?? ''
 const termsVersion = terms?.version ?? ''
+
+const PROVIDER_ICONS: Record<string, string> = {
+  apple: 'i-hugeicons-apple',
+  facebook: 'i-hugeicons-facebook-01',
+  github: 'i-hugeicons-github',
+  google: 'i-hugeicons-google',
+  twitter: 'i-hugeicons-new-twitter',
+}
+
+const authReturn = requestedAuthReturn(
+  typeof query !== 'undefined' && query
+    ? query
+    : (typeof requestContext !== 'undefined' ? requestContext.query() : {}),
+)
+
+const socialSignUp = configuredSocialProviders().map(provider => ({
+  label: provider.label,
+  href: socialSignInHref(provider.name, authReturn),
+  icon: PROVIDER_ICONS[provider.name] ?? 'i-hugeicons-user-circle',
+}))
 </script>
 
 @extends('default')
 @section('content')
-<RegisterDashboard default-redirect="/dashboard" terms-url="{{ termsUrl }}" privacy-url="{{ privacyUrl }}" terms-version="{{ termsVersion }}" icon="i-hugeicons-search-01" eyebrow="SearchHQ" />
+<RegisterDashboard default-redirect="/dashboard" terms-url="{{ termsUrl }}" privacy-url="{{ privacyUrl }}" terms-version="{{ termsVersion }}" icon="i-hugeicons-search-01" eyebrow="SearchHQ">
+  <template #social>
+    @if (socialSignUp.length)
+      <div class="mt-6">
+        <div class="relative">
+          <div class="flex absolute inset-0 items-center" aria-hidden="true">
+            <div class="w-full border-line border-t"></div>
+          </div>
+          <div class="flex relative justify-center text-sm">
+            <span class="px-4 text-fg-muted bg-surface">Or continue with</span>
+          </div>
+        </div>
+
+        <div class="grid gap-3 mt-6 {{ socialSignUp.length > 1 ? 'grid-cols-2' : 'grid-cols-1' }}">
+          @foreach (socialSignUp as provider)
+            <a
+              href="{{ provider.href }}"
+              data-no-router
+              class="flex gap-2 items-center justify-center px-3 py-2 font-medium text-fg text-sm bg-surface hover:bg-surface-hover border border-line-strong rounded-control"
+            >
+              <i class="h-5 w-5 {{ provider.icon }}" aria-hidden="true"></i>
+              <span>{{ provider.label }}</span>
+            </a>
+          @endforeach
+        </div>
+      </div>
+    @endif
+  </template>
+</RegisterDashboard>
 @endsection

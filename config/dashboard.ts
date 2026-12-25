@@ -22,9 +22,10 @@ import services from './services'
 export default {
   enabled: true,
 
-  // Allow visitors to sign up through the deployed dashboard. Staff roles are
-  // still required to reach its protected pages. App-site registration is separate.
-  selfRegistration: false,
+  // SearchHQ is a self-serve multi-tenant SaaS: visitors sign up at /register
+  // and /login must always show the sign-in form and sign-up link (never the
+  // single-tenant "Set up your admin panel" gate on an empty database).
+  selfRegistration: true,
 
   /**
    * Which roles may reach each of the framework's own dashboard route groups

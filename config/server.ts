@@ -39,7 +39,7 @@ export default {
    * unreachable.
    */
   proxy: {
-    prefixes: ['/elements/'],
+    prefixes: ['/elements/', '/auth/'],
     paths: ['/searchhq-elements.js', '/changelog.xml', '/status.xml', '/.well-known/security.txt', '/me/sessions'],
   },
 

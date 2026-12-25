@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { resolve } from 'node:path'
+import { config } from '@stacksjs/config'
 import { loadStxConfig, renderTemplate } from '@stacksjs/stx'
 
 /**
@@ -27,6 +28,20 @@ describe('sign-in and sign-up pages', () => {
       expect(html, name).toContain('noindex')
       expect(html, name).toContain('<form')
     }
+  })
+
+  it('keeps self-serve registration, passkeys, remember-me sessions, and OAuth proxy enabled', async () => {
+    expect(config.dashboard?.selfRegistration).toBe(true)
+    expect(config.auth?.passkeys?.enabled).toBe(true)
+    expect(config.auth?.browserSession?.baselineLifetime).toBe(7 * 24 * 60 * 60 * 1000)
+    expect(config.auth?.browserSession?.rememberedLifetime).toBe(30 * 24 * 60 * 60 * 1000)
+    expect(config.server?.proxy?.prefixes).toContain('/auth/')
+
+    const options = await loadStxConfig(process.cwd())
+    const loginHtml = await renderTemplate(view('views/login.stx'), { options })
+    expect(loginHtml).not.toContain('Set up your admin panel')
+    expect(loginHtml).toContain('href="/register"')
+    expect(loginHtml).toContain('data-auth-passkey')
   })
 
   it('does not tell search engines a reset link\'s address', async () => {

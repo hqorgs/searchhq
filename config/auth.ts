@@ -1,8 +1,10 @@
 import type { AuthConfig } from '@stacksjs/types'
+import process from 'node:process'
 import { env } from '@stacksjs/env'
 import { legalVersion } from '../resources/data/legal'
 
 const tokenExpiry = env.AUTH_TOKEN_EXPIRY || 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * **Authentication Configuration**
@@ -201,16 +203,27 @@ export default {
   // apiKeys: { maxLifetime: 90 * 24 * 60 * 60 * 1000 },
 
   /**
+   * Passkey (WebAuthn) sign-in. Lets signed-in accounts enroll a passkey in
+   * account settings and sign back in with Touch ID / Face ID / hardware keys
+   * from `/login`.
+   */
+  passkeys: {
+    enabled: true,
+    name: 'SearchHQ',
+  },
+
+  /**
    * First-party browser-session policy. Lifetimes are absolute milliseconds.
    *
-   * Matching the ordinary access-token lifetime preserves existing behavior.
-   * Apps can give the remember checkbox a longer tier, or set
-   * `withRefreshToken: false` for a fixed-lifetime cookie session.
+   * Matches our other HQ apps (BugHQ, etc.): 7-day baseline browser sessions,
+   * 30-day sessions when "Remember me" is checked, and `/login` as the logout
+   * destination for plain HTML form posts.
    */
   browserSession: {
-    baselineLifetime: tokenExpiry,
-    rememberedLifetime: tokenExpiry,
+    baselineLifetime: 7 * DAY_MS,
+    rememberedLifetime: 30 * DAY_MS,
     withRefreshToken: true,
+    logoutRedirect: '/login',
   },
 
   /**
@@ -256,8 +269,8 @@ export default {
     name: 'auth-token',
     path: '/',
     sameSite: 'Lax',
-    // domain: '.example.com',
-    // secure: true,
+    secure: !['', 'local', 'development', 'dev', 'test', 'testing']
+      .includes(String(process.env.APP_ENV ?? process.env.NODE_ENV ?? '').toLowerCase()),
   },
 
   /**

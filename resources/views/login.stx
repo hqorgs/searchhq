@@ -4,20 +4,71 @@
  *
  * The form is the framework's sign-in container: it posts to `POST /login`,
  * gives the same answer for an unknown email and a wrong password, asks for
- * the second factor when the account has one, and returns to `?redirect=` or
- * `?next=` on this site. With neither it lands on the dashboard, not the
- * home page a signed-in person has no use for.
+ * the second factor when the account has one, supports passkeys, and returns
+ * to `?redirect=` or `?next=` on this site (including `buddy hq:connect`).
+ * Configured social providers (GitHub, Google, Apple) render automatically
+ * inside the card's `#social` slot once their credentials are set.
  */
 import { config } from '@stacksjs/config'
+import { configuredSocialProviders } from '@stacksjs/socials'
+import { requestedAuthReturn, socialSignInHref } from '../functions/authReturn'
 
 const pageTitle = 'Sign in'
 const pageDescription = 'Sign in to your SearchHQ dashboard.'
 const canonicalPath = '/login'
 const noindex = true
 const passkeys = config.auth?.passkeys?.enabled ? 'true' : ''
+
+const PROVIDER_ICONS: Record<string, string> = {
+  apple: 'i-hugeicons-apple',
+  facebook: 'i-hugeicons-facebook-01',
+  github: 'i-hugeicons-github',
+  google: 'i-hugeicons-google',
+  twitter: 'i-hugeicons-new-twitter',
+}
+
+const authReturn = requestedAuthReturn(
+  typeof query !== 'undefined' && query
+    ? query
+    : (typeof requestContext !== 'undefined' ? requestContext.query() : {}),
+)
+
+const socialSignIn = configuredSocialProviders().map(provider => ({
+  label: provider.label,
+  href: socialSignInHref(provider.name, authReturn),
+  icon: PROVIDER_ICONS[provider.name] ?? 'i-hugeicons-user-circle',
+}))
 </script>
 
 @extends('default')
 @section('content')
-<LoginDashboard default-redirect="/dashboard" passkeys="{{ passkeys }}" icon="i-hugeicons-search-01" eyebrow="SearchHQ" />
+<LoginDashboard default-redirect="/dashboard" passkeys="{{ passkeys }}" icon="i-hugeicons-search-01" eyebrow="SearchHQ">
+  <template #social>
+    @if (socialSignIn.length)
+      <div class="mt-6">
+        <div class="relative">
+          <div class="flex absolute inset-0 items-center" aria-hidden="true">
+            <div class="w-full border-line border-t"></div>
+          </div>
+          <div class="flex relative justify-center text-sm">
+            <span class="px-4 text-fg-muted bg-surface">Or continue with</span>
+          </div>
+        </div>
+
+        <div class="grid gap-3 mt-6 {{ socialSignIn.length > 1 ? 'grid-cols-2' : 'grid-cols-1' }}">
+          @foreach (socialSignIn as provider)
+            <a
+              href="{{ provider.href }}"
+              data-no-router
+              class="flex gap-2 items-center justify-center px-3 py-2 font-medium text-fg text-sm bg-surface hover:bg-surface-hover border border-line-strong rounded-control"
+            >
+              <i class="h-5 w-5 {{ provider.icon }}" aria-hidden="true"></i>
+              <span>{{ provider.label }}</span>
+            </a>
+          @endforeach
+        </div>
+      </div>
+    @endif
+  </template>
+</LoginDashboard>
 @endsection

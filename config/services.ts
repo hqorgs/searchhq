@@ -1,6 +1,13 @@
 import type { ServicesConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
 
+// Base URL for OAuth callback defaults: APP_URL when it is a real absolute URL
+// (prod = https://searchhq.org), else the local web server.
+function oauthBase(): string {
+  const appUrl = String(env.APP_URL || '').trim().replace(/\/$/, '')
+  return /^https?:\/\//.test(appUrl) ? appUrl : 'http://localhost:3000'
+}
+
 /**
  * **Services**
  *
@@ -31,14 +38,14 @@ export default {
   github: {
     clientId: String(env.GITHUB_CLIENT_ID || ''),
     clientSecret: String(env.GITHUB_CLIENT_SECRET || ''),
-    redirectUrl: String(env.GITHUB_REDIRECT_URL || 'http://localhost:3000/auth/github/callback'),
+    redirectUrl: String(env.GITHUB_REDIRECT_URL || `${oauthBase()}/auth/github/callback`),
     scopes: ['read:user', 'user:email'],
   },
 
   google: {
     clientId: String(env.GOOGLE_CLIENT_ID || ''),
     clientSecret: String(env.GOOGLE_CLIENT_SECRET || ''),
-    redirectUrl: String(env.GOOGLE_REDIRECT_URL || 'http://localhost:3000/auth/google/callback'),
+    redirectUrl: String(env.GOOGLE_REDIRECT_URL || `${oauthBase()}/auth/google/callback`),
     scopes: ['profile', 'email'],
   },
 
@@ -50,21 +57,21 @@ export default {
     teamId: String(env.APPLE_TEAM_ID || ''),
     keyId: String(env.APPLE_KEY_ID || ''),
     privateKey: String(env.APPLE_PRIVATE_KEY || ''), // literal \n newlines allowed
-    redirectUrl: String(env.APPLE_REDIRECT_URL || 'http://localhost:3000/auth/apple/callback'),
+    redirectUrl: String(env.APPLE_REDIRECT_URL || `${oauthBase()}/auth/apple/callback`),
     scopes: ['name', 'email'],
   },
 
   facebook: {
     clientId: String(env.FACEBOOK_CLIENT_ID || ''),
     clientSecret: String(env.FACEBOOK_CLIENT_SECRET || ''),
-    redirectUrl: String(env.FACEBOOK_REDIRECT_URL || 'http://localhost:3000/auth/facebook/callback'),
+    redirectUrl: String(env.FACEBOOK_REDIRECT_URL || `${oauthBase()}/auth/facebook/callback`),
     scopes: ['email', 'public_profile'],
   },
 
   twitter: {
     clientId: String(env.TWITTER_CLIENT_ID || ''),
     clientSecret: String(env.TWITTER_CLIENT_SECRET || ''),
-    redirectUrl: String(env.TWITTER_REDIRECT_URL || 'http://localhost:3000/auth/twitter/callback'),
+    redirectUrl: String(env.TWITTER_REDIRECT_URL || `${oauthBase()}/auth/twitter/callback`),
     scopes: ['tweet.read', 'users.read', 'offline.access'],
   },
 
