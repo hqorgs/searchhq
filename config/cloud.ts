@@ -20,6 +20,7 @@ const POOL_ENV = {
   ZIG_SEARCH_POOL_DATA_PATH: '/data/searchhq/pool',
   ZIG_SEARCH_POOL_BACKUP_STAMP: '/data/searchhq/backup-ok',
   SEARCHHQ_OFFSITE_BACKUP_STAMP: '/data/searchhq/offsite-ok',
+  SEARCHHQ_RESTORE_STAMP: '/data/searchhq/restore-ok',
 }
 
 /**

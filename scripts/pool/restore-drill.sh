@@ -7,7 +7,7 @@
 set -euo pipefail
 
 readonly DRILL=/usr/local/sbin/pg19-restore-drill.ts
-# The app watches it once SEARCHHQ_RESTORE_STAMP in config/cloud.ts names it.
+# Watched by the app (SEARCHHQ_RESTORE_STAMP in config/cloud.ts).
 readonly STAMP=/data/searchhq/restore-ok
 
 [[ -f $DRILL ]] || { echo "No such file: $DRILL. The database backup is not tested." >&2; exit 1; }

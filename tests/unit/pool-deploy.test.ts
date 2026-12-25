@@ -24,7 +24,8 @@ describe('the production pool', () => {
 
   it('is watched where it is installed', () => {
     for (const site of [tsCloud.sites!.main, tsCloud.sites!.api])
-      expect(site!.env).toMatchObject({ ZIG_SEARCH_POOL_DATA_PATH: '/data/searchhq/pool', ZIG_SEARCH_POOL_BACKUP_STAMP: '/data/searchhq/backup-ok' })
+      expect(site!.env).toMatchObject({ ZIG_SEARCH_POOL_DATA_PATH: '/data/searchhq/pool', ZIG_SEARCH_POOL_BACKUP_STAMP: '/data/searchhq/backup-ok', SEARCHHQ_RESTORE_STAMP: '/data/searchhq/restore-ok' })
+    expect(readFileSync(resolve(import.meta.dir, '../../scripts/pool/restore-drill.sh'), 'utf8')).toContain('readonly STAMP=/data/searchhq/restore-ok\n')
     for (const line of ['readonly HOME_DIR=/data/searchhq\n', 'readonly MOUNT=$HOME_DIR/pool\n', 'readonly STAMP=$HOME_DIR/backup-ok\n'])
       expect(backup).toContain(line)
   })
