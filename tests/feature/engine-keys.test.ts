@@ -33,7 +33,7 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
     return (await res.json<any>()).data as { id: string, key: string }
   }
   const call = async (key: string, path: string, init: RequestInit = {}) => {
-    const res = await fetch(`${node.publicUrl}${path}`, { ...init, headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' } })
+    const res = await fetch(`${node.publicUrl}${path}`, { ...init, headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json', ...init.headers as Record<string, string> } })
     await res.arrayBuffer()
     return res.status
   }
@@ -155,6 +155,15 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
     expect(await status('/v1/collections/products/search', { 'X-API-Key': key }, '{"q":"red"}')).toBe(200)
     expect(await status('/collections/products/documents/search?q=red&query_by=title', { 'X-TYPESENSE-API-KEY': key })).toBe(200)
     expect(await status('/indexes/products/search', { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' }, '{"q":"red"}')).toBe(200)
+  })
+
+  it('holds a search-only key to the origins it is limited to', async () => {
+    const { key } = await make({ type: 'search', allowed_origins: ['https://Shop.example/', 'https://*.shop.example'] })
+    const from = (origin?: string) => call(key, '/v1/collections/products/search?q=red', { headers: origin ? { Origin: origin } : {} })
+    expect(await from('https://shop.example')).toBe(200)
+    expect(await from('https://eu.shop.example')).toBe(200)
+    for (const origin of ['https://evil.example', 'http://shop.example', 'https://shop.example.evil.example', undefined])
+      expect([origin, await from(origin)]).toEqual([origin, 403])
   })
 
   it('takes the root key on the app\'s port only', async () => {

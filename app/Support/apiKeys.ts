@@ -239,7 +239,13 @@ function isPublicSuffix(domain: string): boolean {
   return labels.length === 2 && labels[1]!.length === 2 && COUNTRY_SECOND_LEVELS.has(labels[0]!)
 }
 
-function validateOrigin(origin: string): void {
+/** The engine takes this many of each. */
+const MAX_KEY_LIMITS = 100
+/** What the engine takes for an origin, once it is written as a browser writes it. */
+const ORIGIN_RE = /^https?:\/\/(?:\*\.)?[\w.:[\]-]+$/
+
+/** An allowed origin as browsers send it, which is what the engine compares: no slash at the end, no usual port, in small letters. */
+function checkedOrigin(origin: string): string {
   if (origin === '*' || origin === 'null')
     throw new HttpError(422, `Allowed origin "${origin}" is too broad; leave the list empty to allow any origin, or name a scheme and host such as https://app.example.com.`)
   // Allow a wildcard subdomain such as https://*.example.com, never https://*.com
@@ -257,6 +263,10 @@ function validateOrigin(origin: string): void {
     throw new HttpError(422, `Allowed origin "${origin}" must be an origin without path, query, or credentials.`)
   if (origin.includes('*.') && (parsed.hostname.split('.').length < 3 || isPublicSuffix(parsed.hostname.slice('sub.'.length))))
     throw new HttpError(422, `Wildcard origin "${origin}" must include a domain you own under the wildcard (e.g. https://*.example.com), not a public suffix.`)
+  const written = parsed.origin.replace('://sub.', /^https?:\/\/\*\./i.test(origin) ? '://*.' : '://sub.')
+  if (!ORIGIN_RE.test(written) || written.length > 255)
+    throw new HttpError(422, `Allowed origin "${origin}" is not a valid URL origin.`)
+  return written
 }
 
 function validateIpOrCidr(entry: string): void {
@@ -317,9 +327,10 @@ export function checkKeyRules(rules: KeyRules): KeyRules {
   // `*` alone is "every collection", which is what no limit means.
   const collections = rules.collections.includes('*') ? [] : rules.collections
 
+  if (rules.allowedOrigins.length > MAX_KEY_LIMITS || rules.allowedIps.length > MAX_KEY_LIMITS)
+    throw new HttpError(422, `A key can be limited to at most ${MAX_KEY_LIMITS} origins or IP addresses.`)
+  const allowedOrigins = [...new Set(rules.type === 'search' ? rules.allowedOrigins.map(checkedOrigin) : [])]
   if (rules.type === 'search') {
-    for (const origin of rules.allowedOrigins)
-      validateOrigin(origin)
     if (rules.allowedIps.length)
       throw new HttpError(422, 'IP restrictions are for admin and scoped keys; a search-only key is restricted by origin.')
   }
@@ -330,7 +341,7 @@ export function checkKeyRules(rules: KeyRules): KeyRules {
       validateIpOrCidr(ip)
   }
 
-  return { ...rules, actions, collections }
+  return { ...rules, actions, collections, allowedOrigins }
 }
 
 /** The origins a key with these (checked) rules is stored with. */

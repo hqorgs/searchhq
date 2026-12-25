@@ -40,8 +40,8 @@ const projectName = text('Its name', { minLength: 1, maxLength: 100 })
 const keyLimits = {
   actions: texts('What the key may do. A search-only key only searches', { enum: [...KEY_ACTIONS] }),
   collections: texts('The collections it may use. Empty is all of them'),
-  allowed_origins: texts('The sites a browser may use it from, like https://example.com. Empty is any'),
-  allowed_ips: texts('The addresses or CIDR ranges it may be used from. Empty is any'),
+  allowed_origins: texts('The sites a search-only key may be used on, like https://example.com. Empty is any'),
+  allowed_ips: texts('The addresses or CIDR ranges it may be used from. Not available yet, so leave it empty'),
   expires_at: { type: ['string', 'null'], format: 'date-time', description: 'When it stops working. Null is never' },
 }
 const events = texts('What the address gets. `audit.entry` when left out', { enum: [...WEBHOOK_EVENTS] })
@@ -66,7 +66,7 @@ export const controlOperations: Record<string, ControlOperation> = {
 
   'get /api/projects/{project}/keys': { summary: 'List a project\'s keys, without the keys themselves' },
   'post /api/projects/{project}/keys': { limited: true, summary: 'Create a key', body: { name: text('Its name', { minLength: 1, maxLength: 100 }), type: text('What kind of key', { enum: [...KEY_TYPES] }), ...keyLimits }, required: ['name', 'type'], success: 201, returns: 'The key, shown this once', also: { 409: 'The project is archived or holds the most keys it can' } },
-  'patch /api/projects/{project}/keys/{key}': { summary: 'Rename a key, or change where it may be used from', body: { name: text('Its name', { minLength: 1, maxLength: 100 }), ...keyLimits }, also: { 409: 'The key is no longer in use, or the change needs a new key: what it may do, its collections and its end stay as they were made' } },
+  'patch /api/projects/{project}/keys/{key}': { summary: 'Rename a key', body: { name: text('Its name', { minLength: 1, maxLength: 100 }), ...keyLimits }, also: { 409: 'The key is no longer in use, or the change needs a new key: what it may do, its collections, its limits and its end stay as they were made' } },
   'post /api/projects/{project}/keys/{key}/rotate': { limited: true, summary: 'Replace a key with a new one', body: { overlap_seconds: whole('How long the old key keeps working', { minimum: 0 }), ...keyLimits }, success: 201, returns: 'The new key, shown this once, and when the old one stops', also: { 409: 'The key is revoked, expired, suspended or already rotated, or the project is archived' } },
   'post /api/projects/{project}/keys/{key}/revoke': { summary: 'Stop a key for good' },
 

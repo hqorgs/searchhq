@@ -18,13 +18,13 @@ import { dropEngineKey, engineKeyId, forgetEngineNamespace, listEngineKeys, proj
  */
 
 /**
- * The engine checks a key's actions, collections and expiry but not where a
- * request comes from. A limit nothing enforces is worse than none, so it is
- * refused until the engine can (`pool.enforcesKeyLimits`).
+ * A limit nothing enforces is worse than none, so one is refused until the
+ * engine can hold a request to it (`pool.enforcesKeyLimits`).
  */
-export function refuseUnenforcedLimits(rules: Pick<KeyRules, 'allowedOrigins' | 'allowedIps'>): void {
-  if (!config.searchhq.pool.enforcesKeyLimits && (rules.allowedOrigins.length || rules.allowedIps.length))
-    throw new HttpError(422, 'Limiting a key to origins or IP addresses is not available yet. Limit it to collections, or give it an expiry.')
+function refuseUnenforcedLimits(rules: Pick<KeyRules, 'allowedOrigins' | 'allowedIps'>): void {
+  const { origins, ips } = config.searchhq.pool.enforcesKeyLimits
+  if ((!origins && rules.allowedOrigins.length) || (!ips && rules.allowedIps.length))
+    throw new HttpError(422, `Limiting a key to ${origins ? 'IP addresses' : 'origins or IP addresses'} is not available yet. Limit it to collections, or give it an expiry.`)
 }
 
 export interface NewKey { name: string, rules: KeyRules, expiresAt?: Date | null }
@@ -58,6 +58,8 @@ export async function issueProjectKey(project: ProjectRef, key: NewKey): Promise
         plaintext: created.plaintext,
         actions,
         collections: rules.collections,
+        allowedOrigins: rules.allowedOrigins,
+        allowedIps: rules.allowedIps,
         expiresAt: created.key.expiresAt,
         description: `searchhq key ${created.key.uuid}`,
       })

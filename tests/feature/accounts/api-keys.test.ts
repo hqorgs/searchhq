@@ -5,6 +5,7 @@ import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { actingAs } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
+import { memKeys } from '../../../app/Support/pool/memory'
 import { owner } from '../../fixtures/accounts'
 
 let alice: Person
@@ -26,14 +27,15 @@ async function created(body: Record<string, unknown>): Promise<Key> {
 
 const INDEXING = ['search', 'collections:read', 'documents:read', 'documents:write']
 
-/** With an engine that enforces origin and IP limits, as one will. */
+/** With an engine that enforces IP limits too, as one will. */
 async function withLimits<T>(work: () => Promise<T>): Promise<T> {
-  config.searchhq.pool.enforcesKeyLimits = true
+  const before = config.searchhq.pool.enforcesKeyLimits
+  config.searchhq.pool.enforcesKeyLimits = { origins: true, ips: true }
   try {
     return await work()
   }
   finally {
-    config.searchhq.pool.enforcesKeyLimits = false
+    config.searchhq.pool.enforcesKeyLimits = before
   }
 }
 
@@ -75,11 +77,19 @@ describe('API keys', () => {
     expect((await create({ name: 'By IP', type: 'search', allowed_ips: ['203.0.113.7'] })).status).toBe(422)
   })
 
-  it('refuses origin and IP limits while the engine cannot enforce them', async () => {
-    expect((await create({ name: 'Shop', type: 'search', allowed_origins: ['https://shop.example'] })).status).toBe(422)
+  it('refuses IP limits while the pool cannot enforce them', async () => {
     expect((await create({ name: 'Office', type: 'admin', allowed_ips: ['203.0.113.7'] })).status).toBe(422)
-    const { id } = await created({ name: 'Open', type: 'search' })
-    expect((await actingAs(alice).patch(`${keysUrl()}/${id}`, { allowed_origins: ['https://shop.example'] })).status).toBe(422)
+    expect((await create({ name: 'Shop', type: 'search', allowed_origins: ['https://shop.example'] })).status).toBe(201)
+  })
+
+  it('keeps an origin as a browser sends it, and hands it to the engine', async () => {
+    const data = await created({ name: 'Written oddly', type: 'search', allowed_origins: ['HTTPS://Shop.Example:443/', 'https://shop.example', 'https://*.Shop.example/', 'http://localhost:3000', 'https://bücher.example'] })
+    const kept = ['https://shop.example', 'https://*.shop.example', 'http://localhost:3000', 'https://xn--bcher-kva.example']
+    expect(data.allowedOrigins).toEqual(kept)
+    expect([...memKeys.values()].find(({ key }) => key === data.key)!.allowedOrigins).toEqual(kept)
+    for (const origin of ['https://a.*.example.com', 'https://shop.example,https://evil.example', 'https://*.co.uk'])
+      expect([origin, (await create({ name: 'Odd', type: 'search', allowed_origins: [origin, 'https://ok.example'] })).status]).toEqual([origin, 422])
+    expect((await create({ name: 'Many', type: 'search', allowed_origins: Array.from({ length: 101 }, (_, n) => `https://s${n}.example`) })).status).toBe(422)
   })
 
   it('limits a search-only key to its origins and collections', () => withLimits(async () => {
@@ -136,11 +146,17 @@ describe('API keys', () => {
     expect((await res.json<{ data: Key }>()).data).toMatchObject({ name: 'Growing', type: 'scoped', actions: INDEXING, collections: [] })
   })
 
-  it('clears a search-only key\'s origin limit', async () => {
-    const data = await withLimits(() => created({ name: 'Was limited', type: 'search', allowed_origins: ['https://shop.example'] }))
-    const res = await actingAs(alice).patch(`${keysUrl()}/${data.id}`, { allowed_origins: [] })
-    expect(res.status).toBe(200)
-    expect((await res.json<{ data: Key }>()).data.allowedOrigins).toEqual([])
+  it('changes a search-only key\'s origins by rotating it, as the engine cannot change them', async () => {
+    const limited = await created({ name: 'Was limited', type: 'search', allowed_origins: ['https://shop.example'] })
+    for (const allowed_origins of [[], ['https://other.example']])
+      expect((await actingAs(alice).patch(`${keysUrl()}/${limited.id}`, { allowed_origins })).status).toBe(409)
+    const renamed = await actingAs(alice).patch(`${keysUrl()}/${limited.id}`, { name: 'Still limited', allowed_origins: ['https://shop.example'] })
+    expect((await renamed.json<{ data: Key }>()).data).toMatchObject({ name: 'Still limited', allowedOrigins: ['https://shop.example'] })
+
+    const res = await actingAs(alice).post(`${keysUrl()}/${limited.id}/rotate`, { allowed_origins: [] })
+    expect(res.status).toBe(201)
+    const data = (await res.json<{ data: Key }>()).data
+    expect(data.allowedOrigins).toEqual([])
     clearApiKeyCache()
     expect((await verifyApiKey(keyed(data.key, 'https://anywhere.example'), { scopes: ['search'] })).ok).toBe(true)
   })

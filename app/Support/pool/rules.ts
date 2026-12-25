@@ -10,7 +10,9 @@ import { engineFetch, engineList, enginePathPart, isLivePool } from './runtime'
  *
  * The engine keeps rules in named sets that a collection points at. SearchHQ
  * gives each collection one set of each kind, named after it, made with its
- * first rule. They apply to searches through the Typesense API only.
+ * first rule. They apply to searches through the Typesense API and the native
+ * one, where curations are for searches by words, not by vector. The
+ * Meilisearch API has synonyms of its own, in the index settings.
  */
 export const RULE_KINDS = ['synonym_sets', 'curation_sets'] as const
 type RuleKind = typeof RULE_KINDS[number]

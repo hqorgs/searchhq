@@ -158,10 +158,12 @@ const searchhq = {
     /** The file scripts/pool/restore-drill.sh has touched each week the database's copy there could be restored. */
     restoreStamp: process.env.SEARCHHQ_RESTORE_STAMP || '',
     /**
-     * Whether the pool refuses a key used from an origin or address it is not
-     * limited to. zig-search 0.1.1 cannot, so such limits are not offered.
+     * Whether the pool refuses a key used from an origin, or an address, it is
+     * not limited to. A limit it cannot hold is not offered. Addresses: requests
+     * come through Cloudflare, and the proxy passes on Cloudflare's address
+     * instead of the visitor's, so a limited key would be refused everywhere.
      */
-    enforcesKeyLimits: false,
+    enforcesKeyLimits: { origins: true, ips: false },
     /** Paid shared-pool subscription tiers stay gated until launch pricing & Stripe products are live. */
     paidTiersEnabled: false,
     stemmingLanguages: [

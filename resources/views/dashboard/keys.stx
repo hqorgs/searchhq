@@ -33,8 +33,8 @@ const keyRules = {
   overlapChoices: [...config.searchhq.keys.rotationOverlapChoices] as number[],
   maxPerProject: config.searchhq.keys.maxPerProject,
   maxCollections: config.searchhq.keys.maxCollectionsPerKey,
-  // Origin and IP limits show once the search engine enforces them.
-  limits: config.searchhq.pool.enforcesKeyLimits as boolean,
+  // Origin and IP limits each show once the search engine enforces them.
+  limits: { ...config.searchhq.pool.enforcesKeyLimits } as { origins: boolean, ips: boolean },
 }
 
 /** `86400` as "24 hours": how long the page says a rotation overlaps and a change takes. */
@@ -418,13 +418,14 @@ async function saveKey(event: Event): Promise<void> {
       ...(f.type === 'scoped' ? { actions: f.actions } : {}),
       ...(f.type === 'admin' ? {} : { collections: lines(f.collections) }),
     }
-    const limits: Record<string, unknown> = !keyRules.limits
-      ? {}
-      : f.type === 'search' ? { allowed_origins: lines(f.origins) } : { allowed_ips: lines(f.ips) }
+    const limits: Record<string, unknown> = {
+      ...(keyRules.limits.origins && f.type === 'search' ? { allowed_origins: lines(f.origins) } : {}),
+      ...(keyRules.limits.ips && f.type !== 'search' ? { allowed_ips: lines(f.ips) } : {}),
+    }
     const base = projectPath(projectId(), 'keys')
     const target = `${base}/${encodeURIComponent(formKey()?.id ?? '')}`
     if (formMode() === 'edit') {
-      const { status, data } = await call(target, 'PATCH', { name: f.name.trim(), ...limits })
+      const { status, data } = await call(target, 'PATCH', { name: f.name.trim() })
       if (status !== 200) {
         formError.set(refused(status, data, 'The key could not be changed.'))
         return
@@ -555,7 +556,7 @@ load()
               <th scope="col" class="px-4 py-3 font-medium">Key</th>
               <th scope="col" class="px-4 py-3 font-medium">Actions</th>
               <th scope="col" class="px-4 py-3 font-medium">Collections</th>
-              <th :if="keyRules.limits || keys().some(isLimited)" scope="col" class="px-4 py-3 font-medium">Restricted to</th>
+              <th :if="keyRules.limits.origins || keyRules.limits.ips || keys().some(isLimited)" scope="col" class="px-4 py-3 font-medium">Restricted to</th>
               <th scope="col" class="px-4 py-3 font-medium">Created</th>
               <th scope="col" class="px-4 py-3 font-medium">Status</th>
               <th scope="col" class="px-4 py-3 font-medium"><span class="sr-only">Manage</span></th>
@@ -574,7 +575,7 @@ load()
                 </div>
               </td>
               <td class="px-4 py-3 max-w-48 text-fg text-xs align-top"><span :class="key.collections.length ? 'break-all font-mono' : ''">{{ collectionSummary(key) }}</span></td>
-              <td :if="keyRules.limits || keys().some(isLimited)" class="px-4 py-3 max-w-56 text-fg text-xs align-top"><span class="break-all font-mono">{{ restrictionSummary(key) }}</span></td>
+              <td :if="keyRules.limits.origins || keyRules.limits.ips || keys().some(isLimited)" class="px-4 py-3 max-w-56 text-fg text-xs align-top"><span class="break-all font-mono">{{ restrictionSummary(key) }}</span></td>
               <td class="px-4 py-3 text-fg whitespace-nowrap align-top">{{ day(key.createdAt) }}</td>
               <td class="px-4 py-3 whitespace-nowrap align-top"><Badge size="sm" :variant="stateVariant(key)">{{ stateLabel(key) }}</Badge></td>
               <td class="px-4 py-3 text-right whitespace-nowrap align-top">
@@ -628,7 +629,7 @@ load()
           </label>
         </div>
       </fieldset>
-      <p :if="formMode() === 'edit'" class="text-fg-muted text-xs">{{ typeLabel(form().type) }} key. Rotate it to change its actions or collections; create a new key for another type.</p>
+      <p :if="formMode() === 'edit'" class="text-fg-muted text-xs">{{ typeLabel(form().type) }} key. Rotate it to change what it may do or where it may be used; create a new key for another type.</p>
 
       <fieldset :if="form().type === 'scoped' && formMode() !== 'edit'" data-keys="actions">
         <legend class="mb-1.5 font-medium text-fg-muted text-xs">Actions</legend>
@@ -648,13 +649,13 @@ load()
         <p :if="tooManyCollections()" role="alert" class="mt-1 text-warning text-xs">A key can be limited to at most {{ keyRules.maxCollections }} collections.</p>
       </div>
 
-      <div :if="keyRules.limits && form().type === 'search'">
+      <div :if="keyRules.limits.origins && form().type === 'search' && formMode() !== 'edit'" data-keys="origins">
         <label for="key-origins" class="block mb-1.5 font-medium text-fg-muted text-xs">Allowed origins, one per line (optional)</label>
         <textarea id="key-origins" rows="3" placeholder="https://www.example.com&#10;https://*.example.com" :value="form().origins" @input="setField('origins', $event)" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-line-strong rounded-control"></textarea>
         <p class="mt-1 text-fg-muted text-xs">A scheme and host, without a path. <code class="font-mono">https://*.example.com</code> allows every subdomain of example.com. Leave empty to accept the key from any site.</p>
       </div>
 
-      <div :if="keyRules.limits && form().type !== 'search'">
+      <div :if="keyRules.limits.ips && form().type !== 'search' && formMode() !== 'edit'">
         <label for="key-ips" class="block mb-1.5 font-medium text-fg-muted text-xs">Allowed IP addresses or ranges, one per line (optional)</label>
         <textarea id="key-ips" rows="3" placeholder="203.0.113.10&#10;198.51.100.0/24" :value="form().ips" @input="setField('ips', $event)" class="px-3.5 py-2 w-full font-mono text-fg text-sm bg-surface border border-line-strong rounded-control"></textarea>
         <p class="mt-1 text-fg-muted text-xs">IPv4 or IPv6, with an optional CIDR range. Leave empty to accept the key from any address.</p>

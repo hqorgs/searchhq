@@ -26,6 +26,9 @@ export interface EngineKeyInput {
   actions: string[]
   /** Names, or prefixes ending in `*`. Empty is every collection. */
   collections: string[]
+  /** Where it may be used from. Empty is anywhere. */
+  allowedOrigins: string[]
+  allowedIps: string[]
   expiresAt: Date | null
   description: string
 }
@@ -35,7 +38,7 @@ export async function registerEngineKey(namespace: string, key: EngineKeyInput):
   const collections = key.collections.length ? key.collections : ['*']
   if (!isLivePool()) {
     const id = engineKeyId(hashKey(key.plaintext))
-    memKeys.set(id, { id, key: key.plaintext, namespace, actions: key.actions, collections: collections.join(',') })
+    memKeys.set(id, { id, key: key.plaintext, namespace, actions: key.actions, collections: collections.join(','), allowedOrigins: key.allowedOrigins, allowedIps: key.allowedIps })
     return
   }
   await engineFetch('/keys', {
@@ -47,6 +50,8 @@ export async function registerEngineKey(namespace: string, key: EngineKeyInput):
       description: key.description,
       actions: key.actions,
       collections,
+      allowed_origins: key.allowedOrigins,
+      allowed_ips: key.allowedIps,
       expires_at: key.expiresAt ? Math.floor(key.expiresAt.getTime() / 1000) : 0,
     }),
   })
