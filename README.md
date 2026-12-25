@@ -62,7 +62,9 @@ A green CI run on `main` deploys to production (`.github/workflows/deploy.yml`, 
 - Credentials for a mail provider, for password resets, invitations and notices.
 - `DB_BACKUP_DESTINATION`, for example `s3://my-bucket/searchhq`.
 
-`/api/health` says whether the database and the search pool answer.
+`/api/health` says whether the database, the cache and the search pool answer, and which commit is running.
+
+A release that fails its smoke check is put back by itself. For a fault the check did not see, run the Deploy workflow by hand with the action "roll back": it puts the previous release back. Revert the commit as well, because the next green push to `main` ships again. Migrations stay as they are; they only ever add.
 
 ## Backups
 

@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, resolve } from 'node:path'
 import process from 'node:process'
 import { Action } from '@stacksjs/actions/runtime'
 import { response } from '@stacksjs/router'
@@ -27,6 +27,13 @@ function readHostedElementsSummary(): { name: string, version: string, revision:
   catch {}
   return { name: '@searchhq/elements', version: '0.1.0', revision: null, gzip_bytes: null }
 }
+
+/** The commit this process runs: a release's folder has its name. None in development. */
+function releaseCommit(): string | null {
+  const folder = basename(realpathSync(process.cwd()))
+  return /^[0-9a-f]{7,40}$/.test(folder) ? folder : null
+}
+const COMMIT = releaseCommit()
 
 /** One answer serves every monitor for this long, so polling cannot load the database. */
 const CHECK_TTL_MS = 5000
@@ -65,6 +72,7 @@ export default new Action({
       ok: status === 'operational',
       service: 'searchhq',
       status,
+      commit: COMMIT,
       checks,
       // The minute the scheduler and the queue worker last did their work.
       jobs_ran_at: ranAt?.toISOString() ?? null,

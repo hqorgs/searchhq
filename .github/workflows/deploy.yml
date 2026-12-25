@@ -12,8 +12,15 @@ on:
     branches: [main]
 
   # Ship main again without pushing. The same gate applies: the `current` job
-  # refuses a commit whose CI did not pass.
+  # refuses a commit whose CI did not pass. Or put the release before the live
+  # one back, for a fault the smoke check did not see.
   workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [deploy, roll back]
+        default: deploy
 
 concurrency:
   group: deploy-production
@@ -55,7 +62,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && inputs.action != 'roll back') ||
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository)
@@ -145,6 +152,15 @@ jobs:
         if: steps.check.outputs.configured == 'true'
         run: ./buddy build:web-components
 
+      # The engine is installed apart from the app: one that is down already is
+      # no reason to put a release back.
+      - name: Ask whether search works now
+        id: before
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          search=$(curl -fsS -m 15 https://searchhq.org/api/health | jq -r '.checks.search // ""' || true)
+          echo "search=${search//[^a-z_]/}" >> "$GITHUB_OUTPUT"
+
       - name: Deploy
         id: deploy
         if: steps.check.outputs.configured == 'true'
@@ -164,7 +180,10 @@ jobs:
         id: smoke
         if: steps.check.outputs.configured == 'true'
         timeout-minutes: 6
-        run: bun run scripts/smoke.ts --url https://searchhq.org --api https://api.searchhq.org --pool https://pool.searchhq.org
+        run: bun run scripts/smoke.ts --url https://searchhq.org --api https://api.searchhq.org --pool https://pool.searchhq.org --commit "$TARGET_SHA" --search-before "$SEARCH_BEFORE"
+        env:
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          SEARCH_BEFORE: ${{ steps.before.outputs.search }}
 
       # A deploy that failed half way must not leave the half it finished live.
       #
@@ -188,3 +207,37 @@ jobs:
         env:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
           TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+  # The next green push to main ships again, so revert the fault as well. No
+  # migration is taken back: they stay compatible with the release before them.
+  rollback:
+    name: Put the previous release back
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'roll back' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action@b6c0496a304b5adadcefe6b1244b2b66e65af9ee # v0.11.231
+        with:
+          version: '0.11.231'
+          install: 'false'
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Roll back
+        run: ./buddy deploy:rollback --env production --all
+        env:
+          DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+
+      - name: Smoke check
+        run: bun run scripts/smoke.ts --url https://searchhq.org --api https://api.searchhq.org --pool https://pool.searchhq.org

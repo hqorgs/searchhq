@@ -19,6 +19,15 @@ const site = flag('--url', 'http://localhost:3000')
 const api = flag('--api', site)
 /** Where customers search. Without it search may be off, as it is in development. */
 const pool = flag('--pool', '')
+/** The release that must answer. */
+const commit = flag('--commit', '')
+/**
+ * What /api/health said of search before the release. The engine is installed
+ * apart from the app, so one that was down already says nothing about the
+ * release, and putting that back would only hold up a fix.
+ */
+const before = flag('--search-before', '')
+const searchWasDown = before !== '' && before !== 'ok'
 const STARTED_AT = Date.now()
 
 /** A release can take a moment to warm up; a broken one stays broken. */
@@ -32,12 +41,22 @@ const get = (url: string): Promise<Response> => fetch(url, { redirect: 'manual',
 /** Null when healthy, else what is wrong. */
 async function health(base: string): Promise<string | null> {
   const res = await get(`${base}/api/health`)
-  const body = await res.json().catch(() => null) as { checks?: Record<string, string> } | null
+  const body = await res.json().catch(() => null) as { commit?: string | null, checks?: Record<string, string> } | null
   if (res.status !== 200)
     return `HTTP ${res.status} (${JSON.stringify(body?.checks ?? body)})`
   if (body?.checks?.database !== 'ok')
     return `database is ${body?.checks?.database ?? 'not reported'}`
-  return pool && body.checks.search !== 'ok' ? `the search engine is ${body.checks.search}` : null
+  if (body.checks.cache !== undefined && body.checks.cache !== 'ok')
+    return `the cache is ${body.checks.cache}`
+  if (commit && !(body.commit && commit.startsWith(body.commit)))
+    return `it runs ${body.commit ?? 'an unnamed commit'}, not ${commit.slice(0, 7)}`
+  if (pool && body.checks.search !== 'ok') {
+    const problem = `the search engine is ${body.checks.search}`
+    if (!searchWasDown)
+      return problem
+    console.log(`::warning::${problem}, as it was before this release`)
+  }
+  return null
 }
 
 /** A job runs every minute. One since this check began shows that the scheduler and the queue worker of this release work. */
@@ -70,7 +89,7 @@ const checks: Check[] = [
   { name: 'health on the API host', run: () => health(api) },
   { name: 'API asks for sign-in', run: () => status(`${api}/api/team`, 401) },
   { name: 'background jobs', run: jobs, attempts: 45 },
-  ...(pool ? [{ name: 'search for customers', run: searchHost }] : []),
+  ...(pool && !searchWasDown ? [{ name: 'search for customers', run: searchHost }] : []),
 ]
 
 async function attempt(check: Check): Promise<string | null> {
