@@ -106,6 +106,7 @@ route.get('/site-search', 'Actions/Site/SiteSearchAction').rateLimit(300, 'minut
 // Public operational health and OpenAPI 3.1 specification.
 route.get('/health', 'Actions/HealthAction').rateLimit(300, 'minute')
 route.get('/health/history', 'Actions/HealthHistoryAction').rateLimit(120, 'minute')
+route.get('/health/incidents', 'Actions/IncidentsAction').rateLimit(120, 'minute')
 // What browsers say the page policy would have blocked (config/server.ts). They
 // send it by themselves, so it carries no CSRF token.
 route.post('/csp-report', 'Actions/CspReportAction').skipCsrf().rateLimit(60, 'minute')

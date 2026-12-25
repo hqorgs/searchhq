@@ -197,6 +197,7 @@ export const controlOperations: Record<string, ControlOperation> = {
   'get /api/demo/search': { limited: true, summary: 'Search the public demo', query: { q: 'The text to search for', category: 'Only this category', stem: '`none` to turn stemming off', typos: 'Typos to allow, 0 to 2' } },
   'get /api/health': { limited: true, summary: 'Whether SearchHQ works right now' },
   'get /api/health/history': { limited: true, summary: 'How the last 90 days went' },
+  'get /api/health/incidents': { limited: true, summary: 'The incidents that are open and those of the last 90 days' },
   'get /api/openapi.json': { summary: 'This document' },
 
   'get /api/billing': { summary: 'The plan, usage and what the period costs so far' },

@@ -1,5 +1,6 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
+import { recordSearchOutage } from '../Support/incidents'
 import { checkServices, recordChecks, searchWorks } from '../Support/serviceHealth'
 import { resendOpsAlerts } from '../Support/opsAlerts'
 import { pruneFailedJobs, reportCache, watch, watchFailedJobs, watchOffsiteBackup, watchPoolBackup, watchPoolDisk } from '../Support/watch'
@@ -28,6 +29,9 @@ export default new Job({
       subject: 'Search is down',
       message: `The search engine is ${checks.search}. On its host: systemctl status searchhq-pool`,
     })
+    // Before there is an engine, no search can be down.
+    if (checks.search !== 'not_configured')
+      await recordSearchOutage(searchWorks(checks.search))
     await watchPoolDisk()
     await watchPoolBackup()
     await watchOffsiteBackup()

@@ -108,6 +108,18 @@ sudo systemctl start searchhq-pool
 
 Delete `data.before` once searches answer. Both copies must fit, so grow the filesystem first if it is more than half full.
 
+## Status page
+
+`/status` checks every service, shows the last 90 days and lists incidents, which people can follow at `/status.xml`. When search fails three checks in a row an incident opens by itself, and it ends when search works again. Write about anything else on the host, in the directory of the running release:
+
+```bash
+./buddy incident:open "Sign-in is slow" --service database --message "Signing in can take a minute. We are looking into it."
+./buddy incident:update "The database has more memory now. We are watching it." --status monitoring
+./buddy incident:update "Sign-in is as fast as before." --status resolved
+```
+
+`./buddy incident:list` shows the ids, which `--id` takes when more than one is open.
+
 ## Alerts
 
 Outages, a filling pool, an old backup and failed jobs are mailed to `SEARCHHQ_OPS_EMAIL` and, if `ALERTS_DISCORD_WEBHOOK_URL` is set, posted to Discord.
