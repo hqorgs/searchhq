@@ -1,0 +1,67 @@
+{{-- Makes a search key for one customer, from a search-only key and a filter.
+  It is computed in this page: neither key is sent anywhere, so it can only be
+  copied while the page is open. --}}
+<script client>
+import type { CopyState } from '~/resources/functions/copyText'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
+import { scopedKey, scopedKeyProblem } from '~/resources/functions/scopedKey'
+import { dayEdge, timeZone } from '~/resources/functions/time'
+
+const parent = state('')
+const filter = state('')
+const expires = state('')
+const error = state('')
+const made = state('')
+const copied = state<CopyState>('idle')
+
+/** What was made no longer matches the form. */
+function changed(): void {
+  made.set('')
+  error.set('')
+}
+
+async function make(event: Event): Promise<void> {
+  event.preventDefault()
+  changed()
+  const problem = scopedKeyProblem(parent().trim()) || (filter().trim() ? '' : 'Write the filter every search is to have.')
+  if (problem) {
+    error.set(problem)
+    return
+  }
+  const end = expires() ? Math.floor(new Date(dayEdge(expires(), 'end')).getTime() / 1000) : undefined
+  if (end !== undefined && !(end > Date.now() / 1000)) {
+    error.set('Choose a last day that is not over yet.')
+    return
+  }
+  made.set(await scopedKey(parent().trim(), { filter: filter().trim(), expiresAt: end }))
+}
+</script>
+
+<div class="p-5 bg-panel border border-line rounded-panel" data-keys="customer-key">
+  <form @submit="make" @input="changed" class="grid gap-4 sm:grid-cols-2">
+    <div class="sm:col-span-2">
+      <label for="scoped-parent" class="block mb-1 font-medium text-fg-muted text-xs">Search-only key that signs it</label>
+      <input id="scoped-parent" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="searchhq_pk_..." :model="parent" class="px-3 py-2 w-full font-mono text-fg text-sm bg-surface border border-line-strong rounded-control">
+    </div>
+    <div>
+      <label for="scoped-filter" class="block mb-1 font-medium text-fg-muted text-xs">Filter on every search (Typesense syntax)</label>
+      <input id="scoped-filter" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="customer_id:=42" :model="filter" class="px-3 py-2 w-full font-mono text-fg text-sm bg-surface border border-line-strong rounded-control">
+    </div>
+    <div>
+      <label for="scoped-expires" class="block mb-1 font-medium text-fg-muted text-xs">Last day it works (optional, {{ timeZone() }})</label>
+      <input id="scoped-expires" type="date" :model="expires" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+    </div>
+    <div class="flex flex-wrap gap-3 items-center sm:col-span-2">
+      <button type="submit" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Make the key</button>
+      <p class="text-fg-muted text-xs">Made in this page. Neither key is sent to us.</p>
+    </div>
+  </form>
+  <p :if="error()" role="alert" class="mt-4 text-danger text-sm">{{ error() }}</p>
+  <div :if="made()" role="status" class="flex flex-col gap-2 mt-4">
+    <p class="text-fg text-sm">This key finds only what the filter allows, through the Typesense API. It stops working when the key that signed it does.</p>
+    <code class="p-3 font-mono text-fg text-xs bg-surface border border-line rounded-control break-all">{{ made() }}</code>
+    <div>
+      <button type="button" @click="copyText(made(), next => copied.set(next))" class="px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">{{ copyLabel(copied(), 'Copy the key') }}</button>
+    </div>
+  </div>
+</div>

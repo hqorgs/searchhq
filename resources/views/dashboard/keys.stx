@@ -591,6 +591,9 @@ load()
       <button :if="inactiveCount() > 0" type="button" @click="showInactive.set(!showInactive())" class="mt-3 text-link text-sm underline underline-offset-4 hover:text-link-hover">{{ showInactive() ? 'Hide' : 'Show' }} {{ inactiveCount() }} revoked or expired {{ inactiveCount() === 1 ? 'key' : 'keys' }}</button>
     </Section>
 
+    <Section title="A key for one customer" description="Add a filter to a search-only key, so that whoever has the new key finds only their own documents. Sign them on your server when you need many.">
+      <ScopedKeyMaker />
+    </Section>
   </div>
 </div>
 
