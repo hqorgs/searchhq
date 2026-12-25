@@ -306,12 +306,18 @@ function selectCollection(event: Event): void {
 }
 
 /** The two APIs filter and sort in different words, so what was typed for one is wrong in the other. */
-function selectApi(event: Event): void {
-  api.set((event.target as HTMLSelectElement).value === 'typesense' ? 'typesense' : 'native')
+function changeApi(change: () => void): void {
+  const before = activeApi()
+  change()
+  if (activeApi() === before)
+    return
   filter.set('')
   sort.set('')
   clearResults()
 }
+
+const selectApi = (event: Event): void => changeApi(() => api.set((event.target as HTMLSelectElement).value === 'typesense' ? 'typesense' : 'native'))
+const selectMode = (event: Event): void => changeApi(() => mode.set((event.target as HTMLSelectElement).value as ReturnType<typeof mode>))
 
 const hitCount = derived(() => {
   const found = result()?.found
@@ -368,12 +374,12 @@ load()
         </div>
         <select id="pg-collection" :value="selectedCollection()" @change="selectCollection($event)" :disabled="loadingCollections()" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control disabled:opacity-60">
           <option :if="loadingCollections()" value="">Loading...</option>
-          <option :for="c in collections()" :key="c.name" :value="c.name" :selected="c.name === selectedCollection()">{{ c.name }} ({{ c.documents }})</option>
+          <option :for="c in collections()" :key="c.name" :value="c.name" :selected="c.name === selectedCollection()">{{ c.name }} ({{ Number(c.documents).toLocaleString() }})</option>
         </select>
       </div>
       <div>
         <label for="pg-mode" class="block mb-1 font-medium text-fg-muted text-xs">Mode</label>
-        <select id="pg-mode" :model="mode" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+        <select id="pg-mode" :value="mode()" @change="selectMode($event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
           <option value="lexical">Full-text (lexical)</option>
           <option value="vector">Vector kNN (HNSW)</option>
           <option value="hybrid">Hybrid (RRF fusion)</option>
@@ -385,6 +391,7 @@ load()
           <option value="native">Native</option>
           <option value="typesense">Typesense-compatible</option>
         </select>
+        <p :if="mode() !== 'lexical'" class="mt-1 text-fg-muted text-xs">Vector and hybrid searches here use the native API.</p>
       </div>
       <div>
         <label for="pg-typos" class="block mb-1 font-medium text-fg-muted text-xs">Typo tolerance</label>
