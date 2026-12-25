@@ -106,7 +106,7 @@ export default {
     head: {
       title: app.name,
       link: [
-        { rel: 'preload', href: '/assets/fonts/geist/geist-latin.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
+        { rel: 'preload', href: '/fonts/geist-latin.9b6f5ff45b278c74.woff2', as: 'font', type: 'font/woff2', crossorigin: 'anonymous' },
         { rel: 'stylesheet', href: '/assets/styles/tokens.css' },
         { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
         { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
