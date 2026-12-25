@@ -19,6 +19,12 @@ interface BillingSummary {
   nextPlan: PlanSpec | null
   limit: { by: 'free' | 'cap', percent: number, reached: boolean, message: string } | null
   paidTiersEnabled?: boolean
+  /** Payments are set up on this server. */
+  checkoutReady: boolean
+  /** Has bought something before, so there is a card and invoices to manage. */
+  stripeConnected: boolean
+  subscribed: boolean
+  paymentFailed: boolean
   usage: { monthlySearches: number, includedSearches: number, dedicatedHours: number, overageCents: number }
   spendCapCents: number | null
   upcomingInvoice: {
@@ -66,9 +72,22 @@ const searchUsagePct = derived(() => {
 
 const routeInfo = useRoute()
 const canManage = (): boolean => permissions()['billing.manage'] === true
-// Paid tiers start with checkout (Stripe calls changeTeamPlan), never with a button here.
-// Keeping the current plan cancels a change that is waiting for the period to end.
-const canSwitchTo = (tier: PlanSpec): boolean => tier.id === billing()?.plan.id ? billing()?.nextPlan !== null : tier.monthlyCents === 0 && tier.id !== billing()?.nextPlan?.id
+const canPay = (): boolean => billing()?.paidTiersEnabled === true && billing()?.checkoutReady === true
+const isDearer = (tier: PlanSpec): boolean => tier.monthlyCents > (billing()?.plan.monthlyCents ?? 0)
+// The first paid plan starts on Stripe's checkout. After that the card is known
+// and the subscription is changed from here.
+const needsCheckout = (tier: PlanSpec): boolean => tier.monthlyCents > 0 && billing()?.subscribed !== true
+/** Keeping the current plan cancels a change that is waiting for the period to end. */
+function canSwitchTo(tier: PlanSpec): boolean {
+  const now = billing()
+  if (!now || tier.id === now.nextPlan?.id)
+    return false
+  if (tier.id === now.plan.id)
+    return now.nextPlan !== null
+  if (needsCheckout(tier))
+    return canPay()
+  return isDearer(tier) ? canPay() && !now.paymentFailed : true
+}
 // A spend cap is a plan feature (`spend_caps`): only a plan with overage can spend.
 // One left over from such a plan can still be raised or removed.
 const canCap = (): boolean => canManage() && ((billing()?.plan.features ?? []).includes('spend_caps') || billing()?.spendCapCents != null)
@@ -129,7 +148,9 @@ function switchLabel(tier: PlanSpec): string {
     return 'Starts next period'
   if (tier.comingSoon && !billing()?.paidTiersEnabled)
     return 'Coming soon'
-  return canSwitchTo(tier) ? 'Switch plan' : 'Checkout coming soon'
+  if (!canSwitchTo(tier))
+    return billing()?.paymentFailed ? 'Update your card first' : 'Checkout coming soon'
+  return needsCheckout(tier) ? 'Buy this plan' : isDearer(tier) ? 'Upgrade' : 'Switch plan'
 }
 
 async function load(): Promise<void> {
@@ -192,6 +213,29 @@ async function loadProjectUsage(): Promise<void> {
   projectUsage.set(rows.flat())
 }
 
+function dialogTitle(): string {
+  const tier = switching()
+  if (!tier)
+    return ''
+  if (tier.id === billing()?.plan.id)
+    return `Keep ${tier.name}?`
+  return needsCheckout(tier) ? `Buy ${tier.name}?` : `Switch to ${tier.name}?`
+}
+
+function confirmLabel(): string {
+  const tier = switching()
+  if (!tier || tier.id === billing()?.plan.id)
+    return 'Keep this plan'
+  return needsCheckout(tier) ? 'Go to payment' : isDearer(tier) ? 'Upgrade and pay' : 'Switch plan'
+}
+
+/** How much of the period is still to come, from 0 to 1: a plan that starts now is paid for that part. */
+function monthLeft(): number {
+  const from = new Date(summary().upcomingInvoice.periodStart).getTime()
+  const until = new Date(summary().upcomingInvoice.periodEnd).getTime() + 1000
+  return Math.min(1, Math.max(0, (until - Date.now()) / (until - from)))
+}
+
 /** What the switch being asked about does, before anybody agrees to it. */
 function switchEffect(): string {
   const tier = switching()
@@ -201,16 +245,56 @@ function switchEffect(): string {
   const starts = nextPeriodDay(summary().upcomingInvoice.periodEnd)
   if (tier.id === now.id)
     return `Your team stays on ${now.name}, and the change planned for ${starts} is cancelled.`
+  if (isDearer(tier)) {
+    const today = `${money(Math.round((tier.monthlyCents - now.monthlyCents) * monthLeft()))}`
+    return needsCheckout(tier)
+      ? `You pay on our payment provider's page: about ${today} today for the rest of this month, then ${money(tier.monthlyCents)} on the 1st of each month. ${tier.name} starts as soon as the payment goes through. You can cancel at any time and keep the plan until the month ends.`
+      : `Your card is charged about ${today} today, the difference for the rest of this month, then ${money(tier.monthlyCents)} on the 1st of each month. ${tier.name} starts as soon as the payment goes through.`
+  }
   const over = tier.includedSearches < summary().usage.monthlySearches
     ? ` Your team has made ${summary().usage.monthlySearches.toLocaleString()} searches this month, more than it includes.`
     : ''
   return `Your team keeps ${now.name} until ${starts}, and this month is billed as usual. Then the price goes from ${money(now.monthlyCents)} to ${money(tier.monthlyCents)} a month, and the plan allows ${tier.includedSearches.toLocaleString()} searches a month, ${tier.maxDocuments.toLocaleString()} documents and ${tier.maxCollections.toLocaleString()} collections.${over}`
 }
 
-async function switchPlan(): Promise<void> {
-  const planId = switching()?.id
-  if (busy() || !planId)
+/** Leave for a page of the payment provider. The buttons stay off until the browser has gone. */
+async function openPaymentPage(path: string, body: Record<string, unknown>, failed: string): Promise<void> {
+  if (busy())
     return
+  busy.set(true)
+  actionError.set('')
+  notice.set('')
+  const res = await send({ method: 'POST', path, body })
+  if (res.status === 200 && res.data?.data?.url) {
+    location.assign(res.data.data.url)
+    return
+  }
+  actionError.set(responseMessage(res.data, failed))
+  switching.set(null)
+  busy.set(false)
+}
+
+const managePayment = (): Promise<void> => openPaymentPage('/api/billing/portal', {}, 'The payment page could not be opened.')
+
+/** Back from checkout. The plan starts when the payment is confirmed to us, usually within seconds. */
+async function awaitPlan(): Promise<void> {
+  if (new URLSearchParams(routeInfo.query).get('checkout') !== 'done' || !billing())
+    return
+  notice.set('Thank you. Your plan starts as soon as the payment is confirmed.')
+  for (let tries = 0; tries < 15 && !billing()?.subscribed; tries++) {
+    await new Promise(resolve => setTimeout(resolve, 2000))
+    await refresh()
+  }
+  notice.set(billing()?.subscribed ? `Your team is on ${summary().plan.name}.` : 'The payment is not confirmed yet. Reload this page in a few minutes.')
+}
+
+async function switchPlan(): Promise<void> {
+  const tier = switching()
+  const planId = tier?.id
+  if (busy() || !tier || !planId)
+    return
+  if (tier.id !== billing()?.plan.id && needsCheckout(tier))
+    return openPaymentPage('/api/billing/checkout', { plan: planId }, 'Checkout could not be opened.')
   busy.set(true)
   actionError.set('')
   notice.set('')
@@ -220,7 +304,12 @@ async function switchPlan(): Promise<void> {
       actionError.set(responseMessage(res.data, 'Could not update plan.'))
       return
     }
-    const { plan, nextPlan, periodEnd } = res.data.data
+    const { plan, nextPlan, periodEnd, payUrl } = res.data.data
+    // The card was declined, or its bank wants to hear from its owner.
+    if (payUrl) {
+      location.assign(payUrl)
+      return
+    }
     notice.set(nextPlan ? `${nextPlan.name} starts on ${nextPeriodDay(periodEnd)}. Until then you keep ${plan.name}.` : `Your team is on ${plan.name}.`)
     await refresh()
   }
@@ -275,7 +364,7 @@ async function saveBillingEmail(event: Event): Promise<void> {
   }
 }
 
-load()
+load().then(awaitPlan)
 </script>
 
 @extends('dashboard')
@@ -295,6 +384,10 @@ load()
 
   <div :if="(summary().limit?.percent ?? 0) >= 80" :role="summary().limit?.reached ? 'alert' : 'status'" data-billing="limit" :class="summary().limit?.reached ? 'px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel' : 'px-4 py-3 text-warning-soft-ink text-sm bg-warning-soft border border-warning rounded-panel'">
     <strong :if="summary().limit?.reached" class="font-semibold">Limit reached. </strong>{{ summary().limit?.message }}
+  </div>
+  <div :if="summary().paymentFailed" role="alert" data-billing="payment-failed" class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">
+    <span><strong class="font-semibold">Your last payment failed. </strong>We try the card again over the next days. If that fails too, your team moves to Free.</span>
+    <button :if="canManage()" type="button" :disabled="busy()" @click="managePayment()" class="shrink-0 font-medium underline underline-offset-4 disabled:opacity-60">Update your card</button>
   </div>
   <div :if="summary().nextPlan" role="status" data-billing="next-plan" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel">Your team moves to {{ summary().nextPlan?.name }} on {{ nextPeriodDay(summary().upcomingInvoice.periodEnd) }}. Until then {{ summary().plan.name }} and its limits stay as they are.</div>
 
@@ -321,13 +414,16 @@ load()
     </div>
   </dl>
 
-  <div :if="!summary().paidTiersEnabled" role="note" data-billing="coming-soon" class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 text-sm text-warning-soft-ink bg-warning-soft border border-warning rounded-panel">
+  <div :if="!summary().paidTiersEnabled && !summary().subscribed" role="note" data-billing="coming-soon" class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 text-sm text-warning-soft-ink bg-warning-soft border border-warning rounded-panel">
     <span>Paid subscription tiers are coming soon. Your team runs on the Free shared-pool tier today and nothing is charged.</span>
     <a href="/pricing#calculator" class="shrink-0 font-medium underline underline-offset-4">Estimate BYOC cloud bill &rarr;</a>
   </div>
 
   <section class="p-5 bg-panel border border-line rounded-panel">
-    <h2 class="font-semibold text-fg text-sm">Shared-pool tiers</h2>
+    <div class="flex flex-wrap gap-3 items-center justify-between">
+      <h2 class="font-semibold text-fg text-sm">Shared-pool tiers</h2>
+      <button :if="canManage() && summary().stripeConnected" type="button" :disabled="busy()" @click="managePayment()" data-billing="portal" class="text-link text-sm underline underline-offset-4 hover:text-link-hover disabled:opacity-60">Card, invoices and cancelling</button>
+    </div>
     <div class="grid gap-3 md:grid-cols-4 mt-4">
       <div :for="tier in summary().availablePlans" :key="tier.id" class="flex flex-col justify-between p-4 bg-surface border border-line rounded-control">
         <div>
@@ -453,11 +549,11 @@ load()
 <Dialog :open="switching() !== null" @close="switching.set(null)">
   <DialogBackdrop />
   <DialogPanel className="max-w-md w-full">
-    <DialogTitle>{{ switching()?.id === billing()?.plan.id ? 'Keep' : 'Switch to' }} {{ switching()?.name }}?</DialogTitle>
+    <DialogTitle>{{ dialogTitle() }}</DialogTitle>
     <DialogDescription>{{ switchEffect() }}</DialogDescription>
     <div class="flex gap-3 justify-end mt-6">
       <button type="button" @click="switching.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
-      <button type="button" :disabled="busy()" @click="switchPlan()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60" data-billing="confirm-plan">{{ switching()?.id === billing()?.plan.id ? 'Keep this plan' : 'Switch plan' }}</button>
+      <button type="button" :disabled="busy()" @click="switchPlan()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60" data-billing="confirm-plan">{{ confirmLabel() }}</button>
     </div>
   </DialogPanel>
 </Dialog>

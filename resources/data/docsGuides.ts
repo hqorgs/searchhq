@@ -463,6 +463,10 @@ export const dashboardGuides: DocPage[] = [
         body: `${free.name} includes ${count(free.includedSearches)} searches a month and never bills you. We send an email at 80% and at 100%. Past that, searching in the dashboard stops until the next month, and searches through the API keep working. We also send an email when a project has 80% and 100% of the documents your plan allows; past that, new documents are not stored, and searching goes on as before. These emails go to the team's billing address, or to its owner and billing members when there is none.`,
       },
       {
+        heading: 'Buying, changing and cancelling',
+        body: `${pool.paidTiersEnabled ? '' : 'Paid plans are not open yet. Once they are, this is how they work. '}Owners and billing members buy a plan on the Billing page, and pay by card on a page from Stripe. The first month costs only the part that is left of it, and each later one is charged on the 1st. A larger plan starts at once and you pay the difference for the rest of the month. A smaller one, or cancelling, starts with the next month. If a payment fails, your plan stays while the card is tried again, and the Billing page says so. After the last try the team moves to ${free.name} when the month ends.`,
+      },
+      {
         heading: 'Paid plans and the spend cap',
         body: `${pool.paidTiersEnabled ? '' : 'Paid plans are not open yet. '}On a paid plan, searches past the allowance are billed in blocks of 100,000, at the rate on the [pricing page](/pricing). Set a monthly spend cap on the Billing page and we email you at 80% and 100% of it. At the cap, searching in the dashboard stops. API searches go straight to the engine, so they keep working and are still billed.`,
       },
