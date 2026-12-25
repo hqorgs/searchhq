@@ -38,6 +38,9 @@ const routes: Access[] = [
   { route: 'get /projects/{project}/collections', who: READERS },
   { route: 'post /projects/{project}/collections', who: WRITERS, body: { name: 'planted', fields: ['title'] } },
   { route: `delete ${collection}`, who: WRITERS },
+  { route: `patch ${collection}`, who: WRITERS, body: { fields: ['stolen'], columns: [] } },
+  { route: `post ${collection}/copy`, who: WRITERS, body: { name: 'copied' } },
+  { route: `delete ${collection}/documents`, who: WRITERS },
   { route: `get ${collection}/documents`, who: READERS },
   { route: `post ${collection}/documents`, who: WRITERS, body: { documents: [{ id: 'planted', title: 'Planted' }] } },
   { route: `get ${collection}/export`, who: READERS },
@@ -50,6 +53,16 @@ const routes: Access[] = [
   { route: `get ${collection}/curations`, who: READERS },
   { route: `put ${collection}/curations/{rule}`, who: WRITERS, body: { query: 'red', includes: [{ id: '1', position: 1 }] } },
   { route: `delete ${collection}/curations/{rule}`, who: WRITERS },
+  { route: `post ${collection}/rules`, who: WRITERS, body: { synonyms: [{ id: 'planted', synonyms: ['a', 'b'] }] } },
+  { route: 'get /projects/{project}/aliases', who: READERS },
+  { route: 'put /projects/{project}/aliases/{alias}', who: WRITERS, body: { collection: 'shoes' } },
+  { route: 'delete /projects/{project}/aliases/{alias}', who: WRITERS },
+  { route: 'get /projects/{project}/presets', who: READERS },
+  { route: 'put /projects/{project}/presets/{preset}', who: WRITERS, body: { value: { q: '*' } } },
+  { route: 'delete /projects/{project}/presets/{preset}', who: WRITERS },
+  { route: 'get /projects/{project}/stopwords', who: READERS },
+  { route: 'put /projects/{project}/stopwords/{set}', who: WRITERS, body: { stopwords: ['the'] } },
+  { route: 'delete /projects/{project}/stopwords/{set}', who: WRITERS },
   { route: 'get /projects/{project}/analytics', who: READERS },
   { route: 'get /clusters', who: READERS },
   { route: 'post /clusters', who: MANAGERS, body: {} },
@@ -109,7 +122,7 @@ let acme: Awaited<ReturnType<typeof teamWithRoles>>
 let globex: Awaited<ReturnType<typeof teamWithRoles>>
 
 type Params = Record<string, string>
-const NOWHERE: Params = { project: crypto.randomUUID(), cluster: crypto.randomUUID(), key: crypto.randomUUID(), webhook: crypto.randomUUID(), collection: 'none', doc: 'none', rule: 'none' }
+const NOWHERE: Params = { project: crypto.randomUUID(), cluster: crypto.randomUUID(), key: crypto.randomUUID(), webhook: crypto.randomUUID(), collection: 'none', doc: 'none', rule: 'none', alias: 'none', preset: 'none', set: 'none' }
 
 async function call(as: Person | null, { route, body }: Access, params: Params): Promise<number> {
   const [method, path] = route.split(' ') as ['get' | 'post' | 'put' | 'patch' | 'delete', string]
@@ -193,6 +206,9 @@ describe('another team\'s data', () => {
       await read(`${base}/collections/shoes/documents`),
       await read(`${base}/collections/shoes/synonyms`),
       await read(`${base}/collections/shoes/curations`),
+      await read(`${base}/aliases`),
+      await read(`${base}/presets`),
+      await read(`${base}/stopwords`),
       await db.selectFrom('clusters').where('team_id', '=', acme.id).selectAll().execute(),
     ])
   }

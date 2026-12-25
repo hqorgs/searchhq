@@ -19,6 +19,8 @@ type ClusterEvent = 'created' | 'resized' | 'replaced' | 'destroyed'
 type BillingEvent = 'checkout_started' | 'plan_changed' | 'spend_cap_updated' | 'billing_email_updated'
 type SearchEvent = 'collection.created' | 'collection.deleted' | 'collection.exported' | 'document.deleted'
   | 'synonym.saved' | 'synonym.deleted' | 'curation.saved' | 'curation.deleted'
+  | 'collection.changed' | 'collection.copied' | 'documents.deleted' | 'rules.imported'
+  | 'alias.saved' | 'alias.deleted' | 'preset.saved' | 'preset.deleted' | 'stopwords.saved' | 'stopwords.deleted'
 
 const KEY_DESCRIPTIONS: Record<KeyEvent, string> = {
   created: 'Created an API key; the key was shown once',
@@ -50,6 +52,16 @@ const SEARCH_DESCRIPTIONS: Record<SearchEvent, string> = {
   'synonym.deleted': 'Deleted a synonym rule',
   'curation.saved': 'Saved a curation rule',
   'curation.deleted': 'Deleted a curation rule',
+  'collection.changed': 'Changed the fields of a collection',
+  'collection.copied': 'Copied a collection',
+  'documents.deleted': 'Deleted the documents a filter matched',
+  'rules.imported': 'Imported synonym and curation rules',
+  'alias.saved': 'Pointed an alias at a collection',
+  'alias.deleted': 'Deleted an alias',
+  'preset.saved': 'Saved a search preset',
+  'preset.deleted': 'Deleted a search preset',
+  'stopwords.saved': 'Saved a stopword set',
+  'stopwords.deleted': 'Deleted a stopword set',
 }
 
 /**
@@ -57,13 +69,13 @@ const SEARCH_DESCRIPTIONS: Record<SearchEvent, string> = {
  * customers send the engine themselves are not seen here. Names only, never
  * what a document holds.
  */
-export async function auditSearch(event: SearchEvent, project: ProjectRef, collection: string, properties: Record<string, unknown> = {}): Promise<void> {
+export async function auditSearch(event: SearchEvent, project: ProjectRef, collection: string | null, properties: Record<string, unknown> = {}): Promise<void> {
   await logActivity({
     type: event,
     description: SEARCH_DESCRIPTIONS[event],
     subject: { type: 'Project', id: Number(project.id) },
     teamId: Number(project.team_id ?? project.teamId),
-    properties: { project: project.uuid, slug: project.slug ?? null, collection, ...properties },
+    properties: { project: project.uuid, slug: project.slug ?? null, ...(collection !== null && { collection }), ...properties },
     changes: null,
   })
 }
