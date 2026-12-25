@@ -14,8 +14,9 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }))
 describe('the production pool', () => {
   it('is routed to, and reached at, the port it listens on', () => {
     const port = /^readonly PORT=(\d+)$/m.exec(provision)![1]
+    const publicPort = /^readonly PUBLIC_PORT=(\d+)$/m.exec(provision)![1]
     const { pool, main, api } = tsCloud.sites!
-    expect(pool).toEqual({ domain: 'pool.searchhq.org', proxyTo: `127.0.0.1:${port}` })
+    expect(pool).toEqual({ domain: 'pool.searchhq.org', proxyTo: `127.0.0.1:${publicPort}` })
     for (const site of [main, api])
       expect(site!.env).toMatchObject({ ZIG_SEARCH_POOL_URL: `http://127.0.0.1:${port}`, ZIG_SEARCH_POOL_ADMIN_KEY_FILE: '/etc/searchhq/pool.key' })
     expect(provision).toContain('readonly ETC=/etc/searchhq\n')

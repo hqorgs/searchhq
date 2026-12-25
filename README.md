@@ -91,7 +91,7 @@ bun run scripts/pool/deploy.ts
 
 That installs the zig-search commit named by `ZIG_SEARCH_REF` in `.github/workflows/ci.yml`, so production runs what the tests ran against. GitHub's Engine workflow builds it. Add `--rotate-key` to replace the root key; the app picks up the new one by itself.
 
-It listens twice, on loopback. Port 8118 is the app's and the only one that takes the root key. Port 8120 is meant for the proxy: whatever only the owner may ask for is refused there. The proxy moves to it (`config/cloud.ts`) once an engine that listens there is installed. When an update does not answer, the engine before it is put back with its own service file.
+It listens twice, on loopback. Port 8118 is the app's and the only one that takes the root key. Port 8120 is the one the proxy sends customers to (`config/cloud.ts`): whatever only the owner may ask for is refused there. When an update does not answer, the engine before it is put back with its own service file.
 
 The data lives on a filesystem of its own, in `/data/searchhq/pool.img`, so the pool cannot fill the disk it shares. Monitoring warns at 70% and again at 85%. To grow it to 2 GB, on the host:
 

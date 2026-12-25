@@ -11,6 +11,8 @@ const WEB_PORT = 3080
 const API_PORT = 3088
 /** PORT in scripts/pool/provision.sh. */
 const POOL_PORT = 8118
+/** PUBLIC_PORT there: customers' requests, never the root key. */
+const POOL_PUBLIC_PORT = 8120
 
 /** How the app, its worker and its API reach the pool, and where its root key is kept. */
 const POOL_ENV = {
@@ -205,7 +207,7 @@ export const tsCloud: TsCloudConfig = {
     // Routed and given a certificate here; run by scripts/pool/provision.sh.
     pool: {
       domain: `pool.${APP_DOMAIN}`,
-      proxyTo: `127.0.0.1:${POOL_PORT}`,
+      proxyTo: `127.0.0.1:${POOL_PUBLIC_PORT}`,
     },
 
     www: {
