@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import { describe, expect, it } from 'bun:test'
 import { scopedKey, scopedKeyProblem } from '../../resources/functions/scopedKey'
 
@@ -12,8 +12,9 @@ function signed(searchKey: string, rules: string): string {
 describe('a scoped key made in the browser', () => {
   it('is the one a server would sign, whatever letters the filter has', async () => {
     const key = 'searchhq_pk_example'
-    expect(await scopedKey(key, { filter: 'customer_id:=42' })).toBe(signed(key, '{"filter_by":"customer_id:=42"}'))
-    expect(await scopedKey(key, { filter: 'city:=Århus 🌊', expiresAt: 1900000000 })).toBe(signed(key, '{"filter_by":"city:=Århus 🌊","expires_at":1900000000}'))
+    const id = createHash('sha256').update(key).digest('hex').slice(0, 12)
+    expect(await scopedKey(key, { filter: 'customer_id:=42' })).toBe(signed(key, `{"key_id":"${id}","filter_by":"customer_id:=42"}`))
+    expect(await scopedKey(key, { filter: 'city:=Århus 🌊', expiresAt: 1900000000 })).toBe(signed(key, `{"key_id":"${id}","filter_by":"city:=Århus 🌊","expires_at":1900000000}`))
   })
 
   it('is signed by a search-only key', () => {

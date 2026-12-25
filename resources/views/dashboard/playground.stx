@@ -42,7 +42,7 @@ const sort = state('')
 const facets = state('')
 const typos = state(1)
 const mode = state<'lexical' | 'vector' | 'hybrid'>('lexical')
-/** Both APIs read the same collection; only the Typesense one applies synonyms and curations. */
+/** Both APIs read the same collection and apply its synonyms and curations. */
 const api = state<'native' | 'typesense'>('native')
 const activeApi = derived(() => mode() === 'lexical' ? api() : 'native')
 const vectorField = state('embedding')
@@ -437,7 +437,7 @@ load()
       >{{ name }}</button>
     </fieldset>
 
-    <p class="text-fg-muted text-xs">{{ activeApi() === 'typesense' ? 'Synonyms and curations apply.' : 'The native API does not apply synonyms or curations. Choose the Typesense-compatible API to test them.' }} {{ columns().length > 0 ? `Filters, sorting and facets use columns: ${columns().map(column => `${column.name} (${column.type})`).join(', ')}.` : 'Filters, sorting and facets use columns, and this collection has none.' }}</p>
+    <p class="text-fg-muted text-xs">{{ mode() === 'lexical' ? 'Synonyms and curations apply.' : mode() === 'hybrid' ? 'Synonyms apply to the text. Curations are for searches by text alone.' : 'Synonyms and curations are for searches by text.' }} {{ columns().length > 0 ? `Filters, sorting and facets use columns: ${columns().map(column => `${column.name} (${column.type})`).join(', ')}.` : 'Filters, sorting and facets use columns, and this collection has none.' }}</p>
 
     <div :if="mode() !== 'lexical'" class="grid gap-3 md:grid-cols-4">
       <div>

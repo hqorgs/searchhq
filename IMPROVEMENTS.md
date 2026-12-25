@@ -91,8 +91,7 @@ Three passes over the live release: the backend with a real engine, operations o
 
 **Belongs in another repository**
 
-385. zig-search: dropping a namespace leaves its snapshots and dumps on disk. Keys can no longer make them (343), so only older ones are affected. Fixed on the branch `namespace-hosting`, whose CI has not passed yet.
-386. zig-search: an upgrade stops search for everybody while it restarts. The same branch lets a stopping server answer what it has taken; the gap itself stays.
+386. zig-search: an upgrade stops search for everybody while it restarts. The engine lets a stopping server answer what it has taken; the gap itself stays.
 387. Stacks: files under `/assets/` are sent `no-store`, which 383 works around for the fonts by keeping them in `public/`. Fixed on a branch.
 388. Stacks: migrations wait for a lock without a limit, and every query on the table waits behind them. Fixed on a branch.
 
@@ -110,7 +109,7 @@ Three passes over the backend, the frontend and operations, followed by using ev
 
 **Search in production**
 
-290. zig-search `c444cdf` runs at `pool.searchhq.org` (this closes 43 and 148). It has a 1 GB disk image of its own, so a full index cannot fill the server. The README says how to grow it.
+290. zig-search `c444cdf` runs at `pool.searchhq.org` (this closes 43 and 148). It has a 1 GB disk image of its own, so a full index cannot fill the server. The README says how to grow it. The engine pinned since, `3d29d53`, closes 155, 163, 328, 339 and 385, and the origins half of 154.
 291. The search data is backed up every night, and the restore was tried.
 323. The database and the search data are uploaded to S3 every night, by the job that backs up every app on the server (this closes 172). Operators are told when that stops.
 292. Operators are told about an outage of search or the database, a filling disk, an old backup, failed jobs and webhooks that switched themselves off.
@@ -178,13 +177,11 @@ Three passes over the backend, the frontend and operations, followed by using ev
 
 **Belongs in another repository**
 
-328. zig-search: a failed search through the API is counted, and so billed.
-329. zig-search: every use of a scoped key costs work in proportion to all keys that begin alike, and ours all do.
-330. zig-search: no quota in bytes, no "last used" for keys, and no highlights in the native API. The last two are on the branch `namespace-hosting`, as are 328 and 329.
+329. zig-search: a scoped key without the `key_id` our samples now sign in still costs work in proportion to all keys that begin alike, and ours all do.
+330. zig-search: no quota in bytes. The engine now says when a key was last used and marks matches in native searches; the dashboard and the search box use neither yet.
 331. Stacks: the page server sets the CSRF cookie without `Secure`; the API server sets it right.
 332. Stacks: the sign-in card has an empty binding, which the content policy reports on three pages.
 333. ts-cloud: the memory limit of a queue worker is ignored. Fixed on a branch, as are 331 and 332.
-339. zig-search: the engine's admin paths cannot be blocked at the proxy. A rule for `/v1/keys` was tried and taken back, because the engine answers `//v1/keys` and `/v1/%6beys` as well. The branch `namespace-hosting` gives the engine a second port for them, which the proxy never sees.
 
 ---
 
@@ -216,9 +213,7 @@ Everything in this file is done, except what this section lists. Items 48-70 wer
 
 **Belongs in zig-search**
 
-- 154: limits on a key's origins and IP addresses. The dashboard refuses them until the engine enforces them. This, 155 and 163 are on the branch `namespace-hosting`.
-- 155: synonyms and curations apply to searches through the Typesense API only.
-- 163: a document cannot have the id `..`.
+- 154: limits on a key's IP addresses. The engine enforces them, but requests come through Cloudflare and the proxy (rpx) passes on Cloudflare's address instead of the visitor's, so the dashboard refuses them until it does. Limits on origins work.
 
 **Kept as it is, on purpose**
 

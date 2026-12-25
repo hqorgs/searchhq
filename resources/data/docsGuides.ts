@@ -73,7 +73,7 @@ export const searchGuides: DocPage[] = [
       ...apis.map(api => ({
         heading: api,
         body: {
-          'Native API': 'What zig-search calls its own. It has every feature except synonyms and curation.',
+          'Native API': 'What zig-search calls its own. It has every feature. Synonym and curation sets are made with the Typesense API, and work here too.',
           'Typesense API': 'The same collections, with Typesense\'s addresses and answers. The Typesense client libraries send these.',
           'Meilisearch API': 'The same collections as indexes, with Meilisearch\'s addresses and answers. The Meilisearch client libraries send these.',
         }[api],
@@ -188,6 +188,9 @@ Authorization: Bearer $SEARCHHQ_SEARCH_KEY
             ['`split_join`', 'Whether "note book" also finds "notebook", and the other way around. On when left out.'],
             ['`drop_words`', 'Whether to leave a word out when no document has them all. On when left out.'],
             ['`infix`', 'Finds text inside words: `off`, `fallback` (only when nothing else is found) or `always`.'],
+            ['`synonyms`', 'Whether the collection\'s [synonyms](/docs/synonyms-and-curation) apply. On when left out.'],
+            ['`curations`', 'Whether its curation rules apply. On when left out; they never apply to a search with a `vector`.'],
+            ['`highlight`', 'Fields to mark the matches in, separated by commas.'],
             ['`timeout_ms`', 'How long the search may take, 1,000 when left out and 10,000 at most. When time runs out the answer holds what was found, with `partial` set to `true`.'],
             ['`bm25`', '`true` ranks by how often the words occur and how rare they are.'],
             ['`explain`', '`true` adds to each result how it was scored.'],
@@ -207,7 +210,7 @@ Authorization: Bearer $SEARCHHQ_SEARCH_KEY
     sections: [
       {
         heading: 'Where they work',
-        body: 'Synonyms and curations are kept in sets. A collection uses the sets you attach to it, and one set can serve several collections. The sets apply to searches through the Typesense API. The native API does not use them, and the Meilisearch API has synonyms of its own, in the index settings.',
+        body: 'Synonyms and curations are kept in sets. A collection uses the sets you attach to it, and one set can serve several collections. The sets apply to searches through the Typesense API and the native API. In the native API, `synonyms=false` and `curations=false` leave them out. Two things differ there: curations do not apply to a search with a `vector`, and curation rules with `tags` do not apply at all. The Meilisearch API has synonyms of its own, in the index settings.',
       },
       {
         heading: 'Make a synonym set',
@@ -289,12 +292,12 @@ X-TYPESENSE-API-KEY: $SEARCHHQ_SEARCH_KEY`,
         table: { columns: ['Action', 'What it allows'], rows: Object.entries(ACTIONS).map(([action, meaning]) => [code(action), meaning]) },
       },
       {
-        heading: 'Limit a key to collections, or to a date',
-        body: `A key can be limited to at most ${keys.maxCollectionsPerKey} collections. End a name with \`*\` to match every collection that starts with it, as in \`products*\`. Give a key an expiry date and it stops working then. Limits to web sites or IP addresses are ${pool.enforcesKeyLimits ? 'set in the same form' : 'not available yet'}.`,
+        heading: 'Limit a key to collections, web sites or a date',
+        body: `A key can be limited to at most ${keys.maxCollectionsPerKey} collections. End a name with \`*\` to match every collection that starts with it, as in \`products*\`. Give a key an expiry date and it stops working then. A search-only key can also be limited to the web sites it is used on: list each as \`https://www.example.com\`, or \`https://*.example.com\` for every subdomain. Browsers say which site a page is from, so this keeps other sites from using your key; a program outside a browser can claim to be any site.${pool.enforcesKeyLimits.ips ? '' : ' Limits to IP addresses are not available yet.'} To change the limits of a key, rotate it.`,
       },
       {
         heading: 'Replace a key without an interruption',
-        body: `Rotating makes a new key that may do the same, and lets the old one work a while longer so you can move to the new one. Choose how long: ${listOf(keys.rotationOverlapChoices.map(overlap), 'or')}. You can also change the actions, collections and expiry of the new key as you rotate. A key can be rotated once; after that, rotate the key that replaced it. An expired or revoked key cannot be rotated. Revoking stops a key at once.`,
+        body: `Rotating makes a new key that may do the same, and lets the old one work a while longer so you can move to the new one. Choose how long: ${listOf(keys.rotationOverlapChoices.map(overlap), 'or')}. You can also change the actions, collections, web sites and expiry of the new key as you rotate. A key can be rotated once; after that, rotate the key that replaced it. An expired or revoked key cannot be rotated. Revoking stops a key at once.`,
       },
       {
         heading: 'Show visitors only their own documents',
@@ -471,7 +474,7 @@ export const dashboardGuides: DocPage[] = [
     sections: [
       {
         heading: 'Try a search',
-        body: 'Choose a collection and search it by text, by vector or both. Set the filter, order, facets and number of typing mistakes, and pick the native or the Typesense API: only the Typesense one applies your synonyms and curations. Playground searches count toward your plan like any other. Owners, admins and members can use it.',
+        body: 'Choose a collection and search it by text, by vector or both. Set the filter, order, facets and number of typing mistakes, and pick the native or the Typesense API. Your synonyms apply to both, and so do your curations when you search by text alone. Playground searches count toward your plan like any other. Owners, admins and members can use it.',
       },
       {
         heading: 'Keep what you found',
@@ -515,7 +518,7 @@ export const dashboardGuides: DocPage[] = [
     sections: [
       {
         heading: 'What counts',
-        body: 'Every search counts as one, whichever API it comes through, and so does each search inside a `multi_search`. Playground searches count too. Adding, changing and exporting documents does not. The count starts again each calendar month.',
+        body: 'Every search that is answered counts as one, whichever API it comes through, and so does each search inside a `multi_search`. One that is refused, for a mistake in it or a missing collection, does not count. Playground searches count too. Adding, changing and exporting documents does not. The count starts again each calendar month.',
       },
       {
         heading: 'When you reach the limit',
