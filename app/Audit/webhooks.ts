@@ -16,6 +16,7 @@ import {
   dispatchWebhook,
   enableWebhookEndpoint,
   findWebhookEndpoint,
+  redeliverWebhook,
   rotateWebhookSecret,
   sendTestWebhook,
   webhookDeliveries,
@@ -24,6 +25,7 @@ import {
 } from '@stacksjs/notifications/webhooks'
 import { logActivity } from '@stacksjs/orm'
 import { job } from '@stacksjs/queue'
+import { run } from '../Billing/sql'
 import { auditEntriesAfter } from './log'
 
 const EVENT = 'audit.entry'
@@ -119,11 +121,30 @@ export async function rotateTeamWebhook(teamId: number, id: string): Promise<{ s
   return { secret }
 }
 
-/** Send again to an address that was switched off. */
+/**
+ * Send again to an address that was switched off, starting with what it never
+ * got: an entry whose tries ran out, or ended when the address was switched
+ * off, is not sent by itself any more.
+ */
 export async function resumeTeamWebhook(teamId: number, id: string): Promise<void> {
   const endpoint = await teamEndpoint(teamId, id)
   await enableWebhookEndpoint(endpoint.id)
+  for (const id of lostDeliveries(endpoint.id))
+    await redeliverWebhook(id)
   await audited(teamId, 'resumed', 'Switched a webhook back on', endpoint)
+}
+
+/** The last try of each entry that never arrived and has no try to come, the oldest first. */
+function lostDeliveries(endpointId: string): string[] {
+  const rows = run(
+    `SELECT id, message_id FROM outbound_webhook_deliveries AS tried
+     WHERE endpoint_id = ? AND event = ? AND status = 'failed' AND NOT EXISTS (
+       SELECT 1 FROM outbound_webhook_deliveries AS other
+       WHERE other.endpoint_id = tried.endpoint_id AND other.message_id = tried.message_id AND other.status <> 'failed'
+     ) ORDER BY created_at, attempt`,
+    [endpointId, EVENT],
+  )
+  return [...new Map(rows.map(row => [String(row.message_id), String(row.id)])).values()]
 }
 
 export async function testTeamWebhook(teamId: number, id: string): Promise<void> {

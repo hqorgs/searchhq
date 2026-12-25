@@ -113,6 +113,33 @@ describe('audit webhooks', () => {
     expect(received).toHaveLength(1)
   })
 
+  it('sends what was lost in an outage once the address is switched on again, each once', async () => {
+    const team = await owner('Outage')
+    const { data } = await json(await actingAs(team.user).post(api, { url: at('/outage') }))
+    const names = Array.from({ length: 40 }, (_, at) => `entry ${String(at).padStart(2, '0')}`)
+    for (const name of names)
+      await entry(team, name)
+    answer = 500
+    await run()
+    // The retries come due while it is off.
+    for (const id of queued.splice(0))
+      await deliverWebhook(id)
+    expect((await json(await actingAs(team.user).get(api))).data[0].status).toBe('disabled')
+    answer = 200
+    const resume = async () => {
+      expect((await actingAs(team.user).post(`${api}/${data.id}/resume`, {})).status).toBe(200)
+      return (await run()).filter(name => name.startsWith('entry')).sort()
+    }
+    // Queued by the switch, before `run` empties the list.
+    received = []
+    expect((await actingAs(team.user).post(`${api}/${data.id}/resume`, {})).status).toBe(200)
+    for (const id of queued.splice(0))
+      await deliverWebhook(id)
+    expect(received.map(message => message.body.data.description).sort()).toEqual(names)
+    expect(await resume()).toEqual([])
+    expect(queued).toEqual([])
+  })
+
   it('refuses addresses inside the network, and a fourth one', async () => {
     const team = await owner('Careful')
     resetWebhooks()
