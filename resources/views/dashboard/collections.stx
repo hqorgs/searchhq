@@ -418,9 +418,12 @@ load()
     <a href="/dashboard/playground" class="text-link text-sm underline underline-offset-4 hover:text-link-hover">Open search playground</a>
   </div>
 
-  <div :if="actionError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ actionError() }}</div>
-  <div :if="loadError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ loadError() }}</div>
-  <div :if="notice()" role="status" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel">{{ notice() }}</div>
+  {{-- In view wherever on this long page the button was. --}}
+  <div :if="actionError() || loadError() || notice()" class="flex sticky top-20 z-20 flex-col gap-2">
+    <div :if="actionError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ actionError() }}</div>
+    <div :if="loadError()" role="alert" class="px-4 py-3 text-danger-soft-ink text-sm bg-danger-soft border border-danger-line rounded-panel">{{ loadError() }}</div>
+    <div :if="notice()" role="status" class="px-4 py-3 text-fg text-sm bg-surface border border-line rounded-panel">{{ notice() }}</div>
+  </div>
 
   <p :if="!can('projects.manage')" class="text-fg-muted text-sm">Your role can browse collections and documents. Members, admins and owners change them.</p>
   <form :if="can('projects.manage')" @submit="createCol" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 items-end p-5 bg-panel border border-line rounded-panel" data-collections="create">
@@ -470,7 +473,7 @@ load()
               <p class="font-medium font-mono text-fg text-sm truncate">{{ col.name }}</p>
               <span :if="col.stem && col.stem !== 'none'" class="px-1.5 py-0.5 font-mono text-[10px] text-accent-soft-ink bg-accent-soft rounded-control">stem:{{ col.stem }}</span>
             </div>
-            <p class="text-fg-muted text-xs">{{ col.documents }} docs · {{ col.fields.join(', ') }}</p>
+            <p class="text-fg-muted text-xs">{{ col.documents.toLocaleString() }} {{ col.documents === 1 ? 'document' : 'documents' }} · {{ col.fields.join(', ') }}</p>
           </button>
           <button :if="can('projects.manage')" type="button" :aria-label="`Drop ${col.name}`" @click="askDrop(col.name)" class="px-2 py-1 text-danger text-xs hover:bg-danger-soft rounded-control">Drop</button>
         </li>
