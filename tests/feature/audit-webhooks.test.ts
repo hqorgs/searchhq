@@ -56,7 +56,10 @@ describe('audit webhooks', () => {
 
   beforeAll(() => refreshDatabase(), 60_000)
   beforeAll(() => mailFake())
-  beforeEach(() => {
+  beforeEach(async () => {
+    // Every team with an address is served, and an entry left by the test before may only now be old enough.
+    await db.deleteFrom('outbound_webhook_deliveries').execute()
+    await db.deleteFrom('outbound_webhook_endpoints').execute()
     resetRateLimiters()
     answer = 200
     configureWebhooks({ enqueue: async id => void queued.push(id), outbound: { allowHttp: true, allowPrivate: true } })
