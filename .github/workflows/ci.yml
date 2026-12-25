@@ -162,6 +162,9 @@ jobs:
       DB_DATABASE: searchhq_test
       DB_USERNAME: searchhq
       DB_PASSWORD: searchhq
+      # One process runs every suite below, as one person at one address, so
+      # together they pass limits that each stays under (config/security.ts).
+      STACKS_RATE_LIMIT_SCALE: 100
       ZIG_SEARCH_BIN: ${{ github.workspace }}/../zig-search/zig-out/bin/zig-search
 
     steps:
