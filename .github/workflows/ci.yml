@@ -23,7 +23,7 @@ env:
   # The engine the contract tests run against (tests/fixtures/engine.ts):
   # a commit whose own CI passed, and the Zig that commit pins. Built from
   # source because no binary is published.
-  ZIG_SEARCH_REF: c444cdfca74a45c7d07630c082775a8d5c9082f8
+  ZIG_SEARCH_REF: 3d29d5379a69e6e17e874f8ae91b435899665ec5
   ZIG_SEARCH_ZIG: 0.17.1
 
 jobs:
