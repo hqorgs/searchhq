@@ -51,6 +51,9 @@ const shownDay = derived(() => {
   return days.find(day => day.day === pointedDay()) ?? days[days.length - 1] ?? null
 })
 
+/** A plan's limit, where 0 is none. */
+const limitText = (limit: number): string => limit === 0 ? 'Unlimited' : limit.toLocaleString()
+
 const docQuotaPct = derived(() => {
   const u = analytics()?.poolUsage
   if (!u || !u.max_documents)
@@ -279,7 +282,7 @@ load()
     </div>
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Pool documents</dt>
-      <dd class="mt-1 font-semibold text-fg text-xl">{{ data().poolUsage.documents.toLocaleString() }} <span class="font-normal text-fg-muted text-xs">/ {{ data().poolUsage.max_documents.toLocaleString() }}</span></dd>
+      <dd class="mt-1 font-semibold text-fg text-xl">{{ data().poolUsage.documents.toLocaleString() }} <span class="font-normal text-fg-muted text-xs">/ {{ limitText(data().poolUsage.max_documents) }}</span></dd>
       <div class="overflow-hidden mt-2 h-1.5 w-full bg-surface rounded-pill">
         <div class="h-full bg-accent-solid rounded-pill" :style="`width: ${docQuotaPct()}%`"></div>
       </div>
@@ -291,13 +294,13 @@ load()
     <section class="p-5 bg-panel border border-line rounded-panel">
       <div class="flex items-center justify-between text-xs">
         <span class="font-semibold text-fg">Namespace quotas</span>
-        <span class="font-mono text-fg-muted">{{ data().poolUsage.searches_per_second }} req/s cap</span>
+        <span class="font-mono text-fg-muted">{{ data().poolUsage.searches_per_second === 0 ? 'No rate cap' : `${data().poolUsage.searches_per_second} req/s cap` }}</span>
       </div>
       <div class="flex flex-col gap-3 mt-4 text-xs">
         <div>
           <div class="flex justify-between mb-1">
             <span class="text-fg-muted">Collections</span>
-            <span class="font-mono text-fg">{{ data().poolUsage.collections }} / {{ data().poolUsage.max_collections }} ({{ colQuotaPct() }}%)</span>
+            <span class="font-mono text-fg">{{ data().poolUsage.collections }} / {{ limitText(data().poolUsage.max_collections) }}{{ data().poolUsage.max_collections === 0 ? '' : ` (${colQuotaPct()}%)` }}</span>
           </div>
           <div class="overflow-hidden h-2 w-full bg-surface rounded-pill">
             <div class="h-full bg-accent-solid rounded-pill" :style="`width: ${colQuotaPct()}%`"></div>
@@ -306,7 +309,7 @@ load()
         <div>
           <div class="flex justify-between mb-1">
             <span class="text-fg-muted">Documents</span>
-            <span class="font-mono text-fg">{{ data().poolUsage.documents.toLocaleString() }} / {{ data().poolUsage.max_documents.toLocaleString() }} ({{ docQuotaPct() }}%)</span>
+            <span class="font-mono text-fg">{{ data().poolUsage.documents.toLocaleString() }} / {{ limitText(data().poolUsage.max_documents) }}{{ data().poolUsage.max_documents === 0 ? '' : ` (${docQuotaPct()}%)` }}</span>
           </div>
           <div class="overflow-hidden h-2 w-full bg-surface rounded-pill">
             <div class="h-full bg-success rounded-pill" :style="`width: ${docQuotaPct()}%`"></div>

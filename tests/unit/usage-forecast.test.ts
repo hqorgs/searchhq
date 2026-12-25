@@ -14,6 +14,10 @@ describe('where the searches of a month are heading', () => {
     expect(usageForecast(25_000, 50_000, START, END, on('11'))).toEqual({ total: 75_000, passes: on('21') })
   })
 
+  it('has no such day on a plan without a limit', () => {
+    expect(usageForecast(25_000, 0, START, END, on('11'))).toEqual({ total: 75_000, passes: null })
+  })
+
   it('says nothing when it cannot know, or when there is nothing left to say', () => {
     expect(usageForecast(5_000, 50_000, START, END, on('03'))).toBeNull()
     expect(usageForecast(0, 50_000, START, END, on('11'))).toBeNull()

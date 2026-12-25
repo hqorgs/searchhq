@@ -4,6 +4,7 @@ import { resolveMembershipForUser } from '@stacksjs/auth'
 import { authenticatedUser } from '@stacksjs/auth/middleware'
 import { response } from '@stacksjs/router'
 import { dedicatedCentsSoFar, ensureTeamBilling, getTierSpec, usageLimit } from '../../Billing/billing'
+import { ADMIN_PLAN } from '../../Support/plans'
 import Cluster from '../../Models/Cluster'
 import ClusterUsageSegment from '../../Models/ClusterUsageSegment'
 import Project from '../../Models/Project'
@@ -74,7 +75,7 @@ export default new Action({
           plan: seesBilling ? tier.name : null,
           limitPercent: limit?.percent ?? null,
           // Only what is being billed now: a planned cluster costs nothing.
-          dedicatedHourlyCents: seesBilling ? segments.reduce((sum, segment) => sum + Number(segment.rateCents), 0) : null,
+          dedicatedHourlyCents: seesBilling ? tier.id === ADMIN_PLAN ? 0 : segments.reduce((sum, segment) => sum + Number(segment.rateCents), 0) : null,
         },
         alerts,
       },

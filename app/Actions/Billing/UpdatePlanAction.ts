@@ -5,6 +5,7 @@ import { response } from '@stacksjs/router'
 import { schema } from '@stacksjs/validation/runtime'
 import { calculateInvoicePreview, changeTeamPlan, ensureTeamBilling, getTierSpec } from '../../Billing/billing'
 import { billingReady, changeSubscription, withStripe } from '../../Billing/stripe'
+import { ADMIN_PLAN } from '../../Support/plans'
 import { requireTeamId } from '../../Support/projects'
 
 export default new Action({
@@ -21,6 +22,8 @@ export default new Action({
     const planId = String(request.get('plan') ?? '').trim()
     const tiers = config.searchhq.pool.tiers as Record<string, { comingSoon?: boolean, monthlyCents: number, name: string }>
     const current = await ensureTeamBilling(teamId)
+    if (current.planTier === ADMIN_PLAN)
+      throw new HttpError(409, 'Your team is on the Admin plan. It has no limits and is never billed, so there is nothing to change.')
     const dearer = planId in tiers && Number(tiers[planId]?.monthlyCents) > getTierSpec(String(current.planTier)).monthlyCents
     // A team that pays already can still move down while paid plans are closed.
     if (tiers[planId]?.comingSoon && !config.searchhq.pool.paidTiersEnabled && (dearer || !current.stripeSubscriptionId))

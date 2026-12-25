@@ -211,9 +211,9 @@ load()
   <div :if="usage()" class="mt-3 p-5 bg-panel border border-line rounded-panel" data-overview="usage">
     <div class="flex flex-wrap gap-3 items-baseline justify-between text-sm">
       <p class="text-fg-muted">Searches this month</p>
-      <p class="text-fg"><span class="font-semibold">{{ (usage()?.searches ?? 0).toLocaleString() }}</span> <span class="text-fg-muted">of {{ (usage()?.includedSearches ?? 0).toLocaleString() }} included ({{ usagePercent() }}%)</span></p>
+      <p class="text-fg"><span class="font-semibold">{{ (usage()?.searches ?? 0).toLocaleString() }}</span> <span class="text-fg-muted">{{ usage()?.includedSearches === 0 ? 'with no limit' : `of ${(usage()?.includedSearches ?? 0).toLocaleString()} included (${usagePercent()}%)` }}</span></p>
     </div>
-    <div class="overflow-hidden mt-2 h-1.5 w-full bg-surface rounded-pill" aria-hidden="true">
+    <div :if="usage()?.includedSearches !== 0" class="overflow-hidden mt-2 h-1.5 w-full bg-surface rounded-pill" aria-hidden="true">
       <div class="h-full rounded-pill" :class="usagePercent() >= 80 ? 'bg-warning' : 'bg-accent-solid'" :style="`width: ${usagePercent()}%`"></div>
     </div>
     <p :if="can('billing.view')" class="mt-2 text-xs"><a href="/dashboard/billing" class="text-link underline underline-offset-4 hover:text-link-hover">Plan and billing</a></p>

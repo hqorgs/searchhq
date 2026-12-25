@@ -284,7 +284,7 @@ onMount(() => {
               <View class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card">
                 <Text class="text-[12px]" :style="theme().secondary" :text="'Searches this period'" />
                 <Text class="font-bold text-[22px]" :style="theme().text" :text="(overview()?.usage.searches ?? 0).toLocaleString()" />
-                <Text class="text-[12px]" :style="theme().secondary" :text="(overview()?.usage.includedSearches ?? 0).toLocaleString() + ' included' + (overview()?.usage.plan ? ' in ' + overview()?.usage.plan : '')" />
+                <Text class="text-[12px]" :style="theme().secondary" :text="(overview()?.usage.includedSearches === 0 ? 'Unlimited' : (overview()?.usage.includedSearches ?? 0).toLocaleString() + ' included') + (overview()?.usage.plan ? ' in ' + overview()?.usage.plan : '')" />
               </View>
               <View :if="overview()?.usage.dedicatedHourlyCents !== null" class="flex-1 flex-col gap-[4px] p-[16px] rounded-[12px] border" :style="theme().card" testID="hourly">
                 <Text class="text-[12px]" :style="theme().secondary" :text="'Dedicated clusters, billed now'" />

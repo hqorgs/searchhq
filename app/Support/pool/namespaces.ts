@@ -1,12 +1,12 @@
 import type { NamespaceRow, ProjectRef } from '../rows'
 import type { NamespaceUsage, PoolQuota, PoolTierId } from './types'
-import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
 import { run } from '../../Billing/sql'
 import PoolNamespace from '../../Models/PoolNamespace'
 import Project from '../../Models/Project'
 import TeamBilling from '../../Models/TeamBilling'
+import { planSpec } from '../plans'
 import { ensureMemNamespace, getMemNamespace, memDescribeNamespace, memKeys, memNamespaces } from './memory'
 import { engineCount, engineFetch, engineResponse, getPoolRuntime, isLivePool, poolMode } from './runtime'
 
@@ -21,11 +21,9 @@ export function namespaceNameFor(teamId: number, projectId: number): string {
 }
 
 export function resolveTierQuota(tier: string): PoolQuota {
-  const tiers = config.searchhq.pool.tiers
-  const key = (tier in tiers ? tier : 'free') as PoolTierId
-  const spec = tiers[key]
+  const spec = planSpec(tier)
   return {
-    tier: key,
+    tier: spec.id,
     maxCollections: spec.maxCollections,
     maxDocuments: spec.maxDocuments,
     searchesPerSecond: spec.searchesPerSecond,
@@ -34,8 +32,7 @@ export function resolveTierQuota(tier: string): PoolQuota {
 
 export async function resolveTeamPlanTier(teamId: number): Promise<PoolTierId> {
   const billing = await TeamBilling.where('team_id', teamId).first()
-  const tier = String(billing?.planTier ?? 'free')
-  return (tier in config.searchhq.pool.tiers ? tier : 'free') as PoolTierId
+  return planSpec(String(billing?.planTier ?? 'free')).id
 }
 
 /** What provisioning reads of a project. */
@@ -139,6 +136,17 @@ async function ensureEngineKey(row: NamespaceRow, quota: PoolQuota): Promise<voi
   await storeEngineKey(row, { engineAdminKey: String(minted.key ?? '') })
 }
 
+async function dropEngineKey(id: string): Promise<void> {
+  try {
+    await engineFetch(`/v1/keys/${encodeURIComponent(id)}`, { method: 'DELETE', apiKey: getPoolRuntime().adminKey })
+  }
+  catch (error) {
+    // Already gone is what we wanted.
+    if (!(error instanceof HttpError && error.status === 404))
+      throw error
+  }
+}
+
 /**
  * Create the project's namespace on the engine, or bring its quotas in line
  * with the team's plan. Safe to repeat. Throws when the engine cannot be
@@ -161,7 +169,13 @@ export async function provisionProjectNamespace(project: PoolProject, tierOverri
         searches_per_second: quota.searchesPerSecond,
       }),
     })
-    await ensureEngineKey(row, quota)
+    // The key has a rate of its own, from the plan it was made under.
+    const outgrown = quota.searchesPerSecond === 0 && Number(row.searchesPerSecond) > 0 ? liveEngineKey(row) && String(row.engineKeyId) : ''
+    if (outgrown)
+      run('UPDATE pool_namespaces SET engine_key_id = ?, engine_admin_key = ? WHERE id = ? AND engine_key_id = ?', ['', '', row.id, outgrown])
+    await ensureEngineKey(outgrown ? (await PoolNamespace.find(row.id))! as NamespaceRow : row, quota)
+    if (outgrown)
+      await dropEngineKey(outgrown)
   }
   else {
     const ns = ensureMemNamespace(nsName, quota)
@@ -289,15 +303,7 @@ export async function suspendProjectNamespace(project: PoolProject) {
   const keyId = String(existing.engineKeyId ?? '')
   if (keyId) {
     if (isLivePool()) {
-      const { adminKey } = getPoolRuntime()
-      try {
-        await engineFetch(`/v1/keys/${encodeURIComponent(keyId)}`, { method: 'DELETE', apiKey: adminKey })
-      }
-      catch (error) {
-        // Already gone is what we wanted.
-        if (!(error instanceof HttpError && error.status === 404))
-          throw error
-      }
+      await dropEngineKey(keyId)
     }
     else {
       memKeys.delete(keyId)
