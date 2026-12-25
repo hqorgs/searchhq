@@ -20,3 +20,9 @@ export function fileSize(bytes: number): string {
   const megabytes = bytes / (1024 ** 2)
   return megabytes >= 1024 ? `${(megabytes / 1024).toFixed(2)} GB` : `${megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes)} MB`
 }
+
+/** How many times larger one number is than another, such as 17× or 3.2×. */
+export function timesLarger(larger: number, smaller: number): string {
+  const times = larger / smaller
+  return `${times < 9.95 ? times.toFixed(1) : wholeNumber(times)}×`
+}

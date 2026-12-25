@@ -191,6 +191,32 @@ export const engineComparison = {
   },
 } satisfies Record<'zigSearch' | 'zigSearchTypesense' | 'zigSearchMeilisearch' | 'typesense' | 'meilisearch', EngineRun> & Record<string, unknown>
 
+/**
+ * The 19 searches of both runs in plain words, in the order the harness runs
+ * them. `id` is the harness's own name for it.
+ */
+export const searchKinds = [
+  { id: 'exact', name: 'Whole phrase', example: 'hopeman close' },
+  { id: 'prefix', name: 'Rare word', example: 'hopeman' },
+  { id: 'one_letter', name: 'First letter', example: 'r' },
+  { id: 'two_letter', name: 'First two letters', example: 'ru' },
+  { id: 'one_letter_last', name: 'Rare word and a letter', example: 'hopeman c' },
+  { id: 'common_trailing', name: 'Common word and a letter', example: 'rue d' },
+  { id: 'common_word', name: 'Common word', example: 'rue' },
+  { id: 'common_two', name: 'Two common words', example: 'rue street' },
+  { id: 'typo_1', name: 'Typos in two words', example: 'hopman clse' },
+  { id: 'typo_2', name: 'Two typos in a long word', example: 'friedrychstrasze' },
+  { id: 'filtered', name: 'Filter by country', example: 'rue, in France' },
+  { id: 'range_filter', name: 'Filter by number', example: 'rue, importance in a range' },
+  { id: 'negation_filter', name: 'Leave a country out', example: 'rue, not in France' },
+  { id: 'sorted', name: 'Sort by number', example: 'rue, most important first' },
+  { id: 'faceted_low', name: 'Count by country', example: 'rue' },
+  { id: 'faceted_high', name: 'Count by city', example: 'hopeman' },
+  { id: 'geo_radius', name: 'Within a distance', example: '15 km around Paris' },
+  { id: 'geo_sort', name: 'Nearest first', example: 'from Copenhagen' },
+  { id: 'deep_page', name: 'Far down the results', example: 'rue, after the first 200' },
+] as const
+
 /** The vector index alone, called in the same process: `zig-search/bench/main.zig`. */
 export const vectorRun = {
   generatedAt: '2026-12-17T21:50:41.873Z',
