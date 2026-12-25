@@ -46,6 +46,18 @@ async function load(): Promise<void> {
   }
 }
 
+/** The link may have been opened in another tab, or on a phone. */
+async function recheck(): Promise<void> {
+  if (status() !== 'pending')
+    return
+  const res = await fetch('/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } }).catch(() => null)
+  const me = res?.ok ? await res.json().catch(() => null) : null
+  if (me?.email_verified_at)
+    status.set('verified')
+}
+
+useEventListener('focus', recheck)
+
 async function resend(): Promise<void> {
   if (busy())
     return
@@ -105,7 +117,8 @@ load()
 
     <div :if="status() === 'invalid'">
       <h1 class="font-semibold text-2xl text-fg tracking-tight">That link did not work</h1>
-      <p class="mt-3 text-fg-muted text-sm">It was wrong, already used or has expired. Send a new one and open it within a day.</p>
+      <p class="mt-3 text-fg-muted text-sm">It was wrong, already used or has expired. {{ email() ? 'Send a new one and open it within a day.' : 'Sign in to have a new one sent.' }}</p>
+      <a :if="!email()" href="/login?next=%2Femail%2Fverify" class="inline-block mt-6 px-4 py-2.5 font-semibold text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Sign in</a>
     </div>
 
     <div :if="status() === 'signed-out'">
