@@ -1,0 +1,147 @@
+{{-- The team's keys for managing projects from CI or Terraform, for its owners
+  and admins. Reads and writes `/api/management-keys` (app/Support/managementKeys.ts). --}}
+<script client>
+import { apiCaller, responseMessage, toLogin } from './SettingsApi'
+
+interface ManagementKey { id: string, name: string, access: string, hint: string, expiresAt: string | null, lastUsedAt: string | null, createdAt: string }
+
+const API = '/api/management-keys'
+const ACCESS = [
+  { id: 'read', label: 'Read', description: 'Lists projects, keys and collections, and exports documents.' },
+  { id: 'write', label: 'Read and write', description: 'Also creates and changes them, archives projects, and makes and revokes API keys.' },
+  { id: 'full', label: 'Everything', description: 'Also deletes archived projects for good.' },
+]
+const call = apiCaller(toLogin(useRoute(), navigate))
+
+const keys = state<ManagementKey[]>([])
+const ready = state(false)
+const busy = state(false)
+const name = state('')
+const access = state('write')
+const expires = state('')
+const error = state('')
+const notice = state('')
+// Shown once: the API never answers with it again.
+const made = state('')
+const revoking = state<ManagementKey | null>(null)
+
+async function load(): Promise<void> {
+  const { status, data } = await call(API)
+  // Another role: these keys are not theirs to see.
+  if (status === 403)
+    return
+  if (status === 200)
+    keys.set(data.data)
+  else
+    error.set(responseMessage(data, 'The management keys could not be loaded.'))
+  ready.set(true)
+}
+
+async function change(path: string, method: 'POST' | 'DELETE', done: string, body?: Record<string, unknown>): Promise<any> {
+  if (busy())
+    return null
+  busy.set(true)
+  error.set('')
+  notice.set('')
+  try {
+    const { status, data } = await call(`${API}${path}`, method, body)
+    if (status < 200 || status > 299) {
+      error.set(responseMessage(data, 'That did not work. Try again shortly.'))
+      return null
+    }
+    notice.set(done)
+    await load()
+    return data.data
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+async function create(event: Event): Promise<void> {
+  event.preventDefault()
+  const key = await change('', 'POST', 'Management key created.', { name: name().trim(), access: access(), ...(expires() && { expires_at: expires() }) })
+  if (key) {
+    name.set('')
+    expires.set('')
+    made.set(key.key)
+  }
+}
+
+async function revoke(): Promise<void> {
+  const key = revoking()
+  revoking.set(null)
+  if (key)
+    await change(`/${key.id}`, 'DELETE', `${key.name} was revoked and no longer works.`)
+}
+
+const day = (at: string): string => new Date(at).toLocaleDateString()
+const accessLabel = (id: string): string => ACCESS.find(choice => choice.id === id)?.label ?? id
+
+function keyLine(key: ManagementKey): string {
+  return [accessLabel(key.access), `made ${day(key.createdAt)}`, key.lastUsedAt ? `last used ${day(key.lastUsedAt)}` : 'never used', key.expiresAt ? `ends ${day(key.expiresAt)}` : 'does not expire'].join(' · ')
+}
+
+load()
+</script>
+
+<section :if="ready()" class="p-6 bg-panel border border-line rounded-panel" data-settings="management-keys" aria-labelledby="management-keys-title">
+  <h2 id="management-keys-title" class="font-semibold text-base text-fg">Management keys</h2>
+  <p class="mt-1 text-fg-muted text-sm">Let CI or Terraform create this team's projects, keys and collections. They do not reach billing, members or these settings. Your app still searches with an API key of its project. <a href="/docs/management-api" class="text-link underline underline-offset-4 hover:text-link-hover">How to use one</a></p>
+
+  <p :if="error()" role="alert" class="mt-3 text-danger text-sm">{{ error() }}</p>
+  <p :if="notice()" role="status" class="mt-3 text-fg text-sm">{{ notice() }}</p>
+
+  <ul :if="keys().length > 0" class="flex flex-col gap-3 mt-4">
+    <li :for="key in keys()" :key="key.id" class="flex flex-wrap gap-3 items-start justify-between p-3 text-sm bg-surface border border-line rounded-control">
+      <div class="min-w-0">
+        <p class="break-words font-medium text-fg">{{ key.name }} <span class="font-mono font-normal text-fg-muted text-xs">{{ key.hint }}</span></p>
+        <p class="mt-1 text-fg-muted text-xs">{{ keyLine(key) }}</p>
+      </div>
+      <button type="button" :disabled="busy()" :aria-label="`Revoke ${key.name}`" @click="revoking.set(key)" class="text-danger text-xs">Revoke</button>
+    </li>
+  </ul>
+
+  <form @submit="create" class="flex flex-wrap gap-3 items-end mt-4">
+    <div class="flex-1 min-w-48">
+      <label for="management-key-name" class="block mb-1 font-medium text-fg-muted text-xs">Name</label>
+      <input id="management-key-name" type="text" required maxlength="100" placeholder="GitHub Actions" :model="name" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+    </div>
+    <div>
+      <label for="management-key-expires" class="block mb-1 font-medium text-fg-muted text-xs">Ends on (optional)</label>
+      <input id="management-key-expires" type="date" :model="expires" class="px-3 py-2 text-fg text-sm bg-surface border border-line-strong rounded-control">
+    </div>
+    <fieldset class="w-full">
+      <legend class="mb-1 font-medium text-fg-muted text-xs">What it may do</legend>
+      <label :for="choice in ACCESS" :key="choice.id" class="flex gap-2 items-start py-0.5 text-fg text-sm">
+        <input type="radio" name="management-key-access" :value="choice.id" :checked="access() === choice.id" @change="access.set(choice.id)" class="mt-1 accent-accent-solid">
+        <span>{{ choice.label }}<span class="block text-fg-muted text-xs">{{ choice.description }}</span></span>
+      </label>
+    </fieldset>
+    <button type="submit" :disabled="busy() || !name().trim()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Create key</button>
+  </form>
+</section>
+
+<Dialog :open="made() !== ''" @close="made.set('')" closeOnBackdrop="false" closeOnEscape="false">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-lg w-full">
+    <DialogTitle>Management key</DialogTitle>
+    <DialogDescription>Keep it with your other CI secrets, never in a web page. It is shown this once.</DialogDescription>
+    <div class="mt-4"><SecretField label="Management key" :value="made()" once /></div>
+    <div class="flex justify-end mt-6">
+      <button type="button" @click="made.set('')" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">I have saved it</button>
+    </div>
+  </DialogPanel>
+</Dialog>
+
+<Dialog :open="revoking() !== null" @close="revoking.set(null)">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Revoke {{ revoking()?.name }}?</DialogTitle>
+    <DialogDescription>Whatever uses it is refused at once. The projects and API keys it made stay.</DialogDescription>
+    <div class="flex gap-3 justify-end mt-6">
+      <button type="button" @click="revoking.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
+      <button type="button" @click="revoke()" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control">Revoke key</button>
+    </div>
+  </DialogPanel>
+</Dialog>

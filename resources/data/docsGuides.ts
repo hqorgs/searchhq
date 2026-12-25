@@ -2,6 +2,7 @@ import type { KeyAction } from '../../app/Support/apiKeys'
 import type { SearchhqConfig } from '../../config/searchhq'
 import type { DocPage } from './docs'
 import type { EngineOperation } from './engineApi'
+import { MOST_MANAGEMENT_KEYS } from '../../app/Support/managementKeys'
 import searchhq from '../../config/searchhq'
 import { engineOperations } from './engineApi'
 
@@ -298,6 +299,48 @@ X-TYPESENSE-API-KEY: $SEARCHHQ_SEARCH_KEY`,
       {
         heading: 'Show visitors only their own documents',
         body: 'Sign a key on your server that carries a filter, and give each visitor their own. The engine adds the filter to every search made with it. In the Typesense API this is a scoped search key: sign it with a search-only key, and add `"expires_at"` with a time in seconds to make it end. It works for `/collections/{collection}/documents/search` and `/multi_search`. In the Meilisearch API it is a tenant token, a JWT signed with HS256. There is a function that signs a scoped key on the page about [web components](/docs/web-component#limit-what-each-visitor-can-find). For a single customer, the API keys page makes one in your browser, without sending either key to us.',
+      },
+    ],
+  },
+  {
+    slug: 'management-api',
+    title: 'Manage projects from CI or Terraform',
+    category: 'APIs',
+    summary: 'A management key creates projects, API keys and collections without anyone signing in.',
+    sections: [
+      {
+        heading: 'Make a management key',
+        body: `Owners and admins make them in Settings. A management key belongs to the team, not to the person who made it, so it keeps working when they leave. It is shown once. A team can have ${MOST_MANAGEMENT_KEYS} at a time. Give one an end date if the job has one, and revoke it when it is no longer needed.`,
+        table: {
+          columns: ['Access', 'What it does'],
+          rows: [
+            ['Read', 'Lists projects, API keys and collections, and exports documents'],
+            ['Read and write', 'Also creates and changes them, archives projects, and makes and revokes API keys'],
+            ['Everything', 'Also deletes archived projects for good'],
+          ],
+        },
+      },
+      {
+        heading: 'Send it with a request',
+        body: 'Send the key as a bearer token to `https://searchhq.org/api/projects` and the addresses below it. The answer to the second request holds a new API key for your app; it is in that answer only. [openapi.json](/api/openapi.json) lists every request and its fields.',
+        codeLabel: 'Shell',
+        code: `project=$(curl -sS https://searchhq.org/api/projects \\
+  -H "Authorization: Bearer $SEARCHHQ_MANAGEMENT_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"name":"Storefront staging"}' | jq -r .data.uuid)
+
+curl -sS "https://searchhq.org/api/projects/$project/keys" \\
+  -H "Authorization: Bearer $SEARCHHQ_MANAGEMENT_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"name":"Website","type":"search"}'`,
+      },
+      {
+        heading: 'With Terraform',
+        body: 'There is no SearchHQ provider yet. A provider that talks to any REST API can manage projects and collections with the same requests. An API key it creates ends up in the Terraform state, so keep that state private.',
+      },
+      {
+        heading: 'What it cannot do',
+        body: 'A management key gets no answer about billing, members, team settings, clusters or the audit log, and it cannot make or revoke other management keys. The search engine refuses it: searching and sending documents in bulk take an [API key](/docs/api-keys) of the project. The audit log names the key for everything it changes.',
       },
     ],
   },

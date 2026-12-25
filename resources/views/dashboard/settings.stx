@@ -307,6 +307,8 @@ load()
       <button :if="canManage()" type="button" :disabled="busy() !== ''" @click="settings().requires_two_factor ? saveTwoFactorRule() : confirming.set('two-factor')" class="mt-4 px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">{{ settings().requires_two_factor ? 'Stop requiring it' : 'Require it of everyone' }}</button>
     </section>
 
+    <ManagementKeys />
+
     <section class="p-6 bg-panel border border-line rounded-panel" aria-labelledby="people-title">
       <h2 id="people-title" class="font-semibold text-base text-fg">People and history</h2>
       <p class="mt-1 text-fg-muted text-sm">Invite people and change roles on <a href="/dashboard/members" class="text-link underline underline-offset-4 hover:text-link-hover">Members</a>. See who changed what in the <a href="/dashboard/audit" class="text-link underline underline-offset-4 hover:text-link-hover">audit log</a>.</p>
