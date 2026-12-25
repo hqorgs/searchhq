@@ -12,8 +12,10 @@ export default function (): void {
   // Bill the searches customers' apps ran straight against the shared pool
   // (app/Billing/usage-sync.ts). Only runs where a scheduler process does.
   schedule.job('SyncPoolUsage').everyFiveMinutes()
-  // One invoice for every month that has ended, visited or not.
-  schedule.job('CloseBillingPeriods').hourly()
+  // One invoice for every month that has ended, visited or not. Stripe takes a
+  // month's usage for about an hour after it, so neither of these can wait long.
+  schedule.job('CloseBillingPeriods').everyFiveMinutes()
+  schedule.job('ReportStripeUsage').everyFiveMinutes()
   // Finish the namespaces of projects made while the engine was down, and give
   // every namespace the quotas of its team's plan.
   schedule.job('ProvisionPendingNamespaces').everyFiveMinutes()
