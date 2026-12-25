@@ -166,7 +166,7 @@ onDestroy(() => session.cancel())
         </button>
       </div>
       <div class="flex flex-wrap gap-2 items-center text-fg-muted">
-        <span role="status" class="font-semibold text-fg tabular-nums" data-demo="summary">{{ summary() }}</span>
+        <span role="status" class="font-semibold text-fg tabular-nums" data-demo="summary" :text="summary()">Searching</span>
         <button
           type="button"
           @click="showWire.set(!showWire())"
@@ -188,7 +188,7 @@ onDestroy(() => session.cancel())
           <button type="button" @click="wireTab.set('json')" :aria-pressed="wireTab() === 'json'" :class="wireTab() === 'json' ? 'px-2.5 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-2.5 py-1 text-xs text-code-soft hover:text-code-strong rounded-control'">Response</button>
         </div>
         <button type="button" @click="copyWireSnippet()" class="px-2.5 py-1 font-mono text-[11px] text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded-control">
-          {{ copyLabel(copied()) }}
+          <span :text="copyLabel(copied())">Copy</span>
         </button>
       </div>
       <pre class="overflow-x-auto px-4 py-3.5 break-words font-mono leading-5 text-xs text-code-fg whitespace-pre-wrap">{{ wireSnippet() }}</pre>

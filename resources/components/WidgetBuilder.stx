@@ -165,7 +165,7 @@ function copySnippet(): void {
         <div class="flex flex-wrap gap-2 items-center justify-between px-4 py-3 bg-code-bar border-b border-code-line">
           <span class="font-mono text-[11px] text-code-soft">HTML</span>
           <button type="button" @click="copySnippet()" class="px-2.5 py-1 font-mono text-[11px] text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded-control">
-            {{ copyLabel(copiedEmbed(), 'Copy snippet') }}
+            <span :text="copyLabel(copiedEmbed(), 'Copy snippet')">Copy snippet</span>
           </button>
         </div>
         <pre class="overflow-x-auto flex-1 px-5 py-4 break-words font-mono leading-6 text-xs text-code-fg whitespace-pre-wrap">{{ cdnSnippet() }}</pre>

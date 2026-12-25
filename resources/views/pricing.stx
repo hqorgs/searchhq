@@ -9,6 +9,7 @@
  */
 import { faqPage } from '~/resources/data/structuredData'
 import { catalog, clusterRates, planCards, pricingQuestions, providerList } from '../data/pricing'
+import { docSteps, estimatePricing, formatCents, formatCompact, searchSteps, startSteps } from '../data/pricing-estimate'
 
 const pageTitle = 'Pricing'
 const pageDescription = `Start free with ${catalog.tiers[0]!.includedSearches.toLocaleString('en-US')} searches a month. Paid plans from $${catalog.tiers[1]!.monthlyCents / 100} a month add more searches, spend caps and dedicated clusters in your own cloud.`
@@ -17,26 +18,28 @@ const structuredData = [faqPage(pricingQuestions)]
 const navActive = '/pricing'
 const providers = providerList()
 
+/** The estimate the page opens with, drawn by the server so that it is in the page. */
+const startDocuments = docSteps[startSteps.documents]!
+const startSearches = searchSteps[startSteps.searches]!
+const first = estimatePricing({ hosting: 'pool', documents: startDocuments, monthlySearches: startSearches, vectorDims: 0, provider: catalog.providers[0]!.id, consensus: 'single-writer', replicas: 1, clusters: 1 }, catalog)
+
 defineClientPayload({ catalog })
 </script>
 
 <script client>
 import type { CopyState } from '~/resources/functions/copyText'
 import { copyLabel, copyText } from '~/resources/functions/copyText'
-import { estimatePricing, formatCents, formatCompact } from '../data/pricing-estimate'
+import { docSteps, estimatePricing, formatCents, formatCompact, searchSteps, startSteps } from '../data/pricing-estimate'
 
 const hosting = state<'pool' | 'dedicated'>('pool')
 const providerId = state(catalog.providers[0]?.id ?? 'aws')
-const docStep = state(2)
-const searchStep = state(3)
+const docStep = state(startSteps.documents)
+const searchStep = state(startSteps.searches)
 const vectorDims = state<0 | 128 | 768 | 1536>(0)
 const clusters = state(1)
 const replicas = state(1)
 const consensus = state<'single-writer' | 'raft'>('single-writer')
 const copied = state<CopyState>('idle')
-
-const docSteps = [10_000, 50_000, 250_000, 1_000_000, 5_000_000, 10_000_000, 25_000_000, 50_000_000, 100_000_000]
-const searchSteps = [10_000, 50_000, 250_000, 1_000_000, 2_500_000, 5_000_000, 10_000_000, 25_000_000, 100_000_000]
 
 const currentDocs = (): number => docSteps[docStep()] ?? 1_000_000
 const currentSearches = (): number => searchSteps[searchStep()] ?? 1_000_000
@@ -205,14 +208,14 @@ function copySummary(): void {
           <div>
             <div class="flex items-center justify-between text-sm">
               <label for="calc-docs" class="font-medium text-fg">Documents</label>
-              <span class="font-mono font-semibold text-accent">{{ formatCompact(currentDocs()) }}</span>
+              <span class="font-mono font-semibold text-accent" :text="formatCompact(currentDocs())">{{ formatCompact(startDocuments) }}</span>
             </div>
             <input id="calc-docs" type="range" min="0" max="8" step="1" :value="docStep()" :aria-valuetext="`${formatCompact(currentDocs())} documents`" @input="onDocSlide($event)" class="mt-2.5 site-range">
           </div>
           <div>
             <div class="flex items-center justify-between text-sm">
               <label for="calc-searches" class="font-medium text-fg">Searches a month</label>
-              <span class="font-mono font-semibold text-accent">{{ formatCompact(currentSearches()) }}</span>
+              <span class="font-mono font-semibold text-accent" :text="formatCompact(currentSearches())">{{ formatCompact(startSearches) }}</span>
             </div>
             <input id="calc-searches" type="range" min="0" max="8" step="1" :value="searchStep()" :aria-valuetext="`${formatCompact(currentSearches())} searches a month`" @input="onSearchSlide($event)" class="mt-2.5 site-range">
           </div>
@@ -286,15 +289,15 @@ function copySummary(): void {
         <div>
           <p class="text-fg-muted text-xs tracking-wide uppercase">Estimated monthly total</p>
           <p class="flex flex-wrap gap-x-2 items-baseline mt-1">
-            <span class="font-bold text-4xl text-fg tracking-tight" data-calc="total">${{ Math.round(estimate().totalUsd).toLocaleString('en-US') }}</span>
+            <span class="font-bold text-4xl text-fg tracking-tight" data-calc="total" :text="`$${Math.round(estimate().totalUsd).toLocaleString('en-US')}`">${{ Math.round(first.totalUsd).toLocaleString('en-US') }}</span>
             <span class="text-fg-muted text-sm">a month</span>
           </p>
           <p :if="estimate().hosting === 'dedicated'" class="mt-1.5 font-mono text-fg-muted text-xs">{{ estimate().clusters }} x {{ estimate().nodesPerCluster }} node{{ estimate().nodesPerCluster === 1 ? '' : 's' }} · {{ estimate().provider?.shortName }} {{ estimate().instanceType }}</p>
 
           <dl class="flex flex-col gap-3 mt-6 pt-5 text-sm border-line border-t">
             <div class="flex gap-3 items-baseline justify-between">
-              <dt class="font-medium text-fg">{{ estimate().tier.name }} plan</dt>
-              <dd class="shrink-0 font-mono font-semibold text-fg">{{ formatCents(estimate().planCents) }}</dd>
+              <dt class="font-medium text-fg" :text="`${estimate().tier.name} plan`">{{ first.tier.name }} plan</dt>
+              <dd class="shrink-0 font-mono font-semibold text-fg" :text="formatCents(estimate().planCents)">{{ formatCents(first.planCents) }}</dd>
             </div>
             <div :if="estimate().overageCents > 0" class="flex gap-3 items-baseline justify-between">
               <dt class="font-medium text-fg">Search overage</dt>
@@ -319,11 +322,11 @@ function copySummary(): void {
             <div class="grid gap-2 grid-cols-2 text-center">
               <div>
                 <p class="text-[11px] text-fg-soft">Disk with headroom</p>
-                <p class="mt-0.5 font-mono font-semibold text-fg text-sm">{{ estimate().diskGb }} GB</p>
+                <p class="mt-0.5 font-mono font-semibold text-fg text-sm" :text="`${estimate().diskGb} GB`">{{ first.diskGb }} GB</p>
               </div>
               <div>
                 <p class="text-[11px] text-fg-soft">Memory it uses</p>
-                <p class="mt-0.5 font-mono font-semibold text-fg text-sm">~{{ estimate().ramGb }} GB</p>
+                <p class="mt-0.5 font-mono font-semibold text-fg text-sm" :text="`~${estimate().ramGb} GB`">~{{ first.ramGb }} GB</p>
               </div>
             </div>
             <p class="mt-3 pt-2.5 border-line border-t text-fg-muted text-xs">Worked out from our run with 15.2 million short documents. Longer ones need more. <a href="/benchmarks#mapshq-title" class="text-link underline underline-offset-4 hover:text-link-hover">The run, beside Typesense</a></p>
@@ -337,7 +340,7 @@ function copySummary(): void {
           </a>
           <button type="button" @click="copySummary()" class="flex gap-1.5 items-center justify-center mt-2.5 px-4 py-2 w-full font-mono text-fg-muted text-xs hover:text-fg bg-panel hover:bg-surface-hover border border-line rounded-control transition-colors">
             <span :class="copied() === 'copied' ? 'size-3.5 text-success i-hugeicons-tick-02' : 'size-3.5 i-hugeicons-copy-01'" aria-hidden="true"></span>
-            <span>{{ copyLabel(copied(), 'Copy estimate') }}</span>
+            <span :text="copyLabel(copied(), 'Copy estimate')">Copy estimate</span>
           </button>
           <p class="mt-2.5 text-center text-fg-soft text-xs">An estimate, not a quote. Billing in the dashboard shows what you are charged.</p>
         </div>

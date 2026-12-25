@@ -1,40 +1,21 @@
 {{-- The home page's request console: one search in each API, and Raft's status,
   with the answer beside it. --}}
+<script server>
+import { heroSamples } from '~/resources/data/heroSamples'
+
+/** What is on screen before a tab is chosen, drawn by the server so that it is in the page. */
+const first = heroSamples.native
+</script>
+
 <script client>
 import type { CopyState } from '~/resources/functions/copyText'
 import { copyLabel, copyText } from '~/resources/functions/copyText'
+import { heroSamples } from '~/resources/data/heroSamples'
+
 const apiTab = state<'native' | 'typesense' | 'meilisearch' | 'raft'>('native')
 const copied = state<CopyState>('idle')
 
-// Each answer is the engine's own, cut to the fields that fit.
-const snippets = {
-  native: {
-    method: 'POST',
-    path: '/v1/collections/streets/search',
-    request: `{\n  "q": "hopeman c",\n  "filter": "country = GB",\n  "facets": "city",\n  "timeout_ms": 25\n}`,
-    response: `{\n  "found": 2, "partial": false,\n  "hits": [\n    { "document": { "id": "1", "name": "Hopeman Close" } },\n    { "document": { "id": "2", "name": "Hopeman Crescent" } }\n  ],\n  "facets": [{ "column": "city", "values": [{ "value": "Elgin", "count": 2 }] }]\n}`,
-  },
-  typesense: {
-    method: 'GET',
-    path: '/collections/streets/documents/search?q=hopeman%20c&query_by=name,city',
-    request: `// Your Typesense client, with a new host and key\nnew Typesense.Client({\n  nodes: [{ host: 'pool.searchhq.org', port: 443, protocol: 'https' }],\n  apiKey: process.env.SEARCHHQ_SEARCH_KEY\n})`,
-    response: `{\n  "found": 2,\n  "hits": [{\n    "document": { "id": "1", "name": "Hopeman Close" },\n    "highlight": { "name": { "snippet": "<mark>Hopeman</mark> <mark>C</mark>lose" } }\n  }]\n}`,
-  },
-  meilisearch: {
-    method: 'POST',
-    path: '/indexes/articles/search',
-    request: `// Your Meilisearch client, with a new host and key\nnew Meilisearch({\n  host: 'https://pool.searchhq.org',\n  apiKey: process.env.SEARCHHQ_SEARCH_KEY\n}).index('articles').search('running shoes', { attributesToHighlight: ['title'] })`,
-    response: `{\n  "estimatedTotalHits": 1,\n  "hits": [{\n    "id": 1,\n    "title": "Trail running shoe",\n    "_formatted": { "title": "Trail <em>running</em> shoe" }\n  }]\n}`,
-  },
-  raft: {
-    method: 'GET',
-    path: '/v1/raft/status',
-    request: `# One of three nodes on a private network\nZIG_SEARCH_ADMIN_KEY=your-root-key zig-search serve /mnt/zig-search-data \\\n  --raft-node-id 1 \\\n  --raft-peers 1=http://10.42.0.10:8108,2=http://10.42.0.11:8108,3=http://10.42.0.12:8108`,
-    response: `{\n  "enabled": true, "node_id": 1, "role": "leader",\n  "term": 4, "commit_index": 1280,\n  "quorum_size": 2, "peer_count": 3\n}`,
-  },
-} as const
-
-const active = () => snippets[apiTab()]
+const active = () => heroSamples[apiTab()]
 
 function copyActive(): void {
   copyText(active().request, next => copied.set(next))
@@ -72,17 +53,17 @@ function copyActive(): void {
     </div>
     <div class="flex gap-2 items-center">
       <button type="button" @click="copyActive()" class="px-2 py-0.5 font-mono text-[11px] text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded-control">
-        {{ copyLabel(copied()) }}
+        <span :text="copyLabel(copied())">Copy</span>
       </button>
     </div>
   </div>
 
   <div class="px-4 py-3.5 bg-code-panel border-b border-code-line">
     <p class="flex gap-2 items-center font-mono text-xs truncate">
-      <span class="px-1.5 py-0.5 font-semibold text-code-accent text-[11px] bg-code-accent-soft rounded">{{ active().method }}</span>
-      <span class="text-code-soft truncate">{{ active().path }}</span>
+      <span class="px-1.5 py-0.5 font-semibold text-code-accent text-[11px] bg-code-accent-soft rounded" :text="active().method">{{ first.method }}</span>
+      <span class="text-code-soft truncate" :text="active().path">{{ first.path }}</span>
     </p>
-    <pre class="overflow-x-auto mt-3 font-mono leading-5 text-xs text-code-fg whitespace-pre-wrap">{{ active().request }}</pre>
+    <pre class="overflow-x-auto mt-3 font-mono leading-5 text-xs text-code-fg whitespace-pre-wrap" :text="active().request">{{ first.request }}</pre>
   </div>
 
   <div class="px-4 py-3.5 bg-code-sunken">
@@ -90,6 +71,6 @@ function copyActive(): void {
       <span class="text-code-soft">Example response</span>
       <span class="text-code-success">200 OK</span>
     </div>
-    <pre class="overflow-x-auto mt-2 font-mono leading-5 text-xs text-code-muted whitespace-pre-wrap">{{ active().response }}</pre>
+    <pre class="overflow-x-auto mt-2 font-mono leading-5 text-xs text-code-muted whitespace-pre-wrap" :text="active().response">{{ first.response }}</pre>
   </div>
 </div>

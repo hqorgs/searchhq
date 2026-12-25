@@ -45,7 +45,7 @@ function copyCode(encoded: string): void {
       class="inline-flex gap-1.5 items-center shrink-0 px-2.5 py-1 font-mono text-[11px] text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded-control transition-colors"
     >
       <span :class="copied() === 'copied' ? 'size-3.5 text-code-success i-hugeicons-tick-02' : 'size-3.5 i-hugeicons-copy-01'" aria-hidden="true"></span>
-      <span>{{ copyLabel(copied()) }}</span>
+      <span :text="copyLabel(copied())">Copy</span>
     </button>
   </figcaption>
   <pre tabindex="0" class="overflow-x-auto px-5 py-4 break-words font-mono leading-6 text-xs text-code-fg whitespace-pre-wrap sm:text-sm focus-visible:outline-none focus-visible:ring-code-accent focus-visible:ring-2 focus-visible:ring-inset"><code>{!! markup !!}</code></pre>

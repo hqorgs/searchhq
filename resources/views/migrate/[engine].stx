@@ -10,6 +10,8 @@
  */
 import { breadcrumbs } from '~/resources/data/structuredData'
 import { findEngine } from '~/resources/data/engines'
+import { migrationScript } from '~/resources/functions/migrationScript'
+import { POOL_URL } from '~/resources/functions/searchCurl'
 
 const engine = findEngine(String(params.engine ?? ''))
 if (!engine)
@@ -36,6 +38,9 @@ const usesIndexes = engineId !== 'typesense'
 /** `code` in a table's cell, escaped. */
 const inline = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 font-mono text-[12.5px] text-fg bg-surface border border-line rounded-md">$1</code>')
 const words = (migration?.words ?? []).map(row => row.map(inline))
+
+/** The script as the form opens, drawn by the server so that it is in the page. */
+const firstScript = migrationScript({ from: engineId, source: sourceUrl, target: POOL_URL, name: 'products' })
 
 defineClientPayload({ engineId, sourceUrl })
 </script>
@@ -127,7 +132,7 @@ function copyMigrationScript(): void {
         </div>
         <button type="button" @click="copyMigrationScript()" class="inline-flex gap-1.5 items-center px-3.5 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control transition-colors">
           <span :class="copiedScript() === 'copied' ? 'size-3.5 i-hugeicons-tick-02' : 'size-3.5 i-hugeicons-copy-01'" aria-hidden="true"></span>
-          <span>{{ copyLabel(copiedScript(), 'Copy shell script') }}</span>
+          <span :text="copyLabel(copiedScript(), 'Copy shell script')">Copy shell script</span>
         </button>
       </div>
       <div class="grid gap-4 sm:grid-cols-3 mt-5">
@@ -148,10 +153,10 @@ function copyMigrationScript(): void {
         <div class="flex gap-2 items-center justify-between px-4 py-2.5 font-mono text-[11px] text-code-soft bg-code-bar border-b border-code-line">
           <span class="flex gap-2 items-center"><span class="size-2 bg-code-accent rounded-full" aria-hidden="true"></span><span>migrate-{{ engine.id }}.sh</span></span>
           <button type="button" @click="copyMigrationScript()" class="px-2 py-0.5 text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded">
-            {{ copyLabel(copiedScript()) }}
+            <span :text="copyLabel(copiedScript())">Copy</span>
           </button>
         </div>
-        <pre class="overflow-x-auto px-5 py-4 font-mono leading-6 text-xs text-code-fg whitespace-pre">{{ generatedScript() }}</pre>
+        <pre class="overflow-x-auto px-5 py-4 font-mono leading-6 text-xs text-code-fg whitespace-pre" :text="generatedScript()">{{ firstScript }}</pre>
       </div>
     </div>
   </section>

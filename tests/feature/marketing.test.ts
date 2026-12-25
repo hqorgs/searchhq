@@ -66,6 +66,24 @@ const MARKETING_VIEWS: Array<[string, Record<string, string>]> = [
 ]
 
 describe('marketing pages', () => {
+  // Search engines and link previews read the page as it is served.
+  it('serves the first samples, estimate and script as text, not as templates', async () => {
+    const start = estimatePricing({ hosting: 'pool', documents: 250_000, monthlySearches: 1_000_000, vectorDims: 0, provider: 'aws', consensus: 'single-writer', replicas: 1, clusters: 1 })
+    const served: Array<[string, Record<string, string>, string[]]> = [
+      ['index.stx', {}, ['>/v1/collections/streets/search<', 'With an admin key from your dashboard']],
+      ['pricing.stx', {}, [`>$${Math.round(start.totalUsd)}<`, `>${start.tier.name} plan<`]],
+      ['migrate/[engine].stx', { engine: 'typesense' }, ['set -eu']],
+      ['demo.stx', {}, ['>Searching<']],
+      ['status/index.stx', {}, ['>Checking now<', '>Check again<']],
+    ]
+    for (const [view, params, texts] of served) {
+      const { html } = await page(view, params)
+      const body = html.replace(/<script[\s\S]*?<\/script>/g, '')
+      for (const text of texts)
+        expect(body, view).toContain(text)
+    }
+  })
+
   describe('the features', () => {
     it('lists every feature once, in a family, with what you get and how it is built', () => {
       expect(features.map(feature => feature.slug)).toEqual([...FEATURE_SLUGS])

@@ -1,5 +1,12 @@
 {{-- Tabbed developer quickstart strip: the shared pool, a local server, Bun FFI
   Embedded, Raft, and GitHub Actions, with one-click copy. --}}
+<script server>
+import { quickSnippets } from '~/resources/data/quickstart'
+
+/** The tab that is open at first, drawn by the server so that it is in the page. */
+const first = quickSnippets.hosted
+</script>
+
 <script client>
 import type { CopyState } from '~/resources/functions/copyText'
 import { copyLabel, copyText } from '~/resources/functions/copyText'
@@ -25,11 +32,11 @@ function copyQuick(): void {
       <button type="button" :aria-pressed="quickTab() === 'ci'" @click="quickTab.set('ci')" :class="quickTab() === 'ci' ? 'px-3 py-1 font-medium text-xs bg-code-strong text-code-panel rounded-control' : 'px-3 py-1 font-medium text-xs text-code-soft hover:text-code-strong rounded-control'">GitHub Actions</button>
     </div>
     <div class="flex gap-2 items-center">
-      <span class="hidden sm:inline font-mono text-[11px] text-code-soft">{{ activeQuick().label }}</span>
+      <span class="hidden sm:inline font-mono text-[11px] text-code-soft" :text="activeQuick().label">{{ first.label }}</span>
       <button type="button" @click="copyQuick()" class="px-2.5 py-1 font-mono text-[11px] text-code-muted hover:text-code-strong bg-code-control hover:bg-code-control-hover border border-code-line rounded-control">
-        {{ copyLabel(copiedQuick()) }}
+        <span :text="copyLabel(copiedQuick())">Copy</span>
       </button>
     </div>
   </div>
-  <pre class="overflow-x-auto px-5 py-4 font-mono leading-6 text-xs text-code-fg whitespace-pre sm:text-sm">{{ activeQuick().code }}</pre>
+  <pre class="overflow-x-auto px-5 py-4 font-mono leading-6 text-xs text-code-fg whitespace-pre sm:text-sm" :text="activeQuick().code">{{ first.code }}</pre>
 </div>

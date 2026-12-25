@@ -107,6 +107,12 @@ export function formatCompact(n: number): string {
   return String(n)
 }
 
+/** The stops of the calculator's two sliders. */
+export const docSteps = [10_000, 50_000, 250_000, 1_000_000, 5_000_000, 10_000_000, 25_000_000, 50_000_000, 100_000_000]
+export const searchSteps = [10_000, 50_000, 250_000, 1_000_000, 2_500_000, 5_000_000, 10_000_000, 25_000_000, 100_000_000]
+/** Where the sliders start: 250,000 documents and a million searches a month. */
+export const startSteps = { documents: 2, searches: 3 }
+
 /** Cents as dollars: whole dollars when whole, else two places. */
 export function formatCents(cents: number): string {
   const dollars = cents / 100
