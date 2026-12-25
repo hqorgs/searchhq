@@ -46,7 +46,7 @@ const method = [
   { title: 'Same work for each engine', body: `Each engine ran alone with the same ${wholeNumber(engineComparison.documents)} generated streets, the same searchable, filterable and sortable fields, and ${engineComparison.threads} threads. The next one started only after it had stopped. The search within 15 km of Paris finds a single document in this data.` },
   { title: 'Release builds, no result cache', body: 'zig-search ran with --cache-mb 0 and Typesense with its search cache off. Meilisearch has no result cache. zig-search flushed each write to the drive before answering.' },
   { title: 'One laptop, one day', body: `This is a single run on the version of zig-search from ${recordedOn}. Expect different times on your machine, above all when other programs keep it busy. Compare the engines with each other, not with another computer.` },
-  { title: 'Where the engines differ', body: 'zig-search and Typesense count every match. Meilisearch estimates the count and stops at 1,000 by default, which is less work for it. Its write time runs until the task reports success, and nearly all of it goes to the index of locations, which this data has and yours may not.' },
+  { title: 'Where the engines differ', body: 'In this run zig-search and Typesense count every match. Meilisearch estimates the count and stops at 1,000 by default, which is less work for it. Its write time runs until the task reports success, and nearly all of it goes to the index of locations, which this data has and yours may not.' },
 ]
 
 // MapsHQ release run: every street of a real index release, zig-search vs Typesense on one 4 vCPU box.
@@ -77,7 +77,7 @@ const mapshqQueries = zigRun.queries.map(q => ({
   label: q.label,
   values: mapshqRun.engines.map((e) => {
     const row = queryOf(e, q.id)
-    return `${milliseconds(row.p50Ms)} / ${milliseconds(row.p95Ms)}`
+    return { time: `${milliseconds(row.p50Ms)} / ${milliseconds(row.p95Ms)}`, found: `${wholeNumber(row.found)} found` }
   }),
 }))
 
@@ -100,7 +100,7 @@ const productionGates = [
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
     <h1 id="bench-title" class="font-bold text-4xl text-fg tracking-tight sm:text-5xl">Benchmarks</h1>
-    <p class="mt-4 max-w-2xl text-fg-muted text-lg">zig-search, Typesense and Meilisearch on the same documents and the same hardware. Every figure comes from a recorded run you can repeat.</p>
+    <p class="mt-4 max-w-2xl text-fg-muted text-lg">zig-search, Typesense and Meilisearch on the same documents and the same hardware. Every figure in the comparison comes from a recorded run you can repeat.</p>
     <nav aria-label="On this page" class="flex flex-wrap gap-2 mt-6">
       @foreach(pageLinks as link)
         <a href="{{ link.href }}" class="inline-flex items-center px-3.5 py-1.5 font-medium text-fg-muted text-sm hover:text-fg bg-panel border border-line rounded-pill hover:border-accent transition-colors">{{ link.label }}</a>
@@ -162,10 +162,10 @@ const productionGates = [
   <section class="p-6 bg-panel border border-line rounded-panel" aria-labelledby="mapshq-title" data-dataset="{{ mapshqRun.dataset.name }}">
     <h2 id="mapshq-title" class="font-semibold text-fg text-lg scroll-mt-24">MapsHQ release {{ mapshqRun.release }}: {{ wholeNumber(mapshqRun.dataset.documents) }} real streets</h2>
     <p class="mt-1 max-w-3xl text-fg-muted text-sm">
-      Every street of a production MapsHQ index release (Europe and North America), indexed by each engine in turn on one {{ mapshqRun.machine.instanceType }} ({{ mapshqRun.machine.cpuCount }} vCPU, {{ mapshqRun.machine.memoryGb }} GB, {{ mapshqRun.machine.provider }}). Uncached, durable writes, {{ mapshqRun.config.threads }} server threads; the load client runs on the same box. Meilisearch was not part of this run.
+      Every street of a production MapsHQ index release (Europe and North America), indexed by each engine in turn on one {{ mapshqRun.machine.instanceType }} ({{ mapshqRun.machine.cpuCount }} vCPU, {{ mapshqRun.machine.memoryGb }} GB, {{ mapshqRun.machine.provider }}). Uncached, durable writes, {{ mapshqRun.config.threads }} server threads; the load client runs on the same box. Meilisearch was not part of this run. The street files are not public, so you can read the full report but not repeat the run.
     </p>
 
-    <div class="overflow-x-auto mt-5">
+    <div class="overflow-x-auto mt-5" role="region" aria-labelledby="mapshq-title" tabindex="0">
       <table class="w-full text-sm">
         <thead class="text-fg-muted text-left text-xs border-b border-line">
           <tr>
@@ -188,11 +188,11 @@ const productionGates = [
       </table>
     </div>
 
-    <div class="overflow-x-auto mt-6">
+    <div class="overflow-x-auto mt-6" role="region" aria-label="Time and matches of each query" tabindex="0">
       <table class="w-full text-sm">
         <thead class="text-fg-muted text-left text-xs border-b border-line">
           <tr>
-            <th scope="col" class="pr-4 py-2.5 font-medium">Query (p50 / p95)</th>
+            <th scope="col" class="pr-4 py-2.5 font-medium">Query (p50 / p95, matches)</th>
             @foreach(mapshqEngines as name)
               <th scope="col" class="px-3 py-2.5 font-medium text-right">{{ name }}</th>
             @endforeach
@@ -203,13 +203,15 @@ const productionGates = [
             <tr>
               <th scope="row" class="pr-4 py-2.5 font-medium text-fg text-left">{{ row.label }}</th>
               @foreach(row.values as value)
-                <td class="px-3 py-2.5 font-mono text-fg text-right text-xs whitespace-nowrap">{{ value }}</td>
+                <td class="px-3 py-2.5 font-mono text-fg text-right text-xs whitespace-nowrap">{{ value.time }}<span class="block text-fg-muted">{{ value.found }}</span></td>
               @endforeach
             </tr>
           @endforeach
         </tbody>
       </table>
     </div>
+
+    <p class="mt-3 max-w-3xl text-fg-muted text-sm">Below each time is how many matches the engine found. Where the numbers are far apart, as for one or two letters, the engines did not do the same work, so those times do not compare directly.</p>
 
     <div class="mt-5">
       <CodeSample label="MapsHQ release run" :code="mapshqRun.command" />
@@ -222,16 +224,16 @@ const productionGates = [
     <div class="flex flex-wrap gap-3 items-baseline justify-between">
       <div>
         <h2 id="gates-title" class="font-semibold text-fg text-lg">MapsHQ targets, 15.2 million streets</h2>
-        <p class="mt-1 text-fg-muted text-sm">Measured Typesense 30.2 pain points on MapsHQ, the gates zig-search is built to clear, and where the {{ mapshqRun.release }} release run puts it today.</p>
+        <p class="mt-1 text-fg-muted text-sm">What MapsHQ saw from Typesense 30.2 in production before the move, which is not part of the run above, the targets set for zig-search, and where the {{ mapshqRun.release }} run puts it.</p>
       </div>
       <a href="/compare/typesense" class="font-medium text-link text-sm hover:text-link-hover">Compare vs Typesense &rarr;</a>
     </div>
-    <div class="overflow-x-auto mt-4">
+    <div class="overflow-x-auto mt-4" role="region" aria-labelledby="gates-title" tabindex="0">
       <table class="w-full text-sm">
         <thead class="text-fg-muted text-left text-xs border-b border-line">
           <tr>
             <th scope="col" class="pr-4 py-2.5 font-medium">Workload / Gate</th>
-            <th scope="col" class="px-3 py-2.5 font-medium">Typesense 30.2 (measured)</th>
+            <th scope="col" class="px-3 py-2.5 font-medium">Typesense 30.2, earlier in production</th>
             <th scope="col" class="px-3 py-2.5 font-medium">zig-search gate</th>
             <th scope="col" class="pl-3 py-2.5 font-medium">zig-search measured ({{ mapshqRun.release }})</th>
           </tr>

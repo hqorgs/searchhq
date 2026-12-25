@@ -198,7 +198,7 @@ export const vectorRun = {
   command: 'zig build -j1 bench',
   dataset: '10,000 vectors of 128 dimensions, stored as int8',
   indexBytes: 2_946_498,
-  bytesPerVector: 281,
+  bytesPerVector: 295,
   recallAt10: 0.9641,
   p50Us: 23.63,
   p99Us: 39.71,
@@ -238,7 +238,7 @@ export const mapshqRun = {
     durableSync: true,
   },
   harnessCommit: '622965b',
-  command: 'bun run bench/head-to-head.ts --dataset streets-eu-central.jsonl,streets-eu-north.jsonl,streets-eu-south.jsonl,streets-eu-west.jsonl,streets-na-other.jsonl,streets-na-us.jsonl --dataset-name mapshq-2026-12-13.2 --engines zig-search,zig-search-typesense,typesense --threads 4 --iters 40 --concurrent-requests 4000',
+  command: 'bun run bench/head-to-head.ts --dataset <mapshq-2026-12-13.2 streets-*.jsonl> --iters 40 --threads 4 --engines zig-search,zig-search-typesense,typesense',
   engines: [
     {
       engine: 'zig-search',
