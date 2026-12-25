@@ -13,6 +13,7 @@ import type { ProjectRef } from './rows'
 import type { ApiKeyRecord } from '@stacksjs/auth'
 import { logActivity } from '@stacksjs/orm'
 import { keyType } from './apiKeys'
+import { keyCauser } from './managementKeys'
 
 type KeyEvent = 'created' | 'updated' | 'rotated' | 'revoked'
 type ClusterEvent = 'created' | 'resized' | 'replaced' | 'destroyed'
@@ -72,6 +73,7 @@ const SEARCH_DESCRIPTIONS: Record<SearchEvent, string> = {
  */
 export async function auditSearch(event: SearchEvent, project: ProjectRef, collection: string | null, properties: Record<string, unknown> = {}): Promise<void> {
   await logActivity({
+    causer: keyCauser(),
     type: event,
     description: SEARCH_DESCRIPTIONS[event],
     subject: { type: 'Project', id: Number(project.id) },
@@ -89,6 +91,7 @@ export async function auditKey(
   extra: { properties?: Record<string, unknown>, changes?: Record<string, { from: unknown, to: unknown }> } = {},
 ): Promise<void> {
   await logActivity({
+    causer: keyCauser(),
     type: `api_key.${event}`,
     description: KEY_DESCRIPTIONS[event],
     subject: { type: 'ApiKey', id: Number(key.id) },
@@ -106,6 +109,7 @@ export async function auditCluster(
   extra: { properties?: Record<string, unknown>, changes?: Record<string, { from: unknown, to: unknown }> } = {},
 ): Promise<void> {
   await logActivity({
+    causer: keyCauser(),
     type: `cluster.${event}`,
     description: CLUSTER_DESCRIPTIONS[event],
     subject: { type: 'Cluster', id: Number(cluster.id) },
@@ -132,6 +136,7 @@ export async function auditIndexSync(
   sync: { id: string, deploymentId: string | null, commitSha: string | null },
 ): Promise<void> {
   await logActivity({
+    causer: keyCauser(),
     type: 'project.index_synced',
     description: 'A deploy reported an index sync',
     subject: { type: 'Project', id: Number(project.id) },
@@ -149,6 +154,7 @@ export async function auditBilling(
   extra: { properties?: Record<string, unknown>, changes?: Record<string, { from: unknown, to: unknown }> } = {},
 ): Promise<void> {
   await logActivity({
+    causer: keyCauser(),
     type: `billing.${event}`,
     description: BILLING_DESCRIPTIONS[event],
     subject: { type: 'TeamBilling', id: Number(billing.id) },

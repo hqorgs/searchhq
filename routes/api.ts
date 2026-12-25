@@ -79,6 +79,14 @@ route.group({ prefix: '/projects', middleware: ['auth', 'team'] }, () => {
   route.get('/{project}/analytics', 'Actions/Search/AnalyticsAction').middleware(teamCan('projects.view'))
 })
 
+// Keys that manage projects from CI or Terraform. They pass `auth` on the
+// routes under `/projects` above and nowhere else, so never here.
+route.group({ prefix: '/management-keys', middleware: ['auth', 'team', teamCan('settings.manage')] }, () => {
+  route.get('/', 'Actions/ManagementKey/ListManagementKeysAction')
+  route.post('/', 'Actions/ManagementKey/CreateManagementKeyAction').middleware('verified').rateLimit(20, 'minute')
+  route.delete('/{key}', 'Actions/ManagementKey/RevokeManagementKeyAction')
+})
+
 // Dedicated zig-search clusters (ts-cloud lifecycle: create, resize, replace,
 // destroy, and per-cluster health status). Creating and changing one needs a
 // plan with `byoc_clusters` (402 otherwise); listing, status and destroying

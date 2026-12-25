@@ -6,6 +6,7 @@ import { syncNamespaceUsage } from '../../Billing/usage-sync'
 import PoolNamespace from '../../Models/PoolNamespace'
 import { projectOwner } from '../../Support/apiKeys'
 import { auditKey } from '../../Support/audit'
+import { nameKeyInLog } from '../../Support/managementKeys'
 import { revokeProjectKey } from '../../Support/projectKeys'
 import { findTeamProject } from '../../Support/projects'
 import { clearDefaultProject } from '../../Support/team-settings'
@@ -25,6 +26,7 @@ export default new Action({
     const project = await findTeamProject(request, String(request.getParam('project')))
     if (!project.archivedAt)
       await project.update({ archivedAt: new Date().toISOString() })
+    nameKeyInLog(Number(project.team_id))
     await clearDefaultProject(Number(project.team_id), Number(project.id))
     // Every key is revoked here before the engine is asked for anything. What
     // it cannot be told now, ReconcileEngineKeys and ProvisionPendingNamespaces

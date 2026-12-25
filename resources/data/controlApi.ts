@@ -1,5 +1,6 @@
 import type { JsonSchema } from './engineApi'
 import { KEY_ACTIONS, KEY_TYPES } from '../../app/Support/apiKeys'
+import { KEY_ACCESSES } from '../../app/Support/managementKeys'
 import { WEBHOOK_EVENTS } from './webhookEvents'
 
 /**
@@ -200,6 +201,9 @@ export const controlOperations: Record<string, ControlOperation> = {
   'get /api/health/incidents': { limited: true, summary: 'The incidents that are open and those of the last 90 days' },
   'get /api/openapi.json': { summary: 'This document' },
 
+  'get /api/management-keys': { summary: 'List the keys that manage projects through this API' },
+  'post /api/management-keys': { limited: true, summary: 'Create a management key', body: { name: text('Its name', { minLength: 1, maxLength: 100 }), access: text('`read` lists and exports, `write` also creates and changes, and `full` also deletes projects', { enum: [...KEY_ACCESSES] }), expires_at: keyLimits.expires_at }, required: ['name', 'access'], success: 201, returns: 'The key, shown this once', also: { 409: 'The team has as many as it can have' } },
+  'delete /api/management-keys/{key}': { summary: 'Revoke a management key' },
   'get /api/billing': { summary: 'The plan, usage and what the period costs so far' },
   'post /api/billing/plan': { limited: true, summary: 'Change the plan', returns: 'The plan now and the next one, and `payUrl` when the change waits for a payment there', body: { plan: text('The id of the plan') }, required: ['plan'], also: { 402: 'The team has no subscription: start one with `/api/billing/checkout`', 409: 'The plan is not open yet, or the last payment failed', 502: PROVIDER, 503: NO_PAYMENTS } },
   'post /api/billing/checkout': { limited: true, summary: 'Buy a paid plan', returns: 'The `url` to pay on. The plan starts once it is paid', body: { plan: text('The id of a paid plan') }, required: ['plan'], also: { 409: 'The plan is not open yet, or the team has a subscription', 502: PROVIDER, 503: NO_PAYMENTS } },

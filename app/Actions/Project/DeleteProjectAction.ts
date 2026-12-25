@@ -4,6 +4,7 @@ import { HttpError } from '@stacksjs/error-handling'
 import { logActivity } from '@stacksjs/orm'
 import { response } from '@stacksjs/router'
 import { eraseProject, purgeNamespaces } from '../../Support/erase'
+import { keyCauser } from '../../Support/managementKeys'
 import { findTeamProject } from '../../Support/projects'
 
 /**
@@ -27,6 +28,7 @@ export default new Action({
 
     await db.transaction(async () => await eraseProject(Number(id)))
     await logActivity({
+      causer: keyCauser(),
       type: 'project.deleted',
       description: `Deleted the project ${name} and everything in it`,
       subject: { type: 'Project', id: Number(id) },

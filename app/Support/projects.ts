@@ -10,6 +10,7 @@ import { HttpError } from '@stacksjs/error-handling'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { slugify } from '@stacksjs/strings'
 import Project from '../Models/Project'
+import { managementKeyOf } from './managementKeys'
 import { resolveTeamPlanTier } from './pool/namespaces'
 
 /**
@@ -25,10 +26,10 @@ export function projectSlug(name: string): string {
  * The team this request acts on: the one the person has selected. A dashboard
  * page also names the team it was loaded for (`X-Team-Id`, SettingsApi.ts) on
  * every write. If another tab has switched teams since, the write is refused:
- * the change was meant for the team on the page.
+ * the change was meant for the team on the page. A management key acts on its own team.
  */
 export async function requireTeamId(request: TeamAuthRequest & { headers?: Headers }): Promise<number> {
-  const teamId = await resolveAuthenticatedTeamId(request)
+  const teamId = managementKeyOf(request)?.teamId ?? await resolveAuthenticatedTeamId(request)
   if (!teamId)
     throw new HttpError(403, 'You must belong to a team to manage projects.')
   const expected = request.headers?.get('x-team-id')

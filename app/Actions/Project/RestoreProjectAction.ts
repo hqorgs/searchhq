@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { db } from '@stacksjs/database'
 import { response } from '@stacksjs/router'
 import { forUpdate, run } from '../../Billing/sql'
+import { nameKeyInLog } from '../../Support/managementKeys'
 import { findTeamProject, requireRoomForProject } from '../../Support/projects'
 import { requestProjectNamespace } from '../../Support/zigSearchPool'
 
@@ -25,6 +26,7 @@ export default new Action({
         await project.update({ archivedAt: null })
       })
     }
+    nameKeyInLog(Number(project.team_id))
     await requestProjectNamespace(project)
     return response.json({ data: project })
   },

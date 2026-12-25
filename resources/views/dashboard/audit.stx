@@ -27,6 +27,7 @@ const linkedDates = noon(linked.from) && noon(linked.to) ? { start: noon(linked.
  */
 const families = [
   { value: 'api_key.*', label: 'API keys' },
+  { value: 'management_key.*', label: 'Management keys' },
   { value: 'project.*', label: 'Projects' },
   { value: 'collection.*', label: 'Collections' },
   { value: 'document.*', label: 'Deleted documents' },
@@ -135,6 +136,9 @@ function actorName(entry: Entry): string {
     const known = actors().find(a => a.id === entry.actor.user_id)
     return known ? known.name : `User #${entry.actor.user_id}`
   }
+  // `ManagementKey:CI (searchhq_sk_AbCd…wxYz)`: what it did, no person did.
+  if (entry.actor.causer?.startsWith('ManagementKey:'))
+    return `Key ${entry.actor.causer.slice('ManagementKey:'.length)}`
   // No person and no named causer: the application did it itself, as when
   // sign-up creates a team's first project before anyone is signed in.
   return 'System'

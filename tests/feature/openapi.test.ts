@@ -100,7 +100,8 @@ describe('the API description', () => {
     for (const operation of operations)
       expect(Array.isArray(operation.security), operation.operationId).toBe(true)
     expect(paths['/api/health']!.get!.security).toEqual([])
-    expect(paths['/api/projects']!.post!.security).toEqual([{ Session: [] }])
+    expect(paths['/api/projects']!.post!.security).toEqual([{ Session: [] }, { ManagementKey: [] }])
+    expect(paths['/api/billing']!.get!.security).toEqual([{ Session: [] }])
     // Every schema it points at is in the document.
     const { schemas } = JSON.parse(text).components
     for (const [, name] of text.matchAll(/"#\/components\/schemas\/([^"]+)"/g))
