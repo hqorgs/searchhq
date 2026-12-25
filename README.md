@@ -77,6 +77,8 @@ sudo bun /opt/ts-backups/run-hq-backup.ts --only searchhq,searchhq-pool
 
 A `.sql.zst` file is a plain dump: unpack it with `zstd -d` and load it into an empty database with `psql`. Operators are told when no copy has left the server for 26 hours.
 
+`scripts/pool/restore-drill.sh`, run on the host as root, installs `searchhq-restore-drill.timer`: every Sunday it restores the uploaded database into a scratch one. Once it has passed, set `SEARCHHQ_RESTORE_STAMP` to `/data/searchhq/restore-ok` in `config/cloud.ts`, and an alert is sent when it has not worked for eight days. To run it now: `sudo systemctl start searchhq-restore-drill`, on a day whose backup has been uploaded.
+
 `./buddy db:restore-test` restores the newest dump into a scratch database and compares the row counts. CI does the same on Postgres for every push.
 
 ## Search pool

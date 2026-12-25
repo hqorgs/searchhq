@@ -60,7 +60,7 @@ describe('the production pool', () => {
   })
 
   it('never prints the root key and stays valid shell', () => {
-    for (const script of ['provision.sh', 'backup.sh'])
+    for (const script of ['provision.sh', 'backup.sh', 'restore-drill.sh'])
       expect(Bun.spawnSync(['bash', '-n', resolve(import.meta.dir, '../../scripts/pool', script)]).exitCode, script).toBe(0)
     expect(provision).not.toMatch(/^\s*(echo|cat)\b[^>|]*pool\.(key|env)[^>|]*$/m)
   })

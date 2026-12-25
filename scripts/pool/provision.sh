@@ -5,7 +5,7 @@
 #
 #   provision.sh <commit> <path of the uploaded binary> [--rotate-key]
 #
-# backup.sh must lie beside it.
+# backup.sh and restore-drill.sh must lie beside it.
 #
 # The host is shared with every HQ app, so the pool gets a filesystem of a fixed
 # size and hard memory and CPU limits: it can run out itself, never them.
@@ -15,9 +15,11 @@ commit=${1:?commit}
 upload=${2:?binary}
 rotate=${3:-}
 backup=$(dirname "$0")/backup.sh
+drill=$(dirname "$0")/restore-drill.sh
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || { echo "Not a full commit: $commit" >&2; exit 2; }
 [[ -f $upload ]] || { echo "No such file: $upload" >&2; exit 2; }
 [[ -f $backup ]] || { echo "No such file: $backup" >&2; exit 2; }
+[[ -f $drill ]] || { echo "No such file: $drill" >&2; exit 2; }
 
 readonly VOLUME=/data
 readonly HOME_DIR=$VOLUME/searchhq
@@ -189,6 +191,8 @@ WantedBy=timers.target
 UNIT
 systemctl daemon-reload
 systemctl enable -q --now searchhq-pool-backup.timer
+# The engine does not wait for it: the app says when the drill has not passed.
+bash "$drill" || echo "The weekly restore of the database backup is not installed." >&2
 
 # An older engine can be put back, but not the data a newer one has changed.
 if [[ -n $previous && $previous != "$commit" ]]; then

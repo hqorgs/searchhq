@@ -9,7 +9,7 @@ import { refreshDatabase } from '@stacksjs/testing/database'
 import { oneAtATime } from '../../app/Support/oneAtATime'
 import { clearOpsAlerts, listRecentOpsAlerts, resendOpsAlerts, sendOpsAlert, sendOpsAlertForSure } from '../../app/Support/opsAlerts'
 import { checkServices } from '../../app/Support/serviceHealth'
-import { poolDiskUse, pruneFailedJobs, reportCache, watch, watchFailedJobs, watchOffsiteBackup, watchPoolBackup, watchPoolDisk } from '../../app/Support/watch'
+import { poolDiskUse, pruneFailedJobs, reportCache, watch, watchFailedJobs, watchOffsiteBackup, watchPoolBackup, watchPoolDisk, watchRestoreDrill } from '../../app/Support/watch'
 
 const dir = mkdtempSync(join(tmpdir(), 'searchhq-watch-'))
 const subjects = () => listRecentOpsAlerts().map(alert => alert.subject).reverse()
@@ -121,6 +121,21 @@ describe('what operators are told', () => {
     expect(subjects()).toEqual(['No recent backup has left the server'])
     await watchOffsiteBackup('')
     expect(subjects()).toHaveLength(1)
+  })
+
+  it('says when the backup has not been restored as a test for over a week', async () => {
+    const stamp = join(dir, 'restore-ok')
+    writeFileSync(stamp, '')
+    const checkAfter = async (days: number) => {
+      const at = new Date(Date.now() - days * 86_400_000)
+      utimesSync(stamp, at, at)
+      for (let i = 0; i < 3; i++)
+        await watchRestoreDrill(stamp)
+    }
+    await checkAfter(7.5)
+    expect(subjects()).toEqual([])
+    await checkAfter(8.5)
+    expect(subjects()).toEqual(['The database backup has not been restored as a test for over a week'])
   })
 
   it('names the jobs that failed since the last look, never what they were given', async () => {

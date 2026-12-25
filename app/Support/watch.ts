@@ -10,6 +10,7 @@ import { sendOpsAlert } from './opsAlerts'
 const FAILING_CHECKS = 3
 const REMEMBER_SECONDS = 30 * 86_400
 const BACKUP_LATE_MS = 26 * 3_600_000
+const RESTORE_LATE_MS = 8 * 86_400_000
 const KEEP_FAILED_JOBS_DAYS = 30
 
 interface Watched extends Pick<OpsAlert, 'category' | 'severity' | 'subject' | 'message' | 'details'> {
@@ -100,17 +101,22 @@ export async function watchOffsiteBackup(stamp = config.searchhq.pool.offsiteSta
   await watchStamp('offsite-backup', 'No recent backup has left the server', stamp, now)
 }
 
-async function watchStamp(name: string, subject: string, stamp: string, now: number): Promise<void> {
+/** And for the weekly restore of the database's copy: a backup nobody can restore is none. */
+export async function watchRestoreDrill(stamp = config.searchhq.pool.restoreStamp, now = Date.now()): Promise<void> {
+  await watchStamp('restore-drill', 'The database backup has not been restored as a test for over a week', stamp, now, RESTORE_LATE_MS)
+}
+
+async function watchStamp(name: string, subject: string, stamp: string, now: number, lateAfter = BACKUP_LATE_MS): Promise<void> {
   if (!stamp)
     return
   const madeAt = statSync(stamp, { throwIfNoEntry: false })?.mtimeMs ?? 0
   await watch({
     name,
-    ok: now - madeAt < BACKUP_LATE_MS,
+    ok: now - madeAt < lateAfter,
     category: 'backup',
     severity: 'critical',
     subject,
-    message: madeAt ? `The last good one is from ${new Date(madeAt).toISOString()}.` : `${stamp} is missing, so no backup has succeeded.`,
+    message: madeAt ? `The last good one is from ${new Date(madeAt).toISOString()}.` : `${stamp} is missing, so it has never succeeded.`,
   })
 }
 

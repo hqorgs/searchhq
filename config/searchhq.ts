@@ -155,6 +155,8 @@ const searchhq = {
     backupStamp: process.env.ZIG_SEARCH_POOL_BACKUP_STAMP || '',
     /** The file the HQ host's nightly upload writes once the database and that copy are both in S3. */
     offsiteStamp: process.env.SEARCHHQ_OFFSITE_BACKUP_STAMP || '',
+    /** The file scripts/pool/restore-drill.sh has touched each week the database's copy there could be restored. */
+    restoreStamp: process.env.SEARCHHQ_RESTORE_STAMP || '',
     /**
      * Whether the pool refuses a key used from an origin or address it is not
      * limited to. zig-search 0.1.1 cannot, so such limits are not offered.
