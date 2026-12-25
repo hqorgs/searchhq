@@ -164,6 +164,22 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
     expect(fused.hits[0]!.score).toBeCloseTo(0.5 / 61 + 0.5 / 62, 4)
   })
 
+  it('applies synonyms and curations to native searches', async () => {
+    const trainer: SearchQueryInput = { q: 'trainer', typos: 0 }
+    expect(await plain(trainer)).toEqual([])
+    await upsertSynonym(project, 'plain', { id: 'native', synonyms: ['trainer', 'sneaker'] })
+    expect((await plain(trainer)).sort()).toEqual(['1', '2'])
+    await deleteSynonym(project, 'plain', 'native')
+    expect(await plain(trainer)).toEqual([])
+
+    await upsertCuration(project, 'plain', { id: 'native', rule: { query: 'sneaker', match: 'exact' }, includes: [{ id: '3', position: 1 }], excludes: [{ id: '1' }] })
+    const curated = await searchCollection(project, 'plain', { q: 'sneaker' })
+    expect(curated.hits.map(hit => hit.id)).toEqual(['3', '2'])
+    expect(curated.hits.map(hit => Boolean(hit.curated))).toEqual([true, false])
+    await deleteCuration(project, 'plain', 'native')
+    expect((await plain({ q: 'sneaker' })).sort()).toEqual(['1', '2'])
+  })
+
   it('applies synonyms to Typesense searches', async () => {
     const trainer: SearchQueryInput = { api: 'typesense', q: 'trainer', typos: 0 }
     expect(await listSynonyms(project, 'plain')).toEqual([])

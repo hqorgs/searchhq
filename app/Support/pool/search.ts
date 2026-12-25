@@ -51,7 +51,7 @@ async function searchNative(access: EngineAccess, collection: string, query: Sea
       hybrid: query.hybrid ? { rrf_k: query.hybrid.rrf_k ?? 60 } : undefined,
     }),
   })
-  const hits = (Array.isArray(res.hits) ? res.hits : []) as Array<{ document: Record<string, unknown>, score?: Record<string, number>, hybrid_score?: number, vector_distance?: number }>
+  const hits = (Array.isArray(res.hits) ? res.hits : []) as Array<{ document: Record<string, unknown>, score?: Record<string, number>, hybrid_score?: number, vector_distance?: number, curated?: boolean }>
   const idField = hits.length ? await idFieldOf(access, collection) : 'id'
   return {
     found: engineCount(res.found),
@@ -60,6 +60,7 @@ async function searchNative(access: EngineAccess, collection: string, query: Sea
       id: String(hit.document[idField] ?? ''),
       score: hit.hybrid_score ?? (hit.vector_distance === undefined ? null : Number((1 - hit.vector_distance).toFixed(6))),
       ...(hit.score ? { ranking: hit.score } : {}),
+      ...(hit.curated ? { curated: true } : {}),
       document: hit.document,
     })),
     facets: res.facets ? Object.fromEntries((res.facets as Array<{ column: string, values: Array<{ value: unknown, count: number }> }>)

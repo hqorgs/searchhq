@@ -1,5 +1,5 @@
 /** The engine commit the samples build, and the Zig it needs: the ones CI tests SearchHQ with (.github/workflows/ci.yml). */
-export const ENGINE_COMMIT = 'c444cdfca74a45c7d07630c082775a8d5c9082f8'
+export const ENGINE_COMMIT = '3d29d5379a69e6e17e874f8ae91b435899665ec5'
 export const ENGINE_ZIG = '0.17.1'
 
 /**

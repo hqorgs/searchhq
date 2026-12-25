@@ -248,8 +248,9 @@ export function memSearch(ns: MemNamespace, collection: string, query: SearchQue
 
   const text = query.vector && !query.hybrid ? '' : (query.q ?? '').trim().toLowerCase()
   const terms = text === '*' ? [] : words(text)
-  const alternatives = typesense ? withSynonyms(terms, col.synonyms.values()) : terms.map(term => [term])
-  const rules = typesense
+  const alternatives = withSynonyms(terms, col.synonyms.values())
+  // Curations are for searches by words alone.
+  const rules = !vector
     ? [...col.curations.values()].filter(({ rule }) => rule.match === 'exact' ? text === rule.query.toLowerCase() : text.includes(rule.query.toLowerCase()))
     : []
   const excluded = new Set(rules.flatMap(rule => (rule.excludes ?? []).map(({ id }) => id)))
