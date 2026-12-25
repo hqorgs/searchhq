@@ -21,6 +21,7 @@ export default defineModel({
   indexes: [
     { name: 'pool_namespaces_project_unique', columns: ['project_id'], unique: true },
     { name: 'pool_namespaces_name_unique', columns: ['namespace'], unique: true },
+    { name: 'pool_namespaces_team_idx', columns: ['team_id'] },
   ],
 
   attributes: {

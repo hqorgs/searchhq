@@ -760,6 +760,13 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "pool_namespaces_team_idx",
+            "columns": [
+              "team_id"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -971,6 +978,20 @@
             "columns": [
               "project_id",
               "created_at"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "search_query_logs_created_idx",
+            "columns": [
+              "created_at"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "search_query_logs_team_idx",
+            "columns": [
+              "team_id"
             ],
             "type": "index"
           }
@@ -2586,7 +2607,7 @@
       }
     ]
   },
-  "hash": "151298a7a2d9db6a1ddf90971d84a77fe43109a22f53d700ce0a7947000a4d0f",
+  "hash": "73944b42be5debd61407f516fe851dc27443c38dd74247ffb78c26aff458091f",
   "dialect": "postgres",
-  "updatedAt": "2026-12-24T23:52:34.929Z"
+  "updatedAt": "2026-12-25T00:05:54.210Z"
 }

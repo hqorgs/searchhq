@@ -21,6 +21,9 @@ export default defineModel({
 
   indexes: [
     { name: 'search_query_logs_project_created_idx', columns: ['project_id', 'created_at'] },
+    // The nightly prune, and deleting a team.
+    { name: 'search_query_logs_created_idx', columns: ['created_at'] },
+    { name: 'search_query_logs_team_idx', columns: ['team_id'] },
   ],
 
   attributes: {

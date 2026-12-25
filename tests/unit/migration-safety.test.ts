@@ -11,6 +11,9 @@ import { join, resolve } from 'node:path'
  */
 const REVIEWED: Record<string, string> = {
   '1797793562212-create-cluster_usage_segments_open_unique-index-in-cluster_usage_segments.sql': 'Shipped in the release that created the table.',
+  '1797793562226-create-pool_namespaces_team_idx-index-in-pool_namespaces.sql': 'Built while the table was still empty in production.',
+  '1797793562227-create-search_query_logs_created_idx-index-in-search_query_logs.sql': 'Built while the table was still empty in production.',
+  '1797793562228-create-search_query_logs_team_idx-index-in-search_query_logs.sql': 'Built while the table was still empty in production.',
 }
 
 const UNSAFE: Array<{ what: string, pattern: RegExp }> = [
@@ -35,6 +38,8 @@ function tightened(sql: string): string[] {
   const found = (pattern: RegExp, what: string) => [...sql.matchAll(pattern)].some(match => !made.has(match[1]!)) ? [what] : []
   return [
     ...found(/\bCREATE\s+UNIQUE\s+INDEX\b[^;]*?\bON\s+"?(\w+)/gi, 'forbids duplicates in a table in use'),
+    // Writes to the table wait until it is built. Fine while the table is small: then list it above.
+    ...found(/\bCREATE\s+INDEX\b[^;]*?\bON\s+"?(\w+)/gi, 'builds an index on a table in use'),
     ...found(/\bALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:ONLY\s+)?"?(\w+)"?[^;]*\bADD\s+CONSTRAINT\b/gi, 'adds a constraint to a table in use'),
   ]
 }
@@ -54,6 +59,7 @@ describe('postgres migrations', () => {
     expect(problems('ALTER TABLE "a" ADD COLUMN "b" text not null;')).toEqual(['adds a required column with no default'])
     expect(problems('ALTER TABLE "a" ADD COLUMN "b" text not null default \'\';')).toEqual([])
     expect(problems('CREATE UNIQUE INDEX "u" ON "a" ("b");')).toEqual(['forbids duplicates in a table in use'])
+    expect(problems('CREATE INDEX "i" ON "a" ("b");')).toEqual(['builds an index on a table in use'])
     expect(problems('CREATE TABLE "a" ("b" text); CREATE UNIQUE INDEX "u" ON "a" ("b");')).toEqual([])
     expect(problems('ALTER TABLE "a" ADD CONSTRAINT "c" CHECK (b > 0);')).toEqual(['adds a constraint to a table in use'])
     expect(problems('ALTER TABLE "a" ALTER COLUMN "b" DROP DEFAULT;')).toEqual(['drops a default, an index or a constraint'])
