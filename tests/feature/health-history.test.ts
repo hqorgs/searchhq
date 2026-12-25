@@ -46,6 +46,14 @@ describe('the history of the health checks', () => {
     expect(database.map(day => [day.day, day.missed])).toEqual([['2026-12-18', 1440], ['2026-12-19', 1440], ['2026-12-20', 0]])
   })
 
+  it('counts no search as failed before there is an engine', async () => {
+    recordChecks({ database: 'ok', search: 'not_configured' }, at('20T10:00:00'))
+    recordChecks(WORKS, at('20T10:01:00'))
+    const history = await healthHistory(90, at('20T10:02:00'))
+    expect(history.database).toEqual([{ day: '2026-12-20', passed: 2, failed: 0, missed: 0 }])
+    expect(history.search).toEqual([{ day: '2026-12-20', passed: 1, failed: 0, missed: 0 }])
+  })
+
   it('is recorded by the job and public', async () => {
     configurePoolRuntime({ url: 'http://127.0.0.1:9', adminKey: 'unreachable' })
     await (RecordServiceHealth.handle as () => Promise<void>)()

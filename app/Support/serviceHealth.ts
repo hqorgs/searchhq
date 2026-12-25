@@ -59,6 +59,9 @@ const minuteOf = (at: Date): number => at.getUTCHours() * 60 + at.getUTCMinutes(
 export function recordChecks(checks: ServiceChecks, at = new Date()): void {
   const passed: Record<Service, boolean> = { database: checks.database === 'ok', search: searchWorks(checks.search) }
   for (const service of SERVICES) {
+    // Before there is an engine, no search can fail.
+    if (service === 'search' && checks.search === 'not_configured')
+      continue
     run(
       `INSERT INTO health_days (service, day, checks, failed, first_minute, last_minute) VALUES (?, ?, 1, ?, ?, ?)
        ON CONFLICT (service, day) DO UPDATE SET checks = health_days.checks + 1, failed = health_days.failed + excluded.failed, last_minute = excluded.last_minute
