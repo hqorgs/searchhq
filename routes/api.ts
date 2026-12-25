@@ -102,10 +102,15 @@ route.get('/openapi.json', 'Actions/OpenApiAction')
 route.group({ prefix: '/billing', middleware: ['auth', 'team'] }, () => {
   route.get('/', 'Actions/Billing/BillingSummaryAction').middleware(teamCan('billing.view'))
   route.post('/plan', 'Actions/Billing/UpdatePlanAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
+  route.post('/checkout', 'Actions/Billing/StartCheckoutAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
+  route.post('/portal', 'Actions/Billing/OpenPortalAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
   route.patch('/spend-cap', 'Actions/Billing/UpdateSpendCapAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
   route.patch('/email', 'Actions/Billing/UpdateBillingEmailAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
   route.get('/invoices', 'Actions/Billing/ListInvoicesAction').middleware(teamCan('billing.view'))
 })
+
+// What Stripe says about the plans teams buy. Its signature stands in for a session.
+route.post('/webhooks/stripe', 'Actions/Webhooks/StripeWebhookAction').skipCsrf().rateLimit(600, 'minute')
 
 // The signed-in member's current team, role, permissions and other teams:
 // what every dashboard page reads to show only the controls the role holds.

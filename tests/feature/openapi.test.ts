@@ -17,8 +17,8 @@ interface Operation {
   requestBody?: { content: Record<string, { schema: { properties?: Record<string, unknown> } }> }
 }
 
-// Handshakes of our own pages and clients, left out on purpose.
-const NOT_DESCRIBED = ['/site-search', '/desktop/overview', '/csrf-token', '/csp-report']
+// Handshakes of our own pages and clients, and Stripe's, left out on purpose.
+const NOT_DESCRIBED = ['/webhooks/stripe', '/site-search', '/desktop/overview', '/csrf-token', '/csp-report']
 
 describe('the API description', () => {
   let paths: Record<string, Record<string, Operation>>

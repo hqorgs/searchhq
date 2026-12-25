@@ -23,6 +23,9 @@ const appName = env.APP_NAME || 'SearchHQ'
  *   a Stripe account's meters are shared by every product billed from it.
  */
 
+/** A page of the site in full. `APP_URL` can be a bare host (app/Support/siteUrl.ts reads config, which is not there yet). */
+const site = (path: string): string => new URL(path, /^https?:\/\//.test(String(env.APP_URL)) ? String(env.APP_URL) : `https://${env.APP_URL || 'searchhq.org'}`).href
+
 /** Stripe billing meter for shared-pool searches past a plan's allowance. */
 const STRIPE_SEARCH_METER = 'searchhq_searches'
 
@@ -91,6 +94,17 @@ export default {
   },
   meters: ['searches', 'dedicated_cents'],
   plans: tiers.map(plan),
+  // Stripe's page for the card, invoices and cancelling; `buddy stripe:setup`
+  // makes it. Plans are changed on the billing page, which knows when each starts.
+  portal: {
+    headline: `${appName} billing`,
+    returnUrl: site('/dashboard/billing'),
+    privacyPolicyUrl: site('/privacy'),
+    termsOfServiceUrl: site('/terms'),
+    cancel: 'at_period_end',
+    customerUpdate: ['email', 'name', 'address', 'tax_id'],
+    subscriptionUpdate: false,
+  },
   webhook: {
     endpoint: process.env.SAAS_WEBHOOK_ENDPOINT || '',
     secret: process.env.SAAS_WEBHOOK_SECRET || '',

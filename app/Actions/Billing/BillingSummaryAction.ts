@@ -3,6 +3,7 @@ import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
 import { calculateInvoicePreview, computeOverageCents, dedicatedCentsSoFar, dedicatedHoursSoFar, ensureTeamBilling, getTierSpec, usageLimit } from '../../Billing/billing'
+import { billingReady } from '../../Billing/stripe'
 import { requireTeamId } from '../../Support/projects'
 
 export default new Action({
@@ -31,7 +32,11 @@ export default new Action({
         spendCapCents: billing.spendCapCents ?? null,
         billingEmail: billing.billingEmail ?? null,
         stripeConnected: Boolean(billing.stripeCustomerId),
+        subscribed: Boolean(billing.stripeSubscriptionId),
+        // A renewal was declined: Stripe tries again, and ends the plan when it gives up.
+        paymentFailed: Boolean(billing.stripeSubscriptionId) && billing.stripeStatus !== 'active' && billing.stripeStatus !== 'trialing',
         paidTiersEnabled: Boolean(config.searchhq.pool.paidTiersEnabled),
+        checkoutReady: billingReady(),
         upcomingInvoice,
         availablePlans: Object.values(config.searchhq.pool.tiers),
       },

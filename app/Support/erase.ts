@@ -35,7 +35,8 @@ export async function eraseProject(projectId: number): Promise<void> {
 async function requireSettledTeam(teamId: number, team: string): Promise<void> {
   if (run('SELECT id FROM clusters WHERE team_id = ? AND deleted_at IS NULL LIMIT 1', [teamId]).length)
     throw new HttpError(409, `${team} still has a dedicated cluster. Delete it first, so that nothing keeps running in your cloud account.`)
-  if (await resolveTeamPlanTier(teamId) !== 'free')
+  // Stripe would go on charging for a subscription nobody can cancel here any more.
+  if (await resolveTeamPlanTier(teamId) !== 'free' || run('SELECT id FROM team_billings WHERE team_id = ? AND stripe_subscription_id IS NOT NULL', [teamId]).length)
     throw new HttpError(409, `${team} is on a paid plan. Change it to Free under Billing, and delete it once the paid month has ended.`)
 }
 

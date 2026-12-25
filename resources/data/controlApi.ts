@@ -31,6 +31,8 @@ const objects = (description: string, properties: Record<string, JsonSchema>): J
 const ARCHIVED = 'The project is archived'
 const SWITCHED = 'The `X-Team-Id` sent is not the current team: another tab switched teams'
 const NOT_IN_PLAN = 'The plan does not include dedicated clusters'
+const PROVIDER = 'The payment provider could not be reached or refused it'
+const NO_PAYMENTS = 'Payments are not set up on this server'
 
 const projectName = text('Its name', { minLength: 1, maxLength: 100 })
 const keyLimits = {
@@ -156,7 +158,9 @@ export const controlOperations: Record<string, ControlOperation> = {
   'get /api/openapi.json': { summary: 'This document' },
 
   'get /api/billing': { summary: 'The plan, usage and what the period costs so far' },
-  'post /api/billing/plan': { limited: true, summary: 'Change the plan', body: { plan: text('The id of the plan') }, required: ['plan'], also: { 402: 'The plan needs a payment first', 409: 'The plan is not open yet, or a subscription has to be cancelled first' } },
+  'post /api/billing/plan': { limited: true, summary: 'Change the plan', returns: 'The plan now and the next one, and `payUrl` when the change waits for a payment there', body: { plan: text('The id of the plan') }, required: ['plan'], also: { 402: 'The team has no subscription: start one with `/api/billing/checkout`', 409: 'The plan is not open yet, or the last payment failed', 502: PROVIDER, 503: NO_PAYMENTS } },
+  'post /api/billing/checkout': { limited: true, summary: 'Buy a paid plan', returns: 'The `url` to pay on. The plan starts once it is paid', body: { plan: text('The id of a paid plan') }, required: ['plan'], also: { 409: 'The plan is not open yet, or the team has a subscription', 502: PROVIDER, 503: NO_PAYMENTS } },
+  'post /api/billing/portal': { limited: true, summary: 'Open the page for the card, invoices and cancelling', returns: 'Its `url`, which works for a few minutes', also: { 409: 'The team has never bought a plan', 502: PROVIDER, 503: NO_PAYMENTS } },
   'patch /api/billing/spend-cap': { limited: true, summary: 'Set or remove the monthly spend cap', body: { spend_cap_cents: { type: ['integer', 'null'], minimum: 0, maximum: 100_000_000, description: 'The cap in cents. Null removes it' } }, required: ['spend_cap_cents'] },
   'patch /api/billing/email': { limited: true, summary: 'Set where notices about the bill go', body: { email: { type: ['string', 'null'], format: 'email', description: 'The address. Null is everyone who manages billing' } }, required: ['email'] },
   'get /api/billing/invoices': { summary: 'List invoices' },

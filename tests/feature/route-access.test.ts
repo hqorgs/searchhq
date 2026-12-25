@@ -67,9 +67,13 @@ const routes: Access[] = [
   { route: 'get /openapi.json', who: 'public' },
   { route: 'get /billing', who: ['owner', 'admin', 'billing'] },
   { route: 'post /billing/plan', who: PAYERS, body: {} },
+  { route: 'post /billing/checkout', who: PAYERS, body: {} },
+  { route: 'post /billing/portal', who: PAYERS },
   { route: 'patch /billing/spend-cap', who: PAYERS, body: {} },
   { route: 'patch /billing/email', who: PAYERS, body: {} },
   { route: 'get /billing/invoices', who: ['owner', 'admin', 'billing'] },
+  // Stripe's signature stands in for a session, and this has none.
+  { route: 'post /webhooks/stripe', who: 'public' },
   { route: 'get /team', who: EVERYONE },
   { route: 'get /team/settings', who: EVERYONE },
   { route: 'patch /team/settings', who: MANAGERS, body: {} },
