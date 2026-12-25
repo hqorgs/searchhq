@@ -93,7 +93,7 @@ function copySummary(): void {
     <p class="mt-5 max-w-2xl text-fg-muted text-lg sm:text-xl">
       Every plan runs on the shared SearchHQ pool with Native, Typesense and Meilisearch compatible APIs. Paid plans add a larger allowance, spend caps, and dedicated clusters in your own {{ providers }} account.
     </p>
-    <p class="mt-4 text-fg text-sm">Running Stacks? <a class="underline underline-offset-4" href="https://hqorgs.com/?searchhq=starter#bundle">Save 20% on monthly platform fees for 12 months with two or more paid HQ apps</a>{{ catalog.paidTiersEnabled ? '.' : ', once our paid plans open.' }} Run <code>buddy hq:connect searchhq</code> in your Stacks project and select the bundle check to verify eligible monthly Stripe plans.</p>
+    <p class="mt-4 text-fg text-sm">Running Stacks? <a class="underline underline-offset-4" href="https://hqorgs.com/?searchhq=starter#bundle">Save 20% on monthly platform fees for 12 months with two or more paid HQ apps</a>. SearchHQ's own plans are not in the bundle yet.</p>
   </div>
 </section>
 
