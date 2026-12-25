@@ -52,6 +52,8 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
     const created = await (await actingAs(alice).post('/api/projects', { name: 'Shop' })).json<any>()
     project = await Project.where('uuid', created.data.uuid).first()
     await provisionProjectNamespace(project, 'growth')
+    // A faster plan makes the project a new key of its own; the slower one goes.
+    expect(await reconcileEngineKeys(0)).toEqual({ dropped: 1, lost: 0, failed: 0 })
     for (const name of ['products', 'orders'])
       expect((await actingAs(alice).post(`/api/projects/${project.uuid}/collections`, { name, fields: ['title'] })).status).toBe(201)
     await actingAs(alice).post(`/api/projects/${project.uuid}/collections/products/documents`, { documents: [{ id: '1', title: 'Red' }] })
