@@ -16,7 +16,7 @@ import { keyType } from './apiKeys'
 
 type KeyEvent = 'created' | 'updated' | 'rotated' | 'revoked'
 type ClusterEvent = 'created' | 'resized' | 'replaced' | 'destroyed'
-type BillingEvent = 'checkout_started' | 'plan_changed' | 'spend_cap_updated' | 'billing_email_updated'
+type BillingEvent = 'checkout_started' | 'plan_changed' | 'spend_cap_updated' | 'billing_email_updated' | 'details_updated'
 type SearchEvent = 'collection.created' | 'collection.deleted' | 'collection.exported' | 'document.deleted'
   | 'synonym.saved' | 'synonym.deleted' | 'curation.saved' | 'curation.deleted'
   | 'collection.changed' | 'collection.copied' | 'documents.deleted' | 'rules.imported'
@@ -41,6 +41,7 @@ const BILLING_DESCRIPTIONS: Record<BillingEvent, string> = {
   plan_changed: 'Changed the team subscription plan tier',
   spend_cap_updated: 'Updated the team monthly spend cap',
   billing_email_updated: 'Changed where billing notices are sent',
+  details_updated: 'Changed who invoices are made out to',
 }
 
 const SEARCH_DESCRIPTIONS: Record<SearchEvent, string> = {

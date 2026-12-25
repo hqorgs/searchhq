@@ -27,6 +27,13 @@ export interface InvoiceLineItem {
   amountCents: number
 }
 
+/** Who an invoice is made out to. */
+export interface BilledTo {
+  companyName: string | null
+  companyAddress: string | null
+  taxId: string | null
+}
+
 export interface InvoicePreview {
   id: string
   status: 'upcoming' | 'closed'
@@ -40,6 +47,7 @@ export interface InvoicePreview {
   spendCapCents: number | null
   capReached: boolean
   capPercent: number | null
+  billedTo: BilledTo
 }
 
 const HOUR_MS = 3_600_000
@@ -152,7 +160,7 @@ async function closeBillingPeriod(row: BillingRow, now: Date): Promise<void> {
   const { periodStart, periodEnd } = currentPeriodBounds(new Date(untilMs))
 
   await atomically((query) => {
-    const [current] = query(`SELECT plan_tier, pending_plan_tier, plan_fee_cents, stripe_customer_id, monthly_searches, period_end FROM team_billings WHERE id = ?${forUpdate()}`, [row.id])
+    const [current] = query(`SELECT plan_tier, pending_plan_tier, plan_fee_cents, stripe_customer_id, monthly_searches, period_end, company_name, company_address, tax_id FROM team_billings WHERE id = ?${forUpdate()}`, [row.id])
     if (!current || String(current.period_end) !== oldEnd)
       return
 
@@ -164,14 +172,21 @@ async function closeBillingPeriod(row: BillingRow, now: Date): Promise<void> {
     const totalCents = lineItems.reduce((sum, item) => sum + item.amountCents, 0)
     const stamp = sqlNow(now)
 
-    storePeriod(query, [teamId, oldStart, oldEnd, tier.id, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), current.stripe_customer_id, stamp, stamp])
+    storePeriod(query, [teamId, oldStart, oldEnd, tier.id, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), current.stripe_customer_id, billedToSnapshot(current), stamp, stamp])
     query(`UPDATE team_billings SET plan_tier = ?, pending_plan_tier = NULL, plan_fee_cents = NULL, monthly_searches = 0, overage_cents = 0, usage_notice_percent = 0, cap_alert_sent_at = NULL, period_start = ?, period_end = ?, updated_at = ? WHERE id = ?`, [current.pending_plan_tier || current.plan_tier, periodStart, periodEnd, stamp, row.id])
   })
 }
 
+/** The details as they are when an invoice closes; null while there are none, so ones filled in later still count. */
+function billedToSnapshot(row: Record<string, unknown>): string | null {
+  const text = (value: unknown): string | null => value ? String(value) : null
+  const billedTo: BilledTo = { companyName: text(row.company_name), companyAddress: text(row.company_address), taxId: text(row.tax_id) }
+  return Object.values(billedTo).some(Boolean) ? JSON.stringify(billedTo) : null
+}
+
 function storePeriod(query: Query, values: unknown[]): void {
-  query(`INSERT INTO billing_periods (team_id, period_start, period_end, plan_tier, searches, overage_cents, dedicated_cents, total_cents, line_items, stripe_customer_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (team_id, period_start) DO NOTHING`, values)
+  query(`INSERT INTO billing_periods (team_id, period_start, period_end, plan_tier, searches, overage_cents, dedicated_cents, total_cents, line_items, stripe_customer_id, billed_to, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (team_id, period_start) DO NOTHING`, values)
 }
 
 /** A team is being deleted: keep what it still owes for this month as its last invoice. */
@@ -186,7 +201,7 @@ export async function recordFinalInvoice(teamId: number): Promise<void> {
   const searches = Number(billing.monthlySearches ?? 0)
   const overageCents = computeOverageCents(planTier, searches)
   const dedicatedCents = lineItems.filter(item => item.code.startsWith('cluster.')).reduce((sum, item) => sum + item.amountCents, 0)
-  storePeriod(run, [teamId, String(billing.periodStart), now.toISOString(), planTier, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), billing.stripeCustomerId ?? null, sqlNow(now), sqlNow(now)])
+  storePeriod(run, [teamId, String(billing.periodStart), now.toISOString(), planTier, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), billing.stripeCustomerId ?? null, null, sqlNow(now), sqlNow(now)])
 }
 
 export function computeOverageCents(planTier: PoolTierId, monthlySearches: number): number {
@@ -394,34 +409,67 @@ export async function calculateInvoicePreview(billing: BillingRow, teamId: numbe
     spendCapCents,
     capReached,
     capPercent,
+    billedTo: billedToOf(billing),
   }
 }
 
-/** Closed periods, newest first, shaped like the upcoming invoice. */
-export async function listClosedInvoices(teamId: number, limit = 24): Promise<InvoicePreview[]> {
-  const periods = await BillingPeriod.where('team_id', teamId).orderByDesc('period_start').limit(limit).get()
-  return periods.map(period => {
-    let lineItems: InvoiceLineItem[] = []
+export function billedToOf(billing: Pick<BillingRow, 'companyName' | 'companyAddress' | 'taxId'>): BilledTo {
+  return { companyName: billing.companyName || null, companyAddress: billing.companyAddress || null, taxId: billing.taxId || null }
+}
+
+type PeriodRow = NonNullable<Awaited<ReturnType<typeof BillingPeriod.find>>>
+
+const INVOICES_A_PAGE = 24
+
+/**
+ * Closed periods, newest first, shaped like the upcoming invoice: those before
+ * the month `before` (`YYYY-MM`), or the latest. `more` says whether there are
+ * older ones still.
+ */
+export async function listClosedInvoices(teamId: number, before?: string): Promise<{ invoices: InvoicePreview[], more: boolean }> {
+  let query = BillingPeriod.where('team_id', teamId)
+  if (before)
+    query = query.where('period_start', '<', `${before}-01`)
+  const periods = await query.orderByDesc('period_start').limit(INVOICES_A_PAGE + 1).get()
+  const billedTo = billedToOf(await ensureTeamBilling(teamId))
+  return { invoices: periods.slice(0, INVOICES_A_PAGE).map(period => closedInvoice(period, teamId, billedTo)), more: periods.length > INVOICES_A_PAGE }
+}
+
+/** One closed invoice by its id (`inv_12_2026-11`); null when the team has no such one. */
+export async function findClosedInvoice(teamId: number, id: string): Promise<InvoicePreview | null> {
+  const [, team, month] = /^inv_(\d+)_(\d{4}-\d{2})$/.exec(id) ?? []
+  if (!month || Number(team) !== teamId)
+    return null
+  const period = await BillingPeriod.where('team_id', teamId).where('period_start', 'like', `${month}%`).first()
+  return period ? closedInvoice(period, teamId, billedToOf(await ensureTeamBilling(teamId))) : null
+}
+
+/** `now` stands in for who it was made out to when nothing was filled in as it closed. */
+function closedInvoice(period: PeriodRow, teamId: number, now: BilledTo): InvoicePreview {
+  const stored = <T>(json: unknown, otherwise: T): T => {
     try {
-      lineItems = JSON.parse(String(period.lineItems ?? '[]'))
+      return json ? JSON.parse(String(json)) as T : otherwise
     }
-    catch {}
-    const totalCents = Number(period.totalCents ?? 0)
-    return {
-      id: `inv_${teamId}_${String(period.periodStart).slice(0, 7)}`,
-      status: 'closed' as const,
-      periodStart: String(period.periodStart),
-      periodEnd: String(period.periodEnd),
-      currency: 'usd' as const,
-      planTier: getTierSpec(String(period.planTier)).id as PoolTierId,
-      lineItems,
-      subtotalCents: totalCents,
-      totalCents,
-      spendCapCents: null,
-      capReached: false,
-      capPercent: null,
+    catch {
+      return otherwise
     }
-  })
+  }
+  const totalCents = Number(period.totalCents ?? 0)
+  return {
+    id: `inv_${teamId}_${String(period.periodStart).slice(0, 7)}`,
+    status: 'closed',
+    periodStart: String(period.periodStart),
+    periodEnd: String(period.periodEnd),
+    currency: 'usd',
+    planTier: getTierSpec(String(period.planTier)).id as PoolTierId,
+    lineItems: stored<InvoiceLineItem[]>(period.lineItems, []),
+    subtotalCents: totalCents,
+    totalCents,
+    spendCapCents: null,
+    capReached: false,
+    capPercent: null,
+    billedTo: stored<BilledTo>(period.billedTo, now),
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -718,4 +766,17 @@ export async function updateBillingEmail(teamId: number, billingEmail: string | 
     await auditBilling('billing_email_updated', teamId, billing, { changes: { billingEmail: { from: before, to: billingEmail } } })
   }
   return (await TeamBilling.find(billing.id))!
+}
+
+/** Who the team's invoices are made out to. One that closed with other details keeps them. */
+export async function updateBilledTo(teamId: number, details: BilledTo): Promise<BilledTo> {
+  const billing = await ensureTeamBilling(teamId)
+  const before = billedToOf(billing)
+  const fields = (Object.keys(before) as Array<keyof BilledTo>).filter(field => before[field] !== details[field])
+  if (fields.length > 0) {
+    await billing.update(details as never)
+    // Which ones, not what they say: the log is read, exported and sent on by more people than the invoice.
+    await auditBilling('details_updated', teamId, billing, { properties: { fields } })
+  }
+  return details
 }

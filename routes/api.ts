@@ -119,7 +119,9 @@ route.group({ prefix: '/billing', middleware: ['auth', 'team'] }, () => {
   route.post('/portal', 'Actions/Billing/OpenPortalAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
   route.patch('/spend-cap', 'Actions/Billing/UpdateSpendCapAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
   route.patch('/email', 'Actions/Billing/UpdateBillingEmailAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
+  route.patch('/details', 'Actions/Billing/UpdateBilledToAction').middleware(teamCan('billing.manage')).rateLimit(20, 'minute')
   route.get('/invoices', 'Actions/Billing/ListInvoicesAction').middleware(teamCan('billing.view'))
+  route.get('/invoices/{invoice}', 'Actions/Billing/ShowInvoiceAction').middleware(teamCan('billing.view'))
 })
 
 // What Stripe says about the plans teams buy. Its signature stands in for a session.

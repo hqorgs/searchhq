@@ -252,6 +252,58 @@ describe('Billing and metering', () => {
     })
   })
 
+  describe('invoice details', () => {
+    const details = { company_name: 'Acme GmbH', company_address: ' 1 Main St \r\n\n Berlin ', tax_id: 'de 123456789' }
+
+    it('are kept on an invoice as they were when it closed', async () => {
+      const { user, teamId } = await owner('Detailed')
+      const save = (body: Record<string, unknown>) => actingAs(user).patch('/api/billing/details', body)
+      expect((await save({ company_name: 'Only this' })).status).toBe(422)
+      expect((await save({ ...details, tax_id: '<script>' })).status).toBe(422)
+      expect((await save({ ...details, company_address: 'x'.repeat(501) })).status).toBe(422)
+      const saved = await save(details)
+      expect(saved.status).toBe(200)
+      expect((await saved.json<any>()).data).toEqual({ companyName: 'Acme GmbH', companyAddress: '1 Main St\nBerlin', taxId: 'DE 123456789' })
+
+      const { periodStart, periodEnd } = await billingOf(teamId)
+      await ensureTeamBilling(teamId, new Date(new Date(String(periodEnd)).getTime() + 60_000))
+      expect((await save({ company_name: 'Moved Ltd', company_address: null, tax_id: null })).status).toBe(200)
+      const id = `inv_${teamId}_${String(periodStart).slice(0, 7)}`
+      const shown = await actingAs(user).get(`/api/billing/invoices/${id}`)
+      expect(shown.status).toBe(200)
+      expect((await shown.json<any>()).data).toMatchObject({ id, billedTo: { companyName: 'Acme GmbH', companyAddress: '1 Main St\nBerlin', taxId: 'DE 123456789' } })
+      expect((await (await actingAs(user).get('/api/billing')).json<any>()).data.billedTo.companyName).toBe('Moved Ltd')
+
+      const other = await owner('Nosy')
+      expect((await actingAs(other.user).get(`/api/billing/invoices/${id}`)).status).toBe(404)
+      expect((await actingAs(other.user).get('/api/billing/invoices/nonsense')).status).toBe(404)
+
+      // The log says that they changed, not what they are.
+      const log = await (await actingAs(user).get('/api/audit-log?action=billing.details_updated')).text()
+      expect(log).toContain('companyAddress')
+      expect(log).not.toContain('Main St')
+    })
+
+    it('filled in later appear on an invoice that closed without any, and invoices older than two years stay in reach', async () => {
+      const { user, teamId } = await owner('Longstanding')
+      await ensureTeamBilling(teamId)
+      for (let i = 0; i < 30; i++) {
+        const start = new Date(Date.UTC(2024, i, 1))
+        await BillingPeriod.create({ team_id: teamId, periodStart: start.toISOString(), periodEnd: new Date(Date.UTC(2024, i + 1, 1) - 1000).toISOString(), planTier: 'free', searches: i, overageCents: 0, dedicatedCents: 0, totalCents: 0, lineItems: '[]' } as never)
+      }
+      await actingAs(user).patch('/api/billing/details', details)
+      const page = async (query = '') => await (await actingAs(user).get(`/api/billing/invoices${query}`)).json<any>()
+      const first = await page()
+      expect(first.more).toBe(true)
+      expect(first.data).toHaveLength(25)
+      expect(first.data[1]).toMatchObject({ id: `inv_${teamId}_2026-06`, billedTo: { companyName: 'Acme GmbH' } })
+      const rest = await page(`?before=${first.data.at(-1).periodStart.slice(0, 7)}`)
+      expect(rest.more).toBe(false)
+      expect(rest.data.map((i: any) => i.id.slice(-7))).toEqual(['2024-06', '2024-05', '2024-04', '2024-03', '2024-02', '2024-01'])
+      expect((await actingAs(user).get('/api/billing/invoices?before=2024-13')).status).toBe(422)
+    })
+  })
+
   describe('months nobody visits', () => {
     it('closes each one with its plan fee and its cluster hours', async () => {
       const { teamId } = await owner('PeriodSkipped')

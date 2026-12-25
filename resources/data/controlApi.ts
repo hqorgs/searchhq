@@ -203,7 +203,9 @@ export const controlOperations: Record<string, ControlOperation> = {
   'post /api/billing/portal': { limited: true, summary: 'Open the page for the card, invoices and cancelling', returns: 'Its `url`, which works for a few minutes', also: { 409: 'The team has never bought a plan', 502: PROVIDER, 503: NO_PAYMENTS } },
   'patch /api/billing/spend-cap': { limited: true, summary: 'Set or remove the monthly spend cap', body: { spend_cap_cents: { type: ['integer', 'null'], minimum: 0, maximum: 100_000_000, description: 'The cap in cents. Null removes it' } }, required: ['spend_cap_cents'] },
   'patch /api/billing/email': { limited: true, summary: 'Set where notices about the bill go', body: { email: { type: ['string', 'null'], format: 'email', description: 'The address. Null is everyone who manages billing' } }, required: ['email'] },
-  'get /api/billing/invoices': { summary: 'List invoices' },
+  'patch /api/billing/details': { limited: true, summary: 'Set who invoices are made out to', body: { company_name: { type: ['string', 'null'], maxLength: 200, description: 'The company or person' }, company_address: { type: ['string', 'null'], maxLength: 500, description: 'The address, with a line break between its lines' }, tax_id: { type: ['string', 'null'], maxLength: 32, description: 'The VAT or other tax number' } }, required: ['company_name', 'company_address', 'tax_id'] },
+  'get /api/billing/invoices': { summary: 'List invoices, newest first. The first is what this month costs so far', query: { before: 'A month like 2026-11: only invoices older than it' }, returns: 'The invoices, and in `more` whether there are older ones' },
+  'get /api/billing/invoices/{invoice}': { summary: 'Read one closed invoice' },
 
   'get /api/team': { summary: 'The current team, your role and what you may do' },
   'get /api/team/settings': { summary: 'The team\'s settings' },

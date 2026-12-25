@@ -2,7 +2,7 @@ import type { PoolTierId } from '../../Support/zigSearchPool'
 import { Action } from '@stacksjs/actions/runtime'
 import { config } from '@stacksjs/config'
 import { response } from '@stacksjs/router'
-import { calculateInvoicePreview, computeOverageCents, dedicatedCentsSoFar, dedicatedHoursSoFar, ensureTeamBilling, getTierSpec, usageLimit } from '../../Billing/billing'
+import { billedToOf, calculateInvoicePreview, computeOverageCents, dedicatedCentsSoFar, dedicatedHoursSoFar, ensureTeamBilling, getTierSpec, usageLimit } from '../../Billing/billing'
 import { billingReady } from '../../Billing/stripe'
 import { requireTeamId } from '../../Support/projects'
 
@@ -31,6 +31,7 @@ export default new Action({
         },
         spendCapCents: billing.spendCapCents ?? null,
         billingEmail: billing.billingEmail ?? null,
+        billedTo: billedToOf(billing),
         stripeConnected: Boolean(billing.stripeCustomerId),
         subscribed: Boolean(billing.stripeSubscriptionId),
         // A renewal was declined: Stripe tries again, and ends the plan when it gives up.

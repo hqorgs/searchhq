@@ -84,7 +84,9 @@ const routes: Access[] = [
   { route: 'post /billing/portal', who: PAYERS },
   { route: 'patch /billing/spend-cap', who: PAYERS, body: {} },
   { route: 'patch /billing/email', who: PAYERS, body: {} },
+  { route: 'patch /billing/details', who: PAYERS, body: {} },
   { route: 'get /billing/invoices', who: ['owner', 'admin', 'billing'] },
+  { route: 'get /billing/invoices/{invoice}', who: ['owner', 'admin', 'billing'] },
   // Stripe's signature stands in for a session, and this has none.
   { route: 'post /webhooks/stripe', who: 'public' },
   { route: 'get /team', who: EVERYONE },

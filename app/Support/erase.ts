@@ -49,7 +49,7 @@ async function eraseTeamData(teamId: number): Promise<void> {
     run(`DELETE FROM ${table} WHERE team_id = ?`, [teamId])
   // An invoice that asked for money is a record we must keep, without whose it was.
   run('DELETE FROM billing_periods WHERE team_id = ? AND total_cents = 0', [teamId])
-  run('UPDATE billing_periods SET team_id = NULL WHERE team_id = ?', [teamId])
+  run('UPDATE billing_periods SET team_id = NULL, billed_to = NULL WHERE team_id = ?', [teamId])
   run('DELETE FROM outbound_webhook_deliveries WHERE endpoint_id IN (SELECT id FROM outbound_webhook_endpoints WHERE owner_type = ? AND owner_id = ?)', ['Team', String(teamId)])
   run('DELETE FROM outbound_webhook_endpoints WHERE owner_type = ? AND owner_id = ?', ['Team', String(teamId)])
   // Who agreed to the terms, and when, is ours to be able to show.

@@ -19,6 +19,7 @@ export const privacySections: LegalSection[] = [
       'Your account: your name, your email address and a one-way hash of your password. We cannot read the password.',
       'Your sessions: one record for each browser you are signed in with, so you can stay signed in and sign out.',
       'Your team: who is in it, their roles and the invitations sent.',
+      'The company, address and tax number your team fills in for its invoices, if it does. They are deleted with the team.',
       'An audit log of changes to projects, API keys, members, clusters and billing, with who made each change, when, and from which IP address. Your team\'s owners and admins can read it.',
     ],
   },
