@@ -47,6 +47,11 @@ describe('config/saas.ts plans', () => {
     }
   })
 
+  it('names each invoice line for what it charges', () => {
+    for (const plan of plans.filter(p => !p.free))
+      expect(plan.pricing.map(p => p.productName ?? plan.productName)).toEqual([plan.productName, 'SearchHQ extra searches', 'SearchHQ dedicated clusters'])
+  })
+
   it('makes features cumulative, with the audit log on every plan', () => {
     for (let i = 1; i < tiers.length; i++) {
       for (const feature of tiers[i - 1]!.features)
