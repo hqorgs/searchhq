@@ -18,7 +18,7 @@ import { owner } from '../fixtures/accounts'
 const MINUTE = 60_000
 
 describe('metering at the edges', () => {
-  const engine = { started: 0, searches: 0, down: false }
+  const engine = { started: 0, searches: 0, down: false, afterCounting: () => {} }
   let server: ReturnType<typeof Bun.serve>
   let team: Awaited<ReturnType<typeof owner>>
 
@@ -32,7 +32,7 @@ describe('metering at the edges', () => {
     resetRateLimiters()
     clearOpsAlerts()
     setSystemTime(new Date('2026-11-15T12:00:00Z'))
-    Object.assign(engine, { started: Date.parse('2026-11-01T00:00:00Z'), searches: 0, down: false })
+    Object.assign(engine, { started: Date.parse('2026-11-01T00:00:00Z'), searches: 0, down: false, afterCounting: () => {} })
     run('DELETE FROM pool_namespaces')
     team = await owner('Edges')
     const project = await Project.create({ team_id: team.teamId, name: 'Shop', slug: 'shop' } as never)
@@ -45,7 +45,9 @@ describe('metering at the edges', () => {
           return new Response('', { status: 503 })
         if (new URL(request.url).pathname === '/metrics')
           return new Response(`# TYPE zig_search_uptime_seconds gauge\nzig_search_uptime_seconds ${Math.floor((Date.now() - engine.started) / 1000)}\n`)
-        return Response.json({ namespaces: [{ name: `edge-${project.id}`, documents: 1, usage: { searches: engine.searches } }] })
+        const counted = Response.json({ namespaces: [{ name: `edge-${project.id}`, documents: 1, usage: { searches: engine.searches } }] })
+        engine.afterCounting()
+        return counted
       },
     })
     configurePoolRuntime({ url: `http://127.0.0.1:${server.port}`, adminKey: 'root' })
@@ -55,6 +57,19 @@ describe('metering at the edges', () => {
     configurePoolRuntime(null)
     server.stop(true)
     setSystemTime()
+  })
+
+  it('bills nothing twice when the engine restarts between its counters and its start', async () => {
+    engine.searches = 1000
+    await syncPoolUsage()
+    setSystemTime(new Date('2026-11-15T12:05:00Z'))
+    engine.afterCounting = () => {
+      engine.started = Date.parse('2026-11-15T12:04:30Z')
+      engine.searches = 3
+      engine.afterCounting = () => {}
+    }
+    await syncPoolUsage()
+    expect(await searches()).toBe(1003)
   })
 
   it('bills everything an engine counted since it restarted, even past the old count', async () => {

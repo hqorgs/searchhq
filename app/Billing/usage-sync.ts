@@ -5,7 +5,7 @@ import type { NamespaceCounters } from '../Support/zigSearchPool'
 import type { NamespaceRow } from '../Support/rows'
 import PoolNamespace from '../Models/PoolNamespace'
 import { purgeAgain } from '../Support/erase'
-import { sendOpsAlert } from '../Support/opsAlerts'
+import { sendOpsAlert, sendOpsAlertForSure } from '../Support/opsAlerts'
 import { addSearches } from '../Support/searchDays'
 import { engineStartedAt, forgetEngineNamespace, namespaceCounters } from '../Support/zigSearchPool'
 import { recordServedSearches } from './billing'
@@ -96,7 +96,7 @@ async function alertUnmetered(failed: NamespaceRow[]): Promise<void> {
 async function reportLost(lost: NamespaceRow[]): Promise<void> {
   for (const ns of lost)
     forgetEngineNamespace(String(ns.namespace))
-  await sendOpsAlert({
+  await sendOpsAlertForSure({
     severity: 'critical',
     category: 'pool',
     subject: `The search engine lost ${lost.length} ${lost.length === 1 ? 'namespace' : 'namespaces'}`,
@@ -104,6 +104,9 @@ async function reportLost(lost: NamespaceRow[]): Promise<void> {
     details: { namespaces: lost.slice(0, 20).map(ns => String(ns.namespace)) },
   })
 }
+
+/** Its start is worked out from whole seconds of uptime, so two readings of one start differ a little. */
+const RESTART_MS = 2500
 
 /**
  * Bill every namespace's searches since the last sync. One that was suspended
@@ -118,8 +121,13 @@ export async function syncPoolUsage(): Promise<UsageSyncResult> {
   let counters: Awaited<ReturnType<typeof namespaceCounters>> | null = null
   let startedAt: Date | null = null
   try {
+    const before = await engineStartedAt()
     counters = await namespaceCounters()
     startedAt = await engineStartedAt()
+    // It restarted in between: those were the old engine's counters, and billing
+    // them as the new one's would bill what is billed already.
+    if (before && startedAt && startedAt.getTime() - before.getTime() > RESTART_MS)
+      counters = await namespaceCounters()
   }
   catch (error) {
     log.error('[usage-sync] could not read the engine\'s counters', error)
