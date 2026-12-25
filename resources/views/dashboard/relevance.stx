@@ -9,6 +9,7 @@ const navActive = '/dashboard/relevance'
 import { loadProjectPage, pinnedDocuments, projectPath, rememberProject, splitList } from '../../components/ProjectPage'
 import { responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
 import { newestOnly } from '~/resources/functions/newestOnly'
+import { readRulesFile, rulesFileHref } from '~/resources/functions/rulesFile'
 import type { PreviewHit } from '~/resources/functions/relevanceDraft'
 import { curatedOrder, documentLabel, newRuleId, readRuleLink } from '~/resources/functions/relevanceDraft'
 
@@ -340,6 +341,38 @@ async function removeRule(): Promise<void> {
   }
 }
 
+const rulesHref = derived(() => rulesFileHref({ synonyms: synonyms(), curations: curations() }))
+const ruleCount = derived(() => synonyms().length + curations().length)
+
+/** Add the rules of a file to the collection. One with an id it has replaces that one. */
+async function importFile(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (busy() || !file)
+    return
+  busy.set(true)
+  clearMessages()
+  try {
+    const text = await file.text()
+    // The same file can be chosen again after it is corrected.
+    input.value = ''
+    const res = await send({ method: 'POST', path: rulePath('rules'), body: { ...readRulesFile(text) } })
+    if (res.status !== 200) {
+      actionError.set(`Nothing was imported. ${responseMessage(res.data, 'The rules could not be stored.')}`)
+      return
+    }
+    const { synonyms, curations } = res.data.data
+    notice.set(`Imported ${synonyms} ${synonyms === 1 ? 'synonym' : 'synonyms'} and ${curations} ${curations === 1 ? 'curation' : 'curations'} into "${selectedCollection()}".`)
+    await loadRules()
+  }
+  catch (error) {
+    actionError.set(error instanceof Error ? error.message : 'This file could not be read.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
 async function saveSynonym(event: Event): Promise<void> {
   event.preventDefault()
   if (busy() || !selectedCollection() || !synId().trim())
@@ -433,6 +466,14 @@ load()
   <p :if="!canManage()" class="text-fg-muted text-sm">Your role can see these rules. Members, admins and owners change them.</p>
   <p :if="projects().length === 0" class="text-fg-muted text-sm">Rules belong to a collection of a project, and your team has no project yet. <a href="/dashboard/projects" class="text-link underline underline-offset-4 hover:text-link-hover">Open Projects</a></p>
   <p :if="projects().length > 0 && collections().length === 0 && !loadError()" class="text-fg-muted text-sm">Rules belong to a collection, and this project has none yet. <a href="/dashboard/collections" class="text-link underline underline-offset-4 hover:text-link-hover">Open Collections</a></p>
+
+  <div :if="selectedCollection()" class="flex flex-wrap gap-x-6 gap-y-3 items-center text-xs" data-relevance="files">
+    <a :if="ruleCount() > 0" :href="rulesHref()" :download="`${selectedCollection()}-rules.json`" class="text-link underline underline-offset-4 hover:text-link-hover">Export all rules as JSON</a>
+    <div :if="canManage()" class="flex flex-wrap gap-2 items-center">
+      <label for="rules-file" class="font-medium text-fg-muted">Import rules (JSON, from here or Typesense)</label>
+      <input id="rules-file" type="file" accept=".json,application/json" :disabled="busy()" @change="importFile" class="p-1.5 text-fg bg-surface border border-line-strong rounded-control">
+    </div>
+  </div>
 
   <div :if="selectedCollection()" class="grid gap-6 lg:grid-cols-2">
     <section class="flex flex-col gap-4 p-5 bg-panel border border-line rounded-panel">
