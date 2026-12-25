@@ -105,7 +105,7 @@
   --shq-color-fg: #111113;
   --shq-color-fg-strong: #27272a;
   --shq-color-fg-muted: #52525b;
-  --shq-color-fg-soft: #666670;
+  --shq-color-fg-soft: #61616b;
   --shq-color-fg-subtle: #96969f;
 
   /* Surfaces — warm alabaster & crisp white */
@@ -125,15 +125,16 @@
 
   /* Hairlines */
   --shq-color-line: #e5e5e3;
-  --shq-color-line-strong: #c7c7c4;
-  --shq-color-line-hover: #9f9fa6;
+  /* The outline of fields and buttons: 3:1 against every surface it lies on. */
+  --shq-color-line-strong: #8a8a86;
+  --shq-color-line-hover: #6f6f76;
 
-  /* Links — Signal Ember (#c2410c is 5.18:1 against white) */
-  --shq-color-link: #c2410c;
+  /* Links — Signal Ember, 4.5:1 or more against every surface */
+  --shq-color-link: #b43a0a;
   --shq-color-link-hover: #9a3412;
 
   /* Brand Accent: Obsidian solid controls + Signal Ember highlight accents */
-  --shq-color-accent: #c2410c;
+  --shq-color-accent: #b43a0a;
   --shq-color-accent-solid: #18181b;
   --shq-color-accent-solid-hover: #27272a;
   --shq-color-accent-ink: #ffffff;
@@ -209,8 +210,8 @@
   --shq-color-inverse-ink: #09090b;
 
   --shq-color-line: #232329;
-  --shq-color-line-strong: #3f3f46;
-  --shq-color-line-hover: #52525b;
+  --shq-color-line-strong: #6b6b75;
+  --shq-color-line-hover: #85858f;
 
   --shq-color-link: #fb923c;
   --shq-color-link-hover: #fdba74;

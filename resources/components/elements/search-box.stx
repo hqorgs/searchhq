@@ -313,9 +313,9 @@ function onSelectItem(event: Event): void {
   --shq-surface: #f4f4f2;
   --shq-fg: #18181b;
   --shq-muted: #52525b;
-  --shq-soft: #71717a;
+  --shq-soft: #696971;
   --shq-line: #e5e5e3;
-  --shq-line-strong: #d4d4d0;
+  --shq-line-strong: #8a8a86;
   --shq-accent: #c2410c;
   --shq-accent-soft: #fff7ed;
   --shq-accent-ink: #9a3412;
@@ -335,7 +335,7 @@ function onSelectItem(event: Event): void {
   --shq-muted: #a1a1aa;
   --shq-soft: #8f8f99;
   --shq-line: #27272d;
-  --shq-line-strong: #3a3a44;
+  --shq-line-strong: #6b6b75;
   --shq-accent: #fb923c;
   --shq-accent-soft: rgba(234, 88, 12, 0.16);
   --shq-accent-ink: #fdba74;
