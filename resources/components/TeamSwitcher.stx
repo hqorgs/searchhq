@@ -67,7 +67,7 @@ load()
       <span class="inline-flex items-center justify-center shrink-0 size-8 font-semibold text-accent-ink text-sm bg-accent-solid rounded-control" aria-hidden="true" :text="badge()">?</span>
       <span class="flex-1 min-w-0">
         <span class="block text-fg-soft text-xs" :text="current().role ? `Team · ${roleLabel(current().role)}` : 'Team'">Team</span>
-        <span class="block font-medium text-fg text-sm truncate" :text="current().name || (loadError() ? 'Not available' : 'Loading...')">Loading...</span>
+        <span class="block font-medium text-fg text-sm truncate" :text="switching() ? 'Switching...' : current().name || (loadError() ? 'Not available' : 'Loading...')">Loading...</span>
       </span>
       <span class="shrink-0 size-4 text-fg-soft i-hugeicons-unfold-more" aria-hidden="true"></span>
     </DropdownButton>
@@ -88,7 +88,8 @@ load()
         <p role="alert" class="text-danger">{{ loadError() }}</p>
         <button type="button" @click="load()" class="mt-1 text-link underline underline-offset-4 hover:text-link-hover">Try again</button>
       </div>
-      <p :if="switchError()" role="alert" class="px-4 py-2 text-danger text-xs">{{ switchError() }}</p>
     </DropdownItems>
   </Dropdown>
+  {{-- Outside the menu, which closes when a team is chosen. --}}
+  <p :if="switchError()" role="alert" class="px-2 pt-2 text-danger text-xs">{{ switchError() }}</p>
 </div>
