@@ -4,11 +4,18 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { featureTest } from '@stacksjs/testing'
 import { engineActions, KEY_ACTIONS } from '../../app/Support/apiKeys'
+import { controlOperations } from '../../resources/data/controlApi'
 import { engineOperations } from '../../resources/data/engineApi'
 import { ENGINE_BIN, startEngine } from '../fixtures/engine'
 
 /** /api/openapi.json, held to the routes there are and to what a real engine answers. */
-interface Operation { operationId: string, security: unknown[], responses: Record<string, unknown> }
+interface Operation {
+  operationId: string
+  security: unknown[]
+  responses: Record<string, unknown>
+  parameters?: Array<{ name: string, in: string }>
+  requestBody?: { content: Record<string, { schema: { properties?: Record<string, unknown> } }> }
+}
 
 // Handshakes of our own pages and clients, left out on purpose.
 const NOT_DESCRIBED = ['/site-search', '/desktop/overview', '/csrf-token', '/csp-report']
@@ -24,23 +31,66 @@ describe('the API description', () => {
     paths = JSON.parse(text).paths
   }, 60_000)
 
-  it('has every route of routes/api.ts', () => {
+  /** Every route of routes/api.ts that is described: its method, path, action and the rest of its line. */
+  function routes(): Array<{ method: string, path: string, action: string, line: string }> {
     let prefix = ''
-    const missing: string[] = []
+    const found: Array<{ method: string, path: string, action: string, line: string }> = []
     for (const line of readFileSync(resolve('routes/api.ts'), 'utf8').split('\n')) {
       const group = /^route\.group\(\{ prefix: '([^']+)'/.exec(line)
       if (group)
         prefix = group[1]!
       else if (line.startsWith('})'))
         prefix = ''
-      const found = /^\s*route\.(get|post|put|patch|delete)\('([^']+)'/.exec(line)
-      if (!found)
+      const route = /^\s*route\.(get|post|put|patch|delete)\('([^']+)', '([^']+)'/.exec(line)
+      if (!route)
         continue
-      const path = `${line.startsWith(' ') ? prefix : ''}${found[2]}`.replace(/\/$/, '')
-      if (!NOT_DESCRIBED.includes(path) && !paths[`/api${path}`]?.[found[1]!])
-        missing.push(`${found[1]} ${path}`)
+      const path = `${line.startsWith(' ') ? prefix : ''}${route[2]}`.replace(/\/$/, '')
+      if (!NOT_DESCRIBED.includes(path))
+        found.push({ method: route[1]!, path: `/api${path}`, action: route[3]!, line })
     }
+    return found
+  }
+
+  it('has every route of routes/api.ts, in words of its own', () => {
+    const missing = routes().filter(({ method, path }) => !paths[path]?.[method] || !controlOperations[`${method} ${path}`])
     expect(missing).toEqual([])
+    const known = new Set(routes().map(({ method, path }) => `${method} ${path}`))
+    expect(Object.keys(controlOperations).filter(name => !known.has(name))).toEqual([])
+  })
+
+  // What an action takes and answers is read from its source, so a new field
+  // or refusal that is not described fails here.
+  it('describes each field, answer and refusal of every action', () => {
+    const wrong: string[] = []
+    for (const { method, path, action, line } of routes()) {
+      const operation = paths[path]![method]!
+      const name = `${method} ${path}`
+      const source = readFileSync(resolve(`app/${action}.ts`), 'utf8')
+      const described = [
+        ...(operation.parameters ?? []).filter(parameter => parameter.in === 'query').map(parameter => parameter.name),
+        ...Object.keys(operation.requestBody?.content['application/json']?.schema.properties ?? {}),
+      ]
+      const taken = new Set([...source.matchAll(/(?:request\.(?:get|has|input)|\b(?:has|given|changed))\('(\w+)'/g)].map(match => match[1]!))
+      for (const field of taken) {
+        if (!described.includes(field))
+          wrong.push(`${name} takes ${field}`)
+      }
+      const success = /(?:, |status: )(20[12])\b/.exec(source)?.[1] ?? '200'
+      if (!operation.responses[success] || (success !== '200' && operation.responses['200']))
+        wrong.push(`${name} answers ${success}`)
+      if (Boolean(operation.responses['429']) !== line.includes('.rateLimit('))
+        wrong.push(`${name} and its limit`)
+      const refusals = [...source.matchAll(/HttpError\((\d{3})/g)].map(match => match[1]!)
+      if (line.includes('plan:'))
+        refusals.push('402')
+      if (path.includes('{'))
+        refusals.push('404')
+      for (const status of new Set(refusals)) {
+        if (!operation.responses[status])
+          wrong.push(`${name} refuses with ${status}`)
+      }
+    }
+    expect(wrong).toEqual([])
   })
 
   it('describes nothing of the framework, with unique ids and who may call each', () => {

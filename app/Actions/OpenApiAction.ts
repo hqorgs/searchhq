@@ -1,6 +1,7 @@
 import type { OpenApiSpec } from '@stacksjs/api'
 import { Action } from '@stacksjs/actions/runtime'
 import { generateOpenApi } from '@stacksjs/api'
+import { describeControl } from '../../resources/data/controlApi'
 import { engineOpenApiPaths } from '../../resources/data/engineApi'
 import { POOL_URL } from '../../resources/functions/searchCurl'
 import { siteUrl } from '../Support/siteUrl'
@@ -20,8 +21,10 @@ async function describe(): Promise<Record<string, unknown>> {
     if (!DESCRIBED.test(path))
       continue
     // The list routes are registered as `/api/projects/`; clients call them without the slash.
-    paths[path.replace(/\/$/, '')] = Object.fromEntries(Object.entries(item).map(([method, operation]) => [method, {
+    const called = path.replace(/\/$/, '')
+    paths[called] = Object.fromEntries(Object.entries(item).map(([method, operation]) => [method, {
       ...operation,
+      ...describeControl(method, called, PUBLIC.test(path)),
       servers: [{ url: siteUrl() }],
       security: PUBLIC.test(path) ? [] : [{ Session: [] }],
     }]))

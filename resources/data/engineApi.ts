@@ -59,7 +59,7 @@ export const engineOperations: EngineOperation[] = [
   { method: 'delete', path: '/v1/collections/{collection}', api: 'Native API', action: 'collections:write', summary: 'Delete a collection and its documents', example: { params: products }, returns: 'The collection is gone' },
 ]
 
-type JsonSchema = Record<string, unknown>
+export type JsonSchema = Record<string, unknown>
 
 /** A schema for a value like this one. */
 function schemaOf(value: unknown): JsonSchema {
