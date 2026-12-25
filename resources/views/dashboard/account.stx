@@ -25,7 +25,7 @@ import type { CopyState } from '~/resources/functions/copyText'
 import { copyLabel, copyText } from '~/resources/functions/copyText'
 import { deviceName } from '~/resources/functions/deviceName'
 import { moment } from '~/resources/functions/time'
-import { accountApi, fieldError, renamed, responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
+import { accountApi, fieldError, renamed, responseMessage, sendSettingsRequest, toLogin, twoFactorChanged } from '../../components/SettingsApi'
 
 interface Person { name: string, email: string, verified: boolean }
 interface Session { id: string, current: boolean, userAgent: string | null, ipAddress: string | null, lastSeenAt: string | null }
@@ -222,6 +222,7 @@ function enableTwoFactor(event: Event): Promise<void> {
     code.set('')
     recoveryCodes.set(Array.isArray(data?.recoveryCodes) ? data.recoveryCodes.map(String) : [])
     notice.set('Two-factor authentication is on.')
+    twoFactorChanged()
     await loadTwoFactor()
   })
 }
@@ -254,6 +255,7 @@ function disableTwoFactor(event: Event): Promise<void> {
     }
     closeConfirm()
     notice.set('Two-factor authentication is off.')
+    twoFactorChanged()
     await loadTwoFactor()
   })
 }

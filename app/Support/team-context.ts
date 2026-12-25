@@ -10,6 +10,7 @@ import { config } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { teamPlan } from './plan-features'
 import { roleCan } from './team-permissions'
+import { awaitsTwoFactor } from './teamSecurity'
 
 export interface TeamContext {
   user: { name: string, email: string }
@@ -19,6 +20,8 @@ export interface TeamContext {
   /** The team's plan and what it includes, so pages can say what an upgrade unlocks. */
   plan: Awaited<ReturnType<typeof teamPlan>>
   teams: Array<{ id: number, name: string, role: string, current: boolean }>
+  /** The team asks for two-factor sign-in and this person has not set it up: every other request about the team is refused. */
+  needs_two_factor: boolean
 }
 
 /** Every permission, answered for `role`. */
@@ -53,5 +56,6 @@ export async function teamContext(userId: number, teamId: number, role: string):
     teams: memberships
       .map(row => ({ id: Number(row.id), name: String(row.name), role: String(row.role ?? 'viewer'), current: Number(row.id) === teamId }))
       .sort((a, b) => a.name.localeCompare(b.name)),
+    needs_two_factor: await awaitsTwoFactor(teamId, userId),
   }
 }

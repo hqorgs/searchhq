@@ -1,18 +1,22 @@
 /**
- * A team's own settings: which project the dashboard opens on. Reads are for
- * every member; writes are owners' and admins', checked by the route
+ * A team's own settings: which project the dashboard opens on, and whether
+ * everyone needs two-factor sign-in. Reads are for every member; writes are owners' and admins', checked by the route
  * (`settings.manage`), and each change goes in the audit log.
  */
 
 import { db } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
 import { logActivity } from '@stacksjs/orm'
+import { hasTwoFactor, membersWithoutTwoFactor, teamRequiresTwoFactor } from './teamSecurity'
 
 export interface TeamSettings {
   id: number
   name: string
   default_project: string | null
   projects: Array<{ uuid: string, name: string }>
+  requires_two_factor: boolean
+  /** Members who have not set it up, by name. */
+  without_two_factor: string[]
 }
 
 async function activeProjects(teamId: number): Promise<Array<{ id: number, uuid: string, name: string }>> {
@@ -36,11 +40,13 @@ export async function teamSettings(teamId: number): Promise<TeamSettings | null>
     name: String(team.name),
     default_project: current?.uuid ?? null,
     projects: projects.map(project => ({ uuid: String(project.uuid), name: String(project.name) })),
+    requires_two_factor: teamRequiresTwoFactor(teamId),
+    without_two_factor: membersWithoutTwoFactor(teamId),
   }
 }
 
-/** Apply `{ default_project? }`; 422 for anything else wrong. */
-export async function updateTeamSettings(teamId: number, input: Record<string, unknown>): Promise<TeamSettings> {
+/** Apply `{ default_project?, requires_two_factor? }` as `userId`; 422 for anything else wrong. */
+export async function updateTeamSettings(teamId: number, userId: number, input: Record<string, unknown>): Promise<TeamSettings> {
   const before = await teamSettings(teamId)
   if (!before)
     throw new HttpError(403, 'You must belong to a team.')
@@ -62,6 +68,18 @@ export async function updateTeamSettings(teamId: number, input: Record<string, u
     if ((value ?? null) !== before.default_project) {
       set.default_project_id = projectId
       changes.default_project = { from: before.default_project, to: value ?? null }
+    }
+  }
+
+  if ('requires_two_factor' in input) {
+    const value = input.requires_two_factor
+    if (typeof value !== 'boolean')
+      throw new HttpError(422, 'requires_two_factor must be true or false.')
+    if (value && !await hasTwoFactor(userId))
+      throw new HttpError(422, 'Set up two-factor authentication for your own account first, or you would lock yourself out.')
+    if (value !== before.requires_two_factor) {
+      set.requires_two_factor = value
+      changes.requires_two_factor = { from: before.requires_two_factor, to: value }
     }
   }
 

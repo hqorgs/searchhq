@@ -130,7 +130,9 @@ route.post('/webhooks/stripe', 'Actions/Webhooks/StripeWebhookAction').skipCsrf(
 // Every member may read it and the team's settings; owners and admins change
 // the settings (the default project). A team's people are the framework's
 // `/api/teams/{id}/...` routes.
-route.get('/team', 'Actions/Team/TeamContextAction').middleware(['auth', 'team'])
+// No `team` here: a member the team still waits for to set up two-factor
+// sign-in has to be able to read that. The action refuses somebody without a team.
+route.get('/team', 'Actions/Team/TeamContextAction').middleware('auth')
 route.get('/team/settings', 'Actions/Team/TeamSettingsAction').middleware(['auth', 'team'])
 route.patch('/team/settings', 'Actions/Team/UpdateTeamSettingsAction').middleware(['auth', 'team', teamCan('settings.manage')]).rateLimit(60, 'minute')
 

@@ -458,6 +458,10 @@ export const dashboardGuides: DocPage[] = [
           rows: Object.entries(PERMISSIONS).map(([permission, meaning]) => [meaning, ...ROLES.map(role => (searchhq.teamPermissions[permission as keyof typeof PERMISSIONS] as readonly string[]).includes(role) ? 'Yes' : 'No')]),
         },
       },
+      {
+        heading: 'Require two-factor authentication',
+        body: 'Everyone can turn on two-factor authentication under Account. Owners and admins can require it of the whole team in Settings, once they use it themselves. A member who has not set it up then sees nothing of the team until they do. They can still leave it or open another team. API keys belong to the team and keep working.',
+      },
     ],
   },
   {

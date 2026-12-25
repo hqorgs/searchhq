@@ -30,17 +30,19 @@ interface TeamSettings {
   name: string
   default_project: string | null
   projects: Array<{ uuid: string, name: string }>
+  requires_two_factor: boolean
+  without_two_factor: string[]
 }
 
 // loading | ready | forbidden | error
 const view = state('loading')
 const pageError = state('')
 const context = state<TeamContext>({ team: { id: 0, name: '', default_project: null }, role: '', permissions: {} })
-const settings = state<TeamSettings>({ id: 0, name: '', default_project: null, projects: [] })
+const settings = state<TeamSettings>({ id: 0, name: '', default_project: null, projects: [], requires_two_factor: false, without_two_factor: [] })
 
 const notice = state('')
 const actionError = state('')
-// '' | 'name' | 'project' | 'transfer' | 'leave' | 'delete': which write is in flight.
+// '' | 'name' | 'project' | 'two-factor' | 'transfer' | 'leave' | 'delete': which write is in flight.
 const busy = state('')
 const nameValue = state('')
 const nameError = state('')
@@ -51,7 +53,7 @@ const successorsError = state('')
 const newOwner = state('')
 const password = state('')
 const transferError = state('')
-const confirming = state<'' | 'transfer' | 'leave' | 'delete'>('')
+const confirming = state<'' | 'two-factor' | 'transfer' | 'leave' | 'delete'>('')
 const typedName = state('')
 const deleteError = state('')
 const chosenOwner = (): Successor | undefined => successors().find(person => String(person.userId) === newOwner())
@@ -229,12 +231,35 @@ async function chooseDefault(event: Event): Promise<void> {
   }
 }
 
+/** Turn the rule that everyone needs two-factor sign-in on or off. */
+async function saveTwoFactorRule(): Promise<void> {
+  if (busy())
+    return
+  const on = !settings().requires_two_factor
+  busy.set('two-factor')
+  actionError.set('')
+  notice.set('')
+  try {
+    const { status, data } = await send(settingsApi.updateTeamSettings({ requires_two_factor: on }))
+    if (status !== 200 || !data?.data) {
+      actionError.set(responseMessage(data, 'The rule could not be saved.'))
+      return
+    }
+    settings.set(data.data)
+    notice.set(on ? 'Everyone on the team now needs two-factor authentication.' : 'Two-factor authentication is up to each member again.')
+  }
+  finally {
+    busy.set('')
+    confirming.set('')
+  }
+}
+
 load()
 </script>
 
 @extends('dashboard')
 @section('content')
-<PageHeader title="Settings" description="Your team's name, the project the dashboard opens on, and who owns the team." />
+<PageHeader title="Settings" description="Your team's name, the project the dashboard opens on, how its people sign in, and who owns the team." />
 
 <div class="flex flex-col py-8 max-w-3xl">
   <p :if="view() === 'loading'" class="text-fg-muted text-sm">Loading...</p>
@@ -273,6 +298,13 @@ load()
       </div>
       <p :if="!canManage()" class="mt-4 font-medium text-fg text-sm">{{ settings().projects.find(project => project.uuid === settings().default_project)?.name || 'No default' }}</p>
       <p :if="settings().projects.length === 0" class="mt-4 text-fg-muted text-sm">The team has no active projects. <a href="/dashboard/projects" class="text-link underline underline-offset-4 hover:text-link-hover">Create one</a></p>
+    </section>
+
+    <section class="p-6 bg-panel border border-line rounded-panel" data-settings="two-factor" aria-labelledby="team-two-factor-title">
+      <h2 id="team-two-factor-title" class="font-semibold text-base text-fg">Two-factor authentication</h2>
+      <p class="mt-1 text-fg-muted text-sm">{{ settings().requires_two_factor ? 'Everyone on the team needs it. Whoever has not set it up sees nothing of the team until they do.' : 'Each member decides whether to use it. You can ask everyone on the team for it.' }}</p>
+      <p :if="canManage()" class="mt-3 text-fg text-sm">{{ settings().without_two_factor.length === 0 ? 'Every member has set it up.' : `Not set up yet: ${settings().without_two_factor.join(', ')}.` }}</p>
+      <button :if="canManage()" type="button" :disabled="busy() !== ''" @click="settings().requires_two_factor ? saveTwoFactorRule() : confirming.set('two-factor')" class="mt-4 px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">{{ settings().requires_two_factor ? 'Stop requiring it' : 'Require it of everyone' }}</button>
     </section>
 
     <section class="p-6 bg-panel border border-line rounded-panel" aria-labelledby="people-title">
@@ -325,6 +357,18 @@ load()
         <button type="submit" :disabled="busy() !== '' || !password()" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Transfer ownership</button>
       </div>
     </form>
+  </DialogPanel>
+</Dialog>
+
+<Dialog :open="confirming() === 'two-factor'" @close="closeConfirm()">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Require two-factor authentication?</DialogTitle>
+    <DialogDescription>{{ settings().without_two_factor.length === 0 ? 'Every member has set it up, so nobody is interrupted.' : `${settings().without_two_factor.join(', ')} will see nothing of the team until they set it up under Account.` }} API keys keep working.</DialogDescription>
+    <div class="flex gap-3 justify-end mt-6">
+      <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
+      <button type="button" :disabled="busy() !== ''" @click="saveTwoFactorRule" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Require it</button>
+    </div>
   </DialogPanel>
 </Dialog>
 

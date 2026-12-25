@@ -207,7 +207,7 @@ export const controlOperations: Record<string, ControlOperation> = {
 
   'get /api/team': { summary: 'The current team, your role and what you may do' },
   'get /api/team/settings': { summary: 'The team\'s settings' },
-  'patch /api/team/settings': { limited: true, summary: 'Change the team\'s settings', body: { default_project: { type: ['string', 'null'], description: 'The id of the project the dashboard opens with' } } },
+  'patch /api/team/settings': { limited: true, summary: 'Change the team\'s settings', body: { default_project: { type: ['string', 'null'], description: 'The id of the project the dashboard opens with' }, requires_two_factor: { type: 'boolean', description: 'Refuse every member who has not set up two-factor authentication, until they have' } } },
 
   'get /api/audit-log': { summary: 'List audit log entries, newest first', query: { ...auditFilters, before: 'Where to carry on: `next_before` of the answer before', limit: 'How many, 1 to 100, 50 when left out' } },
   'get /api/audit-log/export': { limited: true, summary: 'Download audit log entries as CSV', query: auditFilters },

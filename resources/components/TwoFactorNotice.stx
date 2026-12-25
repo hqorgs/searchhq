@@ -1,0 +1,27 @@
+{{-- For a member whose team asks for two-factor sign-in and who has not set it
+  up: the API refuses them everything about the team, so every page but
+  Account leads there, and Account says why. The team switcher still works. --}}
+<script client>
+import { onTwoFactorChanged, sendSettingsRequest, settingsApi } from './SettingsApi'
+
+const ACCOUNT = '/dashboard/account'
+const team = state('')
+const routeInfo = useRoute()
+
+async function check(): Promise<void> {
+  const { status, data } = await sendSettingsRequest(settingsApi.teamContext())
+  if (status !== 200 || !data?.data)
+    return
+  const waits = data.data.needs_two_factor === true
+  team.set(waits ? String(data.data.team.name) : '')
+  if (waits && routeInfo.path !== ACCOUNT)
+    navigate(`${ACCOUNT}#two-factor-title`)
+}
+
+onMount(() => check())
+onDestroy(onTwoFactorChanged(() => check()))
+</script>
+
+<div :if="team()" role="status" class="mb-6 px-4 py-3 text-sm text-warning-soft-ink bg-warning-soft border border-warning rounded-panel" data-notice="two-factor">
+  {{ team() }} asks everyone to sign in with two-factor authentication. <a href="#two-factor-title" class="font-medium underline underline-offset-4">Set it up below</a> to open the team again, or switch to another team.
+</div>

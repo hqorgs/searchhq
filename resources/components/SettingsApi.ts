@@ -39,7 +39,7 @@ export const settingsApi = {
   teamContext: (): SettingsRequest => ({ method: 'GET', path: '/api/team' }),
   /** Name, default project and the projects it can be chosen from. */
   teamSettings: (): SettingsRequest => ({ method: 'GET', path: '/api/team/settings' }),
-  updateTeamSettings: (changes: { default_project?: string | null }): SettingsRequest => ({ method: 'PATCH', path: '/api/team/settings', body: { ...changes } }),
+  updateTeamSettings: (changes: { default_project?: string | null, requires_two_factor?: boolean }): SettingsRequest => ({ method: 'PATCH', path: '/api/team/settings', body: { ...changes } }),
   renameTeam: (teamId: number, name: string): SettingsRequest => ({ method: 'PATCH', path: `/api/teams/${segment(teamId)}`, body: { name } }),
   teamPeople: (teamId: number): SettingsRequest => ({ method: 'GET', path: `/api/teams/${segment(teamId)}/people` }),
   leaveTeam: (teamId: number): SettingsRequest => ({ method: 'POST', path: `/api/teams/${segment(teamId)}/leave`, body: {} }),
@@ -181,6 +181,19 @@ export function roleSentence(role: string | null | undefined): string {
 
 type Named = 'team' | 'person'
 const nameListeners: Record<Named, Set<(name: string) => void>> = { team: new Set(), person: new Set() }
+const twoFactorListeners = new Set<() => void>()
+
+/** Hear that the signed-in person turned two-factor sign-in on or off on this page. Returns how to stop. */
+export function onTwoFactorChanged(listener: () => void): () => void {
+  twoFactorListeners.add(listener)
+  return () => {
+    twoFactorListeners.delete(listener)
+  }
+}
+
+export function twoFactorChanged(): void {
+  twoFactorListeners.forEach(listener => listener())
+}
 
 /** Hear a new name of the current team or the signed-in person given on this page. Returns how to stop. */
 export function onRenamed(what: Named, listener: (name: string) => void): () => void {
