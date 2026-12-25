@@ -7,7 +7,7 @@ import { config } from '@stacksjs/config'
 import { db, sqlDateTime } from '@stacksjs/database'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { oneAtATime } from '../../app/Support/oneAtATime'
-import { clearOpsAlerts, listRecentOpsAlerts, sendOpsAlert } from '../../app/Support/opsAlerts'
+import { clearOpsAlerts, listRecentOpsAlerts, resendOpsAlerts, sendOpsAlert, sendOpsAlertForSure } from '../../app/Support/opsAlerts'
 import { checkServices } from '../../app/Support/serviceHealth'
 import { poolDiskUse, pruneFailedJobs, reportCache, watch, watchFailedJobs, watchPoolBackup, watchPoolDisk } from '../../app/Support/watch'
 
@@ -52,6 +52,24 @@ describe('what operators are told', () => {
     await check()
     await check()
     expect(subjects()).toHaveLength(4)
+  })
+
+  it('keeps an alert nobody got, and sends it once somebody can', async () => {
+    const to = config.searchhq.ops.alertEmail
+    const lost = (subject: string) => sendOpsAlertForSure({ category: 'pool', severity: 'critical', subject, message: 'x' })
+    config.searchhq.ops.alertEmail = ''
+    try {
+      await lost('First')
+      await lost('Second')
+      await resendOpsAlerts()
+    }
+    finally {
+      config.searchhq.ops.alertEmail = to
+    }
+    clearOpsAlerts()
+    await resendOpsAlerts()
+    await resendOpsAlerts()
+    expect(subjects()).toEqual(['First', 'Second'])
   })
 
   it('says that the cache is down without using it', async () => {

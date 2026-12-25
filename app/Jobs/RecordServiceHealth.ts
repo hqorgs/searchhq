@@ -1,6 +1,7 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { checkServices, recordChecks, searchWorks } from '../Support/serviceHealth'
+import { resendOpsAlerts } from '../Support/opsAlerts'
 import { pruneFailedJobs, reportCache, watch, watchFailedJobs, watchPoolBackup, watchPoolDisk } from '../Support/watch'
 
 export default new Job({
@@ -30,6 +31,7 @@ export default new Job({
     await watchPoolDisk()
     await watchPoolBackup()
     await watchFailedJobs()
+    await resendOpsAlerts()
     pruneFailedJobs()
   },
 })

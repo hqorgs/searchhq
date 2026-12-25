@@ -1,3 +1,4 @@
+import { cache } from '@stacksjs/cache'
 import { config } from '@stacksjs/config'
 import { mail } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
@@ -96,6 +97,33 @@ export async function sendOpsAlert(input: Omit<OpsAlert, 'id' | 'to' | 'createdA
   }
 
   return alert
+}
+
+const UNSENT = 'ops-alerts:unsent'
+const MOST_UNSENT = 20
+
+type AlertInput = Parameters<typeof sendOpsAlert>[0]
+
+/** For what happens once and is not looked at again: an alert nobody got is kept, and tried again every minute. */
+export async function sendOpsAlertForSure(input: AlertInput): Promise<void> {
+  if ((await sendOpsAlert(input)).delivered)
+    return
+  const waiting = await cache.get<AlertInput[]>(UNSENT) ?? []
+  await cache.set(UNSENT, [...waiting, input].slice(-MOST_UNSENT), 7 * 86_400)
+}
+
+/** Send what `sendOpsAlertForSure` kept. The first that fails ends it: the next would fail the same way. */
+export async function resendOpsAlerts(): Promise<void> {
+  const waiting = await cache.get<AlertInput[]>(UNSENT) ?? []
+  let sent = 0
+  while (sent < waiting.length && (await sendOpsAlert(waiting[sent]!)).delivered)
+    sent++
+  if (sent === 0)
+    return
+  if (sent === waiting.length)
+    await cache.forget(UNSENT)
+  else
+    await cache.set(UNSENT, waiting.slice(sent), 7 * 86_400)
 }
 
 /**

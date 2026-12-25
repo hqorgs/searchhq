@@ -142,11 +142,12 @@ function wantedEngineKeys(): Map<string, WantedKeys> {
 /** Longer than minting a namespace's own key takes to reach the database. */
 const SETTLE_MS = 2000
 
-/** Lost keys ops has heard of, so that one loss is one alert. */
-const reportedLost = new Set<string>()
+/** A lost key ops has heard of, so that one loss is one alert, also after a deploy. */
+const lostKey = (id: string) => `lost-key:${id}`
 
 async function reportLostKeys(lost: string[], namespaces: Set<string>): Promise<void> {
-  const fresh = lost.filter(id => !reportedLost.has(id))
+  const known = await Promise.all(lost.map(id => cache.get(lostKey(id))))
+  const fresh = lost.filter((_, at) => !known[at])
   if (!fresh.length)
     return
   const alert = await sendOpsAlert({
@@ -157,7 +158,7 @@ async function reportLostKeys(lost: string[], namespaces: Set<string>): Promise<
     details: { keys: fresh.length, namespaces: [...namespaces].slice(0, 20) },
   })
   if (alert.delivered)
-    fresh.forEach(id => reportedLost.add(id))
+    await Promise.all(fresh.map(id => cache.set(lostKey(id), 1, 90 * 86_400)))
 }
 
 /**
