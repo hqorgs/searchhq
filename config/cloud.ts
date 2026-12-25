@@ -76,7 +76,6 @@ export const tsCloud: TsCloudConfig = {
         CACHE_DRIVER: 'redis',
         QUEUE_DRIVER: 'database',
         CACHE_PREFIX: 'searchhq:cache',
-        QUEUE_PREFIX: 'searchhq:queue',
         DB_POOL_MAX: '5',
       },
     },

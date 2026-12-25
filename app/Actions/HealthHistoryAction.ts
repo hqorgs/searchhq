@@ -6,10 +6,6 @@ import { healthHistory } from '../Support/serviceHealth'
 const KEEP_MS = 30_000
 let latest: { at: number, history: ReturnType<typeof healthHistory> } | null = null
 
-export function resetHealthHistory(): void {
-  latest = null
-}
-
 function currentHistory(): ReturnType<typeof healthHistory> {
   if (!latest || Date.now() - latest.at > KEEP_MS) {
     const asked = { at: Date.now(), history: healthHistory() }

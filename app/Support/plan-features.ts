@@ -31,11 +31,6 @@ export async function teamPlan(teamId: number): Promise<{ tier: string, name: st
   return { tier: tier.id, name: tier.name, features: [...tier.features] }
 }
 
-/** Whether the team's plan includes `feature`. */
-export async function teamHasFeature(teamId: number, feature: PlanFeature): Promise<boolean> {
-  return (await teamPlan(teamId)).features.includes(feature)
-}
-
 /** The lowest tier that includes `feature`, for the upgrade message. */
 function lowestTierWith(feature: PlanFeature, tiers: ReturnType<typeof getTierSpec>[]): string | null {
   return tiers.find(tier => tier.features.includes(feature))?.name ?? null
