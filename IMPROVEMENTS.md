@@ -17,6 +17,7 @@ Three passes over the backend, the frontend and operations, followed by using ev
 
 290. zig-search `c444cdf` runs at `pool.searchhq.org` (this closes 43 and 148). It has a 1 GB disk image of its own, so a full index cannot fill the server. The README says how to grow it.
 291. The search data is backed up every night, and the restore was tried.
+323. The database and the search data are uploaded to S3 every night, by the job that backs up every app on the server (this closes 172). Operators are told when that stops.
 292. Operators are told about an outage of search or the database, a filling disk, an old backup, failed jobs and webhooks that switched themselves off.
 293. Namespaces and keys the engine lost are noticed and made again. Archiving, revoking and deleting finish once an engine that was down answers.
 294. The deploy checks the live site, a scheduled check watches it from outside, and health says when a background job last ran.
@@ -65,10 +66,9 @@ Three passes over the backend, the frontend and operations, followed by using ev
 
 **Needs a decision, an account or money**
 
-323. The backups of the database and the search data are on the same machine as the data. Both need somewhere else to go (`DB_BACKUP_DESTINATION`, see 172).
 324. The production server's system disk is 90% full.
 325. The app runs as root on a server shared with other apps. Turning on isolation in ts-cloud changes how every release starts, so it needs a quiet moment and a way back.
-326. The production database backup is never restored as a test.
+326. The off-site database backup was restored once by hand, on 2026-12-24. Nothing restores it on a schedule.
 327. The site shows no way to contact anybody until `SEARCHHQ_CONTACT_EMAIL` is set.
 
 **Belongs in another repository**

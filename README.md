@@ -59,8 +59,7 @@ A file under `app/` or `resources/` replaces the framework default of the same p
 A green CI run on `main` deploys to production (`.github/workflows/deploy.yml`, `config/cloud.ts`). `.env.example` describes every setting. Production needs at least:
 
 - The search pool, which is installed separately (see [Search pool](#search-pool)). Without it every search operation answers 503.
-- Credentials for a mail provider, for password resets, invitations and notices.
-- `DB_BACKUP_DESTINATION`, for example `s3://my-bucket/searchhq`.
+- `COMMSHQ_KEY`, for password resets, invitations and notices. `./buddy hq:connect commshq --env production` writes it, and each deploy checks the sending domain.
 
 `/api/health` says whether the database, the cache and the search pool answer, and which commit is running.
 
@@ -68,7 +67,15 @@ A release that fails its smoke check is put back by itself. For a fault the chec
 
 ## Backups
 
-Production dumps its database every night and before each deploy, and `./buddy db:backup` takes a dump by hand. Without `DB_BACKUP_DESTINATION` the dumps stay on the database's own machine and are lost with it.
+Production dumps its database every night and before each deploy, and `./buddy db:backup` takes a dump by hand. Those dumps stay on the database's own machine.
+
+The copies outside it are made by the HQ host, for every app on it: `hq-db-backup.timer` runs ts-backups (`/opt/ts-backups/run-hq-backup.ts`) at 03:30 UTC and uploads the database and the newest copy of the search data to the shared backup bucket in S3, under `db-backups/<day>/`. They are kept for a year. To take one by hand, on the host:
+
+```bash
+sudo bun /opt/ts-backups/run-hq-backup.ts --only searchhq,searchhq-pool
+```
+
+A `.sql.zst` file is a plain dump: unpack it with `zstd -d` and load it into an empty database with `psql`. Operators are told when no copy has left the server for 26 hours.
 
 `./buddy db:restore-test` restores the newest dump into a scratch database and compares the row counts. CI does the same on Postgres for every push.
 
@@ -90,7 +97,7 @@ dev=$(findmnt -no SOURCE /data/searchhq/pool)
 sudo losetup -c "$dev" && sudo resize2fs "$dev"
 ```
 
-`searchhq-pool-backup.timer` copies the data every night, opens the copy with an engine to check it, and keeps the newest three in `/data/searchhq/backups`. They are on the same machine and are lost with it. To put one back, on the host:
+`searchhq-pool-backup.timer` copies the data every night, opens the copy with an engine to check it, and keeps the newest three in `/data/searchhq/backups`. The newest is also uploaded (see [Backups](#backups)). To put one back, on the host:
 
 ```bash
 sudo systemctl stop searchhq-pool
