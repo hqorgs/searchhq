@@ -111,6 +111,9 @@ describe('mail', () => {
       expect(sentEmails()).toHaveLength(1)
       expect(lastEmail()).toMatchObject({ to: 'ada@example.test', subject: 'Welcome to SearchHQ!' })
       expect(lastEmail()!.html).toContain('Ada')
+      expect(lastEmail()!.html).toContain('/docs/quickstart"')
+      expect(lastEmail()!.text).toContain('Verify your address')
+      expect(`${lastEmail()!.html}${lastEmail()!.text}`).not.toMatch(/[\u2013\u2014]|\{\{|undefined/)
     })
 
     it('prints no link somebody typed as their name', async () => {

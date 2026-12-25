@@ -3,6 +3,7 @@ import { config } from '@stacksjs/config'
 import { mail, template } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
+import { siteUrl } from '../Support/siteUrl'
 
 export default new Job({
   name: 'SendWelcomeEmail',
@@ -27,12 +28,12 @@ export default new Job({
 
     const { html, text } = await template('welcome', {
       subject: 'Welcome!',
-      variables: { name, userName: name, email },
+      variables: { name, dashboardUrl: siteUrl('/dashboard/keys'), quickstartUrl: siteUrl('/docs/quickstart'), widgetUrl: siteUrl('/docs/web-component') },
     })
 
     const appName = config.app.name || 'our app'
 
-    await mail.send({
+    await mail.sendOrFail({
       to: email,
       subject: `Welcome to ${appName}!`,
       html,

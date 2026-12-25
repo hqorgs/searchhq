@@ -1,0 +1,35 @@
+<script server>
+// Sent once to a new account. Its address may not be verified yet, and no key
+// can be made before that, so that comes first.
+const name = props.name || 'there'
+const subject = props.subject || 'Welcome to SearchHQ!'
+const { dashboardUrl, quickstartUrl, widgetUrl } = props
+</script>
+
+<EmailLayout
+  title="{{ subject }}"
+  preheader="Three steps to your first search."
+  brand="SearchHQ"
+  brandUrl="{{ dashboardUrl }}"
+  accent="#c2410c"
+>
+  <EmailText size="heading">Welcome to SearchHQ</EmailText>
+  <EmailText>Hi {{ name }},</EmailText>
+  <EmailText>Your team and a first project are set up. Three steps take you to your first search:</EmailText>
+
+  <ol style="margin:0 0 20px 0;padding:0 0 0 20px;color:#3f3f46;font-size:14px;line-height:1.6;">
+    <li style="margin-bottom:6px;">Verify your address with the link in our other email, if you have not yet. API keys can only be made after that.</li>
+    <li style="margin-bottom:6px;">Make an admin key and a search-only key in the dashboard.</li>
+    <li style="margin-bottom:0;">Index a few documents and search them, as the <a href="{{ quickstartUrl }}" style="color:#c2410c;">quickstart</a> shows. Then <a href="{{ widgetUrl }}" style="color:#c2410c;">put a search box on your site</a>.</li>
+  </ol>
+
+  <EmailButton href="{{ dashboardUrl }}" bg="#c2410c">Open API keys</EmailButton>
+
+  <template #footer>
+    <tr>
+      <td class="email-card-footer" style="padding:20px 40px;background-color:#fafafa;border-top:1px solid #e4e4e7;">
+        <p class="email-muted" style="margin:0;color:#71717a;font-size:12px;line-height:1.5;text-align:center;">Sent once because an account was created with this address. If that was not you, ignore this email: without the verification link nobody can use it.</p>
+      </td>
+    </tr>
+  </template>
+</EmailLayout>
