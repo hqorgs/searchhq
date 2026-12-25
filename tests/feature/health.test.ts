@@ -39,7 +39,7 @@ describe('health and a missing search engine', () => {
 
   it('says when a background job last ran', async () => {
     expect((await health()).body).toMatchObject({ jobs_ran_at: null })
-    recordChecks({ database: 'ok', search: 'ok' }, new Date('2026-12-20T10:07:30Z'))
+    recordChecks({ database: 'ok', search: 'ok', cache: 'ok' }, new Date('2026-12-20T10:07:30Z'))
     expect((await health()).body).toMatchObject({ jobs_ran_at: '2026-12-20T10:07:00.000Z' })
   })
 

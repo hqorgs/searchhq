@@ -6,8 +6,8 @@ import { healthHistory, recordChecks } from '../../app/Support/serviceHealth'
 import { configurePoolRuntime } from '../../app/Support/zigSearchPool'
 import { run } from '../../app/Billing/sql'
 
-const WORKS = { database: 'ok', search: 'ok' } as const
-const NO_SEARCH = { database: 'ok', search: 'unreachable' } as const
+const WORKS = { database: 'ok', search: 'ok', cache: 'ok' } as const
+const NO_SEARCH = { database: 'ok', search: 'unreachable', cache: 'ok' } as const
 const at = (time: string) => new Date(`2026-12-${time}Z`)
 
 describe('the history of the health checks', () => {
@@ -47,7 +47,7 @@ describe('the history of the health checks', () => {
   })
 
   it('counts no search as failed before there is an engine', async () => {
-    recordChecks({ database: 'ok', search: 'not_configured' }, at('20T10:00:00'))
+    recordChecks({ database: 'ok', search: 'not_configured', cache: 'ok' }, at('20T10:00:00'))
     recordChecks(WORKS, at('20T10:01:00'))
     const history = await healthHistory(90, at('20T10:02:00'))
     expect(history.database).toEqual([{ day: '2026-12-20', passed: 2, failed: 0, missed: 0 }])
