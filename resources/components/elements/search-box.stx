@@ -25,6 +25,7 @@
     "label": { "type": "string", "default": "Search" },
     "hideBranding": { "type": "boolean", "default": false },
     "showTiming": { "type": "boolean", "default": false },
+    "analytics": { "type": "boolean", "default": false },
     "labels": { "type": "string", "default": "" },
     "query": { "type": "string", "default": "", "attribute": false, "reflect": false },
     "results": { "type": "array", "default": [], "attribute": false, "reflect": false },

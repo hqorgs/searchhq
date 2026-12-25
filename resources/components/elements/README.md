@@ -49,6 +49,7 @@ The address above always serves the newest version. To load one exact version, u
 | `facets` | both | Comma-separated fields visitors can narrow the results by |
 | `limit` | both | How many results to show, 6 unless you say otherwise and 100 at most |
 | `results-href` | both | Your own search page, which gets the words in `?q=`. "See all results" leads there, and so does Enter in the box while no result is listed |
+| `analytics` | both | Count what visitors search for and open, for your Analytics page |
 | `items` | both | Your own entries to list beside the results, as JSON |
 | `suggestions` | both | Comma-separated searches to offer |
 | `labels` | both | The widget's own words in another language, as JSON |
@@ -73,6 +74,10 @@ Stemming is a setting of the collection, so searches stem whenever the index doe
 Matches are marked in the results. With the Typesense and Meilisearch protocols the engine says what matched, so a corrected typo or a stemmed word is marked too. The native protocol does not say, so only the letters typed are marked.
 
 When a search fails, visitors see that it is not working, and the browser's console says why and what to check.
+
+## Analytics
+
+With `analytics` on the element, the widget tells `https://searchhq.org` each search whose results stood for two seconds or led to a result being opened: the words, how many results there were and which one was opened. Your Analytics page shows them. It sends nothing about the visitor, sets no cookie, and needs a search-only key. A page with a content security policy must allow `https://searchhq.org` in `connect-src`.
 
 ## Events
 

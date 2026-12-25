@@ -28,6 +28,7 @@
     "fallbackHref": { "type": "string", "default": "" },
     "hideBranding": { "type": "boolean", "default": false },
     "showTiming": { "type": "boolean", "default": false },
+    "analytics": { "type": "boolean", "default": false },
     "labels": { "type": "string", "default": "" },
     "noHistory": { "type": "boolean", "default": false },
     "hideTrigger": { "type": "boolean", "default": false },

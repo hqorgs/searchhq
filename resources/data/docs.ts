@@ -455,6 +455,7 @@ const { hits } = await search.search('posts', { q: 'zero server' })`,
             ['`facets`', 'both', 'Comma-separated fields visitors can narrow the results by'],
             ['`limit`', 'both', 'How many results to show, 6 unless you say otherwise and 100 at most'],
             ['`results-href`', 'both', 'Your own search page, which gets the words in `?q=`. "See all results" leads there, and so does Enter in the box while no result is listed'],
+            ['`analytics`', 'both', 'Count what visitors search for and open, for your Analytics page'],
             ['`items`', 'both', 'Your own entries to list beside the results, as JSON'],
             ['`suggestions`', 'both', 'Comma-separated searches to offer'],
             ['`labels`', 'both', 'The widget\'s own words in another language, as JSON'],
@@ -471,6 +472,18 @@ const { hits } = await search.search('posts', { q: 'zero server' })`,
             ['`no-history`', 'palette', 'Do not keep recent searches in the visitor\'s browser'],
           ],
         },
+      },
+      {
+        heading: 'See what visitors search for',
+        body: `Add \`analytics\` to the element, and the Analytics page of your dashboard shows what visitors searched for, what found nothing and which results they opened. It is off unless you add it. A search counts once its results have been on screen for two seconds or one of them was opened, so half-typed words do not. We keep counts for each day, for 90 days, and nothing about the visitor: no cookie, no IP address. Searches with an email address in them are not kept. It needs a search-only key, not a scoped one. If your site has a content security policy, allow \`https://searchhq.org\` in \`connect-src\`.`,
+        codeLabel: 'HTML · Count searches',
+        code: `<searchhq-search-box
+  endpoint="https://pool.searchhq.org"
+  collection="products"
+  protocol="native"
+  api-key="searchhq_pk_your_search_only_key"
+  analytics
+></searchhq-search-box>`,
       },
       {
         heading: 'Limit what each visitor can find',

@@ -25,6 +25,8 @@ export interface SearchWidget extends HTMLElement {
   facets: string
   limit: number
   resultsHref: string
+  /** Tell SearchHQ what was searched and opened, for the owner's Analytics page. */
+  analytics: boolean
   /** The widget's own words in another language: JSON, by the names in LABELS. */
   labels: string
   items: string
@@ -70,6 +72,11 @@ interface Internals {
   stale?: boolean
   /** What screen readers were last told. */
   said?: string
+  /** The search whose results are shown, until it is reported. */
+  unreported?: { query: string, found: number }
+  reporting?: ReturnType<typeof setTimeout>
+  /** The words the last answer was for. */
+  counted?: string
   labelsRaw?: string
   labels?: Record<string, unknown>
   /** The change that waits for the composition to end. */
@@ -179,6 +186,29 @@ export function cancelSearch(widget: SearchWidget): void {
   clearTimeout(own.timer)
 }
 
+const REPORTS = 'https://searchhq.org/api/widget-searches'
+/** Results that stood this long were read. What came before was somebody still typing. */
+const READ_AFTER_MS = 2000
+
+/** Send what was searched or opened, when the page asks for it and the key says whose it is. Nothing waits for it. */
+function report(widget: SearchWidget, what: { query: string, found?: number, opened?: { id: string, title: string } }): void {
+  const key = String(widget.apiKey || '')
+  if (!widget.analytics || !key.startsWith('searchhq_'))
+    return
+  // As plain text the browser asks no permission first, and `keepalive` lets it finish while the page is left.
+  fetch(REPORTS, { method: 'POST', keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ key, collection: widget.collection, ...what }) }).catch(() => {})
+}
+
+/** Report the search whose results are shown, once. */
+function reportSearch(widget: SearchWidget, opened?: SearchItem): void {
+  const own = inside(widget)
+  clearTimeout(own.reporting)
+  const searched = own.unreported
+  own.unreported = undefined
+  if (searched || opened)
+    report(widget, { query: widget.query.trim(), ...searched, ...(opened && { opened: { id: opened.id, title: opened.title } }) })
+}
+
 export interface SearchOptions {
   /** Local items listed before anything is typed. */
   idleItems: number
@@ -196,6 +226,10 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
   // The page's own items have no such fields, so none of them can match a choice.
   const local = chosen.length ? [] : query ? filterLocalItems(localItems(widget), query, resultLimit(widget)) : localItems(widget).slice(0, idleItems)
 
+  clearTimeout(own.reporting)
+  // Narrowing the results of the same words is not another search.
+  if (query !== own.counted)
+    own.counted = own.unreported = undefined
   widget.pending = Boolean(query && endpoint)
   // The last results stay until the new ones come, or the list would collapse and grow with every letter.
   own.stale = widget.pending && !local.length && widget.results.length > 0
@@ -257,6 +291,12 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
         widget.tookMs = answer.tookMs
         widget.totalFound = answer.found + local.length
         widget.facetCounts = answer.facets
+        if (own.counted !== query) {
+          own.counted = query
+          own.unreported = { query, found: answer.found }
+        }
+        if (own.unreported)
+          own.reporting = setTimeout(reportSearch, READ_AFTER_MS, widget)
         notify(widget, 'searchhq:results', { query, hits: answer.hits, found: answer.found, tookMs: answer.tookMs, facets: answer.facets, chosen })
       })
     }
@@ -356,6 +396,8 @@ export function chooseResult(widget: SearchWidget, idx: number, event: Event): b
   const item = listed(widget)[idx]
   if (!item)
     return false
+  if (item.source !== 'local')
+    reportSearch(widget, item)
   const allowed = notify(widget, 'searchhq:select', { item, query: widget.query, source: item.source ?? 'live' }, true)
   if (event instanceof MouseEvent && (event.metaKey || event.ctrlKey || event.shiftKey)) {
     if (!allowed)

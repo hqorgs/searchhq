@@ -24,6 +24,7 @@ const version = state<'latest' | 'pinned'>('latest')
 const collection = state('docs')
 const titleField = state('')
 const urlField = state('')
+const analytics = state(false)
 const copiedEmbed = state<CopyState>('idle')
 
 /** What was typed, as an attribute's value. */
@@ -49,6 +50,8 @@ const cdnSnippet = derived(() => {
     lines.push(`  url-field="${attribute(urlField())}"`)
   if (mode() === 'modal' && shortcut() !== 'k')
     lines.push(`  shortcut="${shortcut()}"`)
+  if (analytics())
+    lines.push('  analytics')
   lines.push(`></${tag}>`)
   return lines.join('\n')
 })
@@ -129,6 +132,11 @@ function copySnippet(): void {
           </div>
         </div>
       </div>
+
+      <label class="flex gap-2 items-start text-fg text-sm">
+        <input type="checkbox" :checked="analytics()" @change="analytics.set($event.target.checked)" class="mt-1 accent-accent-solid">
+        <span>Count searches<span class="block text-fg-muted text-xs">Your Analytics page shows what visitors search for and open. Nothing about them is stored.</span></span>
+      </label>
 
       <!-- Live Interactive Web Component Sandbox -->
       <div class="p-4 bg-surface border border-line rounded-panel">
