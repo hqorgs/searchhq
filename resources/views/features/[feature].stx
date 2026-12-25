@@ -17,8 +17,9 @@ if (!found)
 const feature = found?.feature ?? null
 const family = found?.family ?? null
 const name = feature?.name ?? ''
-const pageTitle = name || 'Features'
-const pageDescription = feature ? `${name}: ${feature.tagline}` : ''
+const pageTitle = name || 'Feature not found'
+const pageDescription = feature ? `${name}: ${feature.tagline}` : 'There is no feature at this address.'
+const noindex = !feature
 const canonicalPath = feature ? `/features/${feature.slug}` : '/features'
 const structuredData = feature ? [breadcrumbs([['Features', '/features'], [feature.name, canonicalPath]])] : []
 const navActive = '/features'
@@ -147,5 +148,7 @@ const nextFeature = currentIndex >= 0 && currentIndex < features.length - 1 ? fe
 
   <CallToAction />
 </article>
+@else
+<NotFound title="Feature not found" body="There is no feature at this address." />
 @endif
 @endsection

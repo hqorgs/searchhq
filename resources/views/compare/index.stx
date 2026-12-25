@@ -1,0 +1,43 @@
+@extends('default')
+@section('content')
+<script server>
+/**
+ * Comparisons (/compare): the engines SearchHQ is compared with, each linking
+ * to its own page (resources/views/compare/[engine].stx).
+ */
+import { engines } from '~/resources/data/engines'
+
+const pageTitle = 'Compare search engines'
+const pageDescription = 'How SearchHQ and open-source zig-search differ from Typesense, Meilisearch and Algolia, including what each of them does better.'
+const canonicalPath = '/compare'
+const navActive = '/compare'
+</script>
+
+<section class="border-b border-line site-hero" aria-labelledby="compare-title">
+  <div class="site-grid" aria-hidden="true"></div>
+  <div class="site-glow" aria-hidden="true"></div>
+  <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
+    <h1 id="compare-title" class="max-w-3xl font-semibold text-4xl text-fg tracking-tight sm:text-5xl site-balance">SearchHQ beside other search engines</h1>
+    <p class="mt-5 max-w-2xl text-fg-muted text-lg">What is different, what stays the same in your code, and what the other engine does better.</p>
+  </div>
+</section>
+
+<section class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl" aria-labelledby="engines-title">
+  <h2 id="engines-title" class="sr-only">Comparisons</h2>
+  <ul class="grid gap-4 lg:grid-cols-3">
+    @foreach(engines as engine)
+      <li class="flex">
+        <article class="flex flex-1 flex-col p-6 sm:p-8 bg-panel border border-line rounded-panel">
+          <h3 class="font-semibold text-2xl text-fg tracking-tight">SearchHQ vs {{ engine.name }}</h3>
+          <p class="mt-3 text-fg-muted">{{ engine.comparison.tagline }}</p>
+          <p class="mt-3 text-fg-muted text-sm">{{ engine.summary }}</p>
+          <p class="mt-auto pt-6"><a href="/compare/{{ engine.id }}" class="font-medium text-link hover:text-link-hover">Compare with {{ engine.name }}</a></p>
+        </article>
+      </li>
+    @endforeach
+  </ul>
+  <p class="mt-8 text-fg-muted">For times and memory, see the <a href="/benchmarks" class="text-link underline underline-offset-4 hover:text-link-hover">benchmarks</a>.</p>
+</section>
+
+<CallToAction />
+@endsection

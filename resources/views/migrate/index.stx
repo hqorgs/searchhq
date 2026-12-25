@@ -7,7 +7,7 @@
  */
 import { engines } from '~/resources/data/engines'
 
-const pageTitle = 'Migrate'
+const pageTitle = 'Migrate to SearchHQ'
 const pageDescription = 'Move to SearchHQ from Typesense or Meilisearch by changing the host and API key of the client you have, or from Algolia with a script and new search calls.'
 const canonicalPath = '/migrate'
 const navActive = '/migrate'

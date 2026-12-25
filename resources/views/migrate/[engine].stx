@@ -17,10 +17,11 @@ if (!engine)
 
 const name = engine?.name ?? ''
 const migration = engine?.migration ?? null
-const pageTitle = name ? `Migrate from ${name}` : 'Migrate'
+const pageTitle = name ? `Migrate from ${name}` : 'Guide not found'
+const noindex = !engine
 const clientWorks = engine?.clientWorks === true
 const pageDescription = !name
-  ? ''
+  ? 'We have no guide for this engine.'
   : clientWorks
     ? `Move from ${name} to SearchHQ with your existing client library: what the compatible API covers, step-by-step cutover instructions, and key differences.`
     : `Move from ${name} to SearchHQ: a script for your records and settings, what each ${name} feature becomes, and the search calls you have to rewrite.`
@@ -221,5 +222,7 @@ function copyMigrationScript(): void {
 
   <CallToAction />
 </article>
+@else
+<NotFound title="Guide not found" body="We have no guide for this engine." />
 @endif
 @endsection

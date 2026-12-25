@@ -13,6 +13,7 @@ const pageDescription = doc ? doc.summary : 'The requested documentation page do
 const canonicalPath = doc ? `/docs/${doc.slug}` : '/docs'
 const structuredData = doc ? [breadcrumbs([['Docs', '/docs'], [doc.title, canonicalPath]])] : []
 const navActive = '/docs'
+const noindex = !doc
 
 function escapeHtml(text: string): string {
   return text

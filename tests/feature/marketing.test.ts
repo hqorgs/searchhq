@@ -111,7 +111,12 @@ describe('marketing pages', () => {
 
     it('answers 404 for a feature that does not exist', async () => {
       for (const slug of ['nope', '', '../index'])
-        expect((await page('features/[feature].stx', { feature: slug })).status).toBe(404)
+      {
+        const { status, html } = await page('features/[feature].stx', { feature: slug })
+        expect(status).toBe(404)
+        expect(html).toContain('not found</h1>')
+        expect(html).toContain('content="noindex, nofollow"')
+      }
     })
   })
 
@@ -222,7 +227,12 @@ describe('marketing pages', () => {
 
     it('answers 404 for an engine it has no page for', async () => {
       for (const view of ['compare/[engine].stx', 'migrate/[engine].stx'])
-        expect((await page(view, { engine: 'elasticsearch' })).status, view).toBe(404)
+      {
+        const { status, html } = await page(view, { engine: 'elasticsearch' })
+        expect(status, view).toBe(404)
+        expect(html).toContain('not found</h1>')
+        expect(html).toContain('content="noindex, nofollow"')
+      }
     })
   })
 

@@ -26,7 +26,7 @@ export const marketingLinks: NavLink[] = [
   { label: 'Benchmarks', href: '/benchmarks' },
   { label: 'Demo', href: '/demo' },
   { label: 'Docs', href: '/docs' },
-  { label: 'Compare', href: '/compare/typesense', section: '/compare', wide: true },
+  { label: 'Compare', href: '/compare', wide: true },
   { label: 'Migrate', href: '/migrate', wide: true },
 ]
 

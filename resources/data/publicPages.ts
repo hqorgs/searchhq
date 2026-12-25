@@ -19,4 +19,4 @@ export const dynamicPages: string[] = [
 export const emptyPages: string[] = releases().length ? [] : ['/changelog']
 
 /** The public pages with a file of their own under resources/views. */
-export const fixedPages: string[] = ['/', '/features', '/pricing', '/benchmarks', '/demo', '/docs', '/migrate', '/status', '/privacy', '/terms', '/changelog'].filter(path => !emptyPages.includes(path))
+export const fixedPages: string[] = ['/', '/features', '/pricing', '/benchmarks', '/demo', '/docs', '/compare', '/migrate', '/status', '/privacy', '/terms', '/changelog'].filter(path => !emptyPages.includes(path))

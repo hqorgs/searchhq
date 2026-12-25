@@ -16,12 +16,13 @@ if (!engine)
 
 const name = engine?.name ?? ''
 const comparison = engine?.comparison ?? null
-const pageTitle = name ? `SearchHQ vs ${name}` : 'Compare'
+const pageTitle = name ? `SearchHQ vs ${name}` : 'Comparison not found'
+const noindex = !engine
 const pageDescription = engine
   ? engine.clientWorks
-    ? `How zig-search and SearchHQ compare with ${name}: on-disk memory-mapped segments, stemming, multi-writer Raft consensus, vectors, embedded mode and BYOC cloud pricing.`
-    : `How SearchHQ compares with ${name}: where it runs, sort orders, ranking, synonyms, vectors and pricing, what ${name} does better, and what you have to rewrite to move.`
-  : ''
+    ? `How zig-search and SearchHQ compare with ${name}: memory, speed, stemming, vectors, embedded mode, replicas and price, and what stays the same in your code.`
+    : `How SearchHQ compares with ${name}: where it runs, ranking, vectors and price, what ${name} does better, and what you rewrite to move.`
+  : 'We have no comparison with this engine.'
 const status = engine?.clientWorks
   ? `The ${name}-compatible API is available now, on the free shared pool or your own zig-search.`
   : `Available now. ${name}'s client library does not work with SearchHQ, so your search calls change.`
@@ -77,7 +78,7 @@ const allEngines = engines
         </div>
         <div class="flex flex-wrap gap-2">
           <span class="px-2.5 py-1 font-mono text-[11px] text-accent-soft-ink bg-accent-soft rounded-pill">{{ engine.clientWorks ? `Drop-in ${name} API` : 'Open source' }}</span>
-          <span class="px-2.5 py-1 font-mono text-[11px] text-fg-muted bg-panel border border-line rounded-pill">Raft + Stemming + HNSW</span>
+          <span class="px-2.5 py-1 font-mono text-[11px] text-fg-muted bg-panel border border-line rounded-pill">Replicas + Stemming + HNSW</span>
         </div>
       </div>
       <div class="p-5 sm:p-6">
@@ -118,7 +119,7 @@ const allEngines = engines
                   Immutable .zseg segments and HNSW vectors on NVMe (OS page cache)
                 </li>
                 <li class="p-3 text-code-fg bg-code-control border border-code-line rounded-control">
-                  Multi-writer Raft quorum and in-place multi-language stemming
+                  Read replicas, experimental Raft clusters, and stemming in seven languages
                 </li>
                 <li class="p-3 text-code-muted bg-code-control border border-code-line rounded-control">
                   {{ engine.clientWorks ? `${name}-compatible API` : 'Typesense and Meilisearch APIs' }}, an embeddable library, and clusters in your own cloud
@@ -243,5 +244,7 @@ const allEngines = engines
 
   <CallToAction />
 </article>
+@else
+<NotFound title="Comparison not found" body="We have no comparison with this engine." />
 @endif
 @endsection
