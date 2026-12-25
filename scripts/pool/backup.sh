@@ -3,8 +3,8 @@
 # the newest few, and the last one of each recent day. provision.sh installs it on the HQ host, where
 # searchhq-pool-backup.timer runs it as root every night.
 #
-# The copies stay on the same machine: they survive a bad engine or a damaged
-# filesystem, and not the loss of the host.
+# The copies stay on the same machine. hq-db-backup.timer uploads the newest one
+# to S3 half an hour later, so losing the host loses a day at most.
 set -euo pipefail
 
 readonly HOME_DIR=/data/searchhq

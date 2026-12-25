@@ -179,7 +179,8 @@ cat > /etc/systemd/system/searchhq-pool-backup.timer <<UNIT
 Description=Back up the SearchHQ search pool every night
 
 [Timer]
-OnCalendar=*-*-* 03:40:00 UTC
+# Before the host's own upload at 03:30 (hq-db-backup.timer), which takes this copy along.
+OnCalendar=*-*-* 03:00:00 UTC
 RandomizedDelaySec=10min
 Persistent=true
 
