@@ -7,7 +7,7 @@ import { recordSearchUsage, releaseSearchUsage } from '../../Billing/billing'
 import { notePlaygroundSearch } from '../../Billing/usage-sync'
 import SearchQueryLog from '../../Models/SearchQueryLog'
 import { findTeamProject } from '../../Support/projects'
-import { checkSearch, RefusedSearch, searchCollection } from '../../Support/zigSearchPool'
+import { checkSearch, searchCollection } from '../../Support/zigSearchPool'
 
 export default new Action({
   name: 'PlaygroundSearchAction',
@@ -54,10 +54,8 @@ export default new Action({
       result = await searchCollection(project, collection, search)
     }
     catch (error) {
+      // The engine counts only what it answered, so the usage sync has nothing to leave out.
       await releaseSearchUsage(teamId, 1)
-      // Counted by the engine all the same: the usage sync must not bill it either.
-      if (error instanceof RefusedSearch)
-        await notePlaygroundSearch(Number(project.id), 1)
       throw error
     }
     // The engine counts it too; the usage sync must not bill it again.

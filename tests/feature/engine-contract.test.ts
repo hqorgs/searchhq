@@ -25,6 +25,8 @@ import {
   listPresets,
   listStopwords,
   listSynonyms,
+  namespaceCounters,
+  projectEngineKey,
   provisionProjectNamespace,
   putAlias,
   putPreset,
@@ -147,6 +149,19 @@ describe.each(ENGINE_BIN ? ['memory', 'zig-search'] : ['memory'])('engine contra
     expect(await status(createCollection(project, { name: 'shoes', fields: ['title'] }))).toBe(409)
     expect(await status(deleteDocument(project, 'shoes', 'missing'))).toBe(404)
     expect(await status(deleteCollection(project, 'missing'))).toBe(404)
+  })
+
+  it('counts the searches it answered, not those it refused', async () => {
+    const counted = async () => (await namespaceCounters()).get(namespace)!.searches
+    const { namespace } = await projectEngineKey(project)
+    const before = await counted()
+    expect(await status(search({ q: '', filter: 'nope = 1' }))).toBe(422)
+    expect(await status(searchCollection(project, 'missing', { q: 'x' }))).toBe(404)
+    expect(await status(search({ api: 'typesense', q: '', filter: 'nope:=1' }))).toBeGreaterThanOrEqual(400)
+    expect(await counted()).toBe(before)
+    await search({ q: 'boot' })
+    await search({ api: 'typesense', q: 'boot' })
+    expect(await counted()).toBe(before + 2)
   })
 
   it('never lets a document id reach the collection itself', async () => {

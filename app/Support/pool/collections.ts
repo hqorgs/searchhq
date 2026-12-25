@@ -6,7 +6,7 @@ import { projectEngineKey } from './namespaces'
 import { ignoreMissing, RULE_KINDS } from './rules'
 import { engineCount, engineFetch, enginePathPart, engineResponse, isLivePool } from './runtime'
 import { COLUMN_TYPES, FIELD_NAME } from './schema'
-import { idFieldOf, RefusedSearch, searchLive } from './search'
+import { idFieldOf, searchLive } from './search'
 import { safeParseStemLanguage, validateStemLanguage } from './stemming'
 
 /** The engine's rule for collection, alias and rule set names. */
@@ -246,10 +246,5 @@ export async function searchCollection(project: PoolProject, collection: string,
   const { namespace, key } = await projectEngineKey(project)
   if (isLivePool())
     return await searchLive({ apiKey: key }, collection, query)
-  try {
-    return memSearch(getMemNamespace(namespace), collection, query)
-  }
-  catch (error) {
-    throw error instanceof HttpError ? new RefusedSearch(error.status, error.message) : error
-  }
+  return memSearch(getMemNamespace(namespace), collection, query)
 }
