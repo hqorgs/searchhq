@@ -7,6 +7,7 @@
  */
 import { faqPage, softwareApplication } from '~/resources/data/structuredData'
 import { engineComparison, mapshqRun } from '~/resources/data/benchmarks'
+import { fileSize } from '~/resources/functions/measurements'
 import { featureFamilies } from '~/resources/data/features'
 import { catalog } from '~/resources/data/pricing'
 import { formatCents } from '~/resources/data/pricing-estimate'
@@ -20,12 +21,11 @@ const families = featureFamilies
 // The recorded run on a real dataset, the same one /benchmarks opens with.
 const measured = mapshqRun.engines[0]
 const p50Of = (id: string) => `${measured.queries.find(query => query.id === id)!.p50Ms.toFixed(2)} ms`
-const gigabytes = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`
 const stats = [
-  { label: 'Rare word and a letter, p50', value: p50Of('one_letter_last') },
-  { label: 'Word in 917k documents, p50', value: p50Of('common_word') },
-  { label: 'Index on disk', value: gigabytes(measured.diskBytes) },
-  { label: 'Peak memory', value: gigabytes(measured.peakRssBytes) },
+  { label: 'Rare word and a letter', value: p50Of('one_letter_last') },
+  { label: 'Common word', value: p50Of('common_word') },
+  { label: 'Index on disk', value: fileSize(measured.diskBytes) },
+  { label: 'Peak memory', value: fileSize(measured.peakRssBytes) },
 ]
 const measuredDocuments = `${(mapshqRun.dataset.documents / 1_000_000).toFixed(1)} million`
 
@@ -168,7 +168,7 @@ const structuredData = [
           </div>
         @endforeach
       </dl>
-      <p class="mt-3 text-fg-soft text-xs">Measured on {{ measuredDocuments }} streets and {{ mapshqRun.machine.cpuCount }} vCPUs. <a href="/benchmarks" class="text-link underline underline-offset-2 hover:text-link-hover">See the run</a></p>
+      <p class="mt-3 text-fg-soft text-xs">Typical times, on {{ measuredDocuments }} streets and {{ mapshqRun.machine.cpuCount }} vCPUs. <a href="/benchmarks#mapshq-title" class="text-link underline underline-offset-2 hover:text-link-hover">See the run</a></p>
     </div>
 
     <div class="lg:col-span-6 min-w-0">
