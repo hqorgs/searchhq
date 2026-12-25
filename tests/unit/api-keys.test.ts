@@ -40,13 +40,16 @@ describe('key types', () => {
   })
 
   it('gives a key the engine actions it names, and no others', () => {
-    expect(engineActions(['*'])).toEqual(['*'])
     expect(engineActions(['search'])).toEqual(['documents:search'])
     expect(engineActions(['documents:read', 'usage:read'])).toEqual(['documents:get', 'documents:export'])
     expect(engineActions(['usage:read'])).toEqual([])
-    // Not one of them can reach the engine's own list of keys.
-    for (const action of engineActions([...KEY_ACTIONS]))
-      expect(['*', 'keys'].includes(action.split(/[:.]/)[0]!)).toBe(false)
+  })
+
+  it('keeps every key, an admin key too, from the engine\'s keys, snapshots and dumps', () => {
+    const admin = engineActions(['*'])
+    expect(admin).toEqual(expect.arrayContaining(engineActions([...KEY_ACTIONS])))
+    for (const action of admin)
+      expect(['*', 'keys', 'snapshots', 'dumps', 'operations']).not.toContain(action.split(/[:.]/)[0]!)
   })
 
   it('tells a replaced key from its actions', () => {
