@@ -31,5 +31,9 @@ export default defineModel({
     totalCents: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
     // The invoice's line items, as JSON.
     lineItems: { required: true, fillable: true, validation: { rule: schema.string() } },
+    // Who pays for it at Stripe. Kept here because the team can be deleted before its last bill is sent.
+    stripeCustomerId: { required: false, nullable: true, fillable: true, validation: { rule: schema.string().max(128).optional() } },
+    // When its usage was sent to Stripe (app/Billing/usage-report.ts).
+    usageReportedAt: { required: false, nullable: true, fillable: true, validation: { rule: schema.string().max(64).optional() } },
   },
 } as const)

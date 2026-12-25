@@ -11,12 +11,14 @@ export function sql(text: string): string {
   return text.replace(/\?/g, () => `$${++n}`)
 }
 
-export function run(text: string, params: unknown[] = []): Array<Record<string, unknown>> {
-  return db.unsafe(sql(text), params).execute() as unknown as Array<Record<string, unknown>>
+export type Row = Record<string, unknown>
+
+export function run(text: string, params: unknown[] = []): Row[] {
+  return db.unsafe(sql(text), params).execute() as unknown as Row[]
 }
 
 /** Runs one statement of an open transaction, as `run` does outside of one. */
-export type Query = (text: string, params?: unknown[]) => Array<Record<string, unknown>>
+export type Query = (text: string, params?: unknown[]) => Row[]
 
 /**
  * Run `work` as one transaction. SQLite takes its write lock at the start, so
@@ -25,7 +27,7 @@ export type Query = (text: string, params?: unknown[]) => Array<Record<string, u
  */
 export async function atomically<T>(work: (query: Query) => T): Promise<T> {
   const options = getDatabaseDialect() === 'postgres' ? {} : { sqliteMode: 'immediate' }
-  return await db.transaction(tx => work((text, params = []) => tx.unsafe(sql(text), params).execute() as unknown as Array<Record<string, unknown>>), options as never) as T
+  return await db.transaction(tx => work((text, params = []) => tx.unsafe(sql(text), params).execute() as unknown as Row[]), options as never) as T
 }
 
 /** Ends a SELECT inside `atomically` whose rows must not change until it is done. */

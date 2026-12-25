@@ -1259,6 +1259,23 @@
             "isNullable": false,
             "hasDefault": true,
             "defaultValue": 0
+          },
+          {
+            "name": "stripe_status",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 32
+          },
+          {
+            "name": "plan_fee_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -1965,6 +1982,24 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "stripe_customer_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 128
+          },
+          {
+            "name": "usage_reported_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 64
           }
         ],
         "indexes": [
@@ -2607,7 +2642,7 @@
       }
     ]
   },
-  "hash": "73944b42be5debd61407f516fe851dc27443c38dd74247ffb78c26aff458091f",
+  "hash": "08769ff9af9c6a69f046234aea5bfc72b8e63d2037ca6336ae026fdf14fb0403",
   "dialect": "postgres",
-  "updatedAt": "2026-12-25T00:05:54.210Z"
+  "updatedAt": "2026-12-25T00:39:00.144Z"
 }

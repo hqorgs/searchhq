@@ -33,6 +33,10 @@ export default defineModel({
     overageCents: { required: true, fillable: true, default: 0, validation: { rule: schema.number().min(0) } },
     stripeCustomerId: { required: false, fillable: true, validation: { rule: schema.string().max(128) } },
     stripeSubscriptionId: { required: false, fillable: true, validation: { rule: schema.string().max(128) } },
+    // The subscription as Stripe last had it: active, past_due and so on. Null without one.
+    stripeStatus: { required: false, nullable: true, fillable: true, validation: { rule: schema.string().max(32).optional() } },
+    // What this period's plan comes to when it started or grew partway through. Null for a whole month of it.
+    planFeeCents: { required: false, nullable: true, fillable: true, validation: { rule: schema.number().min(0).optional() } },
     billingEmail: { required: false, fillable: true, validation: { rule: schema.string().max(255) } },
     capAlertSentAt: { required: false, fillable: true, validation: { rule: schema.string().max(64) } },
     // The highest share of a limit (80 or 100 percent) the team was told about this period.

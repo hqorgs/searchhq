@@ -152,26 +152,26 @@ async function closeBillingPeriod(row: BillingRow, now: Date): Promise<void> {
   const { periodStart, periodEnd } = currentPeriodBounds(new Date(untilMs))
 
   await atomically((query) => {
-    const [current] = query(`SELECT plan_tier, pending_plan_tier, monthly_searches, period_end FROM team_billings WHERE id = ?${forUpdate()}`, [row.id])
+    const [current] = query(`SELECT plan_tier, pending_plan_tier, plan_fee_cents, stripe_customer_id, monthly_searches, period_end FROM team_billings WHERE id = ?${forUpdate()}`, [row.id])
     if (!current || String(current.period_end) !== oldEnd)
       return
 
     const tier = getTierSpec(String(current.plan_tier ?? 'free'))
     const searches = Number(current.monthly_searches ?? 0)
-    const lineItems = [...poolLineItems(tier, searches), ...dedicated]
+    const lineItems = [...poolLineItems(tier, searches, current.plan_fee_cents), ...dedicated]
     const overageCents = computeOverageCents(tier.id as PoolTierId, searches)
     const dedicatedCents = dedicated.reduce((sum, item) => sum + item.amountCents, 0)
     const totalCents = lineItems.reduce((sum, item) => sum + item.amountCents, 0)
     const stamp = sqlNow(now)
 
-    storePeriod(query, [teamId, oldStart, oldEnd, tier.id, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), stamp, stamp])
-    query(`UPDATE team_billings SET plan_tier = ?, pending_plan_tier = NULL, monthly_searches = 0, overage_cents = 0, usage_notice_percent = 0, cap_alert_sent_at = NULL, period_start = ?, period_end = ?, updated_at = ? WHERE id = ?`, [current.pending_plan_tier || current.plan_tier, periodStart, periodEnd, stamp, row.id])
+    storePeriod(query, [teamId, oldStart, oldEnd, tier.id, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), current.stripe_customer_id, stamp, stamp])
+    query(`UPDATE team_billings SET plan_tier = ?, pending_plan_tier = NULL, plan_fee_cents = NULL, monthly_searches = 0, overage_cents = 0, usage_notice_percent = 0, cap_alert_sent_at = NULL, period_start = ?, period_end = ?, updated_at = ? WHERE id = ?`, [current.pending_plan_tier || current.plan_tier, periodStart, periodEnd, stamp, row.id])
   })
 }
 
 function storePeriod(query: Query, values: unknown[]): void {
-  query(`INSERT INTO billing_periods (team_id, period_start, period_end, plan_tier, searches, overage_cents, dedicated_cents, total_cents, line_items, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (team_id, period_start) DO NOTHING`, values)
+  query(`INSERT INTO billing_periods (team_id, period_start, period_end, plan_tier, searches, overage_cents, dedicated_cents, total_cents, line_items, stripe_customer_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (team_id, period_start) DO NOTHING`, values)
 }
 
 /** A team is being deleted: keep what it still owes for this month as its last invoice. */
@@ -186,7 +186,7 @@ export async function recordFinalInvoice(teamId: number): Promise<void> {
   const searches = Number(billing.monthlySearches ?? 0)
   const overageCents = computeOverageCents(planTier, searches)
   const dedicatedCents = lineItems.filter(item => item.code.startsWith('cluster.')).reduce((sum, item) => sum + item.amountCents, 0)
-  storePeriod(run, [teamId, String(billing.periodStart), now.toISOString(), planTier, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), sqlNow(now), sqlNow(now)])
+  storePeriod(run, [teamId, String(billing.periodStart), now.toISOString(), planTier, searches, overageCents, dedicatedCents, totalCents, JSON.stringify(lineItems), billing.stripeCustomerId ?? null, sqlNow(now), sqlNow(now)])
 }
 
 export function computeOverageCents(planTier: PoolTierId, monthlySearches: number): number {
@@ -199,16 +199,22 @@ export function computeOverageCents(planTier: PoolTierId, monthlySearches: numbe
   return Math.ceil(excess / 100_000) * spec.overageCentsPer100k
 }
 
-function poolLineItems(tier: ReturnType<typeof getTierSpec>, searches: number): InvoiceLineItem[] {
+/** What this period's plan costs: less than its monthly price in a month it started or grew in. */
+function planFeeCents(tier: ReturnType<typeof getTierSpec>, stored: unknown): number {
+  return stored === null || stored === undefined ? tier.monthlyCents : Number(stored)
+}
+
+function poolLineItems(tier: ReturnType<typeof getTierSpec>, searches: number, storedFee: unknown): InvoiceLineItem[] {
+  const feeCents = planFeeCents(tier, storedFee)
   const lineItems: InvoiceLineItem[] = [
     {
       id: `pool.${tier.id}`,
       code: `pool.${tier.id}`,
-      description: `${tier.name} shared pool (${tier.includedSearches.toLocaleString()} searches included)`,
+      description: `${tier.name} shared pool (${tier.includedSearches.toLocaleString()} searches included)${feeCents === tier.monthlyCents ? '' : ', for part of the month'}`,
       quantity: 1,
       unit: 'month',
-      unitCents: tier.monthlyCents,
-      amountCents: tier.monthlyCents,
+      unitCents: feeCents,
+      amountCents: feeCents,
     },
   ]
   const overageCents = computeOverageCents(tier.id as PoolTierId, searches)
@@ -364,7 +370,7 @@ export async function calculateInvoicePreview(billing: BillingRow, teamId: numbe
   const tier = getTierSpec(String(billing.planTier ?? 'free'))
   const { fromMs, untilMs } = periodWindow(billing)
   const lineItems = [
-    ...poolLineItems(tier, Number(billing.monthlySearches ?? 0)),
+    ...poolLineItems(tier, Number(billing.monthlySearches ?? 0), billing.planFeeCents),
     ...await dedicatedLineItems(teamId, fromMs, untilMs),
   ]
 
@@ -427,11 +433,11 @@ export async function listClosedInvoices(teamId: number, limit = 24): Promise<In
  * or what the spend cap leaves room for after the plan fee and the dedicated
  * charges so far. Null when nothing limits it.
  */
-function searchLimit(tier: ReturnType<typeof getTierSpec>, spendCapCents: number | null, dedicatedCents: number): { limit: number | null, by: 'free' | 'cap' | null } {
+function searchLimit(tier: ReturnType<typeof getTierSpec>, feeCents: number, spendCapCents: number | null, dedicatedCents: number): { limit: number | null, by: 'free' | 'cap' | null } {
   const freeLimit = tier.allowOverage ? null : tier.includedSearches
   let capLimit: number | null = null
   if (spendCapCents !== null) {
-    const budget = spendCapCents - tier.monthlyCents - dedicatedCents
+    const budget = spendCapCents - feeCents - dedicatedCents
     if (budget < 0)
       capLimit = -1
     else if (tier.allowOverage && tier.overageCentsPer100k > 0)
@@ -455,11 +461,12 @@ export interface UsageLimit {
 }
 
 /** How close the team is to the limit that would stop its searches; null when none can. */
-export function usageLimit(billing: Pick<BillingRow, 'planTier' | 'spendCapCents' | 'monthlySearches'>, dedicatedCents: number): UsageLimit | null {
+export function usageLimit(billing: Pick<BillingRow, 'planTier' | 'planFeeCents' | 'spendCapCents' | 'monthlySearches'>, dedicatedCents: number): UsageLimit | null {
   const tier = getTierSpec(String(billing.planTier ?? 'free'))
   const searches = Number(billing.monthlySearches ?? 0)
   const spendCapCents = spendCapOf(billing)
-  const { limit, by } = searchLimit(tier, spendCapCents, dedicatedCents)
+  const feeCents = planFeeCents(tier, billing.planFeeCents)
+  const { limit, by } = searchLimit(tier, feeCents, spendCapCents, dedicatedCents)
   if (limit === null || by === null)
     return null
   const reached = searches + 1 > limit
@@ -467,14 +474,14 @@ export function usageLimit(billing: Pick<BillingRow, 'planTier' | 'spendCapCents
     const percent = reached ? 100 : Math.floor(searches / tier.includedSearches * 100)
     return { by, percent, reached, message: reached ? freeLimitReason(tier) : `${percent}% of this month's ${tier.includedSearches.toLocaleString('en-US')} searches are used. Past that, searching in the dashboard stops until the next period. API searches keep working.` }
   }
-  const spentCents = tier.monthlyCents + dedicatedCents + computeOverageCents(tier.id as PoolTierId, searches)
+  const spentCents = feeCents + dedicatedCents + computeOverageCents(tier.id as PoolTierId, searches)
   const percent = reached ? 100 : Math.min(99, Math.floor(spentCents / Math.max(1, Number(spendCapCents)) * 100))
   return { by, percent, reached, message: reached ? CAP_REASON : `${percent}% of your monthly spend cap is used. Past it, searching in the dashboard stops until you raise it or the next period starts. API searches keep working and are billed.` }
 }
 
 /** Email the team once at 80% and once at 100% of its limit, each period. */
 async function noticeUsage(billing: BillingRow, teamId: number, searches: number, dedicatedCents: number, refused = false): Promise<void> {
-  const limit = usageLimit({ planTier: billing.planTier, spendCapCents: billing.spendCapCents, monthlySearches: searches }, dedicatedCents)
+  const limit = usageLimit({ planTier: billing.planTier, planFeeCents: billing.planFeeCents, spendCapCents: billing.spendCapCents, monthlySearches: searches }, dedicatedCents)
   const percent = refused || limit?.reached ? 100 : limit && limit.percent >= 80 ? 80 : 0
   if (percent > Number(billing.usageNoticePercent ?? 0))
     await announceUsage(teamId, Number(billing.id), percent)
@@ -489,7 +496,7 @@ const CAP_REASON = 'Monthly spend cap reached. Raise your spend cap in Billing t
 /** Tell ops a team reached its spend cap. */
 async function alertSpendCap(billing: BillingRow, teamId: number, tier: ReturnType<typeof getTierSpec>, dedicatedCents: number, searches: number): Promise<void> {
   const spendCapCents = Number(spendCapOf(billing))
-  const projectedTotal = tier.monthlyCents + computeOverageCents(tier.id as PoolTierId, searches) + dedicatedCents
+  const projectedTotal = planFeeCents(tier, billing.planFeeCents) + computeOverageCents(tier.id as PoolTierId, searches) + dedicatedCents
   await alertOnceAPeriod(billing, {
     severity: 'warning',
     category: 'billing',
@@ -549,7 +556,7 @@ export async function recordSearchUsage(teamId: number, count = 1): Promise<{ al
   const dedicatedCents = spendCapOf(billing) === null ? 0 : await dedicatedCentsSoFar(teamId, billing)
   // A month that has ended and waits for its last sync limits nothing: the team has a new one.
   const ended = Date.now() >= periodUntilMs(billing)
-  const { limit, by } = ended ? { limit: null, by: null } : searchLimit(tier, spendCapOf(billing), dedicatedCents)
+  const { limit, by } = ended ? { limit: null, by: null } : searchLimit(tier, planFeeCents(tier, billing.planFeeCents), spendCapOf(billing), dedicatedCents)
 
   const rows = limit === null
     ? run('UPDATE team_billings SET monthly_searches = monthly_searches + ?, updated_at = ? WHERE id = ? RETURNING monthly_searches', [count, sqlNow(), billing.id])
@@ -602,7 +609,7 @@ export async function recordServedSearches(teamId: number, count: number, claim:
 
   const dedicatedCents = await dedicatedCentsSoFar(teamId, billing)
   await noticeUsage(billing, teamId, searches, dedicatedCents)
-  const { limit, by } = searchLimit(tier, spendCapOf(billing), dedicatedCents)
+  const { limit, by } = searchLimit(tier, planFeeCents(tier, billing.planFeeCents), spendCapOf(billing), dedicatedCents)
   if (limit === null || searches <= limit)
     return { recorded: true, overLimit: false }
   if (by === 'cap')
@@ -624,10 +631,12 @@ export async function recordServedSearches(teamId: number, count: number, claim:
  *
  * On the way up every active project's namespace gets the new quotas first; if
  * one fails, the ones already changed go back to the old tier and the plan is
- * left as it was. Paid tiers are only reached through checkout
- * (UpdatePlanAction refuses them); this is also what that will call.
+ * left as it was. Paid tiers are only reached by paying: app/Billing/stripe.ts
+ * calls this with what a subscription is for. Stripe charges for the part of
+ * the month from `startedAt` on, and so does this; left out, the month is
+ * charged in full.
  */
-export async function changeTeamPlan(teamId: number, tierId: string) {
+export async function changeTeamPlan(teamId: number, tierId: string, { startedAt }: { startedAt?: Date } = {}) {
   const tiers = config.searchhq.pool.tiers
   if (!(tierId in tiers))
     throw new HttpError(422, `Unknown plan tier "${tierId}". Choose one of: ${Object.keys(tiers).join(', ')}.`)
@@ -669,7 +678,13 @@ export async function changeTeamPlan(teamId: number, tierId: string) {
     throw error
   }
 
-  await billing.update({ planTier: nextTier, pendingPlanTier: null, usageNoticePercent: 0, capAlertSentAt: null })
+  let fee: number | null = null
+  if (startedAt) {
+    const [from, until] = [toMs(billing.periodStart, 0), periodUntilMs(billing)]
+    const share = Math.min(1, Math.max(0, (until - startedAt.getTime()) / (until - from)))
+    fee = planFeeCents(getTierSpec(prevTier), billing.planFeeCents) + Math.round((getTierSpec(nextTier).monthlyCents - getTierSpec(prevTier).monthlyCents) * share)
+  }
+  await billing.update({ planTier: nextTier, pendingPlanTier: null, planFeeCents: fee, usageNoticePercent: 0, capAlertSentAt: null })
 
   await auditBilling('plan_changed', teamId, billing, {
     properties: { tier: nextTier, syncedProjects: projects.length },

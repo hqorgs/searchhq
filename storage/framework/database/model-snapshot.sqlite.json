@@ -1251,6 +1251,23 @@
             "isNullable": false,
             "hasDefault": true,
             "defaultValue": 0
+          },
+          {
+            "name": "stripe_status",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 32
+          },
+          {
+            "name": "plan_fee_cents",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -1964,6 +1981,24 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "stripe_customer_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 128
+          },
+          {
+            "name": "usage_reported_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 64
           }
         ],
         "indexes": [
@@ -2603,7 +2638,7 @@
       }
     ]
   },
-  "hash": "caa46b53b060ec1cdfe3707d4c018ad43301c430684a8e5e73b95a8b1b205298",
+  "hash": "b0f4f59e3ab1452674ef1787409624aae2c998145b14e9a0b55692af2dec3add",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-25T00:05:54.048Z"
+  "updatedAt": "2026-12-25T00:38:30.073Z"
 }
