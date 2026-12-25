@@ -33,7 +33,7 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
     return (await res.json<any>()).data as { id: string, key: string }
   }
   const call = async (key: string, path: string, init: RequestInit = {}) => {
-    const res = await fetch(`${node.url}${path}`, { ...init, headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' } })
+    const res = await fetch(`${node.publicUrl}${path}`, { ...init, headers: { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' } })
     await res.arrayBuffer()
     return res.status
   }
@@ -45,7 +45,7 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
   beforeAll(async () => {
     await refreshDatabase()
     resetMemoryPool()
-    node = await startEngine()
+    node = await startEngine({ split: true })
     configurePoolRuntime(node)
     const a = await owner('Alice')
     alice = a.user
@@ -151,10 +151,20 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
 
   it('accepts the headers the docs name, on all three APIs', async () => {
     const { key } = await make({ type: 'search' })
-    const status = async (path: string, headers: Record<string, string>, body?: string) => (await fetch(`${node.url}${path}`, { method: body ? 'POST' : 'GET', headers, body })).status
+    const status = async (path: string, headers: Record<string, string>, body?: string) => (await fetch(`${node.publicUrl}${path}`, { method: body ? 'POST' : 'GET', headers, body })).status
     expect(await status('/v1/collections/products/search', { 'X-API-Key': key }, '{"q":"red"}')).toBe(200)
     expect(await status('/collections/products/documents/search?q=red&query_by=title', { 'X-TYPESENSE-API-KEY': key })).toBe(200)
     expect(await status('/indexes/products/search', { 'Authorization': `Bearer ${key}`, 'Content-Type': 'application/json' }, '{"q":"red"}')).toBe(200)
+  })
+
+  it('takes the root key on the app\'s port only', async () => {
+    const paths = ['/v1/namespaces', '/v1/keys', '//v1/keys', '/v1/%6beys', '/metrics', '/keys']
+    const status = async (url: string, path: string) => (await fetch(`${url}${path}`, { headers: { Authorization: `Bearer ${node.adminKey}` } })).status
+    for (const path of paths)
+      expect([path, await status(node.publicUrl, path)]).toEqual([path, 403])
+    expect(await status(node.publicUrl, '/v1/collections')).toBe(401)
+    for (const path of ['/v1/namespaces', '/v1/keys', '/metrics'])
+      expect([path, await status(node.url, path)]).toEqual([path, 200])
   })
 
   it('stops a revoked key at once', async () => {

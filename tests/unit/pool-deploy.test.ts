@@ -22,6 +22,20 @@ describe('the production pool', () => {
     expect(provision).toContain('$ETC/pool.key')
   })
 
+  it('has a port for the proxy that is not the app\'s, nor the backup\'s', () => {
+    const port = (name: string, script: string) => new RegExp(`^(?:readonly )?${name}=(\\d+)$`, 'm').exec(script)![1]!
+    expect(new Set([port('PORT', provision), port('PUBLIC_PORT', provision), port('port', backup)]).size).toBe(3)
+    expect(provision).toContain('--port $PUBLIC_PORT --admin-port $PORT --trusted-proxies 127.0.0.1 ')
+  })
+
+  it('puts an engine back with the options it knows', () => {
+    // A unit written straight to its place would start the older engine with the newer one's.
+    expect(provision).toContain('cat > "$BIN_DIR/$commit/$UNIT" <<UNIT\n')
+    expect(provision).not.toContain('cat > "/etc/systemd/system/$UNIT"')
+    expect(provision).toMatch(/^use\(\) \{\n {2}install -m 0644 "\$BIN_DIR\/\$1\/\$UNIT" "\/etc\/systemd\/system\/\$UNIT"$/m)
+    expect(provision).toContain('cp "/etc/systemd/system/$UNIT" "$BIN_DIR/$previous/$UNIT"')
+  })
+
   it('is watched where it is installed', () => {
     for (const site of [tsCloud.sites!.main, tsCloud.sites!.api])
       expect(site!.env).toMatchObject({ ZIG_SEARCH_POOL_DATA_PATH: '/data/searchhq/pool', ZIG_SEARCH_POOL_BACKUP_STAMP: '/data/searchhq/backup-ok', SEARCHHQ_RESTORE_STAMP: '/data/searchhq/restore-ok' })
