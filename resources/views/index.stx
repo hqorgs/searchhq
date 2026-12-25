@@ -12,7 +12,7 @@ import { catalog } from '~/resources/data/pricing'
 import { formatCents } from '~/resources/data/pricing-estimate'
 
 const pageTitle = 'Fast on-disk search in your own cloud or ours'
-const pageDescription = 'Full-text, stemming, vector and hybrid search on open-source zig-search. Keep your Typesense or Meilisearch client, start on the free shared pool, or plan a cluster for your own AWS, Hetzner, Google Cloud or DigitalOcean account.'
+const pageDescription = 'Full-text, vector and hybrid search on open-source zig-search. Keep your Typesense or Meilisearch client, and start free on our shared pool.'
 const canonicalPath = '/'
 const navActive = '/'
 const families = featureFamilies
@@ -58,6 +58,9 @@ const firstPaidTier = catalog.tiers.find(tier => tier.monthlyCents > 0)!
 const cheapestNode = catalog.sizes[0]!
 const freeAllowance = `${freeTier.maxDocuments.toLocaleString('en-US')} documents and ${freeTier.includedSearches.toLocaleString('en-US')} searches a month`
 
+/** Nobody can buy a paid plan before they open. */
+const soon = (price: string) => catalog.paidTiersEnabled ? price : `Coming soon · ${price.replace('From', 'from')}`
+
 const hostingModes = [
   {
     href: '/register',
@@ -69,14 +72,14 @@ const hostingModes = [
   {
     href: '/pricing',
     icon: 'i-hugeicons-chart-increase',
-    badge: `From ${formatCents(firstPaidTier.monthlyCents)} / mo`,
+    badge: soon(`From ${formatCents(firstPaidTier.monthlyCents)} / mo`),
     title: 'Pay as you grow',
     body: `Paid plans raise the allowance to ${firstPaidTier.includedSearches.toLocaleString('en-US')} searches a month and more, bill each 100,000 searches past it, and email you as you near a spend cap you set.`,
   },
   {
     href: '/pricing#clusters',
     icon: 'i-hugeicons-server-stack-01',
-    badge: `From ${formatCents(cheapestNode.hourlyCents)} / node-hour`,
+    badge: soon(`From ${formatCents(cheapestNode.hourlyCents)} / node-hour`),
     title: 'Dedicated clusters in your cloud',
     body: 'On paid plans, SearchHQ plans a tuned cluster for your AWS, Hetzner, Google Cloud or DigitalOcean account, and you run the plan. Your provider bills you for the servers, with no markup.',
   },
@@ -111,7 +114,7 @@ const homeFaqs = [
   },
   {
     q: 'Why does on-disk search cost so much less than in-memory search?',
-    a: 'In-memory engines require enough heap RAM for your entire index, plus twice that RAM during a full rebuild. zig-search writes immutable .zseg files to NVMe and reads hot blocks through the OS page cache, so indexes can outgrow RAM cleanly.',
+    a: 'In-memory engines need enough memory for your entire index, and about twice that while a rebuilt copy lies beside the live one. zig-search writes immutable .zseg files to NVMe and reads hot blocks through the OS page cache, so indexes can outgrow RAM cleanly.',
   },
   {
     q: 'What happens if I cancel my SearchHQ subscription?',
@@ -180,10 +183,10 @@ const structuredData = [
   <div class="flex flex-wrap gap-4 items-end justify-between">
     <div class="max-w-2xl">
       <h2 id="architecture-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Stop paying double RAM just to reindex</h2>
-      <p class="mt-3 text-fg-muted text-lg">In-memory search engines force your cloud bill to grow with total index size and double during every full rebuild. zig-search streams immutable memory-mapped segments from NVMe through the OS page cache.</p>
+      <p class="mt-3 text-fg-muted text-lg">An in-memory engine needs memory for the whole index, and for a second copy while you rebuild it beside the live one. zig-search streams immutable memory-mapped segments from NVMe through the OS page cache.</p>
     </div>
     <a href="/benchmarks" class="inline-flex gap-1.5 items-center font-medium text-link text-sm hover:text-link-hover">
-      Inspect reproducible benchmarks
+      See the benchmarks
       <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
     </a>
   </div>

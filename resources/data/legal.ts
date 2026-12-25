@@ -35,7 +35,7 @@ export const privacySections: LegalSection[] = [
     heading: 'Cookies',
     body: [
       'Signing in sets a session cookie, and forms use a second one to stop other sites from submitting them. Both are needed for the site to work. We set no advertising or tracking cookies.',
-      'Your browser also remembers your light or dark theme and that you have signed in before. That stays in your browser.',
+      'Your browser also remembers your light or dark theme, that you have signed in before, the language you chose for code samples and your last few searches on this site. That stays in your browser.',
     ],
   },
   {

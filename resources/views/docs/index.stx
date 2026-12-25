@@ -2,7 +2,7 @@
 import { docCategories, docPages } from '~/resources/data/docs'
 
 const pageTitle = 'Documentation'
-const pageDescription = 'Guides and API references for SearchHQ and zig-search: quickstart, API reference, filters and facets, synonyms, API keys, limits and errors, import and export, Typesense and Meilisearch compatibility, vectors, teams and billing, dedicated clusters and web components.'
+const pageDescription = 'Guides and references for SearchHQ and zig-search: quickstart, API, filters, synonyms, API keys, limits, imports, client libraries and web components.'
 const canonicalPath = '/docs'
 const navActive = '/docs'
 

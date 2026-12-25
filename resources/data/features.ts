@@ -461,11 +461,11 @@ export const features: Feature[] = [
       'Automatic light and dark theme syncing plus CSS custom properties and composed DOM events.',
     ],
     how: [
-      'Authored as STX web components and compiled with Stacks into both the @searchhq/elements package and an immutable hosted CDN bundle with integrity hashes.',
+      'Authored as STX web components and compiled with Stacks into an immutable hosted bundle with integrity hashes.',
       'Shadow DOM isolates styles from the host page while custom events bubble out to any application framework.',
     ],
     example: {
-      label: 'HTML · @searchhq/elements',
+      label: 'HTML',
       code: '<script type="module" src="https://searchhq.org/searchhq-elements.js"></script>\n<searchhq-search endpoint="https://pool.searchhq.org" collection="docs" api-key="searchhq_pk_..."></searchhq-search>',
     },
   },
@@ -550,7 +550,7 @@ export const features: Feature[] = [
     icon: 'i-hugeicons-user-group',
     name: 'Teams and projects',
     tagline: 'Organise work by project, and give each person the right role.',
-    body: 'A team holds your projects, keys and members. Invite colleagues as owners, admins, members or viewers, and see who changed what.',
+    body: 'A team holds your projects, keys and members. Invite colleagues as admins, members or viewers, and see who changed what.',
     points: [
       'A project per application or environment, each with its own keys.',
       'Roles that separate looking from changing.',

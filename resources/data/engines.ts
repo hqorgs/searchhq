@@ -102,7 +102,7 @@ export const engines: Engine[] = [
         afterLabel: 'After · SearchHQ (same SDK)',
         afterCode: `const client = new Typesense.Client({
   nodes: [{ host: 'pool.searchhq.org', port: 443, protocol: 'https' }],
-  apiKey: process.env.SEARCHHQ_API_KEY,
+  apiKey: process.env.SEARCHHQ_ADMIN_KEY,
 })`,
       },
       endpointParity: [
@@ -176,7 +176,7 @@ export const engines: Engine[] = [
         {
           topic: 'A query that runs out of time',
           theirs: 'A search cutoff setting stops the search and returns what was found.',
-          ours: 'Every request carries a strict deadline and returns the best results found so far, flagged as partial, instead of an empty timeout.',
+          ours: 'Every request carries a strict deadline and returns the best results found so far, flagged as partial.',
         },
         {
           topic: 'High availability',
@@ -278,7 +278,7 @@ const client = new Meilisearch({
 
 const client = new Meilisearch({
   host: 'https://pool.searchhq.org',
-  apiKey: process.env.SEARCHHQ_API_KEY,
+  apiKey: process.env.SEARCHHQ_ADMIN_KEY,
 })`,
       },
       endpointParity: [
@@ -351,7 +351,7 @@ const client = new Meilisearch({
         {
           topic: 'A query that runs out of time',
           theirs: 'A search cutoff setting stops the search and returns what was found.',
-          ours: 'Every request carries a strict deadline and returns the best results found so far, flagged as partial, instead of an empty timeout.',
+          ours: 'Every request carries a strict deadline and returns the best results found so far, flagged as partial.',
         },
         {
           topic: 'High availability',

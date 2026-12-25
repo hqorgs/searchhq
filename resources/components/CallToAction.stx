@@ -2,8 +2,13 @@
 
   Props: `title` and `body`, each with a default. --}}
 <script server>
+import { catalog } from '~/resources/data/pricing'
+
 export const title = $props.title || 'Start with search on the free pool'
-export const body = $props.body || 'No credit card required. When you outgrow it, paid plans add more searches, and dedicated clusters in your own AWS, Hetzner, Google Cloud or DigitalOcean account.'
+const later = catalog.paidTiersEnabled
+  ? 'When you outgrow it, paid plans add more searches, and dedicated clusters in your own AWS, Hetzner, Google Cloud or DigitalOcean account.'
+  : 'Paid plans with more searches, and dedicated clusters in your own AWS, Hetzner, Google Cloud or DigitalOcean account, are coming.'
+export const body = $props.body || `No credit card required. ${later}`
 </script>
 
 <section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="cta-title">

@@ -31,11 +31,11 @@
           <div>
             <div class="flex items-center justify-between mb-1 text-xs">
               <span class="font-medium text-danger">New release import</span>
-              <span class="font-mono text-[11px] text-danger">OOM / 2× box</span>
+              <span class="font-mono text-[11px] text-danger">up to 2× RAM</span>
             </div>
             <div class="overflow-hidden relative p-0.5 h-6 w-full bg-panel border border-danger-line rounded-md">
               <div class="flex items-center justify-between px-2 h-full w-full font-mono text-[10px] text-danger-soft-ink bg-danger-soft border border-danger/50 border-dashed rounded-[4px]">
-                <span class="truncate">2nd full copy exceeds heap</span>
+                <span class="truncate">2nd copy beside the live one</span>
                 <span class="shrink-0 ml-2 font-semibold">OVERFLOW</span>
               </div>
             </div>
@@ -45,7 +45,7 @@
     </div>
 
     <p class="mt-4 leading-relaxed text-fg-muted text-xs">
-      Index size dictates instance RAM. Zero-downtime rebuilds require paying for more than 2× your live index memory at all times.
+      Index size decides how much memory you rent. A rebuild without downtime keeps two copies in memory until the switch.
     </p>
   </figure>
 

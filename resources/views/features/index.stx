@@ -8,8 +8,8 @@
  */
 import { featureFamilies, features } from '~/resources/data/features'
 
-const pageTitle = 'Features'
-const pageDescription = 'Full-text and vector search, stemming, multi-writer Raft consensus, on-disk memory-mapped segments, embeddable web components, Typesense & Meilisearch drop-in APIs, shared pool and BYOC dedicated clusters.'
+const pageTitle = 'Search features'
+const pageDescription = 'Full-text and vector search, stemming, on-disk indexes, search widgets, Typesense and Meilisearch APIs, a shared pool and clusters in your own cloud.'
 const canonicalPath = '/features'
 const navActive = '/features'
 const families = featureFamilies

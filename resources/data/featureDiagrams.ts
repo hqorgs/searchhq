@@ -1053,8 +1053,8 @@ export const featureDiagrams: Record<string, FeatureDiagramSpec> = {
   'web-component': {
     eyebrow: 'Framework-agnostic Custom Elements v1',
     title: 'Shadow DOM search modal and inline widget built with Stacks',
-    caption: 'Load one hosted ES module or install @searchhq/elements. The custom element isolates styling in Shadow DOM, opens its command palette in the browser top layer, and talks straight to zig-search.',
-    ariaLabel: 'Diagram showing host apps loading @searchhq/elements custom elements with Shadow DOM and top-layer dialog connecting directly to Native, Typesense, or Meilisearch APIs',
+    caption: 'Load one hosted ES module. The custom element isolates styling in Shadow DOM, opens its command palette in the browser top layer, and talks straight to zig-search.',
+    ariaLabel: 'Diagram showing host apps loading the SearchHQ custom elements with Shadow DOM and top-layer dialog connecting directly to Native, Typesense, or Meilisearch APIs',
     viewBox: '0 0 820 210',
     svgInner: `
       <rect x="16" y="26" width="214" height="158" rx="12" ${CARD}/>
