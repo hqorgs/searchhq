@@ -1,46 +1,91 @@
 <script server>
-import { engineComparison, mapshqRun, vectorRun } from '~/resources/data/benchmarks'
-import { fileSize, milliseconds, twoDigits, wholeNumber } from '~/resources/functions/measurements'
+import { engineComparison, mapshqRun, searchKinds, vectorRun } from '~/resources/data/benchmarks'
+import { fileSize, milliseconds, timesLarger, twoDigits, wholeNumber } from '~/resources/functions/measurements'
 
 const pageTitle = 'Benchmarks'
 const pageDescription = 'zig-search, Typesense and Meilisearch measured on the same documents: search time, throughput, memory, disk and writes, with the commands to repeat it.'
 const canonicalPath = '/benchmarks'
 const navActive = '/benchmarks'
 
-const recallPct = Number((vectorRun.recallAt10 * 100).toFixed(1))
-
+const longDate = (date: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(date))
 const { zigSearch, zigSearchTypesense, zigSearchMeilisearch, typesense, meilisearch } = engineComparison
-const comparisonColumns = [
-  { name: 'zig-search', api: 'Native API', run: zigSearch },
-  { name: 'Typesense', api: typesense.version, run: typesense },
-  { name: 'Meilisearch', api: meilisearch.version, run: meilisearch },
-  { name: 'zig-search', api: 'Typesense API', run: zigSearchTypesense },
-  { name: 'zig-search', api: 'Meilisearch API', run: zigSearchMeilisearch },
-]
-const comparisonQueries = zigSearch.queries.map((query, index) => {
-  const cells = comparisonColumns.map(column => column.run.queries[index]!)
-  const lowest = Math.min(...cells.map(cell => cell.p50Ms))
-  return {
-    label: query.label,
-    cells: cells.map(cell => ({ p50: twoDigits(cell.p50Ms), p95: twoDigits(cell.p95Ms), lowest: twoDigits(cell.p50Ms) === twoDigits(lowest) })),
-  }
-})
+const recordedOn = longDate(engineComparison.recordedOn)
+const reproduce = `zig build -Doptimize=fast\n${engineComparison.command}`
 
+// What the page opens with: zig-search beside each of the other two.
+const headline = [
+  { label: 'Faster searches', typesense: timesLarger(typesense.mixed.p95Ms, zigSearch.mixed.p95Ms), meilisearch: timesLarger(meilisearch.mixed.p95Ms, zigSearch.mixed.p95Ms) },
+  { label: 'More searches a second', typesense: timesLarger(zigSearch.concurrentQps, typesense.concurrentQps), meilisearch: timesLarger(zigSearch.concurrentQps, meilisearch.concurrentQps) },
+  { label: 'Faster imports', typesense: timesLarger(zigSearch.importDocsPerSec, typesense.importDocsPerSec), meilisearch: timesLarger(zigSearch.importDocsPerSec, meilisearch.importDocsPerSec) },
+  { label: 'Less memory', typesense: timesLarger(typesense.rssAfterImportMb, zigSearch.rssAfterImportMb), meilisearch: timesLarger(meilisearch.rssAfterImportMb, zigSearch.rssAfterImportMb) },
+]
+
+const million = `${(mapshqRun.dataset.documents / 1e6).toFixed(1)} million`
 const pageLinks = [
   { label: 'Three engines', href: '#engines-title' },
-  { label: `${(mapshqRun.dataset.documents / 1e6).toFixed(1)} million streets`, href: '#mapshq-title' },
+  { label: `${million} streets`, href: '#mapshq-title' },
   { label: 'Vector search', href: '#vector-title' },
   { label: 'How it was measured', href: '#method-title' },
 ]
 
+// Each kind of search, the typical time on each engine.
+const mainRuns = [zigSearch, typesense, meilisearch]
+const kinds = searchKinds.map((kind, index) => ({ ...kind, times: mainRuns.map(run => twoDigits(run.queries[index]!.p50Ms)) }))
+const fastest = searchKinds.filter((_, index) => mainRuns.slice(1).every(run => zigSearch.queries[index]!.p50Ms < run.queries[index]!.p50Ms)).length
+
+// The same, with the slower searches and the two compatible APIs.
+const detailColumns = [
+  { name: 'zig-search', api: 'Native API', run: zigSearch },
+  { name: 'zig-search', api: 'Typesense API', run: zigSearchTypesense },
+  { name: 'zig-search', api: 'Meilisearch API', run: zigSearchMeilisearch },
+  { name: 'Typesense', api: typesense.version, run: typesense },
+  { name: 'Meilisearch', api: meilisearch.version, run: meilisearch },
+]
+const detailRows = searchKinds.map((kind, index) => ({
+  name: kind.name,
+  cells: detailColumns.map(({ run }) => `${twoDigits(run.queries[index]!.p50Ms)} / ${twoDigits(run.queries[index]!.p95Ms)}`),
+}))
+
+// Every street of a real MapsHQ release, zig-search beside Typesense on one server.
+const zigRun = mapshqRun.engines[0]
+const typesenseRun = mapshqRun.engines[2]
+const queryOf = (engine: typeof mapshqRun.engines[number], id: string) => engine.queries.find(query => query.id === id)!
+const reportUrl = `/benchmark-data/mapshq-${mapshqRun.release}.json`
+const streetRows = searchKinds.map((kind) => {
+  const cells = [zigRun, typesenseRun].map((engine) => {
+    const row = queryOf(engine, kind.id)
+    return { time: milliseconds(row.p50Ms), found: `${wholeNumber(row.found)} found` }
+  })
+  return { ...kind, cells, typesenseFaster: queryOf(typesenseRun, kind.id).p50Ms < queryOf(zigRun, kind.id).p50Ms }
+})
+const typesenseFaster = streetRows.filter(row => row.typesenseFaster).length
+
+const targetWord = { met: 'Met', partial: 'Partly met', missed: 'Missed', open: 'Not measured' } as const
+const targetTone = { met: 'text-success', partial: 'text-warning', missed: 'text-danger', open: 'text-fg-muted' } as const
+type TargetStatus = keyof typeof targetWord
+const rare = queryOf(zigRun, 'one_letter_last').p95Ms
+const common = queryOf(zigRun, 'common_word').p95Ms
+const targetRows: Array<{ name: string, before: string, target: string, measured: string, status: TargetStatus }> = [
+  { name: 'Memory in use', before: '3.5 GB', target: '1 GB or less', measured: fileSize(zigRun.rssAfterQueriesBytes), status: zigRun.rssAfterQueriesBytes <= 1024 ** 3 ? 'met' : 'missed' },
+  { name: 'Import', before: '28,000 to 42,000 docs/s, in more than twice the memory', target: '100,000 docs/s or more, in 1 GB or less', measured: `${wholeNumber(zigRun.importDocsPerSec)} docs/s, in ${fileSize(zigRun.peakRssBytes)}`, status: zigRun.importDocsPerSec >= 100_000 ? (zigRun.peakRssBytes <= 1024 ** 3 ? 'met' : 'partial') : 'missed' },
+  { name: 'Rare word and a letter', before: '300 to 1,300 ms', target: 'Under 10 ms', measured: milliseconds(rare), status: rare < 10 ? 'met' : 'missed' },
+  { name: 'Common word', before: '400 ms', target: 'Under 10 ms', measured: milliseconds(common), status: common < 10 ? 'met' : 'missed' },
+  { name: `${zigRun.concurrent.clients} clients at once`, before: '111 to 173 ms, 80 to 140 a second', target: 'Under 20 ms, 1,000 a second or more', measured: `${milliseconds(zigRun.concurrent.p95Ms)}, ${wholeNumber(zigRun.concurrent.qps)} a second`, status: zigRun.concurrent.p95Ms < 20 && zigRun.concurrent.qps >= 1000 ? 'met' : 'missed' },
+  { name: 'Rebuild beside the live index', before: 'Did not fit in memory', target: 'No dropped searches', measured: '', status: 'open' },
+]
+const targets = targetRows.map(row => ({ ...row, word: targetWord[row.status], tone: targetTone[row.status] }))
+const targetSummary = (Object.keys(targetWord) as TargetStatus[])
+  .map(status => ({ status, count: targetRows.filter(row => row.status === status).length }))
+  .filter(({ count }) => count > 0)
+  .map(({ status, count }) => `${count} ${targetWord[status].toLowerCase()}`)
+  .join(', ')
+
 const vectorFigures = [
-  { label: 'Recall@10', value: `${recallPct}%`, about: 'of the ten nearest vectors found' },
-  { label: 'Typical search', value: `${vectorRun.p50Us} µs`, about: `${vectorRun.p99Us} µs p99` },
+  { label: 'Accuracy', value: `${Number((vectorRun.recallAt10 * 100).toFixed(1))}%`, about: 'of the ten nearest vectors found (recall@10)' },
+  { label: 'Typical search', value: `${vectorRun.p50Us} µs`, about: `99% finish within ${vectorRun.p99Us} µs` },
   { label: 'Searches a second', value: wholeNumber(vectorRun.qps), about: 'one after another' },
   { label: 'Index size', value: fileSize(vectorRun.indexBytes), about: `${vectorRun.bytesPerVector} bytes a vector` },
 ]
-const reproduce = `zig build -Doptimize=fast\n${engineComparison.command}`
-const recordedOn = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(engineComparison.recordedOn))
 
 const method = [
   { title: 'Same work for each engine', body: `Each engine ran alone with the same ${wholeNumber(engineComparison.documents)} generated streets, the same searchable, filterable and sortable fields, and ${engineComparison.threads} threads. The next one started only after it had stopped. The search within 15 km of Paris finds a single document in this data.` },
@@ -48,49 +93,6 @@ const method = [
   { title: 'One laptop, one day', body: `This is a single run on the version of zig-search from ${recordedOn}. Expect different times on your machine, above all when other programs keep it busy. Compare the engines with each other, not with another computer.` },
   { title: 'Where the engines differ', body: 'In this run zig-search and Typesense count every match. Meilisearch estimates the count and stops at 1,000 by default, which is less work for it. Its write time runs until the task reports success, and nearly all of it goes to the index of locations, which this data has and yours may not.' },
 ]
-
-// MapsHQ release run: every street of a real index release, zig-search vs Typesense on one 4 vCPU box.
-const engineName = (e: { engine: string, version: string }) => e.engine === 'Typesense' ? `Typesense ${e.version}` : e.engine
-const mapshqEngines = mapshqRun.engines.map(e => engineName(e))
-const zigRun = mapshqRun.engines[0]
-const typesenseRun = mapshqRun.engines.find(e => e.engine === 'Typesense')!
-const queryOf = (e: typeof mapshqRun.engines[number], id: string) => e.queries.find(q => q.id === id)!
-// The numbers the page opens with. Each says what it was measured on.
-const measuredOn = `${(mapshqRun.dataset.documents / 1e6).toFixed(1)}M streets · ${mapshqRun.machine.cpuCount} vCPU, ${Math.round(mapshqRun.machine.memoryGb)} GB`
-const headline = [
-  { label: 'Bulk import', value: wholeNumber(zigRun.importDocsPerSec), unit: 'documents a second' },
-  { label: 'Peak memory', value: fileSize(zigRun.peakRssBytes), unit: 'import and searches' },
-  { label: 'Index on disk', value: fileSize(zigRun.diskBytes), unit: 'every street' },
-  { label: 'Mixed searches', value: milliseconds(zigRun.mixed.p95Ms), unit: `p95 · ${milliseconds(zigRun.mixed.p50Ms)} p50` },
-]
-const reportUrl = `/benchmark-data/mapshq-${mapshqRun.release}.json`
-const mapshqFootprint = [
-  { metric: 'Bulk import (all streets)', values: mapshqRun.engines.map(e => `${Math.round(e.importTimeMs / 1000)} s · ${wholeNumber(e.importDocsPerSec)} docs/s`) },
-  { metric: 'Peak RSS (import + queries)', values: mapshqRun.engines.map(e => fileSize(e.peakRssBytes)) },
-  { metric: 'RSS after queries', values: mapshqRun.engines.map(e => fileSize(e.rssAfterQueriesBytes)) },
-  { metric: 'Index on disk', values: mapshqRun.engines.map(e => fileSize(e.diskBytes)) },
-  { metric: `Mixed workload (${mapshqRun.config.mixedQueries} queries, p50 / p95)`, values: mapshqRun.engines.map(e => `${milliseconds(e.mixed.p50Ms)} / ${milliseconds(e.mixed.p95Ms)}`) },
-  { metric: `Concurrent (${zigRun.concurrent.clients} clients, q/s · p95)`, values: mapshqRun.engines.map(e => `${wholeNumber(e.concurrent.qps)} q/s · ${milliseconds(e.concurrent.p95Ms)}`) },
-  { metric: 'Live 1-doc upsert (p50)', values: mapshqRun.engines.map(e => milliseconds(e.liveUpsert.p50Ms)) },
-]
-const mapshqQueries = zigRun.queries.map(q => ({
-  label: q.label,
-  values: mapshqRun.engines.map((e) => {
-    const row = queryOf(e, q.id)
-    return { time: `${milliseconds(row.p50Ms)} / ${milliseconds(row.p95Ms)}`, found: `${wholeNumber(row.found)} found` }
-  }),
-}))
-
-const gateWord = { met: 'Met', partial: 'Partly met', missed: 'Missed', open: 'Open' } as const
-const gateTone = { met: 'text-success', partial: 'text-warning', missed: 'text-danger', open: 'text-fg-muted' } as const
-const productionGates = [
-  { metric: 'Steady resident RAM (15.2M streets)', baseline: '3.5 GB heap', target: '<= 1 GB RSS (page cache)', measured: `${fileSize(zigRun.rssAfterQueriesBytes)} RSS`, status: zigRun.rssAfterQueriesBytes <= 1024 ** 3 ? 'met' : 'missed' },
-  { metric: 'Bulk import memory & speed', baseline: '> 2x steady · 28-42k docs/s', target: '<= 1 GB · >= 100k docs/s', measured: `${fileSize(zigRun.peakRssBytes)} peak · ${wholeNumber(zigRun.importDocsPerSec)} docs/s`, status: zigRun.importDocsPerSec >= 100_000 ? (zigRun.peakRssBytes <= 1024 ** 3 ? 'met' : 'partial') : 'missed' },
-  { metric: 'One-letter last-word prefix ("hopeman c")', baseline: '300-1,300 ms', target: '< 10 ms (precomputed top-K)', measured: `${milliseconds(queryOf(zigRun, 'one_letter_last').p95Ms)} p95 (Typesense ${milliseconds(queryOf(typesenseRun, 'one_letter_last').p95Ms)})`, status: queryOf(zigRun, 'one_letter_last').p95Ms < 10 ? 'met' : 'missed' },
-  { metric: 'High-frequency word ("rue", 917k hits)', baseline: '400 ms uncached', target: '< 10 ms (block-max WAND)', measured: `${milliseconds(queryOf(zigRun, 'common_word').p95Ms)} p95 (Typesense ${milliseconds(queryOf(typesenseRun, 'common_word').p95Ms)})`, status: queryOf(zigRun, 'common_word').p95Ms < 10 ? 'met' : 'missed' },
-  { metric: 'Load mix on 4 vCPU box', baseline: 'p95 111-173 ms · 80-140 q/s', target: 'p95 < 20 ms · >= 1,000 q/s', measured: `p95 ${milliseconds(zigRun.concurrent.p95Ms)} · ${wholeNumber(zigRun.concurrent.qps)} q/s`, status: zigRun.concurrent.p95Ms < 20 && zigRun.concurrent.qps >= 1000 ? 'met' : 'missed' },
-  { metric: 'Build new release beside live index', baseline: 'OOM (does not fit)', target: 'Zero dropped searches (atomic alias)', measured: 'Not measured in this run', status: 'open' },
-].map(gate => ({ ...gate, tone: gateTone[gate.status as keyof typeof gateTone], word: gateWord[gate.status as keyof typeof gateWord] }))
 </script>
 
 @extends('default')
@@ -100,160 +102,164 @@ const productionGates = [
   <div class="site-glow" aria-hidden="true"></div>
   <div class="relative mx-auto pb-12 pt-14 px-4 sm:pb-16 sm:pt-20 sm:px-6 max-w-6xl">
     <h1 id="bench-title" class="font-bold text-4xl text-fg tracking-tight sm:text-5xl">Benchmarks</h1>
-    <p class="mt-4 max-w-2xl text-fg-muted text-lg">zig-search, Typesense and Meilisearch on the same documents and the same hardware. Every figure in the comparison comes from a recorded run you can repeat.</p>
+    <p class="mt-4 max-w-2xl text-fg-muted text-lg">zig-search, Typesense and Meilisearch on the same documents and the same hardware. You can repeat the run yourself.</p>
     <nav aria-label="On this page" class="flex flex-wrap gap-2 mt-6">
       @foreach(pageLinks as link)
         <a href="{{ link.href }}" class="inline-flex items-center px-3.5 py-1.5 font-medium text-fg-muted text-sm hover:text-fg bg-panel border border-line rounded-pill hover:border-accent transition-colors">{{ link.label }}</a>
       @endforeach
     </nav>
 
-    <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mt-8">
+    <dl class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mt-8" data-headline="engines">
       @foreach(headline as figure)
         <div class="p-5 bg-panel border border-line rounded-panel shadow-sm">
-          <dt class="font-mono text-fg-muted text-xs uppercase">{{ figure.label }}</dt>
-          <dd class="mt-1.5 font-bold font-mono text-3xl text-fg tracking-tight">{{ figure.value }}</dd>
-          <dd class="mt-1 text-fg-soft text-xs">{{ figure.unit }}</dd>
-          <dd class="mt-0.5 text-fg-soft text-xs">{{ measuredOn }}</dd>
+          <dt class="font-medium text-fg text-sm">{{ figure.label }}</dt>
+          <dd class="grid gap-3 grid-cols-2 mt-3">
+            <span><span class="block font-bold text-3xl text-fg tabular-nums tracking-tight">{{ figure.typesense }}</span><span class="block mt-1 text-fg-muted text-xs">vs Typesense</span></span>
+            <span><span class="block font-bold text-3xl text-fg tabular-nums tracking-tight">{{ figure.meilisearch }}</span><span class="block mt-1 text-fg-muted text-xs">vs Meilisearch</span></span>
+          </dd>
         </div>
       @endforeach
     </dl>
+    <p class="mt-4 max-w-3xl text-fg-muted text-sm">zig-search on {{ wholeNumber(engineComparison.documents) }} streets, by the time 95% of searches finish within. It does not win everything: Typesense changes a single document faster, and its index is slightly smaller.</p>
   </div>
 </section>
 
 <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
   <!-- Three engines, one laptop -->
-  <section class="mb-14" aria-labelledby="engines-title" data-comparison="engines">
+  <section aria-labelledby="engines-title" data-comparison="engines">
     <h2 id="engines-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl scroll-mt-24">zig-search, Typesense and Meilisearch</h2>
     <p class="mt-3 max-w-3xl text-fg-muted">
       {{ wholeNumber(engineComparison.documents) }} streets on an {{ engineComparison.machine.cpuModel }} with {{ engineComparison.machine.memoryGb }} GB of memory, recorded on {{ recordedOn }}.
     </p>
 
     <div class="mt-6"><EngineMeasures /></div>
+    <p class="mt-4 max-w-3xl text-fg-muted text-sm">For a change to one document, zig-search answers once it is safely on the drive, and Typesense answers before that. Meilisearch spends most of its time on the index of locations, which your data may not have.</p>
 
-    <div class="mt-6 p-6 bg-panel border border-line rounded-panel">
-      <h3 id="queries-title" class="font-semibold text-fg text-lg">Every kind of search</h3>
-      <p class="mt-1 max-w-3xl text-fg-muted text-sm">Milliseconds: the typical time (p50), then the time 95% of searches stay under (p95). The lowest p50 in each row is bold.</p>
-      <div class="overflow-x-auto mt-4" role="region" aria-labelledby="queries-title" tabindex="0">
-        <table class="w-full text-sm">
-          <thead class="text-fg-muted text-left text-xs border-b border-line">
+    <h3 id="queries-title" class="mt-12 font-semibold text-fg text-xl scroll-mt-24">Every kind of search</h3>
+    <p class="mt-2 max-w-3xl text-fg-muted">Typical time in milliseconds. zig-search was the fastest in {{ fastest === searchKinds.length ? `all ${fastest}` : `${fastest} of ${searchKinds.length}` }}.</p>
+    <div class="mt-5 px-4 py-2 sm:px-6 bg-panel border border-line rounded-panel">
+      <table class="w-full text-sm" aria-labelledby="queries-title">
+        <thead class="text-fg-muted text-xs border-b border-line">
+          <tr>
+            <th scope="col" class="pr-2 py-3 font-medium text-left">Search</th>
+            <th scope="col" class="pl-2 py-3 font-semibold text-fg text-right whitespace-nowrap">zig-search</th>
+            <th scope="col" class="pl-2 py-3 font-medium text-right">Typesense</th>
+            <th scope="col" class="pl-2 py-3 font-medium text-right">Meilisearch</th>
+          </tr>
+        </thead>
+        <tbody class="divide-line divide-y">
+          @foreach(kinds as kind)
             <tr>
-              <th scope="col" class="pr-4 py-2.5 min-w-[14rem] font-medium">Search</th>
-              @foreach(comparisonColumns as column)
-                <th scope="col" class="px-3 py-2.5 font-medium text-right whitespace-nowrap"><span class="block text-fg">{{ column.name }}</span>{{ column.api }}</th>
+              <th scope="row" class="pr-2 py-2.5 font-medium text-fg text-left">{{ kind.name }} <span class="block font-normal text-fg-muted text-xs sm:inline sm:ml-2 sm:text-sm">{{ kind.example }}</span></th>
+              <td class="pl-2 py-2.5 font-semibold text-accent text-right tabular-nums">{{ kind.times[0] }}</td>
+              <td class="pl-2 py-2.5 text-fg text-right tabular-nums">{{ kind.times[1] }}</td>
+              <td class="pl-2 py-2.5 text-fg text-right tabular-nums">{{ kind.times[2] }}</td>
+            </tr>
+          @endforeach
+        </tbody>
+      </table>
+    </div>
+
+    <details class="mt-4 bg-panel border border-line rounded-panel">
+      <summary class="px-4 py-3.5 font-medium text-fg text-sm sm:px-6 cursor-pointer">Slower searches, and zig-search through the Typesense and Meilisearch APIs</summary>
+      <div class="px-4 pb-4 sm:px-6">
+        <p class="max-w-3xl text-fg-muted text-sm">Milliseconds: the typical time, then the time 95% of searches finish within.</p>
+        <div class="overflow-x-auto mt-3" role="region" aria-label="Typical and slower times on every API" tabindex="0">
+          <table class="w-full text-sm">
+            <thead class="text-fg-muted text-xs border-b border-line">
+              <tr>
+                <th scope="col" class="pr-4 py-2.5 min-w-[11rem] font-medium text-left">Search</th>
+                @foreach(detailColumns as column)
+                  <th scope="col" class="pl-4 py-2.5 font-medium text-right whitespace-nowrap"><span class="block text-fg">{{ column.name }}</span>{{ column.api }}</th>
+                @endforeach
+              </tr>
+            </thead>
+            <tbody class="divide-line divide-y">
+              @foreach(detailRows as row)
+                <tr>
+                  <th scope="row" class="pr-4 py-2.5 font-medium text-fg text-left">{{ row.name }}</th>
+                  @foreach(row.cells as cell)
+                    <td class="pl-4 py-2.5 text-fg text-right tabular-nums whitespace-nowrap">{{ cell }}</td>
+                  @endforeach
+                </tr>
               @endforeach
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <!-- Every street of a real MapsHQ release -->
+  <section class="mt-16" aria-labelledby="mapshq-title" data-dataset="{{ mapshqRun.dataset.name }}">
+    <h2 id="mapshq-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl scroll-mt-24">{{ million }} streets</h2>
+    <p class="mt-3 max-w-3xl text-fg-muted">
+      All {{ wholeNumber(mapshqRun.dataset.documents) }} real streets of a MapsHQ release, Europe and North America, on a server with {{ mapshqRun.machine.cpuCount }} vCPUs and {{ Math.round(mapshqRun.machine.memoryGb) }} GB of memory. Meilisearch was not part of this run.
+    </p>
+
+    <div class="mt-6"><EngineMeasures run="streets" /></div>
+    <p class="mt-4 max-w-3xl text-fg-muted text-sm">
+      Recorded on {{ longDate(mapshqRun.generatedAt) }}. The street files are not public, so you can read the <a href="{{ reportUrl }}" class="font-medium text-link hover:text-link-hover">full report (JSON)</a> but not repeat the run.
+    </p>
+
+    <details class="mt-6 bg-panel border border-line rounded-panel">
+      <summary class="px-4 py-3.5 font-medium text-fg text-sm sm:px-6 cursor-pointer">Every kind of search on {{ million }} streets</summary>
+      <div class="px-4 pb-4 sm:px-6">
+        <p class="max-w-3xl text-fg-muted text-sm">Typical time, and how many matches the engine found. Typesense was faster in {{ typesenseFaster }} of the {{ searchKinds.length }}, all with only a letter or two to go on. It found far fewer matches there, so those times do not compare directly.</p>
+        <table class="mt-3 w-full text-sm">
+          <thead class="text-fg-muted text-xs border-b border-line">
+            <tr>
+              <th scope="col" class="pr-2 py-2.5 font-medium text-left">Search</th>
+              <th scope="col" class="pl-2 py-2.5 font-semibold text-fg text-right whitespace-nowrap">zig-search</th>
+              <th scope="col" class="pl-2 py-2.5 font-medium text-right">Typesense</th>
             </tr>
           </thead>
           <tbody class="divide-line divide-y">
-            @foreach(comparisonQueries as row)
+            @foreach(streetRows as row)
               <tr>
-                <th scope="row" class="pr-4 py-2.5 font-medium text-fg text-left">{{ row.label }}</th>
+                <th scope="row" class="pr-2 py-2.5 font-medium text-fg text-left">{{ row.name }} <span class="block font-normal text-fg-muted text-xs sm:inline sm:ml-2 sm:text-sm">{{ row.example }}</span></th>
                 @foreach(row.cells as cell)
-                  <td class="px-3 py-2.5 font-mono text-right text-xs whitespace-nowrap"><span class="{{ cell.lowest ? 'font-bold text-fg' : 'text-fg' }}">{{ cell.p50 }}</span> <span class="text-fg-muted">/ {{ cell.p95 }}</span></td>
+                  <td class="pl-2 py-2.5 text-fg text-right tabular-nums whitespace-nowrap">{{ cell.time }}<span class="block text-fg-muted text-xs">{{ cell.found }}</span></td>
                 @endforeach
               </tr>
             @endforeach
           </tbody>
         </table>
       </div>
-    </div>
-  </section>
+    </details>
 
-  <!-- MapsHQ real-release head-to-head -->
-  <section class="p-6 bg-panel border border-line rounded-panel" aria-labelledby="mapshq-title" data-dataset="{{ mapshqRun.dataset.name }}">
-    <h2 id="mapshq-title" class="font-semibold text-fg text-lg scroll-mt-24">MapsHQ release {{ mapshqRun.release }}: {{ wholeNumber(mapshqRun.dataset.documents) }} real streets</h2>
-    <p class="mt-1 max-w-3xl text-fg-muted text-sm">
-      Every street of a production MapsHQ index release (Europe and North America), indexed by each engine in turn on one {{ mapshqRun.machine.instanceType }} ({{ mapshqRun.machine.cpuCount }} vCPU, {{ mapshqRun.machine.memoryGb }} GB, {{ mapshqRun.machine.provider }}). Uncached, durable writes, {{ mapshqRun.config.threads }} server threads; the load client runs on the same box. Meilisearch was not part of this run. The street files are not public, so you can read the full report but not repeat the run.
-    </p>
-
-    <div class="overflow-x-auto mt-5" role="region" aria-labelledby="mapshq-title" tabindex="0">
-      <table class="w-full text-sm">
-        <thead class="text-fg-muted text-left text-xs border-b border-line">
-          <tr>
-            <th scope="col" class="pr-4 py-2.5 font-medium">Footprint &amp; throughput</th>
-            @foreach(mapshqEngines as name)
-              <th scope="col" class="px-3 py-2.5 font-medium text-right">{{ name }}</th>
-            @endforeach
-          </tr>
-        </thead>
-        <tbody class="divide-line divide-y">
-          @foreach(mapshqFootprint as row)
-            <tr>
-              <th scope="row" class="pr-4 py-2.5 font-medium text-fg text-left">{{ row.metric }}</th>
-              @foreach(row.values as value)
-                <td class="px-3 py-2.5 font-mono text-fg text-right text-xs whitespace-nowrap">{{ value }}</td>
+    <details class="mt-4 bg-panel border border-line rounded-panel">
+      <summary id="targets-title" class="px-4 py-3.5 font-medium text-fg text-sm sm:px-6 cursor-pointer">The targets MapsHQ set: {{ targetSummary }}</summary>
+      <div class="px-4 pb-4 sm:px-6">
+        <p class="max-w-3xl text-fg-muted text-sm">Before the move, MapsHQ ran Typesense {{ typesenseRun.version }} in production. Those numbers are from then, not from this run. For zig-search, 95% of searches finish within the time shown.</p>
+        <div class="overflow-x-auto mt-3" role="region" aria-labelledby="targets-title" tabindex="0">
+          <table class="w-full text-left text-sm">
+            <thead class="text-fg-muted text-xs border-b border-line">
+              <tr>
+                <th scope="col" class="pr-4 py-2.5 min-w-[9rem] font-medium">Target</th>
+                <th scope="col" class="pr-4 py-2.5 min-w-[10rem] font-medium">zig-search in this run</th>
+                <th scope="col" class="pr-4 py-2.5 min-w-[10rem] font-medium">Goal</th>
+                <th scope="col" class="py-2.5 min-w-[10rem] font-medium">Typesense before</th>
+              </tr>
+            </thead>
+            <tbody class="divide-line divide-y">
+              @foreach(targets as row)
+                <tr class="align-top">
+                  <th scope="row" class="pr-4 py-2.5 font-medium text-fg">{{ row.name }}</th>
+                  <td class="pr-4 py-2.5 text-fg"><span class="font-semibold {{ row.tone }}">{{ row.word }}</span> <span class="block">{{ row.measured }}</span></td>
+                  <td class="pr-4 py-2.5 text-fg">{{ row.target }}</td>
+                  <td class="py-2.5 text-fg-muted">{{ row.before }}</td>
+                </tr>
               @endforeach
-            </tr>
-          @endforeach
-        </tbody>
-      </table>
-    </div>
-
-    <div class="overflow-x-auto mt-6" role="region" aria-label="Time and matches of each query" tabindex="0">
-      <table class="w-full text-sm">
-        <thead class="text-fg-muted text-left text-xs border-b border-line">
-          <tr>
-            <th scope="col" class="pr-4 py-2.5 font-medium">Query (p50 / p95, matches)</th>
-            @foreach(mapshqEngines as name)
-              <th scope="col" class="px-3 py-2.5 font-medium text-right">{{ name }}</th>
-            @endforeach
-          </tr>
-        </thead>
-        <tbody class="divide-line divide-y">
-          @foreach(mapshqQueries as row)
-            <tr>
-              <th scope="row" class="pr-4 py-2.5 font-medium text-fg text-left">{{ row.label }}</th>
-              @foreach(row.values as value)
-                <td class="px-3 py-2.5 font-mono text-fg text-right text-xs whitespace-nowrap">{{ value.time }}<span class="block text-fg-muted">{{ value.found }}</span></td>
-              @endforeach
-            </tr>
-          @endforeach
-        </tbody>
-      </table>
-    </div>
-
-    <p class="mt-3 max-w-3xl text-fg-muted text-sm">Below each time is how many matches the engine found. Where the numbers are far apart, as for one or two letters, the engines did not do the same work, so those times do not compare directly.</p>
-
-    <div class="mt-5">
-      <CodeSample label="MapsHQ release run" :code="mapshqRun.command" />
-    </div>
-    <p class="mt-3 text-fg-muted text-xs">Recorded {{ mapshqRun.generatedAt }} · {{ mapshqRun.machine.cpuModel }} · <a href="{{ reportUrl }}" class="font-medium text-link hover:text-link-hover">Full report (JSON)</a></p>
-  </section>
-
-  <!-- The targets the MapsHQ run is held to -->
-  <section class="mt-8 p-6 bg-panel border border-line rounded-panel" aria-labelledby="gates-title">
-    <div class="flex flex-wrap gap-3 items-baseline justify-between">
-      <div>
-        <h2 id="gates-title" class="font-semibold text-fg text-lg">MapsHQ targets, 15.2 million streets</h2>
-        <p class="mt-1 text-fg-muted text-sm">What MapsHQ saw from Typesense 30.2 in production before the move, which is not part of the run above, the targets set for zig-search, and where the {{ mapshqRun.release }} run puts it.</p>
+            </tbody>
+          </table>
+        </div>
       </div>
-      <a href="/compare/typesense" class="font-medium text-link text-sm hover:text-link-hover">Compare vs Typesense &rarr;</a>
-    </div>
-    <div class="overflow-x-auto mt-4" role="region" aria-labelledby="gates-title" tabindex="0">
-      <table class="w-full text-sm">
-        <thead class="text-fg-muted text-left text-xs border-b border-line">
-          <tr>
-            <th scope="col" class="pr-4 py-2.5 font-medium">Workload / Gate</th>
-            <th scope="col" class="px-3 py-2.5 font-medium">Typesense 30.2, earlier in production</th>
-            <th scope="col" class="px-3 py-2.5 font-medium">zig-search gate</th>
-            <th scope="col" class="pl-3 py-2.5 font-medium">zig-search measured ({{ mapshqRun.release }})</th>
-          </tr>
-        </thead>
-        <tbody class="divide-line divide-y">
-          @foreach(productionGates as gate)
-            <tr>
-              <th scope="row" class="pr-4 py-2.5 font-medium text-fg text-left">{{ gate.metric }}</th>
-              <td class="px-3 py-2.5 font-mono text-fg-muted text-xs">{{ gate.baseline }}</td>
-              <td class="px-3 py-2.5 font-mono text-fg text-xs">{{ gate.target }}</td>
-              <td class="pl-3 py-2.5 font-mono font-semibold text-xs {{ gate.tone }}">{{ gate.word }}: {{ gate.measured }}</td>
-            </tr>
-          @endforeach
-        </tbody>
-      </table>
-    </div>
+    </details>
   </section>
 
   <!-- Vector index -->
-  <section class="mt-14" aria-labelledby="vector-title" data-comparison="vector">
+  <section class="mt-16" aria-labelledby="vector-title" data-comparison="vector">
     <h2 id="vector-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl scroll-mt-24">Vector search</h2>
     <p class="mt-3 max-w-3xl text-fg-muted">
       The zig-search vector index alone, called without a server in between: {{ vectorRun.dataset }}, on an {{ vectorRun.cpuModel }}. The other engines were not measured on this.
@@ -270,7 +276,7 @@ const productionGates = [
   </section>
 
   <!-- Method and how to repeat it -->
-  <section class="grid gap-8 lg:grid-cols-12 mt-14" aria-labelledby="method-title">
+  <section class="grid gap-8 lg:grid-cols-12 mt-16" aria-labelledby="method-title">
     <div class="lg:col-span-7">
       <h2 id="method-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl scroll-mt-24">How it was measured</h2>
       <dl class="flex flex-col gap-5 mt-6">

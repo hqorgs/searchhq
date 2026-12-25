@@ -8,7 +8,7 @@ import { runBackupRestoreDrill } from '../../app/Support/backupDrill'
 import { clearOpsAlerts, listRecentOpsAlerts, sendOpsAlert } from '../../app/Support/opsAlerts'
 import desktopConfig from '../../config/desktop'
 import mobileConfig from '../../config/mobile'
-import { engineComparison, mapshqRun } from '../../resources/data/benchmarks'
+import { engineComparison, mapshqRun, searchKinds } from '../../resources/data/benchmarks'
 import { docPages } from '../../resources/data/docs'
 import { ENGINE_BIN } from '../fixtures/engine'
 
@@ -39,9 +39,23 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
       expect(run.queries.map(query => query.label)).toEqual(engineComparison.zigSearch.queries.map(query => query.label))
       expect(run.queries).toHaveLength(19)
     }
+    // The plain names stand for the harness's searches by position.
+    expect(searchKinds.map(kind => kind.id) as string[]).toEqual(mapshqRun.engines[0].queries.map(query => query.id))
+    for (const kind of searchKinds)
+      expect(html).toContain(kind.name)
   })
 
-  it('renders the MapsHQ release run beside the gates it is measured against', async () => {
+  it('opens with how much faster and smaller zig-search was, and says where it was not', async () => {
+    const { html } = await renderView('benchmarks.stx')
+    const headline = html.split('data-headline="engines"')[1]?.split('</dl>')[0] ?? ''
+    for (const times of ['17×', '3.2×', '3.3×', '6.0×', '5.7×', '3.5×', '5.8×'])
+      expect(headline).toContain(`>${times}</span>`)
+    expect(engineComparison.typesense.liveUpsert.p50Ms).toBeLessThan(engineComparison.zigSearch.liveUpsert.p50Ms)
+    expect(engineComparison.typesense.diskMb).toBeLessThan(engineComparison.zigSearch.diskMb)
+    expect(html).toContain('It does not win everything')
+  })
+
+  it('renders the MapsHQ release run beside Typesense, and the targets it met and missed', async () => {
     const { status, html } = await renderView('benchmarks.stx')
     expect(status).toBe(200)
     expect(html).toContain(`data-dataset="${mapshqRun.dataset.name}"`)
@@ -49,7 +63,9 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
     expect(html).toContain('Typesense 30.2')
     expect(html).toContain(`href="/benchmark-data/mapshq-${mapshqRun.release}.json"`)
     expect(existsSync(resolve(`public/benchmark-data/mapshq-${mapshqRun.release}.json`))).toBe(true)
-    expect(html).toContain(`zig-search measured (${mapshqRun.release})`)
+    expect(html).toContain('data-measure="streets-throughput"')
+    expect(html).toContain('2 met, 1 partly met, 2 missed, 1 not measured')
+    expect(html).toContain('Typesense was faster in 3 of the 19')
     expect(html).toContain(`${mapshqRun.engines[0].importDocsPerSec.toLocaleString()} docs/s`)
     expect(mapshqRun.engines.map(e => e.engine)).toEqual(['zig-search', 'zig-search (Typesense API)', 'Typesense'])
   })
