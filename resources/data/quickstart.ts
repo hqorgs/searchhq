@@ -10,6 +10,10 @@ export const ENGINE_ZIG = '0.17.1'
  * `import` for one of its own, inside a string too.
  */
 export const quickSnippets = {
+  hosted: {
+    label: 'Our shared pool · free',
+    code: `# With an admin key from your dashboard: make a collection, add a document, search it\ncurl https://pool.searchhq.org/v1/collections/products -X PUT \\\n  -H "Authorization: Bearer $SEARCHHQ_ADMIN_KEY" -d '{"fields":["title"],"text":{"stem":"en"}}'\n\ncurl https://pool.searchhq.org/v1/collections/products/documents \\\n  -H "Authorization: Bearer $SEARCHHQ_ADMIN_KEY" -H "Content-Type: application/x-ndjson" \\\n  -d '{"id":"1","title":"Trail running shoes"}'\n\ncurl "https://pool.searchhq.org/v1/collections/products/search?q=runing" \\\n  -H "Authorization: Bearer $SEARCHHQ_ADMIN_KEY"`,
+  },
   local: {
     label: 'Local server · macOS & Linux',
     code: `# Build the open-source server and start it\ngit clone https://github.com/zig-utils/zig-search && cd zig-search\npantry install && zig build -Doptimize=fast\n\nZIG_SEARCH_ADMIN_KEY=local-root-key ./zig-out/bin/zig-search serve ./data --port 8108`,
