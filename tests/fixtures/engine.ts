@@ -17,11 +17,24 @@ if (!ENGINE_BIN && process.env.CI)
 
 export interface EngineNode { url: string, publicUrl: string, adminKey: string, dataDir: string, stop: () => Promise<void> }
 
-/** Ask the system for free ports rather than guessing them. */
+const given = new Set<number>()
+
+/**
+ * Ask the system for free ports rather than guessing them, and never give one
+ * out twice: on Linux two engines on one port both start, and each answers some
+ * of the requests meant for the other.
+ */
 async function freePorts(count: number): Promise<number[]> {
-  const probes = Array.from({ length: count }, () => Bun.serve({ port: 0, fetch: () => new Response() }))
-  const ports = probes.map(probe => probe.port!)
-  await Promise.all(probes.map(probe => probe.stop(true)))
+  const ports: number[] = []
+  while (ports.length < count) {
+    const probe = Bun.serve({ port: 0, fetch: () => new Response() })
+    const port = probe.port!
+    await probe.stop(true)
+    if (given.has(port))
+      continue
+    given.add(port)
+    ports.push(port)
+  }
   return ports
 }
 
