@@ -158,11 +158,14 @@ export const tsCloud: TsCloudConfig = {
       // What runs the jobs the app dispatches. Production queues every job to
       // the database, password reset and verification emails included, and
       // with no worker they are accepted and never run. Emails have a worker of
-      // their own, so a password reset never waits for a slow engine or a
-      // customer's webhook.
+      // their own, so a password reset never waits for a slow engine, and so
+      // have webhooks, because a receiver may take ten seconds to answer. A
+      // worker is given as long to stop as its longest job may run: one that is
+      // killed leaves its lock, and the job is skipped until that ends.
       queues: [
         { connection: 'database', queue: 'emails', processes: 1, timeout: 120, tries: 5, memory: 256, stopWaitSecs: 60 },
-        { connection: 'database', queue: 'default,webhooks', processes: 1, timeout: 240, tries: 5, memory: 256, stopWaitSecs: 60 },
+        { connection: 'database', queue: 'default', processes: 1, timeout: 240, tries: 5, memory: 256, stopWaitSecs: 250 },
+        { connection: 'database', queue: 'webhooks', processes: 1, timeout: 60, tries: 5, memory: 256, stopWaitSecs: 60 },
       ],
       // Runs app/Scheduler.ts: usage metering and namespace provisioning.
       scheduler: true,
