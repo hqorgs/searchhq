@@ -85,7 +85,7 @@ export async function sendDocumentNotice(to: string[], notice: { team: string, p
   const { team, project, percent } = notice
   const count = (n: number) => n.toLocaleString('en-US')
   const subject = percent >= 100 ? `${team}: ${project} has reached its document limit` : `${team}: ${project} is ${percent}% full`
-  const consequence = percent >= 100 ? 'New documents are refused until you delete some or move to a larger plan.' : 'Past that, new documents are refused.'
+  const consequence = percent >= 100 ? `New documents are refused until you delete some${config.searchhq.pool.paidTiersEnabled ? ' or move to a larger plan' : ''}.` : 'Past that, new documents are refused.'
   await sendNotice(to, subject, percent, `${project} holds ${count(notice.documents)} of the ${count(notice.maxDocuments)} documents your plan includes for a project. ${consequence} Searches keep working.`)
 }
 

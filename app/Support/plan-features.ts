@@ -51,5 +51,6 @@ export async function requireTeamFeature(teamId: number, feature: PlanFeature): 
     return
   const upgradeTo = lowestTierWith(feature, Object.values(config.searchhq.pool.tiers))
   const label = FEATURE_LABELS[feature] ?? feature
-  throw new HttpError(402, `Your ${plan.name} plan does not include ${label}.${upgradeTo ? ` Upgrade to ${upgradeTo} or higher in Billing.` : ''}`)
+  const next = config.searchhq.pool.paidTiersEnabled ? ` Upgrade to ${upgradeTo} or higher in Billing.` : ` It comes with ${upgradeTo}, which is not open yet.`
+  throw new HttpError(402, `Your ${plan.name} plan does not include ${label}.${upgradeTo ? next : ''}`)
 }

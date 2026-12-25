@@ -481,7 +481,7 @@ async function noticeUsage(billing: BillingRow, teamId: number, searches: number
 }
 
 function freeLimitReason(tier: ReturnType<typeof getTierSpec>): string {
-  return `Free tier monthly search limit (${tier.includedSearches.toLocaleString('en-US')}) reached.`
+  return `Free tier monthly search limit (${tier.includedSearches.toLocaleString('en-US')}) reached. Searching in the dashboard stops until the next period. API searches keep working.`
 }
 
 const CAP_REASON = 'Monthly spend cap reached. Raise your spend cap in Billing to continue.'
