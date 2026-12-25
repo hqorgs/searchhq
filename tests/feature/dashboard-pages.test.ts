@@ -13,7 +13,7 @@ import { dashboardGroups } from '../../resources/data/navigation'
  * API does with each request is tests/feature/accounts.
  */
 
-const PAGES = ['index', 'projects', 'collections', 'playground', 'relevance', 'analytics', 'keys', 'clusters', 'billing', 'members', 'audit', 'settings'] as const
+const PAGES = ['index', 'projects', 'collections', 'playground', 'relevance', 'aliases', 'analytics', 'keys', 'clusters', 'billing', 'members', 'audit', 'settings'] as const
 
 async function source(name: string): Promise<string> {
   return Bun.file(resolve('resources/views/dashboard', `${name}.stx`)).text()

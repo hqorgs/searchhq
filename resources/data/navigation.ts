@@ -74,6 +74,7 @@ export const dashboardGroups: NavGroup[] = [
       { label: 'Collections', href: '/dashboard/collections', icon: 'i-hugeicons-database-01' },
       { label: 'Playground', href: '/dashboard/playground', icon: 'i-hugeicons-search-01' },
       { label: 'Relevance', href: '/dashboard/relevance', icon: 'i-hugeicons-sliders-horizontal' },
+      { label: 'Aliases & presets', href: '/dashboard/aliases', icon: 'i-hugeicons-exchange-01' },
       { label: 'Analytics', href: '/dashboard/analytics', icon: 'i-hugeicons-chart-line-data-01' },
       { label: 'API keys', href: '/dashboard/keys', icon: 'i-hugeicons-key-01' },
     ],
