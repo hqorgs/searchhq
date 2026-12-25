@@ -4,7 +4,7 @@
  * meaning changes. Somebody signing up agrees to that version, and the date is
  * filed with their account (app/Listeners/Accounts/RecordTermsAcceptance.ts).
  */
-export const legalVersion = '2026-12-24'
+export const legalVersion = '2026-12-25'
 
 export interface LegalSection {
   heading: string
@@ -44,6 +44,7 @@ export const privacySections: LegalSection[] = [
       'Our servers and database run on infrastructure we rent from hosting providers.',
       'Cloudflare answers for our domain name and passes requests on to our servers.',
       'When you choose a password, we check whether it appears in known data breaches. Only the first five characters of its SHA-1 hash leave our server, never the password.',
+      'The email we send you goes through CommsHQ, a service we run ourselves.',
       'Errors and logs may go to the monitoring services we run ourselves.',
       'A dedicated cluster runs in your own cloud account. What it stores stays there.',
     ],
@@ -56,7 +57,7 @@ export const privacySections: LegalSection[] = [
     heading: 'Changing or removing it',
     body: [
       'You can revoke keys and delete documents and collections at any time. Deleting a collection removes its documents from the engine.',
-      'You can change your name and email address, download your account data and delete your account in the dashboard under Account. Deleting it also erases every team only you are in, with its projects, documents and keys. We keep that you agreed to our terms, and invoices that asked for money without your name on them. Backups made before that keep a copy until they are replaced.',
+      'You can change your name and email address, download your account data and delete your account in the dashboard under Account. Deleting it also erases every team only you are in, with its projects, documents and keys. We keep that you agreed to our terms, and invoices that asked for money without your name on them. Backups made before that keep a copy for up to a year.',
     ],
   },
 ]
