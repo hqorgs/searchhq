@@ -159,6 +159,7 @@ Three passes over the backend, the frontend and operations, followed by using ev
 
 **Finished on 2026-12-25**
 
+326. The off-site database backup is restored into a scratch database every Sunday, and an alert is sent when that has not worked for eight days. The first run passed on 2026-12-25.
 334. Aliases have a page in the dashboard, so a site can move to a new version of a collection.
 335. A collection's fields can be changed, and documents deleted by filter.
 336. The synonyms and curations of a collection can be exported and imported.
@@ -173,7 +174,6 @@ Three passes over the backend, the frontend and operations, followed by using ev
 
 324. The production server's system disk is 90% full.
 325. The app runs as root on a server shared with other apps. Turning on isolation in ts-cloud changes how every release starts, so it needs a quiet moment and a way back.
-326. The off-site database backup was restored once by hand, on 2026-12-24. `scripts/pool/restore-drill.sh` installs a weekly restore, and the app can alert when it stops passing. It still has to be run on the server, and `SEARCHHQ_RESTORE_STAMP` set after the first restore that passed.
 327. The site shows no way to contact anybody until `SEARCHHQ_CONTACT_EMAIL` is set.
 
 **Belongs in another repository**
