@@ -1,5 +1,6 @@
 import type { NotificationConfig } from '@stacksjs/types'
 import { env } from '@stacksjs/env'
+import { webhookEvents } from '../resources/data/webhookEvents'
 
 /**
  * **Notification Configuration**
@@ -48,9 +49,7 @@ export default {
    * Finished delivery attempts are pruned daily after `retentionDays`.
    */
   webhooks: {
-    events: {
-      'audit.entry': { description: 'Something changed in the team: a key, a project, a member, the plan or a setting.' },
-    },
+    events: { ...webhookEvents },
     retentionDays: 30,
   },
 

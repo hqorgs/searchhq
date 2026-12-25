@@ -18,7 +18,7 @@ export async function announceUsage(teamId: number, billingId: number, percent: 
   if (!claimed.length)
     return
   try {
-    await job('SendUsageNotice', { teamId, percent }).dispatch()
+    await job('SendUsageNotice', { teamId, percent, notice: crypto.randomUUID() }).dispatch()
   }
   catch (error) {
     run('UPDATE team_billings SET usage_notice_percent = 0 WHERE id = ? AND usage_notice_percent = ?', [billingId, percent])
@@ -50,7 +50,7 @@ export async function noticeDocuments(ns: NamespaceRow, documents: number): Prom
   if (!claimed.length)
     return
   try {
-    await job('SendDocumentNotice', { projectId: Number(ns.project_id) }).dispatch()
+    await job('SendDocumentNotice', { projectId: Number(ns.project_id), notice: crypto.randomUUID() }).dispatch()
   }
   catch (error) {
     run('UPDATE pool_namespaces SET document_notice_percent = ? WHERE id = ? AND document_notice_percent = ?', [told, ns.id, step])

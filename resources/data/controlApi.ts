@@ -1,5 +1,6 @@
 import type { JsonSchema } from './engineApi'
 import { KEY_ACTIONS, KEY_TYPES } from '../../app/Support/apiKeys'
+import { WEBHOOK_EVENTS } from './webhookEvents'
 
 /**
  * The control plane's operations (routes/api.ts) as /api/openapi.json
@@ -42,6 +43,7 @@ const keyLimits = {
   allowed_ips: texts('The addresses or CIDR ranges it may be used from. Empty is any'),
   expires_at: { type: ['string', 'null'], format: 'date-time', description: 'When it stops working. Null is never' },
 }
+const events = texts('What the address gets. `audit.entry` when left out', { enum: [...WEBHOOK_EVENTS] })
 const consensus = text('How writes are agreed on. `raft` is experimental', { enum: ['single-writer', 'raft'] })
 const replicas = whole('Read replicas, or with Raft the voters beside the first: 2 or 4', { minimum: 0 })
 const auditFilters = {
@@ -214,12 +216,13 @@ export const controlOperations: Record<string, ControlOperation> = {
   'get /api/audit-log': { summary: 'List audit log entries, newest first', query: { ...auditFilters, before: 'Where to carry on: `next_before` of the answer before', limit: 'How many, 1 to 100, 50 when left out' } },
   'get /api/audit-log/export': { limited: true, summary: 'Download audit log entries as CSV', query: auditFilters },
   'get /api/audit-log/actors': { summary: 'Everyone who is in the audit log' },
-  'get /api/audit-log/webhooks': { summary: 'List the addresses that receive entries' },
-  'post /api/audit-log/webhooks': { limited: true, summary: 'Send entries to an address', body: { url: text('An https address', { format: 'uri' }) }, required: ['url'], success: 201, returns: 'The webhook, with its signing secret shown this once', also: { 409: 'The team already sends to this address' } },
-  'delete /api/audit-log/webhooks/{webhook}': { summary: 'Stop sending entries to an address' },
-  'post /api/audit-log/webhooks/{webhook}/rotate': { summary: 'Replace the signing secret. Entries are signed with both for a day' },
+  'get /api/audit-log/webhooks': { summary: 'List the webhooks' },
+  'post /api/audit-log/webhooks': { limited: true, summary: 'Add a webhook for audit entries, limit warnings or invoices', body: { url: text('An https address', { format: 'uri' }), events }, required: ['url'], success: 201, returns: 'The webhook, with its signing secret shown this once', also: { 409: 'The team already sends to this address' } },
+  'patch /api/audit-log/webhooks/{webhook}': { limited: true, summary: 'Choose what a webhook gets', body: { events: texts('What the address gets', { enum: [...WEBHOOK_EVENTS] }) }, required: ['events'] },
+  'delete /api/audit-log/webhooks/{webhook}': { summary: 'Delete a webhook' },
+  'post /api/audit-log/webhooks/{webhook}/rotate': { summary: 'Replace the signing secret. Everything is signed with both for a day' },
   'post /api/audit-log/webhooks/{webhook}/resume': { summary: 'Send again to an address that was stopped after failing' },
-  'post /api/audit-log/webhooks/{webhook}/test': { limited: true, summary: 'Send a test entry', success: 202, returns: 'It is on its way' },
+  'post /api/audit-log/webhooks/{webhook}/test': { limited: true, summary: 'Send a test', success: 202, returns: 'It is on its way' },
 }
 
 /** What a control plane operation takes and answers, to lay over what its route says. */

@@ -99,6 +99,7 @@ const routes: Access[] = [
   { route: 'get /audit-log/actors', who: MANAGERS },
   { route: 'get /audit-log/webhooks', who: MANAGERS },
   { route: 'post /audit-log/webhooks', who: MANAGERS, body: {} },
+  { route: 'patch /audit-log/webhooks/{webhook}', who: MANAGERS, body: { events: ['audit.entry'] } },
   { route: 'delete /audit-log/webhooks/{webhook}', who: MANAGERS },
   { route: 'post /audit-log/webhooks/{webhook}/rotate', who: MANAGERS },
   { route: 'post /audit-log/webhooks/{webhook}/resume', who: MANAGERS },

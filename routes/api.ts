@@ -151,6 +151,7 @@ route.get('/audit-log/actors', 'Actions/Audit/AuditActorsAction').middleware(['a
 route.group({ prefix: '/audit-log/webhooks', middleware: ['auth', 'team', teamCan('audit.view'), teamCan('settings.manage')] }, () => {
   route.get('/', 'Actions/Audit/ListWebhooksAction')
   route.post('/', 'Actions/Audit/AddWebhookAction').rateLimit(20, 'minute')
+  route.patch('/{webhook}', 'Actions/Audit/ChangeWebhookAction').rateLimit(20, 'minute')
   route.delete('/{webhook}', 'Actions/Audit/RemoveWebhookAction')
   route.post('/{webhook}/rotate', 'Actions/Audit/RotateWebhookSecretAction')
   route.post('/{webhook}/resume', 'Actions/Audit/ResumeWebhookAction')

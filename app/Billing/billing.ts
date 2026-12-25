@@ -4,6 +4,7 @@ import { config } from '@stacksjs/config'
 import { db, parseSqlDateTime } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
 import { log } from '@stacksjs/logging'
+import { sendTeamEvent } from '../Audit/webhooks'
 import BillingPeriod from '../Models/BillingPeriod'
 import Cluster from '../Models/Cluster'
 import ClusterUsageSegment from '../Models/ClusterUsageSegment'
@@ -102,9 +103,26 @@ export async function ensureTeamBilling(teamId: number, now = new Date(), settle
 
   while (now.getTime() >= periodUntilMs(row) && (settle || !awaitsLastSync(teamId, periodUntilMs(row), now))) {
     await closeBillingPeriod(row, now)
+    await sendClosedInvoice(teamId, String(row.periodStart))
     row = (await TeamBilling.find(row.id))!
   }
   return row
+}
+
+/** Tell the team's webhooks of an invoice. Whoever else closed the same period tells them the same once. */
+async function sendClosedInvoice(teamId: number, periodStart: string): Promise<void> {
+  const invoice = await findClosedInvoice(teamId, `inv_${teamId}_${periodStart.slice(0, 7)}`)
+  if (!invoice)
+    return
+  await sendTeamEvent(teamId, 'invoice.closed', {
+    id: invoice.id,
+    period_start: invoice.periodStart,
+    period_end: invoice.periodEnd,
+    plan: invoice.planTier,
+    currency: invoice.currency,
+    total_cents: invoice.totalCents,
+    line_items: invoice.lineItems.map(item => ({ code: item.code, description: item.description, quantity: item.quantity, unit: item.unit, unit_cents: item.unitCents, amount_cents: item.amountCents })),
+  }, invoice.id)
 }
 
 /** How long an ended period waits for the usage sync to bring its last searches. */
@@ -431,7 +449,7 @@ export async function listClosedInvoices(teamId: number, before?: string): Promi
   if (before)
     query = query.where('period_start', '<', `${before}-01`)
   const periods = await query.orderByDesc('period_start').limit(INVOICES_A_PAGE + 1).get()
-  const billedTo = billedToOf(await ensureTeamBilling(teamId))
+  const billedTo = await currentBilledTo(teamId)
   return { invoices: periods.slice(0, INVOICES_A_PAGE).map(period => closedInvoice(period, teamId, billedTo)), more: periods.length > INVOICES_A_PAGE }
 }
 
@@ -441,7 +459,13 @@ export async function findClosedInvoice(teamId: number, id: string): Promise<Inv
   if (!month || Number(team) !== teamId)
     return null
   const period = await BillingPeriod.where('team_id', teamId).where('period_start', 'like', `${month}%`).first()
-  return period ? closedInvoice(period, teamId, billedToOf(await ensureTeamBilling(teamId))) : null
+  return period ? closedInvoice(period, teamId, await currentBilledTo(teamId)) : null
+}
+
+/** Read as it is: `ensureTeamBilling` would close periods, and closing one reads this. */
+async function currentBilledTo(teamId: number): Promise<BilledTo> {
+  const billing = await TeamBilling.where('team_id', teamId).first()
+  return billedToOf(billing ?? { companyName: null, companyAddress: null, taxId: null } as never)
 }
 
 /** `now` stands in for who it was made out to when nothing was filled in as it closed. */

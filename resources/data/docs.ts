@@ -1,5 +1,6 @@
 import { connectGuide, dashboardGuides, searchGuides } from './docsGuides'
 import { ENGINE_COMMIT, ENGINE_ZIG } from './quickstart'
+import { webhookEvents } from './webhookEvents'
 
 /** The groups the docs are listed in, in this order. */
 export const docCategories = ['Getting Started', 'APIs', 'Engine', 'Dashboard', 'Cloud & HA', 'SDKs'] as const
@@ -274,7 +275,7 @@ Authorization: Bearer $SEARCHHQ_SEARCH_KEY
     slug: 'audit-log',
     title: 'Audit log export and webhooks',
     category: 'Dashboard',
-    summary: 'Download who changed what in your team as CSV, or have every new entry posted to your own systems.',
+    summary: 'Download who changed what in your team as CSV, or have audit entries, limit warnings and invoices posted to your own systems.',
     sections: [
       {
         heading: 'Download it as CSV',
@@ -282,7 +283,7 @@ Authorization: Bearer $SEARCHHQ_SEARCH_KEY
       },
       {
         heading: 'Receive entries as they happen',
-        body: 'Add an HTTPS address under the audit log. Each new entry is posted there as JSON within about a minute, one request for each entry. Answer with any 2xx status within ten seconds. Anything else is tried again, up to eight times with growing pauses, and after 30 failures in a row the address is switched off. Entries wait while every address is off. The same entry can arrive twice and a retried one can arrive late, so use `data.id` to skip repeats and to put them in order.',
+        body: 'Add an HTTPS address under the audit log and choose what it gets. Each new audit entry is posted there as JSON within about a minute, one request for each entry. Answer with any 2xx status within ten seconds. Anything else is tried again, up to eight times with growing pauses, and after 30 failures in a row the address is switched off. Entries wait while every address is off. The same entry can arrive twice and a retried one can arrive late, so use `data.id` to skip repeats and to put them in order.',
         codeLabel: 'JSON · One entry',
         code: `{
   "type": "audit.entry",
@@ -299,6 +300,18 @@ Authorization: Bearer $SEARCHHQ_SEARCH_KEY
     "created_at": "2026-12-23T09:30:00.000Z"
   }
 }`,
+      },
+      {
+        heading: 'Limits and invoices',
+        body: 'The same address can also be told when you near a limit and when a month closes into an invoice. These are signed and tried again like audit entries, but one that happens while the address is switched off is not sent later.',
+        table: {
+          columns: ['`type`', 'When', 'In `data`'],
+          rows: [
+            ['`usage.limit`', webhookEvents['usage.limit'].description, '`percent`, `limit` (`searches` or `spend_cap`), `reached`, `message`, `searches`, `period_end`'],
+            ['`documents.limit`', webhookEvents['documents.limit'].description, '`percent`, `project`, `documents`, `max_documents`'],
+            ['`invoice.closed`', webhookEvents['invoice.closed'].description, '`id`, `period_start`, `period_end`, `plan`, `currency`, `total_cents`, `line_items`'],
+          ],
+        },
       },
       {
         heading: 'Check the signature',

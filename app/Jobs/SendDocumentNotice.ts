@@ -1,4 +1,5 @@
 import { Job } from '@stacksjs/queue'
+import { sendTeamEvent } from '../Audit/webhooks'
 import { ensureTeamBilling } from '../Billing/billing'
 import { billingRecipients, documentPercent, sendDocumentNotice } from '../Billing/notices'
 import PoolNamespace from '../Models/PoolNamespace'
@@ -15,7 +16,7 @@ export default new Job({
   backoff: [60, 600, 3600, 4 * 3600, 8 * 3600, 12 * 3600],
   timeout: 60,
 
-  async handle(payload: { projectId: number }) {
+  async handle(payload: { projectId: number, notice?: string }) {
     const project = await Project.find(payload.projectId)
     const namespace = project && !project.archivedAt ? await PoolNamespace.where('project_id', payload.projectId).first() : null
     if (!project || !namespace)
@@ -27,6 +28,9 @@ export default new Job({
     // Deleted some or moved to a larger plan since: there is nothing to warn about.
     if (!team || !counters || percent === null || percent < 80)
       return
+    // Before the emails and once: a mail service that is down has this job run again.
+    if (payload.notice)
+      await sendTeamEvent(Number(team.id), 'documents.limit', { percent, project: { id: String(project.uuid), name: String(project.name) }, documents: counters.documents, max_documents: maxDocuments }, payload.notice)
     const billing = await ensureTeamBilling(Number(team.id))
     await sendDocumentNotice(await billingRecipients(Number(team.id), billing.billingEmail as string | null), {
       team: String(team.name),

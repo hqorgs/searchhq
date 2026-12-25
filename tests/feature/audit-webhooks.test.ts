@@ -2,9 +2,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
 import { db, sqlDateTime } from '@stacksjs/database'
 import { configureWebhooks, deliverWebhook, disableWebhookEndpoint, resetWebhooks } from '@stacksjs/notifications/webhooks'
 import { resetRateLimiters } from '@stacksjs/router'
-import { actingAs } from '@stacksjs/testing'
+import { actingAs, mailFake, restoreMail } from '@stacksjs/testing'
 import { refreshDatabase } from '@stacksjs/testing/database'
 import { announceDisabledWebhooks, dispatchAuditWebhooks } from '../../app/Audit/webhooks'
+import { ensureTeamBilling, getTierSpec } from '../../app/Billing/billing'
+import SendUsageNotice from '../../app/Jobs/SendUsageNotice'
 import { responseMessage } from '../../resources/components/SettingsApi'
 import { docPages } from '../../resources/data/docs'
 import { owner } from '../fixtures/accounts'
@@ -53,6 +55,7 @@ describe('audit webhooks', () => {
   }
 
   beforeAll(() => refreshDatabase(), 60_000)
+  beforeAll(() => mailFake())
   beforeEach(() => {
     resetRateLimiters()
     answer = 200
@@ -60,6 +63,7 @@ describe('audit webhooks', () => {
   })
   afterAll(() => {
     resetWebhooks()
+    restoreMail()
     receiver.stop(true)
   })
 
@@ -138,6 +142,64 @@ describe('audit webhooks', () => {
     expect(received.map(message => message.body.data.description).sort()).toEqual(names)
     expect(await resume()).toEqual([])
     expect(queued).toEqual([])
+  })
+
+  it('sends only what an address asks for, and audit entries only from when it asks', async () => {
+    const team = await owner('Choosy')
+    const refuse = async (events: unknown) => expect((await actingAs(team.user).post(api, { url: at('/choosy'), events })).status).toBe(422)
+    await refuse([])
+    await refuse(['made.up'])
+    await refuse('audit.entry')
+    const { data } = await json(await actingAs(team.user).post(api, { url: at('/choosy'), events: ['invoice.closed', 'usage.limit'] }))
+    expect(data.events).toEqual(['usage.limit', 'invoice.closed'])
+    await entry(team, 'not asked for')
+    expect(await run()).toEqual([])
+
+    const change = (events: unknown) => actingAs(team.user).patch(`${api}/${data.id}`, { events })
+    expect((await change([])).status).toBe(422)
+    expect((await actingAs(team.user).patch(`${api}/${data.id}`, {})).status).toBe(422)
+    expect((await json(await change(['audit.entry']))).data).toMatchObject({ url: at('/choosy'), events: ['audit.entry'] })
+    await entry(team, 'asked for')
+    expect((await run()).filter(name => name.includes('asked for'))).toEqual(['asked for'])
+    const other = await owner('Elsewhere')
+    expect((await actingAs(other.user).patch(`${api}/${data.id}`, { events: ['audit.entry'] })).status).toBe(404)
+  })
+
+  it('keeps entries for an address that is off while another one gets something else', async () => {
+    const team = await owner('Split')
+    const { data } = await json(await actingAs(team.user).post(api, { url: at('/entries') }))
+    await actingAs(team.user).post(api, { url: at('/invoices'), events: ['invoice.closed'] })
+    await run()
+    await disableWebhookEndpoint(data.id)
+    await entry(team, 'waited')
+    expect(await run()).toEqual([])
+    await actingAs(team.user).post(`${api}/${data.id}/resume`, {})
+    expect(await run()).toContain('waited')
+  })
+
+  it('tells of a limit once for each notice, and of each closed invoice once', async () => {
+    const team = await owner('Limited')
+    await actingAs(team.user).post(api, { url: at('/limits'), events: ['usage.limit', 'invoice.closed'] })
+    const send = async () => {
+      received = []
+      for (const id of queued.splice(0))
+        await deliverWebhook(id)
+      return received.map(message => message.body)
+    }
+    queued = []
+    const billing = await ensureTeamBilling(team.teamId)
+    await billing.update({ monthlySearches: getTierSpec('free').includedSearches })
+    const notice = { teamId: team.teamId, percent: 100, notice: crypto.randomUUID() }
+    // Run twice, as after a mail service that was down.
+    await (SendUsageNotice.handle as (payload: unknown) => Promise<unknown>)(notice)
+    await (SendUsageNotice.handle as (payload: unknown) => Promise<unknown>)(notice)
+    expect(await send()).toMatchObject([{ type: 'usage.limit', data: { percent: 100, limit: 'searches', reached: true, searches: getTierSpec('free').includedSearches } }])
+
+    const later = new Date(new Date(String(billing.periodEnd)).getTime() + 60_000)
+    await Promise.all([ensureTeamBilling(team.teamId, later), ensureTeamBilling(team.teamId, later)])
+    const invoices = await send()
+    expect(invoices).toHaveLength(1)
+    expect(invoices[0]).toMatchObject({ type: 'invoice.closed', data: { id: `inv_${team.teamId}_${String(billing.periodStart).slice(0, 7)}`, currency: 'usd', total_cents: 0 } })
   })
 
   it('refuses addresses inside the network, and a fourth one', async () => {

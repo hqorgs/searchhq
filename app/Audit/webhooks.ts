@@ -1,11 +1,12 @@
 /**
- * Sends a team's audit entries to the addresses it chose, as `audit.entry`
- * webhooks. The framework signs them, refuses private addresses, retries, and
+ * Sends what happens in a team to the addresses it chose: its audit entries,
+ * the limits it nears and the invoices that close, as each address asks. The framework signs them, refuses private addresses, retries, and
  * switches an address off that keeps failing (`@stacksjs/notifications/webhooks`). What is here says whose they are and
  * which entries are still to be sent.
  */
 
 import type { WebhookEndpoint } from '@stacksjs/notifications/webhooks'
+import type { WebhookEvent } from '../../resources/data/webhookEvents'
 import { cache } from '@stacksjs/cache'
 import { db } from '@stacksjs/database'
 import { HttpError } from '@stacksjs/error-handling'
@@ -19,16 +20,19 @@ import {
   redeliverWebhook,
   rotateWebhookSecret,
   sendTestWebhook,
+  updateWebhookEndpoint,
+  WEBHOOK_TEST_EVENT,
   webhookDeliveries,
   webhookEndpoints,
   WebhookError,
 } from '@stacksjs/notifications/webhooks'
 import { logActivity } from '@stacksjs/orm'
 import { job } from '@stacksjs/queue'
+import { WEBHOOK_EVENTS } from '../../resources/data/webhookEvents'
 import { run } from '../Billing/sql'
 import { auditEntriesAfter } from './log'
 
-const EVENT = 'audit.entry'
+const ENTRY: WebhookEvent = 'audit.entry'
 const MOST_ENDPOINTS = 3
 const RECENT_DELIVERIES = 5
 const BATCH = 200
@@ -42,6 +46,7 @@ async function showEndpoint(endpoint: WebhookEndpoint) {
   return {
     id: endpoint.id,
     url: endpoint.url,
+    events: endpoint.events,
     status: endpoint.status,
     disabled_reason: endpoint.disabledReason,
     created_at: new Date(endpoint.createdAt).toISOString(),
@@ -78,20 +83,36 @@ const latestEntry = async (teamId: number): Promise<number> => {
   return Number(row?.id ?? 0)
 }
 
+/** The events somebody chose; audit entries when they said nothing. */
+export function chosenEvents(value: unknown): WebhookEvent[] {
+  if (value === undefined || value === null)
+    return [ENTRY]
+  if (!Array.isArray(value) || value.length === 0 || value.some(event => !WEBHOOK_EVENTS.includes(event)))
+    throw new HttpError(422, `events must list at least one of: ${WEBHOOK_EVENTS.join(', ')}.`)
+  return WEBHOOK_EVENTS.filter(event => value.includes(event))
+}
+
+/**
+ * The first address for audit entries starts from now, not from the start of
+ * the log. Call it before that address has them, because the job that sends
+ * entries may run in between.
+ */
+async function startEntriesNow(teamId: number, known: WebhookEndpoint[], events: WebhookEvent[]): Promise<void> {
+  if (events.includes(ENTRY) && !known.some(endpoint => endpoint.events.includes(ENTRY)))
+    await db.updateTable('teams').set({ audit_sent_id: await latestEntry(teamId) } as never).where('id', '=', teamId).execute()
+}
+
 /** Add an address. Its secret is in the answer and never shown again. */
-export async function addTeamWebhook(teamId: number, url: string) {
+export async function addTeamWebhook(teamId: number, url: string, events: WebhookEvent[]) {
   const known = await webhookEndpoints(ownerOf(teamId))
   if (known.length >= MOST_ENDPOINTS)
     throw new HttpError(422, `A team can have ${MOST_ENDPOINTS} webhooks. Delete one first.`)
   if (known.some(endpoint => endpoint.url === url))
     throw new HttpError(409, 'The team already sends to this address.')
-  // The first address starts from now, not from the start of the log: marked before the address
-  // exists, because the job that sends entries may run in between.
-  if (known.length === 0)
-    await db.updateTable('teams').set({ audit_sent_id: await latestEntry(teamId) } as never).where('id', '=', teamId).execute()
+  await startEntriesNow(teamId, known, events)
   let created: Awaited<ReturnType<typeof createWebhookEndpoint>>
   try {
-    created = await createWebhookEndpoint(ownerOf(teamId), { url, events: [EVENT] })
+    created = await createWebhookEndpoint(ownerOf(teamId), { url, events })
   }
   catch (error) {
     if (error instanceof WebhookError)
@@ -103,14 +124,36 @@ export async function addTeamWebhook(teamId: number, url: string) {
     await deleteWebhookEndpoint(created.endpoint.id)
     throw new HttpError(422, `A team can have ${MOST_ENDPOINTS} webhooks. Delete one first.`)
   }
-  await audited(teamId, 'added', 'Added a webhook for audit entries', created.endpoint)
+  await audited(teamId, 'added', 'Added a webhook', created.endpoint)
   return { ...await showEndpoint(created.endpoint), secret: created.secret }
 }
 
 export async function removeTeamWebhook(teamId: number, id: string): Promise<void> {
   const endpoint = await teamEndpoint(teamId, id)
   await deleteWebhookEndpoint(endpoint.id)
-  await audited(teamId, 'removed', 'Deleted a webhook for audit entries', endpoint)
+  await audited(teamId, 'removed', 'Deleted a webhook', endpoint)
+}
+
+/** Choose anew what an address gets. */
+export async function changeWebhookEvents(teamId: number, id: string, events: WebhookEvent[]) {
+  const endpoint = await teamEndpoint(teamId, id)
+  await startEntriesNow(teamId, await webhookEndpoints(ownerOf(teamId)), events)
+  const changed = await updateWebhookEndpoint(endpoint.id, { events })
+  await audited(teamId, 'events_changed', `Chose what a webhook gets: ${events.join(', ')}`, endpoint)
+  return await showEndpoint(changed)
+}
+
+/**
+ * Post an event to the team's addresses that ask for it, once for each `key`.
+ * Never throws: what it tells of has happened, and goes on without it.
+ */
+export async function sendTeamEvent(teamId: number, event: Exclude<WebhookEvent, 'audit.entry'>, payload: Record<string, unknown>, key: string): Promise<void> {
+  try {
+    await dispatchWebhook(ownerOf(teamId), event, payload, { idempotencyKey: `${event}:${key}` })
+  }
+  catch (error) {
+    log.error(`[webhooks] ${event} of team ${teamId} could not be sent: ${error instanceof Error ? error.message : String(error)}`)
+  }
 }
 
 /** A new secret. The old one signs as well for a day, so the receiver can change over. */
@@ -123,7 +166,7 @@ export async function rotateTeamWebhook(teamId: number, id: string): Promise<{ s
 
 /**
  * Send again to an address that was switched off, starting with what it never
- * got: an entry whose tries ran out, or ended when the address was switched
+ * got: an event whose tries ran out, or ended when the address was switched
  * off, is not sent by itself any more.
  */
 export async function resumeTeamWebhook(teamId: number, id: string): Promise<void> {
@@ -134,15 +177,15 @@ export async function resumeTeamWebhook(teamId: number, id: string): Promise<voi
   await audited(teamId, 'resumed', 'Switched a webhook back on', endpoint)
 }
 
-/** The last try of each entry that never arrived and has no try to come, the oldest first. */
+/** The last try of each event that never arrived and has no try to come, the oldest first. */
 function lostDeliveries(endpointId: string): string[] {
   const rows = run(
     `SELECT id, message_id FROM outbound_webhook_deliveries AS tried
-     WHERE endpoint_id = ? AND event = ? AND status = 'failed' AND NOT EXISTS (
+     WHERE endpoint_id = ? AND event <> ? AND status = 'failed' AND NOT EXISTS (
        SELECT 1 FROM outbound_webhook_deliveries AS other
        WHERE other.endpoint_id = tried.endpoint_id AND other.message_id = tried.message_id AND other.status <> 'failed'
      ) ORDER BY created_at, attempt`,
-    [endpointId, EVENT],
+    [endpointId, WEBHOOK_TEST_EVENT],
   )
   return [...new Map(rows.map(row => [String(row.message_id), String(row.id)])).values()]
 }
@@ -174,6 +217,9 @@ export async function dispatchAuditWebhooks(): Promise<{ entries: number, failed
 }
 
 async function dispatchTeamEntries(teamId: number): Promise<number> {
+  // An address that is on but asks for other things must not use up the entries one that is off waits for.
+  if (!(await webhookEndpoints(ownerOf(teamId))).some(endpoint => endpoint.status === 'active' && endpoint.events.includes(ENTRY)))
+    return 0
   const team = await db.selectFrom('teams').select(['audit_sent_id']).where('id', '=', teamId).executeTakeFirst() as { audit_sent_id: number | null } | undefined
   if (!team)
     return 0
@@ -186,7 +232,7 @@ async function dispatchTeamEntries(teamId: number): Promise<number> {
       for (const entry of batch) {
         try {
           // The key makes a second run after a crash skip what the first one queued.
-          await dispatchWebhook(ownerOf(teamId), EVENT, entry, { idempotencyKey: `audit:${entry.id}` })
+          await dispatchWebhook(ownerOf(teamId), ENTRY, entry, { idempotencyKey: `audit:${entry.id}` })
           entries++
         }
         catch (error) {

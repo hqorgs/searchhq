@@ -7,7 +7,7 @@ import { requireTeamId } from '../../Support/projects'
 /** `DELETE /api/audit-log/webhooks/{webhook}` */
 export default new Action({
   name: 'RemoveWebhookAction',
-  description: 'Stop sending audit entries to an address',
+  description: 'Delete a webhook of the team',
   method: 'DELETE',
 
   async handle(request) {
