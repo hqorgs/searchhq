@@ -336,7 +336,7 @@ describe('what search engines are told', () => {
 
   it('offers the plans that can be taken, and the questions each page answers', async () => {
     const home = jsonLd((await page('index.stx')).html)
-    const open = Object.values(searchhq.pool.tiers).filter(tier => !tier.comingSoon)
+    const open = Object.values(searchhq.pool.tiers).filter(tier => searchhq.pool.paidTiersEnabled || !tier.comingSoon)
     expect(home.find(item => item['@type'] === 'SoftwareApplication').offers.map((offer: any) => offer.name)).toEqual(open.map(plan => plan.name))
     const pricing = jsonLd((await page('pricing.stx')).html)
     expect(pricing[0].mainEntity.map((item: any) => item.name)).toEqual(pricingQuestions.map(item => item.question))

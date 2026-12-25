@@ -162,8 +162,11 @@ const searchhq = {
      * limited to. zig-search 0.1.1 cannot, so such limits are not offered.
      */
     enforcesKeyLimits: false,
-    /** Paid shared-pool subscription tiers stay gated until launch pricing & Stripe products are live. */
-    paidTiersEnabled: false,
+    /**
+     * Whether paid tiers can be bought. This alone closes sales again: teams that
+     * pay keep their plan, and can still move down or cancel.
+     */
+    paidTiersEnabled: true,
     stemmingLanguages: [
       { id: 'none', label: 'None (exact token matching)' },
       { id: 'en', label: 'English (Porter2 / Snowball)' },

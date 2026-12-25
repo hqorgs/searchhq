@@ -4,9 +4,8 @@
  *
  * The plan is read from `team_billings.plan_tier`, the record billing, quotas
  * and namespace provisioning already go by. The framework's `feature:`
- * middleware reads Stripe subscriptions instead, which SearchHQ does not have
- * while paid tiers are gated (`pool.paidTiersEnabled`). Once checkout is live,
- * the subscription webhook should set `plan_tier`, and this keeps working.
+ * middleware reads Stripe subscriptions instead. Here Stripe's webhook sets
+ * `plan_tier` (app/Billing/stripe.ts `syncSubscription`).
  */
 
 import type { PlanFeature } from '../../config/searchhq'
