@@ -30,6 +30,7 @@ export const privacySections: LegalSection[] = [
       'Your API keys. The full key is shown once. Our own database keeps only a one-way hash of it and a short hint. The search engine keeps a copy of the key itself, because scoped keys and tenant tokens are signed with it, until you revoke it.',
       'The number of searches each project serves a day. We use it for your analytics, your plan\'s allowance and billing.',
       'The text, result count and duration of searches you run in the dashboard playground. We delete them after 90 days. The engine does not report the text of searches sent through the API, so we do not have it.',
+      'What visitors search for in our search widget, if the owner of the site turns that on: the words, how many results there were and which were opened, counted by day. We store nothing about who searched, leave out searches with an email address in them, and delete the counts after 90 days.',
     ],
   },
   {

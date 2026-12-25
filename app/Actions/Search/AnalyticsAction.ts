@@ -4,6 +4,7 @@ import { response } from '@stacksjs/router'
 import { findTeamProject } from '../../Support/projects'
 import { playgroundStats } from '../../Support/playgroundStats'
 import { searchDays } from '../../Support/searchDays'
+import { widgetStats } from '../../Support/widgetSearches'
 import { getNamespaceUsage } from '../../Support/zigSearchPool'
 
 const MAX_DAYS = 90
@@ -20,7 +21,7 @@ function rangeDays(raw: unknown): number {
 
 export default new Action({
   name: 'AnalyticsAction',
-  description: 'Return daily searches, pool usage, and the queries and latency of playground searches for a project over the last `days` days',
+  description: 'Return daily searches, pool usage, and what was searched for in the hosted widget and the playground, for a project over the last `days` days',
   method: 'GET',
 
   async handle(request) {
@@ -36,6 +37,8 @@ export default new Action({
         range: { days, from: traffic[0]!.day, to: traffic.at(-1)!.day },
         // Every search the engine served for the project, API and playground.
         traffic: { days: traffic, total: traffic.reduce((sum, day) => sum + day.searches, 0) },
+        // What visitors did in the hosted widget, on pages that ask for it to be counted.
+        widget: widgetStats({ projectId: Number(project.id), collection, since: traffic[0]!.day }),
         // The rest is known for playground searches only.
         ...playgroundStats({ projectId: Number(project.id), collection, since: new Date(`${traffic[0]!.day}T00:00:00Z`) }),
         poolUsage,

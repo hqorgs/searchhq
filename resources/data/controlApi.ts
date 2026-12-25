@@ -177,7 +177,7 @@ export const controlOperations: Record<string, ControlOperation> = {
   'get /api/projects/{project}/stopwords': { summary: 'List stopword sets' },
   'put /api/projects/{project}/stopwords/{set}': { limited: true, summary: 'Create or replace a stopword set', body: { stopwords: texts('The words searches leave out'), locale: text('Their language, like `en`') }, required: ['stopwords'], also: { 409: ARCHIVED } },
   'delete /api/projects/{project}/stopwords/{set}': { limited: true, summary: 'Delete a stopword set', also: { 409: ARCHIVED } },
-  'get /api/projects/{project}/analytics': { summary: 'Searches a day, usage, and what playground searches found', query: { days: 'How many days back, 30 when left out', collection: 'Only the playground searches of this collection' } },
+  'get /api/projects/{project}/analytics': { summary: 'Searches a day, usage, and what widget and playground searches found', query: { days: 'How many days back, 30 when left out', collection: 'Only the widget and playground searches of this collection' } },
 
   'get /api/clusters': { summary: 'List the team\'s clusters', query: { deleted: '`1` to list deleted ones too' } },
   'post /api/clusters': {

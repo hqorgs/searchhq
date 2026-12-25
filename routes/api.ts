@@ -117,6 +117,8 @@ route.get('/health/history', 'Actions/HealthHistoryAction').rateLimit(120, 'minu
 route.get('/health/incidents', 'Actions/IncidentsAction').rateLimit(120, 'minute')
 // What browsers say the page policy would have blocked (config/server.ts). They
 // send it by themselves, so it carries no CSRF token.
+// The hosted widget on customers' sites says what was searched, where its page asks for it.
+route.post('/widget-searches', 'Actions/WidgetSearchAction').skipCsrf().rateLimit(120, 'minute')
 route.post('/csp-report', 'Actions/CspReportAction').skipCsrf().rateLimit(60, 'minute')
 route.get('/openapi.json', 'Actions/OpenApiAction')
 

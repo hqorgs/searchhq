@@ -25,7 +25,7 @@ export async function eraseProject(projectId: number): Promise<void> {
       await revokeApiKey(key.id)
   }
   run('INSERT INTO namespace_purges (namespace) SELECT namespace FROM pool_namespaces WHERE project_id = ? ON CONFLICT (namespace) DO UPDATE SET purged_at = NULL, attempts = 0', [projectId])
-  for (const table of ['search_query_logs', 'project_search_days', 'pool_namespaces'])
+  for (const table of ['search_query_logs', 'widget_searches', 'project_search_days', 'pool_namespaces'])
     run(`DELETE FROM ${table} WHERE project_id = ?`, [projectId])
   run('DELETE FROM api_keys WHERE owner_type = ? AND owner_id = ?', [projectOwner(projectId).type, String(projectId)])
   run('UPDATE teams SET default_project_id = NULL WHERE default_project_id = ?', [projectId])
@@ -46,7 +46,7 @@ async function eraseTeamData(teamId: number): Promise<void> {
   await recordFinalInvoice(teamId)
   for (const { id } of run('SELECT id FROM projects WHERE team_id = ?', [teamId]))
     await eraseProject(Number(id))
-  for (const table of ['search_query_logs', 'project_search_days', 'cluster_usage_segments', 'clusters', 'team_billings'])
+  for (const table of ['search_query_logs', 'widget_searches', 'project_search_days', 'cluster_usage_segments', 'clusters', 'team_billings'])
     run(`DELETE FROM ${table} WHERE team_id = ?`, [teamId])
   // An invoice that asked for money is a record we must keep, without whose it was.
   run('DELETE FROM billing_periods WHERE team_id = ? AND total_cents = 0', [teamId])
