@@ -92,15 +92,24 @@ export async function watchPoolDisk(use = poolDiskUse()): Promise<void> {
 
 /** The nightly copy of the search data touches a file once it has been checked. */
 export async function watchPoolBackup(stamp = config.searchhq.pool.backupStamp, now = Date.now()): Promise<void> {
+  await watchStamp('pool-backup', 'The search data has no recent backup', stamp, now)
+}
+
+/** The same for the copies outside the machine, of the database and the search data. */
+export async function watchOffsiteBackup(stamp = config.searchhq.pool.offsiteStamp, now = Date.now()): Promise<void> {
+  await watchStamp('offsite-backup', 'No recent backup has left the server', stamp, now)
+}
+
+async function watchStamp(name: string, subject: string, stamp: string, now: number): Promise<void> {
   if (!stamp)
     return
   const madeAt = statSync(stamp, { throwIfNoEntry: false })?.mtimeMs ?? 0
   await watch({
-    name: 'pool-backup',
+    name,
     ok: now - madeAt < BACKUP_LATE_MS,
     category: 'backup',
     severity: 'critical',
-    subject: 'The search data has no recent backup',
+    subject,
     message: madeAt ? `The last good one is from ${new Date(madeAt).toISOString()}.` : `${stamp} is missing, so no backup has succeeded.`,
   })
 }

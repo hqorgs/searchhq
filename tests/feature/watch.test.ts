@@ -9,7 +9,7 @@ import { refreshDatabase } from '@stacksjs/testing/database'
 import { oneAtATime } from '../../app/Support/oneAtATime'
 import { clearOpsAlerts, listRecentOpsAlerts, resendOpsAlerts, sendOpsAlert, sendOpsAlertForSure } from '../../app/Support/opsAlerts'
 import { checkServices } from '../../app/Support/serviceHealth'
-import { poolDiskUse, pruneFailedJobs, reportCache, watch, watchFailedJobs, watchPoolBackup, watchPoolDisk } from '../../app/Support/watch'
+import { poolDiskUse, pruneFailedJobs, reportCache, watch, watchFailedJobs, watchOffsiteBackup, watchPoolBackup, watchPoolDisk } from '../../app/Support/watch'
 
 const dir = mkdtempSync(join(tmpdir(), 'searchhq-watch-'))
 const subjects = () => listRecentOpsAlerts().map(alert => alert.subject).reverse()
@@ -109,6 +109,18 @@ describe('what operators are told', () => {
     for (let i = 0; i < 3; i++)
       await watchPoolBackup(stamp)
     expect(subjects()).toHaveLength(3)
+  })
+
+  it('says when no copy has left the server, apart from the copy on it', async () => {
+    const local = join(dir, 'local-ok')
+    writeFileSync(local, '')
+    for (let i = 0; i < 3; i++) {
+      await watchPoolBackup(local)
+      await watchOffsiteBackup(join(dir, 'offsite-ok'))
+    }
+    expect(subjects()).toEqual(['No recent backup has left the server'])
+    await watchOffsiteBackup('')
+    expect(subjects()).toHaveLength(1)
   })
 
   it('names the jobs that failed since the last look, never what they were given', async () => {

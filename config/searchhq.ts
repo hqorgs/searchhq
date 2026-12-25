@@ -153,6 +153,8 @@ const searchhq = {
     dataPath: process.env.ZIG_SEARCH_POOL_DATA_PATH || '',
     /** The file its nightly backup touches when it has succeeded (scripts/pool/backup.sh). */
     backupStamp: process.env.ZIG_SEARCH_POOL_BACKUP_STAMP || '',
+    /** The file the HQ host's nightly upload writes once the database and that copy are both in S3. */
+    offsiteStamp: process.env.SEARCHHQ_OFFSITE_BACKUP_STAMP || '',
     /**
      * Whether the pool refuses a key used from an origin or address it is not
      * limited to. zig-search 0.1.1 cannot, so such limits are not offered.

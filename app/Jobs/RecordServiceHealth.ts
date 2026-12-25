@@ -2,7 +2,7 @@ import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { checkServices, recordChecks, searchWorks } from '../Support/serviceHealth'
 import { resendOpsAlerts } from '../Support/opsAlerts'
-import { pruneFailedJobs, reportCache, watch, watchFailedJobs, watchPoolBackup, watchPoolDisk } from '../Support/watch'
+import { pruneFailedJobs, reportCache, watch, watchFailedJobs, watchOffsiteBackup, watchPoolBackup, watchPoolDisk } from '../Support/watch'
 
 export default new Job({
   name: 'RecordServiceHealth',
@@ -30,6 +30,7 @@ export default new Job({
     })
     await watchPoolDisk()
     await watchPoolBackup()
+    await watchOffsiteBackup()
     await watchFailedJobs()
     await resendOpsAlerts()
     pruneFailedJobs()
