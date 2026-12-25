@@ -132,7 +132,7 @@ jobs:
         uses: ./.github/actions/engine
 
       - name: Billing, projects and accounts on Postgres
-        run: bun test tests/feature/billing-metering.test.ts tests/feature/stripe-billing.test.ts tests/feature/clusters-and-billing.test.ts tests/feature/pool-namespaces.test.ts tests/feature/hq-connect.test.ts tests/feature/erase.test.ts tests/feature/engine-keys.test.ts tests/feature/audit-webhooks.test.ts tests/feature/metering-edges.test.ts tests/feature/notices.test.ts tests/feature/dashboard-data.test.ts tests/feature/health-history.test.ts tests/feature/concurrent-changes.test.ts tests/feature/watch.test.ts tests/feature/accounts
+        run: bun test tests/feature/billing-metering.test.ts tests/feature/stripe-billing.test.ts tests/feature/clusters-and-billing.test.ts tests/feature/pool-namespaces.test.ts tests/feature/hq-connect.test.ts tests/feature/erase.test.ts tests/feature/engine-keys.test.ts tests/feature/audit-webhooks.test.ts tests/feature/metering-edges.test.ts tests/feature/notices.test.ts tests/feature/dashboard-data.test.ts tests/feature/health-history.test.ts tests/feature/concurrent-changes.test.ts tests/feature/watch.test.ts tests/feature/incidents.test.ts tests/feature/widget-searches.test.ts tests/feature/accounts
 
       # The rows those tests left are the data: a dump nobody has restored is
       # not known to be a backup.
