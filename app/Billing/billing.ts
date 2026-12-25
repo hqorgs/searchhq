@@ -12,6 +12,7 @@ import Project from '../Models/Project'
 import TeamBilling from '../Models/TeamBilling'
 import { auditBilling } from '../Support/audit'
 import { sendOpsAlert } from '../Support/opsAlerts'
+import { ADMIN_PLAN, planSpec } from '../Support/plans'
 import { poolMode, provisionProjectNamespace } from '../Support/zigSearchPool'
 import { announceUsage } from './notices'
 import { atomically, forUpdate, run, sqlNow } from './sql'
@@ -63,11 +64,7 @@ function toMs(value: unknown, fallback: number): number {
   return parseSqlDateTime(value)?.getTime() ?? fallback
 }
 
-export function getTierSpec(tier: string) {
-  const tiers = config.searchhq.pool.tiers
-  const key = (tier in tiers ? tier : 'free') as PoolTierId
-  return tiers[key]
-}
+export const getTierSpec = planSpec
 
 /**
  * The team's billing row for the current period. A first access inserts it
@@ -174,7 +171,7 @@ async function closeBillingPeriod(row: BillingRow, now: Date): Promise<void> {
   const oldStart = String(row.periodStart)
   const oldEnd = String(row.periodEnd)
   const untilMs = periodUntilMs(row)
-  const dedicated = await dedicatedLineItems(teamId, toMs(oldStart, untilMs), untilMs)
+  const dedicated = await dedicatedLineItems(teamId, row.planTier, toMs(oldStart, untilMs), untilMs)
   const { periodStart, periodEnd } = currentPeriodBounds(new Date(untilMs))
 
   await atomically((query) => {
@@ -243,7 +240,7 @@ function poolLineItems(tier: ReturnType<typeof getTierSpec>, searches: number, s
     {
       id: `pool.${tier.id}`,
       code: `pool.${tier.id}`,
-      description: `${tier.name} shared pool (${tier.includedSearches.toLocaleString()} searches included)${feeCents === tier.monthlyCents ? '' : ', for part of the month'}`,
+      description: `${tier.name} shared pool (${tier.includedSearches === 0 ? 'unlimited searches' : `${tier.includedSearches.toLocaleString()} searches included`})${feeCents === tier.monthlyCents ? '' : ', for part of the month'}`,
       quantity: 1,
       unit: 'month',
       unitCents: feeCents,
@@ -338,7 +335,8 @@ function billedHours(segments: SegmentRow[], fromMs: number, untilMs: number): M
   return hours
 }
 
-async function dedicatedLineItems(teamId: number, fromMs: number, untilMs: number): Promise<InvoiceLineItem[]> {
+/** What the team's clusters ran and cost. On the Admin plan they cost nothing, and their hours are still listed. */
+async function dedicatedLineItems(teamId: number, plan: unknown, fromMs: number, untilMs: number): Promise<InvoiceLineItem[]> {
   // Times are ISO 8601 in UTC, which sort as text.
   const running = await ClusterUsageSegment.where('team_id', teamId).where('started_at', '<', new Date(untilMs).toISOString()).whereNull('ended_at').get()
   const ended = await ClusterUsageSegment.where('team_id', teamId).where('ended_at', '>', new Date(fromMs).toISOString()).get()
@@ -362,7 +360,7 @@ async function dedicatedLineItems(teamId: number, fromMs: number, untilMs: numbe
       continue
     const cluster = clusters.get(Number(segment.cluster_id))
     const nodes = Number(segment.nodes)
-    const rate = Number(segment.rateCents)
+    const rate = plan === ADMIN_PLAN ? 0 : Number(segment.rateCents)
     items.push({
       // One line per segment: a resized cluster has several in a period, all
       // under its own code.
@@ -386,13 +384,13 @@ function periodWindow(billing: BillingRow): { fromMs: number, untilMs: number } 
 /** Dedicated cluster charges so far this period, in cents. */
 export async function dedicatedCentsSoFar(teamId: number, billing: BillingRow): Promise<number> {
   const { fromMs, untilMs } = periodWindow(billing)
-  return (await dedicatedLineItems(teamId, fromMs, untilMs)).reduce((sum, item) => sum + item.amountCents, 0)
+  return (await dedicatedLineItems(teamId, billing.planTier, fromMs, untilMs)).reduce((sum, item) => sum + item.amountCents, 0)
 }
 
 /** Dedicated cluster hours so far this period, every cluster together. */
 export async function dedicatedHoursSoFar(teamId: number, billing: BillingRow): Promise<number> {
   const { fromMs, untilMs } = periodWindow(billing)
-  return (await dedicatedLineItems(teamId, fromMs, untilMs)).reduce((sum, item) => sum + item.quantity, 0)
+  return (await dedicatedLineItems(teamId, billing.planTier, fromMs, untilMs)).reduce((sum, item) => sum + item.quantity, 0)
 }
 
 function spendCapOf(billing: Pick<BillingRow, 'spendCapCents'>): number | null {
@@ -404,7 +402,7 @@ export async function calculateInvoicePreview(billing: BillingRow, teamId: numbe
   const { fromMs, untilMs } = periodWindow(billing)
   const lineItems = [
     ...poolLineItems(tier, Number(billing.monthlySearches ?? 0), billing.planFeeCents),
-    ...await dedicatedLineItems(teamId, fromMs, untilMs),
+    ...await dedicatedLineItems(teamId, billing.planTier, fromMs, untilMs),
   ]
 
   const subtotalCents = lineItems.reduce((sum, item) => sum + item.amountCents, 0)

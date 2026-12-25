@@ -136,7 +136,7 @@ async function usage(principal: { owner: string, project?: string }): Promise<Me
   const readings: MeterReading[] = [{
     meter: 'searches',
     used: Number(billing.monthlySearches ?? 0),
-    limit: tier.includedSearches,
+    limit: tier.includedSearches || null,
     policy: tier.allowOverage ? 'overage' : 'hard-request',
   }]
 
@@ -152,8 +152,8 @@ async function usage(principal: { owner: string, project?: string }): Promise<Me
       throw new HttpError(502, 'Usage is unavailable right now. Try again shortly.')
     }
     readings.push(
-      { meter: 'documents', used: Number(namespace.documents), limit: tier.maxDocuments, policy: 'hard-request' },
-      { meter: 'collections', used: Number(namespace.collections), limit: tier.maxCollections, policy: 'hard-request' },
+      { meter: 'documents', used: Number(namespace.documents), limit: tier.maxDocuments || null, policy: 'hard-request' },
+      { meter: 'collections', used: Number(namespace.collections), limit: tier.maxCollections || null, policy: 'hard-request' },
     )
   }
   return readings

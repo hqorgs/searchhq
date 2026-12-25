@@ -6,6 +6,7 @@ import { schema } from '@stacksjs/validation/runtime'
 import { ensureTeamBilling } from '../../Billing/billing'
 import { billingReady, startCheckout, withStripe } from '../../Billing/stripe'
 import { auditBilling } from '../../Support/audit'
+import { ADMIN_PLAN } from '../../Support/plans'
 import { requireTeamId } from '../../Support/projects'
 
 export default new Action({
@@ -25,9 +26,11 @@ export default new Action({
       throw new HttpError(422, 'Choose one of the paid plans.')
     if (!config.searchhq.pool.paidTiersEnabled)
       throw new HttpError(409, 'Paid subscription tiers are coming soon. Your team can use the Free tier today.')
+    const billing = await ensureTeamBilling(teamId)
+    if (billing.planTier === ADMIN_PLAN)
+      throw new HttpError(409, 'Your team is on the Admin plan. It has no limits and is never billed, so there is nothing to change.')
     if (!billingReady())
       throw new HttpError(503, 'Payments are not set up on this server.')
-    const billing = await ensureTeamBilling(teamId)
     if (billing.stripeSubscriptionId)
       throw new HttpError(409, 'Your team already has a subscription. Change its plan instead.')
 

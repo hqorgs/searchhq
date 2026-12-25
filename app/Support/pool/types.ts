@@ -1,10 +1,12 @@
 import type { config } from '@stacksjs/config'
 
-export type PoolTierId = keyof typeof config.searchhq.pool.tiers
+/** The plans on sale, and the Admin plan of app/Support/plans.ts. */
+export type PoolTierId = keyof typeof config.searchhq.pool.tiers | 'admin'
 export type StemLanguage = 'none' | 'en' | 'fr' | 'de' | 'es' | 'pt' | 'it' | 'nl'
 
 export interface PoolQuota {
   tier: PoolTierId
+  /** 0 is no limit, here and below. */
   maxCollections: number
   maxDocuments: number
   searchesPerSecond: number

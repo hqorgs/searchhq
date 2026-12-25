@@ -5,12 +5,12 @@
 
 import type { TeamAuthRequest } from '@stacksjs/auth'
 import { resolveAuthenticatedTeamId } from '@stacksjs/auth'
-import { config } from '@stacksjs/config'
 import { HttpError } from '@stacksjs/error-handling'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { slugify } from '@stacksjs/strings'
 import Project from '../Models/Project'
 import { managementKeyOf } from './managementKeys'
+import { planSpec } from './plans'
 import { resolveTeamPlanTier } from './pool/namespaces'
 
 /**
@@ -81,7 +81,9 @@ export async function withUniqueSlug<T>(pick: () => Promise<string>, save: (slug
  */
 export async function requireRoomForProject(teamId: number, madeId?: number): Promise<void> {
   const tier = await resolveTeamPlanTier(teamId)
-  const { maxProjects } = config.searchhq.pool.tiers[tier]
+  const { maxProjects } = planSpec(tier)
+  if (maxProjects === 0)
+    return
   const active = Project.where('team_id', teamId).whereNull('archived_at')
   const counted = madeId === undefined ? await active.count() + 1 : await active.where('id', '<=', madeId).count()
   if (counted <= maxProjects)

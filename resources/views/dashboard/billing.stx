@@ -76,6 +76,10 @@ const searchUsagePct = derived(() => {
 
 const routeInfo = useRoute()
 const canManage = (): boolean => permissions()['billing.manage'] === true
+/** A team of SearchHQ's own admins: no limits, nothing to buy and nothing billed. */
+const isAdminPlan = (): boolean => billing()?.plan.id === 'admin'
+/** A plan's limit, where 0 is none. */
+const limitText = (limit: number): string => limit === 0 ? 'Unlimited' : limit.toLocaleString()
 const canPay = (): boolean => billing()?.paidTiersEnabled === true && billing()?.checkoutReady === true
 const isDearer = (tier: PlanSpec): boolean => tier.monthlyCents > (billing()?.plan.monthlyCents ?? 0)
 // The first paid plan starts on Stripe's checkout. After that the card is known
@@ -94,17 +98,17 @@ function canSwitchTo(tier: PlanSpec): boolean {
 }
 // A spend cap is a plan feature (`spend_caps`): only a plan with overage can spend.
 // One left over from such a plan can still be raised or removed.
-const canCap = (): boolean => canManage() && ((billing()?.plan.features ?? []).includes('spend_caps') || billing()?.spendCapCents != null)
+const canCap = (): boolean => canManage() && !isAdminPlan() && ((billing()?.plan.features ?? []).includes('spend_caps') || billing()?.spendCapCents != null)
 
 /** A plan's limits, as the pricing page lists them. */
 function planRows(tier: PlanSpec): Array<{ label: string, value: string }> {
   return [
-    { label: 'Searches a month', value: tier.includedSearches.toLocaleString() },
+    { label: 'Searches a month', value: limitText(tier.includedSearches) },
     { label: 'Past them', value: tier.allowOverage && tier.overageCentsPer100k ? `${money(tier.overageCentsPer100k)} per 100k` : 'Never billed' },
-    ...(tier.maxProjects ? [{ label: 'Projects', value: tier.maxProjects.toLocaleString() }] : []),
-    { label: 'Documents, each project', value: tier.maxDocuments.toLocaleString() },
-    { label: 'Collections, each project', value: tier.maxCollections.toLocaleString() },
-    { label: 'Searches a second', value: tier.searchesPerSecond.toLocaleString() },
+    ...(tier.maxProjects === undefined ? [] : [{ label: 'Projects', value: limitText(tier.maxProjects) }]),
+    { label: 'Documents, each project', value: limitText(tier.maxDocuments) },
+    { label: 'Collections, each project', value: limitText(tier.maxCollections) },
+    { label: 'Searches a second', value: limitText(tier.searchesPerSecond) },
   ]
 }
 
@@ -448,13 +452,13 @@ load().then(awaitPlan)
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Current tier</dt>
       <dd class="mt-1 font-semibold text-fg text-xl">{{ summary().plan.name }}</dd>
-      <dd class="mt-1 text-fg-muted text-xs">{{ money(summary().plan.monthlyCents) }}/mo · {{ summary().plan.searchesPerSecond }} qps</dd>
+      <dd class="mt-1 text-fg-muted text-xs">{{ isAdminPlan() ? 'No limits, nothing billed' : `${money(summary().plan.monthlyCents)}/mo · ${summary().plan.searchesPerSecond} qps` }}</dd>
     </div>
     <div class="p-4 bg-panel border border-line rounded-panel">
       <dt class="text-fg-muted text-xs">Monthly searches</dt>
       <dd class="mt-1 font-semibold text-fg text-xl">{{ summary().usage.monthlySearches.toLocaleString() }}</dd>
-      <dd class="mt-1 text-fg-muted text-xs">of {{ summary().usage.includedSearches.toLocaleString() }} included ({{ searchUsagePct() }}%)</dd>
-      <div class="overflow-hidden mt-2 h-1.5 w-full bg-surface rounded-pill">
+      <dd class="mt-1 text-fg-muted text-xs">{{ isAdminPlan() ? 'Unlimited' : `of ${summary().usage.includedSearches.toLocaleString()} included (${searchUsagePct()}%)` }}</dd>
+      <div :if="!isAdminPlan()" class="overflow-hidden mt-2 h-1.5 w-full bg-surface rounded-pill">
         <div class="h-full bg-accent-solid rounded-pill" :style="`width: ${searchUsagePct()}%`"></div>
       </div>
       <dd :if="forecast()" class="mt-2 text-fg-muted text-xs" data-billing="forecast">{{ forecastText() }}</dd>
@@ -463,16 +467,27 @@ load().then(awaitPlan)
       <dt class="text-fg-muted text-xs">Upcoming invoice</dt>
       <dd class="mt-1 font-semibold text-fg text-xl">{{ money(summary().upcomingInvoice.totalCents) }}</dd>
       <dd class="mt-1 text-fg-muted text-xs" data-billing="period">{{ periodDay(summary().upcomingInvoice.periodStart) }} to {{ periodDay(summary().upcomingInvoice.periodEnd) }} (UTC)</dd>
-      <dd class="mt-1 text-fg-muted text-xs">Spend cap: {{ summary().spendCapCents === null ? 'None' : money(summary().spendCapCents ?? 0) }}</dd>
+      <dd :if="!isAdminPlan()" class="mt-1 text-fg-muted text-xs">Spend cap: {{ summary().spendCapCents === null ? 'None' : money(summary().spendCapCents ?? 0) }}</dd>
     </div>
   </dl>
 
-  <div :if="!summary().paidTiersEnabled && !summary().subscribed" role="note" data-billing="coming-soon" class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 text-sm text-warning-soft-ink bg-warning-soft border border-warning rounded-panel">
+  <div :if="!summary().paidTiersEnabled && !summary().subscribed && !isAdminPlan()" role="note" data-billing="coming-soon" class="flex flex-wrap gap-3 items-center justify-between px-4 py-3 text-sm text-warning-soft-ink bg-warning-soft border border-warning rounded-panel">
     <span>Paid subscription tiers are coming soon. Your team runs on the Free shared-pool tier today and nothing is charged.</span>
     <a href="/pricing#calculator" class="shrink-0 font-medium underline underline-offset-4">Estimate BYOC cloud bill &rarr;</a>
   </div>
 
-  <section class="p-5 bg-panel border border-line rounded-panel">
+  <section :if="isAdminPlan()" class="p-5 bg-panel border border-line rounded-panel" data-billing="admin-plan">
+    <h2 class="font-semibold text-fg text-sm">Everything is included</h2>
+    <p class="mt-1 text-fg-muted text-sm">An admin of SearchHQ owns this team, so it has every feature, no plan limits, and is never billed. Dedicated clusters still cost what your cloud provider charges for their servers.</p>
+    <dl class="flex flex-col gap-1 mt-4 max-w-sm text-xs">
+      <div :for="row in planRows(summary().plan)" :key="row.label" class="flex gap-2 justify-between">
+        <dt class="text-fg-muted">{{ row.label }}</dt>
+        <dd class="text-fg text-right">{{ row.value }}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section :if="!isAdminPlan()" class="p-5 bg-panel border border-line rounded-panel">
     <div class="flex flex-wrap gap-3 items-center justify-between">
       <h2 class="font-semibold text-fg text-sm">Shared-pool tiers</h2>
       <button :if="canManage() && summary().stripeConnected" type="button" :disabled="busy()" @click="managePayment()" data-billing="portal" class="text-link text-sm underline underline-offset-4 hover:text-link-hover disabled:opacity-60">Card, invoices and cancelling</button>
@@ -501,7 +516,7 @@ load().then(awaitPlan)
 
   <section :if="projectUsage().length > 0" class="p-5 bg-panel border border-line rounded-panel" data-billing="projects">
     <h2 class="font-semibold text-fg text-sm">What your projects hold</h2>
-    <p class="mt-1 text-fg-muted text-xs">The plan's documents and collections are for each project.</p>
+    <p :if="!isAdminPlan()" class="mt-1 text-fg-muted text-xs">The plan's documents and collections are for each project.</p>
     <table class="mt-3 w-full text-sm">
       <thead class="text-fg-muted text-left text-xs border-b border-line">
         <tr>
@@ -513,17 +528,17 @@ load().then(awaitPlan)
       <tbody class="divide-line divide-y">
         <tr :for="project in projectUsage()" :key="project.uuid">
           <td class="py-2.5 text-fg">{{ project.name }}</td>
-          <td class="py-2.5 text-fg text-right tabular-nums">{{ project.documents.toLocaleString() }} <span class="text-fg-muted">of {{ project.maxDocuments.toLocaleString() }}</span></td>
-          <td class="py-2.5 text-fg text-right tabular-nums">{{ project.collections.toLocaleString() }} <span class="text-fg-muted">of {{ project.maxCollections.toLocaleString() }}</span></td>
+          <td class="py-2.5 text-fg text-right tabular-nums">{{ project.documents.toLocaleString() }} <span :if="project.maxDocuments > 0" class="text-fg-muted">of {{ project.maxDocuments.toLocaleString() }}</span></td>
+          <td class="py-2.5 text-fg text-right tabular-nums">{{ project.collections.toLocaleString() }} <span :if="project.maxCollections > 0" class="text-fg-muted">of {{ project.maxCollections.toLocaleString() }}</span></td>
         </tr>
       </tbody>
     </table>
     <p :if="projectTotal() > MOST_PROJECTS" class="mt-3 text-fg-muted text-xs">Your {{ MOST_PROJECTS }} newest projects. <a href="/dashboard/analytics" class="text-link underline underline-offset-4 hover:text-link-hover">Analytics</a> shows the others.</p>
   </section>
 
-  <p :if="canManage() && !canCap()" class="px-4 py-3 text-fg-muted text-sm bg-surface border border-line rounded-panel" data-billing="cap-gate">Spend caps start with Pool Starter, the first plan that bills overage. The {{ summary().plan.name }} plan never charges: past its limit, searching in the dashboard stops until the next period, and API searches keep working.</p>
+  <p :if="canManage() && !canCap() && !isAdminPlan()" class="px-4 py-3 text-fg-muted text-sm bg-surface border border-line rounded-panel" data-billing="cap-gate">Spend caps start with Pool Starter, the first plan that bills overage. The {{ summary().plan.name }} plan never charges: past its limit, searching in the dashboard stops until the next period, and API searches keep working.</p>
 
-  <form :if="canManage()" @submit="saveBillingEmail" class="flex flex-wrap gap-3 items-end p-5 bg-panel border border-line rounded-panel" data-billing="email">
+  <form :if="canManage() && !isAdminPlan()" @submit="saveBillingEmail" class="flex flex-wrap gap-3 items-end p-5 bg-panel border border-line rounded-panel" data-billing="email">
     <div>
       <label for="billing-email" class="block mb-1 font-medium text-fg-muted text-xs">Send notices about the bill to (blank for everyone who manages billing)</label>
       <input id="billing-email" type="email" maxlength="255" autocomplete="off" placeholder="accounts@example.com" :model="billingEmail" class="px-3 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control">
@@ -531,7 +546,7 @@ load().then(awaitPlan)
     <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save address</button>
   </form>
 
-  <form :if="canManage()" @submit="saveBilledTo" class="p-5 bg-panel border border-line rounded-panel" data-billing="details" aria-labelledby="billed-to-title">
+  <form :if="canManage() && !isAdminPlan()" @submit="saveBilledTo" class="p-5 bg-panel border border-line rounded-panel" data-billing="details" aria-labelledby="billed-to-title">
     <h2 id="billed-to-title" class="font-semibold text-fg text-sm">Invoice details</h2>
     <p class="mt-1 text-fg-muted text-xs">Who your invoices are made out to. An invoice keeps the details it closed with.</p>
     <div class="grid gap-3 sm:grid-cols-2 mt-4">
