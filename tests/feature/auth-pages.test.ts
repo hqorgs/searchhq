@@ -36,6 +36,7 @@ describe('sign-in and sign-up pages', () => {
     expect(config.auth?.browserSession?.baselineLifetime).toBe(7 * 24 * 60 * 60 * 1000)
     expect(config.auth?.browserSession?.rememberedLifetime).toBe(30 * 24 * 60 * 60 * 1000)
     expect(config.server?.proxy?.prefixes).toContain('/auth/')
+    expect(config.auth?.admins).toContain('chris@stacksjs.com')
 
     const options = await loadStxConfig(process.cwd())
     const loginHtml = await renderTemplate(view('views/login.stx'), { options })

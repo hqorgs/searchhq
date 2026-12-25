@@ -149,6 +149,9 @@ export const tsCloud: TsCloudConfig = {
         // models need (app/Commands/MigrateVerify.ts); a failure here keeps
         // the previous release live.
         'bun node_modules/@stacksjs/buddy/dist/cli.js migrate:verify',
+        // Ensure operators listed in config/auth.ts `admins` exist (verified)
+        // and hold the admin role; grants-only and idempotent on every deploy.
+        'bun node_modules/@stacksjs/buddy/dist/cli.js seed:admins',
       ],
       // A release that cannot reach its database is put back.
       healthCheck: { path: '/api/health' },
