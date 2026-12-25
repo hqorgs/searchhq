@@ -567,14 +567,16 @@ export const features: Feature[] = [
     icon: 'i-hugeicons-chart-line-data-01',
     name: 'Search analytics',
     tagline: 'See how much your project is searched, and test what it finds.',
-    body: 'Knowing which queries return nothing tells you what to add or which synonym is missing. The dashboard counts every search your project serves, and keeps the queries you run in the playground.',
+    body: 'Knowing which queries return nothing tells you what to add or which synonym is missing. The dashboard counts every search your project serves. If you turn it on, our search widget also reports what visitors search for and open.',
     points: [
       'Searches a day for each project, through any API.',
+      'What visitors search for in the widget, what found nothing, and which results they open.',
       'Your most frequent playground queries, the ones that found nothing, and how long they took.',
       'Usage against your plan.',
     ],
     how: [
       'The engine keeps a search counter per project, which the dashboard reads every five minutes. It does not report the text of API searches.',
+      'With analytics turned on in the widget, the visitor\'s browser reports each search it finished. We keep counts by day and nothing about the visitor.',
     ],
   },
 ]

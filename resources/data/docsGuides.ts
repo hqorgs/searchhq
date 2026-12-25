@@ -479,7 +479,7 @@ export const dashboardGuides: DocPage[] = [
       },
       {
         heading: 'What Analytics shows',
-        body: 'Searches a day covers everything the engine served for the project, through any API or the playground, and is updated every few minutes. The most common searches, the ones that found nothing and how long they took cover playground searches only, because the engine does not report the words of API searches.',
+        body: 'Searches a day covers everything the engine served for the project, through any API or the playground, and is updated every few minutes. The engine does not report the words of API searches. You see those for playground searches, and for our search widget [once you turn it on](/docs/web-component#see-what-visitors-search-for).',
       },
     ],
   },
