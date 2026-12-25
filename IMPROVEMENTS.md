@@ -76,6 +76,8 @@ Three passes over the live release: the backend with a real engine, operations o
 
 **Finished after the audit, with the items of 2026-12-24 that were still open**
 
+387. Files under `/assets/` were sent `no-store`. Those with a hash in their name are now kept for a year. Fixed in stx, live since 2026-12-25.
+388. A migration waited for a lock without a limit, and every query on the table waited behind it. It now gives up after 5 seconds. Fixed in Stacks and live since 2026-12-25, but not tried on the production server.
 389. The hosted widget can report what visitors search for and open, if the site's owner turns it on. Analytics shows it by day, with the searches that found nothing. It is off by default, and terms that look like an email address are not kept.
 390. Management keys: a script can create projects, keys and collections. A key belongs to a team, has one of three roles, and the audit log names it. There is a guide at `/docs/management-api`.
 391. A collection can be copied, also to another project.
@@ -92,8 +94,6 @@ Three passes over the live release: the backend with a real engine, operations o
 **Belongs in another repository**
 
 386. zig-search: an upgrade stops search for everybody while it restarts. The engine lets a stopping server answer what it has taken; the gap itself stays.
-387. Stacks: files under `/assets/` are sent `no-store`, which 383 works around for the fonts by keeping them in `public/`. Fixed on a branch.
-388. Stacks: migrations wait for a lock without a limit, and every query on the table waits behind them. Fixed on a branch.
 
 **Kept as it is, on purpose**
 
@@ -159,6 +159,9 @@ Three passes over the backend, the frontend and operations, followed by using ev
 **Finished on 2026-12-25**
 
 326. The off-site database backup is restored into a scratch database every Sunday, and an alert is sent when that has not worked for eight days. The first run passed on 2026-12-25.
+331. The CSRF cookie was set without `Secure`, by the page server and, behind the proxy, by the API server too. Fixed in stx and Stacks, and checked on the live site.
+332. The sign-in card had an empty binding, which the content policy reported. Fixed in stx.
+333. The memory limit of a queue worker was ignored. ts-cloud now applies it, and it was raised from 256 to 512 MB because a fresh worker used up to 279 MB on a Mac. What the workers use in production has not been measured.
 334. Aliases have a page in the dashboard, so a site can move to a new version of a collection.
 335. A collection's fields can be changed, and documents deleted by filter.
 336. The synonyms and curations of a collection can be exported and imported.
@@ -179,9 +182,6 @@ Three passes over the backend, the frontend and operations, followed by using ev
 
 329. zig-search: a scoped key without the `key_id` our samples now sign in still costs work in proportion to all keys that begin alike, and ours all do.
 330. zig-search: no quota in bytes. The engine now says when a key was last used and marks matches in native searches; the dashboard and the search box use neither yet.
-331. Stacks: the page server sets the CSRF cookie without `Secure`; the API server sets it right.
-332. Stacks: the sign-in card has an empty binding, which the content policy reports on three pages.
-333. ts-cloud: the memory limit of a queue worker is ignored. Fixed on a branch, as are 331 and 332.
 
 ---
 
