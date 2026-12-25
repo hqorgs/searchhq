@@ -15,6 +15,11 @@ definePageMeta({ middleware: ['auth'] })
 const pageTitle = 'Audit log'
 const navActive = '/dashboard/audit'
 
+/** The dates of a shared link, at noon so that they are the same day in nearly every time zone. */
+const noon = (value: unknown): string => /^\d{4}-\d{2}-\d{2}$/.test(String(value ?? '')) ? `${value}T12:00:00Z` : ''
+const linked = typeof query !== 'undefined' && query ? query : {}
+const linkedDates = noon(linked.from) && noon(linked.to) ? { start: noon(linked.from), end: noon(linked.to) } : { start: '', end: '' }
+
 /**
  * The families of actions the application and the framework record, for the
  * action filter: each is sent as `family.*`. Members, invitations, ownership
@@ -259,9 +264,15 @@ function pickRange(detail: { start: Date | string | null, end: Date | string | n
   applyFilters()
 }
 
-function clearFilters(): void {
+/** The picker reads its dates once, so clearing them takes a new one. */
+const picker = state<'linked' | 'empty' | 'none'>('linked')
+
+async function clearFilters(): Promise<void> {
   filters.set({ actor: '', action: '', from: '', to: '' })
   applyFilters()
+  picker.set('none')
+  await nextTick()
+  picker.set('empty')
 }
 
 load()
@@ -302,7 +313,8 @@ load()
       <div>
         <span class="block mb-1.5 font-medium text-fg-muted text-xs">Dates ({{ timeZone() }})</span>
         <div class="flex gap-2 items-center" data-audit="date-filter">
-          <DateRangePicker placeholder="Any date" @change="pickRange($event)" />
+          <DateRangePicker :if="picker() === 'linked'" start="{{ linkedDates.start }}" end="{{ linkedDates.end }}" placeholder="Any date" @change="pickRange($event)" />
+          <DateRangePicker :if="picker() === 'empty'" placeholder="Any date" @change="pickRange($event)" />
           <span :if="filters().from && filters().to" class="text-fg-muted text-xs">{{ filters().from }} to {{ filters().to }}</span>
         </div>
       </div>
