@@ -7,6 +7,7 @@ import PoolNamespace from '../../Models/PoolNamespace'
 import Project from '../../Models/Project'
 import TeamBilling from '../../Models/TeamBilling'
 import { planSpec } from '../plans'
+import { dropEngineKey } from './keys'
 import { ensureMemNamespace, getMemNamespace, memDescribeNamespace, memKeys, memNamespaces } from './memory'
 import { engineCount, engineFetch, engineResponse, getPoolRuntime, isLivePool, poolMode } from './runtime'
 
@@ -136,17 +137,6 @@ async function ensureEngineKey(row: NamespaceRow, quota: PoolQuota): Promise<voi
   await storeEngineKey(row, { engineAdminKey: String(minted.key ?? '') })
 }
 
-async function dropEngineKey(id: string): Promise<void> {
-  try {
-    await engineFetch(`/v1/keys/${encodeURIComponent(id)}`, { method: 'DELETE', apiKey: getPoolRuntime().adminKey })
-  }
-  catch (error) {
-    // Already gone is what we wanted.
-    if (!(error instanceof HttpError && error.status === 404))
-      throw error
-  }
-}
-
 /**
  * Create the project's namespace on the engine, or bring its quotas in line
  * with the team's plan. Safe to repeat. Throws when the engine cannot be
@@ -169,13 +159,13 @@ export async function provisionProjectNamespace(project: PoolProject, tierOverri
         searches_per_second: quota.searchesPerSecond,
       }),
     })
-    // The key has a rate of its own, from the plan it was made under.
-    const outgrown = quota.searchesPerSecond === 0 && Number(row.searchesPerSecond) > 0 ? liveEngineKey(row) && String(row.engineKeyId) : ''
+    // The key has a rate of its own, from the plan it was made under. A faster
+    // plan needs a new one; ReconcileEngineKeys drops the old.
+    const rate = Number(row.searchesPerSecond)
+    const outgrown = rate > 0 && (quota.searchesPerSecond === 0 || quota.searchesPerSecond > rate) && liveEngineKey(row) !== ''
     if (outgrown)
-      run('UPDATE pool_namespaces SET engine_key_id = ?, engine_admin_key = ? WHERE id = ? AND engine_key_id = ?', ['', '', row.id, outgrown])
+      run('UPDATE pool_namespaces SET engine_key_id = ?, engine_admin_key = ? WHERE id = ? AND engine_key_id = ?', ['', '', row.id, String(row.engineKeyId)])
     await ensureEngineKey(outgrown ? (await PoolNamespace.find(row.id))! as NamespaceRow : row, quota)
-    if (outgrown)
-      await dropEngineKey(outgrown)
   }
   else {
     const ns = ensureMemNamespace(nsName, quota)
@@ -301,14 +291,8 @@ export async function suspendProjectNamespace(project: PoolProject) {
   if (!existing)
     return null
   const keyId = String(existing.engineKeyId ?? '')
-  if (keyId) {
-    if (isLivePool()) {
-      await dropEngineKey(keyId)
-    }
-    else {
-      memKeys.delete(keyId)
-    }
-  }
+  if (keyId)
+    await dropEngineKey(keyId)
   await existing.update({ status: 'suspended', engineKeyId: '', engineAdminKey: '', lastSyncedAt: new Date().toISOString() })
   return existing
 }

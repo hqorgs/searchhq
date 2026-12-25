@@ -13,14 +13,21 @@ const APP_ENV = process.env.APP_ENV
 /** An engine that only knows namespaces and keys, and counts what it is asked. */
 function fakeEngine() {
   const keys = new Map<string, string>()
+  /** The rate each key was made with, in order. */
+  const rates: number[] = []
+  const state = { refusesKeys: false }
   let minted = 0
   const server = Bun.serve({
     port: 0,
     async fetch(req) {
       const { pathname } = new URL(req.url)
       if (req.method === 'POST' && pathname === '/v1/keys') {
+        if (state.refusesKeys)
+          return Response.json({ error: 'busy' }, { status: 503 })
         const id = `key${++minted}`
-        keys.set(id, (await req.json() as { namespace: string }).namespace)
+        const asked = await req.json() as { namespace: string, searches_per_second: number }
+        keys.set(id, asked.namespace)
+        rates.push(asked.searches_per_second)
         // Long enough for a second request to be minting as well.
         await Bun.sleep(20)
         return Response.json({ id, key: `zs_${id}` }, { status: 201 })
@@ -30,7 +37,7 @@ function fakeEngine() {
       return Response.json({ name: pathname.split('/').at(-1) })
     },
   })
-  return { keys, url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) }
+  return { keys, rates, state, url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) }
 }
 
 describe('project namespaces', () => {
@@ -101,6 +108,41 @@ describe('project namespaces', () => {
       const kept = await row(data.uuid)
       expect([...engine.keys.keys()]).toEqual([String(kept.engineKeyId)])
       expect(rows.map(r => r.engineAdminKey)).toEqual(Array.from({ length: 3 }, () => `zs_${String(kept.engineKeyId)}`))
+    }
+    finally {
+      engine.stop()
+    }
+  })
+
+  it('makes a faster key when the plan gets faster, and only then', async () => {
+    const { data } = await (await create('Growing')).json<any>()
+    const project = (await Project.where('uuid', data.uuid).first())!
+    const engine = fakeEngine()
+    try {
+      configurePoolRuntime({ url: engine.url, adminKey: 'zs_root' })
+      for (const plan of ['free', 'free', 'starter', 'scale', 'free'] as const)
+        await provisionProjectNamespace(project, plan)
+      expect(engine.rates).toEqual([10, 100, 2000])
+      expect((await row(data.uuid)).engineAdminKey).toBe('zs_key3')
+    }
+    finally {
+      engine.stop()
+    }
+  })
+
+  it('makes that key later when the engine could not', async () => {
+    const { data } = await (await create('Unlucky')).json<any>()
+    const project = (await Project.where('uuid', data.uuid).first())!
+    const engine = fakeEngine()
+    try {
+      configurePoolRuntime({ url: engine.url, adminKey: 'zs_root' })
+      await provisionProjectNamespace(project, 'free')
+      engine.state.refusesKeys = true
+      await expect(provisionProjectNamespace(project, 'starter')).rejects.toThrow()
+      engine.state.refusesKeys = false
+      await provisionProjectNamespace(project, 'starter')
+      expect(engine.rates).toEqual([10, 100])
+      expect((await row(data.uuid)).engineAdminKey).toBe('zs_key2')
     }
     finally {
       engine.stop()

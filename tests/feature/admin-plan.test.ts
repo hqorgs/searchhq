@@ -123,7 +123,6 @@ describe('the Admin plan', () => {
   it('takes the limits off a project the engine already has, its key\'s rate included', async () => {
     process.env.APP_ENV = 'testing'
     const made: Array<{ id: string, rate: number }> = []
-    const dropped: string[] = []
     let quota: unknown
     const engine = Bun.serve({
       port: 0,
@@ -134,8 +133,6 @@ describe('the Admin plan', () => {
           made.push({ id, rate: (await req.json() as { searches_per_second: number }).searches_per_second })
           return Response.json({ id, key: `zs_${id}` }, { status: 201 })
         }
-        if (req.method === 'DELETE')
-          dropped.push(pathname.split('/').at(-1)!)
         if (req.method === 'PUT')
           quota = await req.json()
         return Response.json({})
@@ -149,7 +146,6 @@ describe('the Admin plan', () => {
       expect(await provisionPendingNamespaces()).toMatchObject({ provisioned: 1, failed: 0 })
       expect(quota).toEqual({ max_collections: 0, max_documents: 0, searches_per_second: 0 })
       expect(made).toEqual([{ id: 'k1', rate: 10 }, { id: 'k2', rate: 0 }])
-      expect(dropped).toEqual(['k1'])
       const row = (await PoolNamespace.where('team_id', teamId).first())!
       expect([row.engineKeyId, row.engineAdminKey]).toEqual(['k2', 'zs_k2'])
       expect(await provisionPendingNamespaces()).toMatchObject({ provisioned: 0, failed: 0 })
