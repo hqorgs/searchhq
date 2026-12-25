@@ -1,9 +1,100 @@
-# SearchHQ improvement backlog (audits 2026-12-19, 2026-12-23 and 2026-12-24)
+# SearchHQ improvement backlog (audits 2026-12-19, 2026-12-23, 2026-12-24 and 2026-12-25)
 
-Items 1-147 come from the 2026-12-19 audit, 148-289 from the 2026-12-23 one and 290-341 from the 2026-12-24 one.
+Items 1-147 come from the 2026-12-19 audit, 148-289 from the 2026-12-23 one, 290-341 from the 2026-12-24 one and 342-398 from the 2026-12-25 one.
 The first read-only audit covered the backend, the frontend, and tests, config and CI. Overlapping findings have been merged.
 Each entry gives a severity (H/M/L), a rough effort (S/M/L) and where the problem is.
 The top findings in each section were checked by hand against the code.
+
+---
+
+## Audit 2026-12-25
+
+Three passes over the live release: the backend with a real engine, operations on the production server (read only), and every page in a browser. Unless it is listed under "Still open", an item is done.
+
+### Done
+
+**Would have failed in production**
+
+342. Deleting an account and downloading its data write to a table that Postgres did not have. CI found it once more suites ran there.
+343. An admin key could make snapshots, dumps and keys on the engine, and so fill the disk every customer shares.
+344. Restoring a backup of the search data brought deleted projects back, with keys that worked.
+345. Rotating the engine's root key together with an upgrade cut the app off from it. The key now changes last.
+346. An engine that was already down made every deploy roll back. The deploy now compares with the state before.
+347. Only the engine's health check was tested on the build production runs. The contract, key, docs and widget tests run on it now.
+
+**Accounts, teams and keys**
+
+348. A member could end up in no team, and so locked out.
+349. Deleting a team could refuse after everything in it was already erased.
+350. A misspelled restriction made a key without that restriction. Unknown fields are refused.
+351. Two rotations at once made two keys, and a rotated key kept the old end date.
+352. Projects restored at once could pass the plan's limit.
+353. The first project connected through HQ becomes the team's default.
+354. The welcome email was the framework's. It is ours now and says what to do first.
+355. An expired verification link offers to sign in, and the page notices when the address was verified elsewhere.
+
+**Billing**
+
+356. A misspelled field removed the spend cap or the billing address.
+357. A plan changed in the first minutes of a month was applied to the month before, and a Free team at last month's limit was refused in the new one.
+358. An engine that restarted between two reads billed searches twice.
+359. The texts say what happens at the limit: searching in the dashboard stops, API searches keep working. They no longer offer plans that cannot be bought.
+360. Saving the cap or the address no longer clears what is typed in the other form.
+361. Billing shows where the month's searches are heading, and when the included ones run out.
+
+**Operations**
+
+362. An alert nobody received is sent again, and Redis is checked with the other services.
+363. One slow webhook receiver held up billing, key revocation and the health check. Webhooks have their own worker.
+364. A short outage of a receiver lost its log entries. They are sent once the webhook is switched on again, and each only once.
+365. Backups are kept for each of the last three days, not for the last three runs.
+366. The health check names the commit that runs, and a release can be rolled back from GitHub.
+367. The status page counted search as failed before there was an engine.
+368. Indexes for deleting teams and for pruning logs.
+
+**Dashboard**
+
+369. Escape closed the dialogs that show a new key, webhook secret or recovery codes once. Recovery codes can be copied and downloaded.
+370. Deleting a synonym or curation and rotating a webhook secret ask first.
+371. Filters typed for one API were sent to the other when the playground's mode changed.
+372. The analytics page lost its collection menu after choosing a collection without searches.
+373. The audit log's date picker shows the dates of a shared link and clears them.
+374. Messages on long pages stay in view. A failed team switch is shown after the menu closed.
+375. New clusters start with a single writer. Raft is called experimental there too.
+
+**Site, docs and widgets**
+
+376. The quickstart leads to a search box in a page, on the shared pool, and the home page starts there.
+377. The widgets search any collection, filter by numbers, and keep results, focus and language. All attributes are documented.
+378. The benchmark page shows how many matches each engine found and says which numbers cannot be repeated.
+379. The calculator's memory and disk come from the recorded run.
+380. Pages for unknown engines, features and docs say so and are not indexed. There is a page at `/compare`.
+381. Borders, links and the accent colour have enough contrast.
+382. The first code samples, the estimate and the migration script are in the page as served, not only once scripts run.
+383. Fonts were downloaded again on every page load.
+384. The API description lists each field, query parameter and refusal of the dashboard's endpoints. A test reads the actions to keep it so.
+
+### Still open
+
+**Belongs in another repository**
+
+385. zig-search: dropping a namespace leaves its snapshots and dumps on disk. Keys can no longer make them (343), so only older ones are affected.
+386. zig-search: an upgrade stops search for everybody while it restarts.
+387. Stacks: files under `/assets/` are sent `no-store`, which 383 works around for the fonts by keeping them in `public/`.
+388. Stacks: migrations wait for a lock without a limit, and every query on the table waits behind them.
+
+**Worth doing next**
+
+389. Report the searches made with the hosted widget, if the site's owner turns it on: the words, the hits and what was clicked. Analytics only knows the playground's.
+390. Keys for the management API, so that CI or Terraform can create projects, keys and collections.
+391. Copy a collection, also to another project.
+392. Let a team require two-factor sign-in.
+393. Presets and stopwords in the dashboard. The engine has both, and the site mentions presets.
+394. A form that makes a scoped key for one customer.
+395. Incidents on the status page, with a feed.
+396. Company name, address and VAT number on invoices, and a version to print.
+397. Split the test job in two, and stop repeating the setup in each CI job.
+398. Unused code: `teamHasFeature`, `resetHealthHistory`, and the Redis and SQS parts of `config/queue.ts`.
 
 ---
 
