@@ -35,5 +35,7 @@ export default defineModel({
     stripeCustomerId: { required: false, nullable: true, fillable: true, validation: { rule: schema.string().max(128).optional() } },
     // When its usage was sent to Stripe (app/Billing/usage-report.ts).
     usageReportedAt: { required: false, nullable: true, fillable: true, validation: { rule: schema.string().max(64).optional() } },
+    // Who it was made out to when it closed, as JSON. Emptied when the team is deleted.
+    billedTo: { required: false, fillable: true, validation: { rule: schema.string().max(2000) } },
   },
 } as const)

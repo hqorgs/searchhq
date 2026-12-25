@@ -110,6 +110,20 @@ export default defineModel({
       },
       factory: () => null,
     },
+
+    // Its people reach nothing of the team until their account has two-factor
+    // sign-in (app/Support/teamSecurity.ts). Written by UpdateTeamSettingsAction.
+    requiresTwoFactor: {
+      order: 7,
+      fillable: false,
+      hidden: true,
+      required: false,
+      default: false,
+      validation: {
+        rule: schema.boolean(),
+      },
+      factory: () => false,
+    },
   },
 
   dashboard: {
