@@ -5,7 +5,7 @@ export interface Invoice { id: string, periodStart: string, periodEnd: string, p
 
 const cell = (value: string | number): string => /[",\r\n]/.test(String(value)) ? `"${String(value).replaceAll('"', '""')}"` : String(value)
 /** Dollars without rounding: a price for one search can be a fraction of a cent. */
-const dollars = (cents: number): string => (cents / 100).toFixed(Number.isInteger(cents) ? 2 : 6)
+export const dollars = (cents: number): string => (cents / 100).toFixed(Number.isInteger(cents) ? 2 : 6)
 
 export function invoiceCsv(invoice: Invoice): string {
   const [from, to] = [invoice.periodStart, invoice.periodEnd].map(edge => edge.slice(0, 10))

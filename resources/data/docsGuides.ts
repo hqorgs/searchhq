@@ -486,6 +486,10 @@ export const dashboardGuides: DocPage[] = [
         heading: 'Paid plans and the spend cap',
         body: `${pool.paidTiersEnabled ? '' : 'Paid plans are not open yet. '}On a paid plan, searches past the allowance are billed in blocks of 100,000, at the rate on the [pricing page](/pricing). Set a monthly spend cap on the Billing page and we email you at 80% and 100% of it. At the cap, searching in the dashboard stops. API searches go straight to the engine, so they keep working and are still billed.`,
       },
+      {
+        heading: 'Invoices',
+        body: 'Each month closes into an invoice on the Billing page, which you can print or save as a CSV file. Fill in your company, address and tax number there and they appear on it. An invoice keeps the details it closed with. One that closed while they were empty shows the ones you have now.',
+      },
     ],
   },
 ]

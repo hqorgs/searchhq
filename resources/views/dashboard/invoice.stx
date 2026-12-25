@@ -1,0 +1,107 @@
+<script server>
+definePageMeta({ middleware: ['auth'] })
+
+const pageTitle = 'Invoice'
+const navActive = '/dashboard/billing'
+</script>
+
+<script client>
+import type { Invoice } from '~/resources/functions/invoiceCsv'
+import { dollars, invoiceCsvHref } from '~/resources/functions/invoiceCsv'
+import { responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
+
+interface ShownInvoice extends Invoice { billedTo: { companyName: string | null, companyAddress: string | null, taxId: string | null } }
+
+const routeInfo = useRoute()
+const view = state('loading')
+const pageError = state('')
+const loaded = state<ShownInvoice | null>(null)
+const invoice = (): ShownInvoice => loaded() as ShownInvoice
+const addressLines = (): string[] => (invoice().billedTo.companyAddress ?? '').split('\n').filter(Boolean)
+const billedToSomebody = (): boolean => Object.values(invoice().billedTo).some(Boolean)
+
+/** Periods are calendar months in UTC, so name their days in UTC. */
+function dayOf(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+}
+
+function print(): void {
+  globalThis.print()
+}
+
+async function load(): Promise<void> {
+  const id = new URLSearchParams(routeInfo.query).get('id') ?? ''
+  const { status, data } = await sendSettingsRequest({ method: 'GET', path: `/api/billing/invoices/${encodeURIComponent(id || 'none')}` }, { onUnauthorized: toLogin(routeInfo, navigate) })
+  if (status !== 200 || !data?.data) {
+    pageError.set(status === 403 ? 'Invoices are for the team\'s owners, admins and billing members.' : responseMessage(data, 'The invoice could not be loaded.'))
+    view.set('error')
+    return
+  }
+  loaded.set(data.data)
+  view.set('ready')
+}
+
+onMount(() => load())
+</script>
+
+@extends('dashboard')
+@section('content')
+<div class="print:hidden flex flex-wrap gap-3 items-center justify-between">
+  <a href="/dashboard/billing" class="text-link text-sm underline underline-offset-4 hover:text-link-hover">Back to billing</a>
+  <div :if="view() === 'ready' && loaded()" class="flex gap-3 items-center">
+    <a :href="invoiceCsvHref(invoice())" :download="`searchhq-${invoice().periodStart.slice(0, 7)}.csv`" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Download CSV</a>
+    <button type="button" @click="print()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Print or save as PDF</button>
+  </div>
+</div>
+
+<article class="mt-6 p-8 print:p-0 bg-panel print:bg-transparent border border-line print:border-0 rounded-panel" data-invoice>
+  <h1 class="font-semibold text-2xl text-fg">Invoice</h1>
+  <p :if="view() === 'loading'" class="mt-4 text-fg-muted text-sm">Loading...</p>
+  <p :if="view() === 'error'" role="alert" class="mt-4 text-danger text-sm">{{ pageError() }}</p>
+  <div :if="view() === 'ready' && loaded()">
+    <p class="mt-1 font-mono text-fg-muted text-sm">{{ invoice().id }}</p>
+    <dl class="grid gap-6 sm:grid-cols-3 mt-8 text-sm">
+      <div>
+        <dt class="font-medium text-fg-muted text-xs">From</dt>
+        <dd class="mt-1 text-fg">SearchHQ</dd>
+        <dd class="text-fg-muted">searchhq.org</dd>
+      </div>
+      <div>
+        <dt class="font-medium text-fg-muted text-xs">Billed to</dt>
+        <dd :if="invoice().billedTo.companyName" class="mt-1 text-fg">{{ invoice().billedTo.companyName }}</dd>
+        <dd :for="(line, index) in addressLines()" :key="index" class="text-fg">{{ line }}</dd>
+        <dd :if="invoice().billedTo.taxId" class="mt-1 text-fg-muted">Tax number: {{ invoice().billedTo.taxId }}</dd>
+        <dd :if="!billedToSomebody()" class="mt-1 text-fg-muted">Not filled in. <a href="/dashboard/billing" class="print:hidden text-link underline underline-offset-4 hover:text-link-hover">Add your details</a></dd>
+      </div>
+      <div>
+        <dt class="font-medium text-fg-muted text-xs">Period (UTC)</dt>
+        <dd class="mt-1 text-fg">{{ dayOf(invoice().periodStart) }} to {{ dayOf(invoice().periodEnd) }}</dd>
+      </div>
+    </dl>
+    <table class="mt-8 w-full text-sm">
+      <thead class="text-fg-muted text-left text-xs border-b border-line">
+        <tr>
+          <th scope="col" class="py-2 font-medium">Item</th>
+          <th scope="col" class="py-2 font-medium text-right">Quantity</th>
+          <th scope="col" class="py-2 font-medium text-right">Unit price</th>
+          <th scope="col" class="py-2 font-medium text-right">Amount</th>
+        </tr>
+      </thead>
+      <tbody class="divide-line divide-y">
+        <tr :for="(line, index) in invoice().lineItems" :key="index">
+          <td class="py-2.5 text-fg">{{ line.description }}</td>
+          <td class="py-2.5 text-fg-muted text-right">{{ line.quantity.toLocaleString() }} {{ line.unit }}</td>
+          <td class="py-2.5 font-mono text-fg-muted text-right">${{ dollars(line.unitCents) }}</td>
+          <td class="py-2.5 font-mono text-fg text-right">${{ dollars(line.amountCents) }}</td>
+        </tr>
+      </tbody>
+      <tfoot class="border-t border-line">
+        <tr>
+          <th scope="row" colspan="3" class="py-3 font-semibold text-fg text-left">Total (USD)</th>
+          <td class="py-3 font-mono font-semibold text-fg text-right">${{ dollars(invoice().totalCents) }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</article>
+@endsection

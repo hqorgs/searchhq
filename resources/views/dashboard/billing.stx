@@ -27,6 +27,7 @@ interface BillingSummary {
   paymentFailed: boolean
   usage: { monthlySearches: number, includedSearches: number, dedicatedHours: number, overageCents: number }
   spendCapCents: number | null
+  billedTo: { companyName: string | null, companyAddress: string | null, taxId: string | null }
   upcomingInvoice: {
     id: string
     periodStart: string
@@ -50,6 +51,8 @@ const permissions = state<Record<string, boolean>>({})
 const billing = state<BillingSummary | null>(null)
 const pastInvoices = state<ClosedInvoice[]>([])
 const invoicesError = state('')
+/** Whether there are invoices older than the ones shown. */
+const olderInvoices = state(false)
 /** The past period whose items are shown. */
 const openInvoice = state('')
 /** How full each project is, for a role that may see projects. The plan's limits are for each of them. */
@@ -62,6 +65,7 @@ const role = state('')
 const summary = (): BillingSummary => billing() as BillingSummary
 const capDollars = state('')
 const billingEmail = state('')
+const billedTo = state({ company: '', address: '', taxId: '' })
 
 const searchUsagePct = derived(() => {
   const u = billing()?.usage
@@ -174,6 +178,8 @@ async function load(): Promise<void> {
   }
   billing.set(res.data.data)
   billingEmail.set(res.data.data.billingEmail ?? '')
+  const { companyName, companyAddress, taxId } = res.data.data.billedTo
+  billedTo.set({ company: companyName ?? '', address: companyAddress ?? '', taxId: taxId ?? '' })
   capDollars.set(res.data.data.spendCapCents === null ? '' : String(res.data.data.spendCapCents / 100))
   view.set('ready')
   await Promise.all([loadInvoices(), loadProjectUsage()])
@@ -194,6 +200,27 @@ async function loadInvoices(): Promise<void> {
     return
   }
   pastInvoices.set(data.data.filter((invoice: ClosedInvoice) => invoice.status === 'closed'))
+  olderInvoices.set(data.more === true)
+}
+
+async function loadOlderInvoices(): Promise<void> {
+  const last = pastInvoices().at(-1)
+  if (busy() || !last)
+    return
+  busy.set(true)
+  invoicesError.set('')
+  try {
+    const { status, data } = await send({ method: 'GET', path: `/api/billing/invoices?before=${last.periodStart.slice(0, 7)}` })
+    if (status !== 200 || !Array.isArray(data?.data)) {
+      invoicesError.set(responseMessage(data, 'Your older invoices could not be loaded.'))
+      return
+    }
+    pastInvoices.set([...pastInvoices(), ...data.data])
+    olderInvoices.set(data.more === true)
+  }
+  finally {
+    busy.set(false)
+  }
 }
 
 /** A project whose numbers cannot be read is left out: Analytics says why. */
@@ -364,6 +391,32 @@ async function saveBillingEmail(event: Event): Promise<void> {
   }
 }
 
+function setBilledTo(field: 'company' | 'address' | 'taxId', event: Event): void {
+  billedTo.set({ ...billedTo(), [field]: (event.target as HTMLInputElement | HTMLTextAreaElement).value })
+}
+
+async function saveBilledTo(event: Event): Promise<void> {
+  event.preventDefault()
+  if (busy())
+    return
+  busy.set(true)
+  actionError.set('')
+  notice.set('')
+  try {
+    const { company, address, taxId } = billedTo()
+    const res = await send({ method: 'PATCH', path: '/api/billing/details', body: { company_name: company.trim() || null, company_address: address.trim() || null, tax_id: taxId.trim() || null } })
+    if (res.status !== 200) {
+      actionError.set(responseMessage(res.data, 'The invoice details could not be saved.'))
+      return
+    }
+    notice.set('Your invoice details were saved.')
+    await refresh()
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
 load().then(awaitPlan)
 </script>
 
@@ -478,6 +531,26 @@ load().then(awaitPlan)
     <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save address</button>
   </form>
 
+  <form :if="canManage()" @submit="saveBilledTo" class="p-5 bg-panel border border-line rounded-panel" data-billing="details" aria-labelledby="billed-to-title">
+    <h2 id="billed-to-title" class="font-semibold text-fg text-sm">Invoice details</h2>
+    <p class="mt-1 text-fg-muted text-xs">Who your invoices are made out to. An invoice keeps the details it closed with.</p>
+    <div class="grid gap-3 sm:grid-cols-2 mt-4">
+      <div>
+        <label for="billed-company" class="block mb-1 font-medium text-fg-muted text-xs">Company or name</label>
+        <input id="billed-company" type="text" maxlength="200" autocomplete="organization" :value="billedTo().company" @input="setBilledTo('company', $event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+      </div>
+      <div>
+        <label for="billed-tax-id" class="block mb-1 font-medium text-fg-muted text-xs">VAT or tax number</label>
+        <input id="billed-tax-id" type="text" maxlength="32" autocomplete="off" :value="billedTo().taxId" @input="setBilledTo('taxId', $event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
+      </div>
+      <div class="sm:col-span-2">
+        <label for="billed-address" class="block mb-1 font-medium text-fg-muted text-xs">Address</label>
+        <textarea id="billed-address" rows="3" maxlength="500" autocomplete="street-address" :value="billedTo().address" @input="setBilledTo('address', $event)" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control"></textarea>
+      </div>
+    </div>
+    <button type="submit" :disabled="busy()" class="mt-4 px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save details</button>
+  </form>
+
   <form :if="canCap()" @submit="saveSpendCap" class="flex flex-wrap gap-3 items-end p-5 bg-panel border border-line rounded-panel">
     <div>
       <label for="spend-cap" class="block mb-1 font-medium text-fg-muted text-xs">Monthly spend cap (USD, blank for none)</label>
@@ -519,6 +592,7 @@ load().then(awaitPlan)
           <span class="flex gap-4 items-center">
             <span class="font-mono text-fg">{{ money(invoice.totalCents) }}</span>
             <button type="button" @click="openInvoice.set(openInvoice() === invoice.id ? '' : invoice.id)" :aria-expanded="openInvoice() === invoice.id" :aria-controls="`invoice-${invoice.id}`" :aria-label="`Items of ${monthOf(invoice.periodStart)}`" class="text-link text-xs underline underline-offset-4 hover:text-link-hover">{{ openInvoice() === invoice.id ? 'Hide items' : 'Show items' }}</button>
+            <a :href="`/dashboard/invoice?id=${invoice.id}`" :aria-label="`Open the invoice for ${monthOf(invoice.periodStart)}`" class="text-link text-xs underline underline-offset-4 hover:text-link-hover">Invoice</a>
             <a :href="invoiceCsvHref(invoice)" :download="`searchhq-${invoice.periodStart.slice(0, 7)}.csv`" :aria-label="`Download ${monthOf(invoice.periodStart)} as CSV`" class="text-link text-xs underline underline-offset-4 hover:text-link-hover">CSV</a>
           </span>
         </div>
@@ -543,6 +617,7 @@ load().then(awaitPlan)
         </div>
       </li>
     </ul>
+    <button :if="olderInvoices()" type="button" :disabled="busy()" @click="loadOlderInvoices()" class="mt-3 px-3 py-1.5 text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Show older</button>
   </section>
 </div>
 

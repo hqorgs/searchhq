@@ -50,6 +50,14 @@ describe('dashboard pages', () => {
     expect(html).toContain(`minlength="${auth.passwordPolicy.minLength}"`)
   }, 60_000)
 
+  it('has a page to print an invoice, reached from Billing', async () => {
+    const html = await render('invoice')
+    expect(html).toContain('data-area="dashboard"')
+    expect(html.split('<h1').length - 1).toBe(1)
+    expect(html).toMatch(/href="\/dashboard\/billing"[^>]*aria-current="page"/)
+    expect(await source('billing')).toContain('/dashboard/invoice?id=')
+  }, 60_000)
+
   it('offers the three key types and every action a scoped key can hold', async () => {
     const html = await render('keys')
     for (const type of KEY_TYPES)
