@@ -678,7 +678,7 @@ load()
   </DialogPanel>
 </Dialog>
 
-<Dialog :open="issued().open" @close="closeIssued()" closeOnBackdrop="false">
+<Dialog :open="issued().open" @close="closeIssued()" closeOnBackdrop="false" closeOnEscape="false">
   <DialogBackdrop />
   <DialogPanel className="max-w-lg w-full">
     <DialogTitle>{{ issued().previousValidUntil ? 'Key rotated' : 'Key created' }}</DialogTitle>

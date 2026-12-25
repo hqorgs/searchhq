@@ -18,6 +18,7 @@ const notice = state('')
 // Shown once: the API never answers with it again.
 const secret = state('')
 const removing = state<Webhook | null>(null)
+const rotating = state<Webhook | null>(null)
 
 // A test is sent by the queue: ask for its result until it is there.
 const TEST_POLL_MS = 3000
@@ -94,7 +95,11 @@ async function add(event: Event): Promise<void> {
   }
 }
 
-async function rotate(webhook: Webhook): Promise<void> {
+async function rotate(): Promise<void> {
+  const webhook = rotating()
+  rotating.set(null)
+  if (!webhook)
+    return
   const rotated = await change(`/${webhook.id}/rotate`, 'POST', 'Secret rotated. The old one keeps signing for a day.')
   if (rotated)
     secret.set(rotated.secret)
@@ -139,7 +144,7 @@ load()
         <div class="flex flex-wrap gap-3 text-xs">
           <button :if="webhook.status === 'disabled'" type="button" :disabled="busy()" :aria-label="`Switch on ${webhook.url}`" @click="change(`/${webhook.id}/resume`, 'POST', 'Switched on again.')" class="text-link hover:text-link-hover">Switch on</button>
           <button type="button" :disabled="busy()" :aria-label="`Send a test to ${webhook.url}`" @click="sendTest(webhook)" class="text-link hover:text-link-hover">Send test</button>
-          <button type="button" :disabled="busy()" :aria-label="`Rotate the secret of ${webhook.url}`" @click="rotate(webhook)" class="text-link hover:text-link-hover">Rotate secret</button>
+          <button type="button" :disabled="busy()" :aria-label="`Rotate the secret of ${webhook.url}`" @click="rotating.set(webhook)" class="text-link hover:text-link-hover">Rotate secret</button>
           <button type="button" :disabled="busy()" :aria-label="`Delete ${webhook.url}`" @click="removing.set(webhook)" class="text-danger">Delete</button>
         </div>
       </div>
@@ -158,7 +163,7 @@ load()
   </form>
 </div>
 
-<Dialog :open="secret() !== ''" @close="secret.set('')" closeOnBackdrop="false">
+<Dialog :open="secret() !== ''" @close="secret.set('')" closeOnBackdrop="false" closeOnEscape="false">
   <DialogBackdrop />
   <DialogPanel className="max-w-lg w-full">
     <DialogTitle>Signing secret</DialogTitle>
@@ -178,6 +183,18 @@ load()
     <div class="flex gap-3 justify-end mt-6">
       <button type="button" @click="removing.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
       <button type="button" @click="remove()" class="px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control">Delete webhook</button>
+    </div>
+  </DialogPanel>
+</Dialog>
+
+<Dialog :open="rotating() !== null" @close="rotating.set(null)">
+  <DialogBackdrop />
+  <DialogPanel className="max-w-md w-full">
+    <DialogTitle>Rotate the signing secret?</DialogTitle>
+    <DialogDescription>You get a new secret for {{ rotating()?.url }}. For a day entries are signed with both. After that a receiver that still checks the old one refuses them.</DialogDescription>
+    <div class="flex gap-3 justify-end mt-6">
+      <button type="button" @click="rotating.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
+      <button type="button" @click="rotate()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Rotate secret</button>
     </div>
   </DialogPanel>
 </Dialog>

@@ -21,6 +21,8 @@ defineClientPayload({ shortest })
 </script>
 
 <script client>
+import type { CopyState } from '~/resources/functions/copyText'
+import { copyLabel, copyText } from '~/resources/functions/copyText'
 import { deviceName } from '~/resources/functions/deviceName'
 import { moment } from '~/resources/functions/time'
 import { accountApi, fieldError, renamed, responseMessage, sendSettingsRequest, toLogin } from '../../components/SettingsApi'
@@ -57,6 +59,8 @@ const codeError = state('')
 const codeField = useRef('codeField')
 /** Shown once, then gone. */
 const recoveryCodes = state<string[]>([])
+const copiedCodes = state<CopyState>('idle')
+const copiedSecret = state<CopyState>('idle')
 const confirming = state<'' | 'disable' | 'codes' | 'everywhere' | 'delete'>('')
 const deleteError = state('')
 const confirmPassword = state('')
@@ -394,7 +398,7 @@ load()
       <form :if="setup()" @submit="enableTwoFactor" class="flex flex-col gap-4 mt-4" data-account="two-factor-setup">
         <p class="text-fg text-sm">Scan this with your authenticator app, then type the 6-digit code it shows.</p>
         <img :src="setup()?.qr" alt="QR code for your authenticator app" width="180" height="180" class="rounded-control">
-        <p class="text-fg-muted text-xs">Cannot scan it? Type this into the app: <code class="break-all font-mono text-fg">{{ setup()?.secret }}</code></p>
+        <p class="text-fg-muted text-xs">Cannot scan it? Type this into the app: <code class="break-all font-mono text-fg">{{ setup()?.secret }}</code> <button type="button" @click="copyText(setup()?.secret ?? '', next => copiedSecret.set(next))" class="text-link underline underline-offset-4 hover:text-link-hover">{{ copyLabel(copiedSecret()) }}</button></p>
         <div>
           <label for="two-factor-code" class="block mb-1.5 font-medium text-fg-muted text-xs">Code</label>
           <input id="two-factor-code" ref="codeField" type="text" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" :model="code" class="px-3.5 py-2 w-40 font-mono text-fg text-sm bg-surface border border-line-strong rounded-control" :aria-invalid="codeError() ? 'true' : 'false'">
@@ -439,7 +443,7 @@ load()
   </div>
 </div>
 
-<Dialog :open="recoveryCodes().length > 0" @close="recoveryCodes.set([])" closeOnBackdrop="false">
+<Dialog :open="recoveryCodes().length > 0" @close="recoveryCodes.set([])" closeOnBackdrop="false" closeOnEscape="false">
   <DialogBackdrop />
   <DialogPanel className="max-w-md w-full">
     <DialogTitle>Your recovery codes</DialogTitle>
@@ -447,7 +451,9 @@ load()
     <ul class="grid gap-2 grid-cols-2 mt-4 p-4 font-mono text-fg text-sm bg-surface border border-line rounded-control" data-account="recovery-codes">
       <li :for="recovery in recoveryCodes()" :key="recovery">{{ recovery }}</li>
     </ul>
-    <div class="flex justify-end mt-6">
+    <div class="flex flex-wrap gap-3 justify-end mt-6">
+      <button type="button" @click="copyText(recoveryCodes().join('\n'), next => copiedCodes.set(next))" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">{{ copyLabel(copiedCodes()) }}</button>
+      <a :href="`data:text/plain;charset=utf-8,${encodeURIComponent(`SearchHQ recovery codes. Each works once.\n\n${recoveryCodes().join('\n')}\n`)}`" download="searchhq-recovery-codes.txt" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Download</a>
       <button type="button" @click="recoveryCodes.set([])" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">I have saved them</button>
     </div>
   </DialogPanel>
