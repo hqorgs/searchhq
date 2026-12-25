@@ -381,6 +381,7 @@ describe('Billing and metering', () => {
     it('never grants a paid tier from the plan endpoint, even with paid tiers open', async () => {
       const { user } = await owner('PlanCheckout')
       const pool = config.searchhq.pool as { paidTiersEnabled: boolean }
+      const before = pool.paidTiersEnabled
       pool.paidTiersEnabled = true
       try {
         const res = await actingAs(user).post('/api/billing/plan', { plan: 'growth' })
@@ -388,7 +389,7 @@ describe('Billing and metering', () => {
         expect(String((await res.json<any>()).message ?? '')).toContain('checkout')
       }
       finally {
-        pool.paidTiersEnabled = false
+        pool.paidTiersEnabled = before
       }
     })
   })

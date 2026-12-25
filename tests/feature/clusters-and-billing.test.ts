@@ -7,6 +7,7 @@ import Cluster from '../../app/Models/Cluster'
 import PoolNamespace from '../../app/Models/PoolNamespace'
 import { markClusterRunning } from '../../app/Support/clusters'
 import { clearOpsAlerts, listRecentOpsAlerts } from '../../app/Support/opsAlerts'
+import { config } from '@stacksjs/config'
 import { configurePoolRuntime, resetMemoryPool } from '../../app/Support/zigSearchPool'
 import { owner } from '../fixtures/accounts'
 
@@ -229,7 +230,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect(resizedData.plan.steps.some((s: string) => s.includes('rolling Raft voter replacement'))).toBe(true)
   })
 
-  it('marks paid subscription tiers as coming soon on API while billing engine syncs quotas, spend cap and ops alert', async () => {
+  it('keeps paid tiers shut on the API while they are closed, and syncs quotas, spend cap and ops alert', async () => {
     // A team of its own: the cluster tests need Alice's to stay on Growth.
     const { user: dana, teamId: danaTeam } = await owner('BillingDana')
     const proj = await (await actingAs(dana).post('/api/projects', { name: 'Billing Demo' })).json<any>()
@@ -237,7 +238,10 @@ describe('S3 dedicated clusters & S5 billing', () => {
     expect(nsBefore?.planTier).toBe('free')
     expect(Number(nsBefore?.searchesPerSecond)).toBe(10)
 
-    // Paid subscription tiers are coming soon via the public API.
+    // Closed, the public API sells nothing.
+    const pool = config.searchhq.pool as { paidTiersEnabled: boolean }
+    const open = pool.paidTiersEnabled
+    pool.paidTiersEnabled = false
     const gated = await actingAs(dana).post('/api/billing/plan', { plan: 'starter' })
     expect(gated.status).toBe(409)
     const gatedBody = await gated.json<any>()
@@ -246,6 +250,7 @@ describe('S3 dedicated clusters & S5 billing', () => {
     const summary = (await (await actingAs(dana).get('/api/billing')).json<any>()).data
     expect(summary.paidTiersEnabled).toBe(false)
     expect(summary.availablePlans.find((p: any) => p.id === 'starter').comingSoon).toBe(true)
+    pool.paidTiersEnabled = open
 
     // Verify underlying plan upgrade + quota sync + spend cap + ops alerting
     await changeTeamPlan(danaTeam, 'starter')

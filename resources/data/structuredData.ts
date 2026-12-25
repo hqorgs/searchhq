@@ -36,7 +36,7 @@ export function softwareApplication(name: string, description: string, url: stri
     url,
     'applicationCategory': 'DeveloperApplication',
     'operatingSystem': 'Linux, macOS, Cloud',
-    'offers': catalog.tiers.filter(tier => !tier.comingSoon).map(tier => ({
+    'offers': catalog.tiers.filter(tier => catalog.paidTiersEnabled || !tier.comingSoon).map(tier => ({
       '@type': 'Offer',
       'name': tier.name,
       'price': (tier.monthlyCents / 100).toFixed(2),

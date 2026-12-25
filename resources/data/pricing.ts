@@ -204,7 +204,7 @@ export const pricingQuestions: PricingQuestion[] = [
   {
     question: 'When can I buy a paid plan?',
     answer: catalog.paidTiersEnabled
-      ? 'Now. Switch plans any time in Billing; the new allowance applies at once.'
+      ? 'Now, on the Billing page. The first month costs only the part that is left of it. A larger plan starts at once and you pay the difference for the rest of the month; a smaller one, or cancelling, starts with the next month.'
       : 'Paid plans open soon. Start on Free today and switch in Billing when they launch; your namespace, data and keys stay as they are.',
   },
   {

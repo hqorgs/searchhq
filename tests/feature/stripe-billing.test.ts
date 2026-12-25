@@ -27,7 +27,7 @@ const growth = getTierSpec('growth')
 
 const pool = config.searchhq.pool as { paidTiersEnabled: boolean }
 const stripeConfig = config.payment.stripe as { webhookSecret?: string }
-const before = { secret: stripeConfig.webhookSecret }
+const before = { secret: stripeConfig.webhookSecret, paidTiers: pool.paidTiersEnabled }
 
 let user: Person
 let teamId: number
@@ -121,7 +121,7 @@ beforeAll(async () => {
 afterAll(() => {
   setSystemTime()
   stripeConfig.webhookSecret = before.secret
-  pool.paidTiersEnabled = false
+  pool.paidTiersEnabled = before.paidTiers
 })
 
 beforeEach(async () => {
