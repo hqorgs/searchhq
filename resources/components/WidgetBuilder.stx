@@ -21,7 +21,13 @@ const protocol = state<'native' | 'typesense' | 'meilisearch'>('native')
 const theme = state<'auto' | 'light' | 'dark'>('auto')
 const shortcut = state<'k' | '/' | 'none'>('k')
 const version = state<'latest' | 'pinned'>('latest')
+const collection = state('docs')
+const titleField = state('')
+const urlField = state('')
 const copiedEmbed = state<CopyState>('idle')
+
+/** What was typed, as an attribute's value. */
+const attribute = (value: string): string => value.trim().replace(/&/g, '&amp;').replace(/"/g, '&quot;')
 
 const cdnSnippet = derived(() => {
   const tag = mode() === 'modal' ? 'searchhq-search' : 'searchhq-search-box'
@@ -32,11 +38,15 @@ const cdnSnippet = derived(() => {
     '',
     `<${tag}`,
     '  endpoint="https://pool.searchhq.org"',
-    '  collection="docs"',
+    `  collection="${attribute(collection()) || 'docs'}"`,
     `  protocol="${protocol()}"`,
     '  api-key="searchhq_pk_your_search_only_key"',
     `  theme="${theme()}"`,
   ]
+  if (titleField().trim())
+    lines.push(`  title-field="${attribute(titleField())}"`)
+  if (urlField().trim())
+    lines.push(`  url-field="${attribute(urlField())}"`)
   if (mode() === 'modal' && shortcut() !== 'k')
     lines.push(`  shortcut="${shortcut()}"`)
   lines.push(`></${tag}>`)
@@ -94,6 +104,21 @@ function copySnippet(): void {
         </div>
       </div>
 
+      <div class="grid gap-3 sm:grid-cols-3">
+        <div>
+          <label for="builder-collection" class="block mb-1.5 text-fg-muted text-xs">Collection</label>
+          <input id="builder-collection" type="text" :value="collection()" @input="collection.set($event.target.value)" placeholder="docs" autocomplete="off" autocapitalize="off" spellcheck="false" class="px-3 py-2 w-full font-mono text-fg text-xs bg-surface border border-line-strong rounded-control">
+        </div>
+        <div>
+          <label for="builder-title" class="block mb-1.5 text-fg-muted text-xs">Title field</label>
+          <input id="builder-title" type="text" :value="titleField()" @input="titleField.set($event.target.value)" placeholder="title" autocomplete="off" autocapitalize="off" spellcheck="false" class="px-3 py-2 w-full font-mono text-fg text-xs bg-surface border border-line-strong rounded-control">
+        </div>
+        <div>
+          <label for="builder-url" class="block mb-1.5 text-fg-muted text-xs">Link field</label>
+          <input id="builder-url" type="text" :value="urlField()" @input="urlField.set($event.target.value)" placeholder="url" autocomplete="off" autocapitalize="off" spellcheck="false" class="px-3 py-2 w-full font-mono text-fg text-xs bg-surface border border-line-strong rounded-control">
+        </div>
+      </div>
+
       <div :if="mode() === 'modal'">
         <div role="group" aria-label="Shortcut">
           <p class="mb-1.5 text-fg-muted text-xs" aria-hidden="true">Shortcut</p>
@@ -118,6 +143,7 @@ function copySnippet(): void {
             shortcut="none"
             :theme="theme()"
             suggestions="hopeman c,connections,raft quorum,typesnse"
+            show-timing
           ></searchhq-search>
         </div>
         <div :if="mode() === 'inline'">
@@ -127,6 +153,7 @@ function copySnippet(): void {
             placeholder="Try: hopeman c, connections, raft quorum..."
             :theme="theme()"
             suggestions="hopeman c,connections,raft quorum,typesnse"
+            show-timing
           ></searchhq-search-box>
         </div>
       </div>
