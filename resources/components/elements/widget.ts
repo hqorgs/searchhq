@@ -25,6 +25,8 @@ export interface SearchWidget extends HTMLElement {
   facets: string
   limit: number
   resultsHref: string
+  /** The widget's own words in another language: JSON, by the names in LABELS. */
+  labels: string
   items: string
   query: string
   results: unknown[]
@@ -49,7 +51,6 @@ export interface ResultRow {
   subtitleHtml: string
   category: string
   badges: string[]
-  live: boolean
 }
 
 /** One field to narrow by, as the templates draw it. */
@@ -65,6 +66,12 @@ interface Internals {
   request?: AbortController
   timer?: ReturnType<typeof setTimeout>
   composing: boolean
+  /** The results listed are the last search's, until this one's arrive. */
+  stale?: boolean
+  /** What screen readers were last told. */
+  said?: string
+  labelsRaw?: string
+  labels?: Record<string, unknown>
   /** The change that waits for the composition to end. */
   held?: () => void
 }
@@ -80,7 +87,46 @@ function inside(widget: SearchWidget): Internals {
   return own
 }
 
-const NOT_WORKING = 'Search is not working right now. Try again in a moment.'
+/** Every word a widget shows by itself. `%s` is the query, the field or the number it speaks of. */
+export const LABELS = {
+  search: 'Search',
+  clear: 'Clear search',
+  close: 'Close search',
+  suggested: 'Suggested searches',
+  try: 'Try:',
+  recentSearches: 'Recent searches',
+  recent: 'Recent:',
+  clearRecent: 'Clear',
+  narrowBy: 'Narrow by %s',
+  resultList: 'Results',
+  oneResult: '1 result',
+  results: '%s results',
+  noResults: 'No matches for "%s"',
+  noResultsHelp: 'Try a shorter or a different word.',
+  seeAll: 'See all results',
+  error: 'Search is not working right now. Try again in a moment.',
+  hints: '\u2191\u2193 navigate \u00B7 \u21B5 open \u00B7 esc close',
+} as const
+
+/** One of the widget's own words, as the page translated it or in English. */
+export function labelOf(widget: SearchWidget, key: string, value = ''): string {
+  const own = inside(widget)
+  const raw = String(widget.labels || '')
+  if (own.labelsRaw !== raw) {
+    own.labelsRaw = raw
+    own.labels = undefined
+    try {
+      const parsed: unknown = raw ? JSON.parse(raw) : undefined
+      own.labels = parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : undefined
+    }
+    catch {
+      console.error('[searchhq] `labels` is not valid JSON, so the English words are shown.')
+    }
+  }
+  const text = own.labels?.[key]
+  return (typeof text === 'string' ? text : LABELS[key as keyof typeof LABELS]).replace('%s', () => value)
+}
+
 const DEBOUNCE_MS = 80
 const FACET_VALUES = 8
 const DEFAULT_LIMIT = 6
@@ -102,7 +148,7 @@ function hintFor(status: number | undefined, widget: SearchWidget): string {
   if (status === 403)
     return `This key may not search "${widget.collection}".`
   if (status === 404)
-    return `There is no collection "${widget.collection}". Check \`collection\`, \`endpoint\` and \`protocol\`.`
+    return `There is no collection "${widget.collection}", or it has no field that \`query-by\`, \`title-field\` or \`subtitle-field\` names. Check those, \`endpoint\` and \`protocol\`.`
   if (status === 429)
     return 'Too many searches a second for the plan.'
   if (status < 500)
@@ -150,17 +196,21 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
   // The page's own items have no such fields, so none of them can match a choice.
   const local = chosen.length ? [] : query ? filterLocalItems(localItems(widget), query, resultLimit(widget)) : localItems(widget).slice(0, idleItems)
 
+  widget.pending = Boolean(query && endpoint)
+  // The last results stay until the new ones come, or the list would collapse and grow with every letter.
+  own.stale = widget.pending && !local.length && widget.results.length > 0
   widget.query = text
   widget.activeIdx = 0
-  widget.results = local
-  widget.totalFound = local.length
-  widget.tookMs = -1
   widget.notice = ''
+  if (!own.stale) {
+    widget.results = local
+    widget.totalFound = local.length
+    widget.tookMs = -1
+  }
   if (!query) {
     widget.chosen = []
     widget.facetCounts = []
   }
-  widget.pending = Boolean(query && endpoint)
   if (!widget.pending)
     return
 
@@ -172,6 +222,7 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
     const apply = () => {
       own.request = undefined
       widget.pending = false
+      own.stale = false
       change()
     }
     if (own.composing)
@@ -212,8 +263,10 @@ export function search(widget: SearchWidget, text: string, { idleItems, fallback
     catch (error) {
       settle(() => {
         const status = error instanceof SearchError ? error.status : undefined
-        const message = error instanceof Error ? error.message : NOT_WORKING
-        widget.notice = NOT_WORKING
+        const message = error instanceof Error ? error.message : String(error)
+        widget.results = local
+        widget.totalFound = local.length
+        widget.notice = labelOf(widget, 'error')
         console.error(`[searchhq] Search failed${status ? ` (${status})` : ''}: ${message}\n${hintFor(status, widget)}`)
         notify(widget, 'searchhq:error', { message, status, query })
       })
@@ -249,7 +302,6 @@ export function resultRows(widget: SearchWidget): ResultRow[] {
     subtitleHtml: item.subtitleMarks ? markedHtml(item.subtitleMarks) : item.subtitle ? highlightText(item.subtitle, widget.query) : '',
     category: item.category ?? '',
     badges: item.badges ?? [],
-    live: item.source === 'live',
   }))
 }
 
@@ -319,14 +371,50 @@ export function chooseResult(widget: SearchWidget, idx: number, event: Event): b
 export function resultCount(widget: SearchWidget): string {
   if (widget.pending || widget.notice || !widget.query.trim())
     return ''
-  return widget.totalFound === 1 ? '1 result' : `${widget.totalFound} results`
+  return widget.totalFound === 1 ? labelOf(widget, 'oneResult') : labelOf(widget, 'results', widget.totalFound.toLocaleString())
 }
 
 /** The page's own search page for this query, when it has one and there is more to see there. */
 export function moreHref(widget: SearchWidget): string {
+  return !widget.pending && !widget.notice && widget.totalFound > widget.results.length ? resultsPage(widget) : ''
+}
+
+/** The page's own search page for what is typed, when it has one. */
+export function resultsPage(widget: SearchWidget): string {
   const query = widget.query.trim()
-  const more = query && !widget.pending && !widget.notice && widget.totalFound > widget.results.length
-  return more && isSafeUrl(widget.resultsHref) ? withQuery(widget.resultsHref.trim(), query) : ''
+  return query && isSafeUrl(widget.resultsHref) ? withQuery(widget.resultsHref.trim(), query) : ''
+}
+
+/** Whether the results listed are those of what is typed, so one of them may be chosen. */
+export const isSettled = (widget: SearchWidget): boolean => !inside(widget).stale
+
+const SAY_AFTER_MS = 150
+
+/**
+ * Tell screen readers how a search went. The region is new after every redraw,
+ * and they read what changes in a region that is there: so its text comes a
+ * moment later, once per answer. Returns what stops it.
+ */
+export function followUpdates(widget: SearchWidget): () => void {
+  const own = inside(widget)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const say = () => {
+    const text = widget.notice || resultCount(widget)
+    if (text === own.said)
+      return
+    own.said = text
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      const region = widget.shadowRoot?.querySelector('.shq-sr')
+      if (region)
+        region.textContent = text
+    }, SAY_AFTER_MS)
+  }
+  widget.addEventListener('stx:updated', say)
+  return () => {
+    widget.removeEventListener('stx:updated', say)
+    clearTimeout(timer)
+  }
 }
 
 /** Keep `data-resolved-theme` in step with the page. Returns what stops it. */

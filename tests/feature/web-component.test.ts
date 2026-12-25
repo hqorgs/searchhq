@@ -13,7 +13,8 @@ import {
   resolveProtocol,
   searchUrl,
 } from '../../resources/components/elements/search-client'
-import { facetRows, moreHref, resultRows, search, toggleFacet } from '../../resources/components/elements/widget'
+import { facetRows, isSettled, LABELS, labelOf, moreHref, resultRows, search, toggleFacet } from '../../resources/components/elements/widget'
+import { withFacet } from '../../resources/components/ProjectPage'
 import { ENGINE_BIN, startEngine } from '../fixtures/engine'
 import { importSample } from '../fixtures/samples'
 
@@ -50,6 +51,35 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
       expect(isSafeUrl(relative), relative).toBe(true)
     for (const elsewhere of ['/\\\\evil.example', '/\\evil.example', '\\\\evil.example', ' //evil.example', 'mailto:a@b.example', ''])
       expect(isSafeUrl(elsewhere), elsewhere).toBe(false)
+  })
+
+  it('writes a number bare, which number and text columns both take, and only a plain one', () => {
+    const one = (value: string) => filtersFor('native', '', [{ field: 'x', value }])[0]
+    expect(['2021', '-1.5', '007', '1.50', 'red', '12 "x"'].map(one)).toEqual(['x = 2021', 'x = -1.5', 'x = "007"', 'x = "1.50"', 'x = "red"', 'x = "12 \\"x\\""'])
+    expect(withFacet('', 'native', 'year', '2021')).toBe('year = 2021')
+  })
+
+  it('has every attribute in the docs and the README', () => {
+    const readme = readFileSync(resolve(ROOT, 'resources/components/elements/README.md'), 'utf8')
+    const table = docPages.find(page => page.slug === 'web-component')!.sections.find(section => section.heading === 'Every attribute')!
+    const listed = table.table!.rows.map(([name]) => name!.replaceAll('`', ''))
+    const taken = ['search-box', 'search-palette'].flatMap((name) => {
+      const source = readFileSync(resolve(ROOT, `resources/components/elements/${name}.stx`), 'utf8')
+      const { properties } = JSON.parse(/<script component[^>]*>([\s\S]*?)<\/script>/.exec(source)![1]!) as { properties: Record<string, { attribute?: boolean | string }> }
+      return Object.entries(properties).filter(([, property]) => property.attribute !== false).map(([key]) => key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`))
+    })
+    // `stem` is for our own demo alone: a collection has it set.
+    expect([...new Set(taken)].filter(name => name !== 'stem').sort()).toEqual([...listed].sort())
+    expect(listed.filter(name => !readme.includes(`| \`${name}\` |`))).toEqual([])
+    for (const key of Object.keys(LABELS))
+      expect(table.body).toContain(`\`${key}\``)
+  })
+
+  it('speaks the language of the page', () => {
+    const german = { labels: '{"noResults":"Nichts zu %s","results":5}' } as never
+    expect(labelOf(german, 'noResults', 'rot $&')).toBe('Nichts zu rot $&')
+    expect(labelOf(german, 'results', '3')).toBe('3 results')
+    expect(labelOf({ labels: '' } as never, 'seeAll')).toBe('See all results')
   })
 
   it('searches a host through its protocol, and a full search address as it is', () => {
@@ -165,6 +195,47 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
     }
   }, 40_000)
 
+  it.skipIf(!ENGINE_BIN)('searches a collection with any fields, and narrows it by a number', async () => {
+    const node = await startEngine()
+    try {
+      const send = async (path: string, body: unknown) => {
+        const res = await fetch(`${node.url}${path}`, { method: 'POST', headers: { 'Authorization': `Bearer ${node.adminKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        expect(res.ok, await res.text()).toBe(true)
+      }
+      await send('/collections', { name: 'films', fields: [{ name: 'title', type: 'string' }, { name: 'plot', type: 'string' }, { name: 'year', type: 'int32', facet: true }, { name: 'code', type: 'string', facet: true }] })
+      for (const [id, year, code] of [['1', 2021, '007'], ['2', 2022, '42']])
+        await send('/collections/films/documents', { id, title: 'Red', plot: 'crimson', year, code })
+      const ask = (protocol: string, more = {}) => queryEndpoint({ endpoint: node.url, apiKey: node.adminKey, collection: 'films', protocol, query: 'red', facets: ['year', 'code'], ...more })
+      for (const protocol of ['native', 'typesense', 'meilisearch']) {
+        expect((await ask(protocol)).found, protocol).toBe(2)
+        for (const [field, value, id] of [['year', '2021', '1'], ['code', '007', '1'], ['code', '42', '2']])
+          expect((await ask(protocol, { chosen: [{ field, value }] })).hits.map(hit => hit.id), `${protocol} ${value}`).toEqual([id!])
+      }
+      expect((await ask('typesense', { query: 'crimson', subtitleField: 'plot' })).found).toBe(2)
+    }
+    finally {
+      await node.stop()
+    }
+  }, 40_000)
+
+  it('keeps the last results until the next ones are there, but lets none be chosen', async () => {
+    const server = Bun.serve({ port: 0, fetch: () => Response.json({ found: 1, took_ms: 1, hits: [{ document: { id: 'new', title: 'New' } }] }) })
+    const old = [{ id: 'old', title: 'Old' }]
+    const widget = { endpoint: server.url.origin, collection: 'docs', protocol: 'native', items: '', chosen: [], facets: '', query: 'ol', results: old, totalFound: 1, dispatchEvent: () => true } as any
+    try {
+      search(widget, 'ne', { idleItems: 0 })
+      expect([widget.results, widget.pending, isSettled(widget)]).toEqual([old, true, false])
+      for (let tries = 0; widget.pending && tries < 100; tries++)
+        await Bun.sleep(20)
+      expect([widget.results[0].id, isSettled(widget)]).toEqual(['new', true])
+      search(widget, '', { idleItems: 0 })
+      expect(widget.results).toEqual([])
+    }
+    finally {
+      server.stop(true)
+    }
+  })
+
   it('links to the page\'s own search page when there is more to see', () => {
     const widget = { query: ' red shoe ', results: [1, 2], totalFound: 9, pending: false, notice: '', resultsHref: '/search' } as any
     expect(moreHref(widget)).toBe('/search?q=red%20shoe')
@@ -194,17 +265,6 @@ describe('SearchHQ Web Components (@searchhq/elements)', () => {
     expect(said[0]).toContain('(401): A key is needed.')
     expect(said[0]).toContain('Check `api-key`')
     expect(events).toEqual([{ message: 'A key is needed.', status: 401, query: 'raft' }])
-  })
-
-  it('has every attribute of the widgets in the README', () => {
-    const folder = resolve(ROOT, 'resources/components/elements')
-    const readme = readFileSync(resolve(folder, 'README.md'), 'utf8')
-    for (const file of ['search-box.stx', 'search-palette.stx']) {
-      const { properties } = JSON.parse(/<script component[^>]*>([\s\S]*?)<\/script>/.exec(readFileSync(resolve(folder, file), 'utf8'))![1]!)
-      const attributes = Object.entries<{ attribute?: boolean }>(properties).filter(([, property]) => property.attribute !== false).map(([name]) => name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`))
-      // `stem` is for our own demo alone: a collection has it set.
-      expect(attributes.filter(name => name !== 'stem' && !readme.includes(`\`${name}\``)), file).toEqual([])
-    }
   })
 
   it.skipIf(!ENGINE_BIN)('holds a visitor to the filter in a key signed the way the docs show', async () => {

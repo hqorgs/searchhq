@@ -14,9 +14,9 @@
     "theme": { "type": "string", "default": "auto" },
     "stem": { "type": "string", "default": "en" },
     "typos": { "type": "number", "default": 1 },
-    "queryBy": { "type": "string", "default": "title,subtitle" },
-    "titleField": { "type": "string", "default": "title" },
-    "subtitleField": { "type": "string", "default": "subtitle" },
+    "queryBy": { "type": "string", "default": "" },
+    "titleField": { "type": "string", "default": "" },
+    "subtitleField": { "type": "string", "default": "" },
     "urlField": { "type": "string", "default": "url" },
     "categoryField": { "type": "string", "default": "category" },
     "filter": { "type": "string", "default": "" },
@@ -27,6 +27,8 @@
     "suggestions": { "type": "string", "default": "" },
     "fallbackHref": { "type": "string", "default": "" },
     "hideBranding": { "type": "boolean", "default": false },
+    "showTiming": { "type": "boolean", "default": false },
+    "labels": { "type": "string", "default": "" },
     "noHistory": { "type": "boolean", "default": false },
     "hideTrigger": { "type": "boolean", "default": false },
     "opened": { "type": "boolean", "default": false, "attribute": false, "reflect": false },
@@ -60,7 +62,10 @@ import {
   endComposing,
   facetRows,
   followTheme,
+  followUpdates,
   isComposing,
+  isSettled,
+  labelOf,
   moreHref,
   moveActive,
   resultAt,
@@ -79,6 +84,10 @@ function suggestionList(): string[] {
 
 function recentList(): string[] {
   return this.recent as string[]
+}
+
+function text(key: string, value = ''): string {
+  return labelOf(this, key, value)
 }
 
 function facetGroups() {
@@ -117,6 +126,7 @@ function clearHistory(): void {
 function onConnect(): void {
   this.stemEnabled = String(this.stem || 'en').toLowerCase() !== 'none'
   const stopTheme = followTheme(this)
+  const stopUpdates = followUpdates(this)
   const onUpdated = () => syncModal(this)
   const onGlobalKey = (event: KeyboardEvent) => {
     if (!isShortcut(this, event))
@@ -131,6 +141,7 @@ function onConnect(): void {
   globalThis.addEventListener('keydown', onGlobalKey)
   stops.set(this, () => {
     stopTheme()
+    stopUpdates()
     this.removeEventListener('stx:updated', onUpdated)
     globalThis.removeEventListener('keydown', onGlobalKey)
   })
@@ -226,7 +237,7 @@ function toggleStem(): void {
 }
 
 function choose(idx: number, event: Event): void {
-  if (!this.results[idx])
+  if (!isSettled(this) || !this.results[idx])
     return
   if (!this.noHistory && this.query.trim().length >= 2)
     saveRecentQuery(this.recentKey(), this.query)
@@ -268,7 +279,7 @@ function onKeydown(event: KeyboardEvent): void {
       type="button"
       class="shq-trigger"
       @click="open"
-      aria-label="{{ this.ariaLabel || 'Search site' }}"
+      aria-label="{{ this.ariaLabel || this.text('search') }}"
       aria-haspopup="dialog"
       aria-expanded="{{ this.opened ? 'true' : 'false' }}"
     >
@@ -277,7 +288,7 @@ function onKeydown(event: KeyboardEvent): void {
         <circle cx="9" cy="9" r="5.5" stroke="currentColor" stroke-width="1.8" />
         <path d="M13.2 13.2L16.5 16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
       </svg>
-      <span class="shq-trigger-label">{{ this.buttonLabel || 'Search' }}</span>
+      <span class="shq-trigger-label">{{ this.buttonLabel || this.text('search') }}</span>
       @if(this.shortcutBadge())
         <kbd class="shq-kbd">{{ this.shortcutBadge() }}</kbd>
       @endif
@@ -288,7 +299,7 @@ function onKeydown(event: KeyboardEvent): void {
     <dialog
       id="shq-dialog"
       class="shq-dialog"
-      aria-label="{{ this.ariaLabel || 'Search' }}"
+      aria-label="{{ this.ariaLabel || this.text('search') }}"
       @cancel="onDialogCancel"
       @click="onDialogClick"
     >
@@ -305,7 +316,7 @@ function onKeydown(event: KeyboardEvent): void {
             enterkeyhint="search"
             class="shq-input"
             role="combobox"
-            aria-label="{{ this.ariaLabel || 'Search' }}"
+            aria-label="{{ this.ariaLabel || this.text('search') }}"
             aria-autocomplete="list"
             aria-controls="shq-results"
             aria-expanded="{{ this.results.length > 0 ? 'true' : 'false' }}"
@@ -323,7 +334,7 @@ function onKeydown(event: KeyboardEvent): void {
           @if(this.pending)
             <span class="shq-spinner" aria-hidden="true"></span>
           @endif
-          @if(this.tookMs >= 0 && !this.pending)
+          @if(this.showTiming && this.tookMs >= 0 && !this.pending)
             <span class="shq-metric">{{ this.tookMs }} ms</span>
           @endif
           @if(this.canToggleStem())
@@ -335,24 +346,24 @@ function onKeydown(event: KeyboardEvent): void {
             >Stemming</button>
           @endif
           @if(this.query)
-            <button type="button" class="shq-clear" @click="clearQuery" aria-label="Clear search">&times;</button>
+            <button type="button" class="shq-clear" @click="clearQuery" aria-label="{{ this.text('clear') }}">&times;</button>
           @endif
-          <button type="button" class="shq-esc" @click="close" aria-label="Close search">ESC</button>
+          <button type="button" class="shq-esc" @click="close" aria-label="{{ this.text('close') }}">ESC</button>
         </div>
 
         @if(!this.query && this.recentList().length > 0)
-          <div class="shq-chips" role="group" aria-label="Recent searches">
-            <span class="shq-chips-label">Recent:</span>
+          <div class="shq-chips" role="group" aria-label="{{ this.text('recentSearches') }}">
+            <span class="shq-chips-label">{{ this.text('recent') }}</span>
             @foreach(this.recentList() as term)
               <button type="button" class="shq-chip" data-suggestion="{{ term }}" @click="pickSuggestion">{{ term }}</button>
             @endforeach
-            <button type="button" class="shq-history-clear" @click="clearHistory">Clear</button>
+            <button type="button" class="shq-history-clear" @click="clearHistory">{{ this.text('clearRecent') }}</button>
           </div>
         @endif
 
         @if(!this.query && this.suggestionList().length > 0)
-          <div class="shq-chips" role="group" aria-label="Suggested searches">
-            <span class="shq-chips-label">Try:</span>
+          <div class="shq-chips" role="group" aria-label="{{ this.text('suggested') }}">
+            <span class="shq-chips-label">{{ this.text('try') }}</span>
             @foreach(this.suggestionList() as term)
               <button type="button" class="shq-chip" data-suggestion="{{ term }}" @click="pickSuggestion">{{ term }}</button>
             @endforeach
@@ -360,7 +371,7 @@ function onKeydown(event: KeyboardEvent): void {
         @endif
 
         @foreach(this.facetGroups() as group)
-          <div class="shq-chips" role="group" aria-label="Narrow by {{ group.label }}">
+          <div class="shq-chips" role="group" aria-label="{{ this.text('narrowBy', group.label) }}">
             <span class="shq-chips-label">{{ group.label }}:</span>
             @foreach(group.chips as chip)
               <button
@@ -376,22 +387,23 @@ function onKeydown(event: KeyboardEvent): void {
           </div>
         @endforeach
 
-        <p class="shq-sr" role="status">{{ this.count() }}</p>
+        {{-- Filled in after each redraw (followUpdates): text that arrives with its region is often not read out. --}}
+        <p class="shq-sr" role="status"></p>
 
         <div class="shq-body">
           @if(this.notice)
-            <p class="shq-notice" role="alert">{{ this.notice }}</p>
+            <p class="shq-notice">{{ this.notice }}</p>
           @endif
 
           @if(this.query.trim() && this.results.length === 0 && !this.pending && !this.notice)
             <div class="shq-empty">
-              <p class="shq-empty-title">No matching results</p>
-              <p class="shq-empty-sub">Try a shorter or a different word.</p>
+              <p class="shq-empty-title">{{ this.text('noResults', this.query) }}</p>
+              <p class="shq-empty-sub">{{ this.text('noResultsHelp') }}</p>
             </div>
           @endif
 
           @if(this.results.length > 0)
-            <div id="shq-results" class="shq-list" role="listbox" aria-label="Results">
+            <div id="shq-results" class="shq-list" role="listbox" aria-label="{{ this.text('resultList') }}">
               @foreach(this.rows() as row)
                 <a
                   id="{{ row.id }}"
@@ -411,9 +423,6 @@ function onKeydown(event: KeyboardEvent): void {
                     @endif
                   </span>
                   <span class="shq-item-meta">
-                    @if(row.live)
-                      <span class="shq-badge shq-badge-live">Live</span>
-                    @endif
                     @foreach(row.badges as badge)
                       <span class="shq-badge shq-badge-kind">{{ badge }}</span>
                     @endforeach
@@ -427,12 +436,12 @@ function onKeydown(event: KeyboardEvent): void {
           @endif
 
           @if(this.seeAll())
-            <a class="shq-more" href="{{ this.seeAll() }}">See all results</a>
+            <a class="shq-more" href="{{ this.seeAll() }}">{{ this.text('seeAll') }}</a>
           @endif
         </div>
 
         <div class="shq-foot">
-          <span class="shq-hints" aria-hidden="true">&uarr;&darr; navigate &middot; &crarr; open &middot; esc close</span>
+          <span class="shq-hints" aria-hidden="true">{{ this.text('hints') }}</span>
           @if(!this.hideBranding)
             <a class="shq-brand" href="https://searchhq.org/features/web-component" target="_top">Powered by <strong>SearchHQ</strong></a>
           @endif
@@ -732,11 +741,6 @@ function onKeydown(event: KeyboardEvent): void {
   background: var(--shq-panel);
   border: 1px solid var(--shq-line);
   border-radius: 999px;
-}
-.shq-badge-live {
-  color: var(--shq-success-ink);
-  background: var(--shq-success-bg);
-  border-color: transparent;
 }
 .shq-badge-kind {
   color: var(--shq-accent-ink);

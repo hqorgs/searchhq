@@ -11,9 +11,9 @@
     "theme": { "type": "string", "default": "auto" },
     "stem": { "type": "string", "default": "en" },
     "typos": { "type": "number", "default": 1 },
-    "queryBy": { "type": "string", "default": "title,subtitle" },
-    "titleField": { "type": "string", "default": "title" },
-    "subtitleField": { "type": "string", "default": "subtitle" },
+    "queryBy": { "type": "string", "default": "" },
+    "titleField": { "type": "string", "default": "" },
+    "subtitleField": { "type": "string", "default": "" },
     "urlField": { "type": "string", "default": "url" },
     "categoryField": { "type": "string", "default": "category" },
     "filter": { "type": "string", "default": "" },
@@ -24,6 +24,8 @@
     "suggestions": { "type": "string", "default": "" },
     "label": { "type": "string", "default": "Search" },
     "hideBranding": { "type": "boolean", "default": false },
+    "showTiming": { "type": "boolean", "default": false },
+    "labels": { "type": "string", "default": "" },
     "query": { "type": "string", "default": "", "attribute": false, "reflect": false },
     "results": { "type": "array", "default": [], "attribute": false, "reflect": false },
     "pending": { "type": "boolean", "default": false, "attribute": false, "reflect": false },
@@ -50,12 +52,16 @@ import {
   endComposing,
   facetRows,
   followTheme,
+  followUpdates,
   isComposing,
+  isSettled,
+  labelOf,
   moreHref,
   moveActive,
   resultAt,
   resultCount,
   resultRows,
+  resultsPage,
   search,
   startComposing,
   toggleFacet,
@@ -65,6 +71,10 @@ const stops = new WeakMap<object, () => void>()
 
 function suggestionList(): string[] {
   return parseSuggestions(this.suggestions)
+}
+
+function text(key: string, value = ''): string {
+  return labelOf(this, key, value)
 }
 
 function facetGroups() {
@@ -89,7 +99,12 @@ function activeId(): string {
 
 function onConnect(): void {
   this.stemEnabled = String(this.stem || 'en').toLowerCase() !== 'none'
-  stops.set(this, followTheme(this))
+  const stopTheme = followTheme(this)
+  const stopUpdates = followUpdates(this)
+  stops.set(this, () => {
+    stopTheme()
+    stopUpdates()
+  })
 }
 
 function onDisconnect(): void {
@@ -130,7 +145,11 @@ function onKeydown(event: KeyboardEvent): void {
     moveActive(this, event.key === 'ArrowDown' ? 1 : -1)
   }
   else if (event.key === 'Enter') {
-    chooseResult(this, this.activeIdx, event)
+    const page = resultsPage(this)
+    if (isSettled(this) && this.results.length > 0)
+      chooseResult(this, this.activeIdx, event)
+    else if (page)
+      globalThis.location.assign(page)
   }
 }
 
@@ -191,9 +210,9 @@ function onSelectItem(event: Event): void {
         @keydown="onKeydown"
       >
       @if(this.query)
-        <button type="button" class="shq-clear" @click="clearQuery" aria-label="Clear search">&times;</button>
+        <button type="button" class="shq-clear" @click="clearQuery" aria-label="{{ this.text('clear') }}">&times;</button>
       @endif
-      @if(this.tookMs >= 0)
+      @if(this.showTiming && this.tookMs >= 0)
         <span class="shq-metric">{{ this.tookMs }} ms</span>
       @endif
       @if(this.canToggleStem())
@@ -207,7 +226,7 @@ function onSelectItem(event: Event): void {
     </div>
 
     @if(this.suggestionList().length > 0)
-      <div class="shq-chips" role="group" aria-label="Suggested searches">
+      <div class="shq-chips" role="group" aria-label="{{ this.text('suggested') }}">
         @foreach(this.suggestionList() as term)
           <button type="button" class="shq-chip" data-suggestion="{{ term }}" @click="pickSuggestion">{{ term }}</button>
         @endforeach
@@ -215,7 +234,7 @@ function onSelectItem(event: Event): void {
     @endif
 
     @foreach(this.facetGroups() as group)
-      <div class="shq-chips" role="group" aria-label="Narrow by {{ group.label }}">
+      <div class="shq-chips" role="group" aria-label="{{ this.text('narrowBy', group.label) }}">
         <span class="shq-chips-label">{{ group.label }}:</span>
         @foreach(group.chips as chip)
           <button
@@ -231,18 +250,19 @@ function onSelectItem(event: Event): void {
       </div>
     @endforeach
 
-    <p class="shq-sr" role="status">{{ this.count() }}</p>
+    {{-- Filled in after each redraw (followUpdates): text that arrives with its region is often not read out. --}}
+    <p class="shq-sr" role="status"></p>
 
     @if(this.notice)
-      <p class="shq-notice" role="alert">{{ this.notice }}</p>
+      <p class="shq-notice">{{ this.notice }}</p>
     @endif
 
     @if(this.query.trim() && this.results.length === 0 && !this.pending && !this.notice)
-      <p class="shq-empty">No matches for "{{ this.query }}".</p>
+      <p class="shq-empty">{{ this.text('noResults', this.query) }}</p>
     @endif
 
     @if(this.results.length > 0)
-      <div id="shq-results" class="shq-results" role="listbox" aria-label="Results">
+      <div id="shq-results" class="shq-results" role="listbox" aria-label="{{ this.text('resultList') }}">
         @foreach(this.rows() as row)
           <a
             id="{{ row.id }}"
@@ -274,7 +294,7 @@ function onSelectItem(event: Event): void {
     @endif
 
     @if(this.seeAll())
-      <a class="shq-more" href="{{ this.seeAll() }}">See all results</a>
+      <a class="shq-more" href="{{ this.seeAll() }}">{{ this.text('seeAll') }}</a>
     @endif
 
     @if(!this.hideBranding)

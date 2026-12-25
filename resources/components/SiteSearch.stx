@@ -46,6 +46,7 @@ onMount(() => {
   aria-label="Search site"
   suggestions="raft quorum,connections,typesnse"
   fallback-href="/demo"
+  show-timing
 >
   <button
     type="button"

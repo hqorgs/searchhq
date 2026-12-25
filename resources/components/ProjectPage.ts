@@ -5,6 +5,7 @@
  */
 
 import type { SettingsRequest, SettingsResponse } from './SettingsApi'
+import { filterValue } from './elements/search-client'
 import { responseMessage, settingsApi } from './SettingsApi'
 
 type Send = (request: SettingsRequest) => Promise<SettingsResponse>
@@ -89,8 +90,7 @@ export function indexOutcome(result: { put: number, failed: number, refused: num
 
 /** Narrow a search to one facet value, on top of the filter it already has. */
 export function withFacet(filter: string, api: 'native' | 'typesense', field: string, value: string): string {
-  // Quoted, so a value with a space or a comma in it stays one value.
-  const part = api === 'typesense' ? `${field}:=\`${value}\`` : `${field} = "${value.replace(/["\\]/g, '\\$&')}"`
+  const part = api === 'typesense' ? `${field}:=\`${value}\`` : `${field} = ${filterValue(value)}`
   const current = filter.trim()
   if (!current)
     return part

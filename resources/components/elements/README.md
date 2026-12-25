@@ -36,23 +36,37 @@ The address above always serves the newest version. To load one exact version, u
 | Attribute | On | Meaning |
 |---|---|---|
 | `endpoint` | both | The host to search, or a full search address |
-| `collection`, `api-key` | both | What to search, and a search-only key |
+| `collection` | both | What to search |
+| `api-key` | both | A search-only key, or a scoped key with the Typesense protocol |
 | `protocol` | both | `native`, `typesense`, `meilisearch`, or `auto` to tell from the endpoint |
-| `title-field`, `subtitle-field`, `url-field`, `category-field` | both | Which document fields a result shows and links to |
-| `query-by` | both | Fields to search, for the Typesense protocol |
+| `title-field` | both | The field shown as a result's title. Without it, `title`, `name` or `heading` |
+| `subtitle-field` | both | The field shown below the title. Without it, `subtitle`, `description`, `excerpt` or `body` |
+| `url-field` | both | The field with the address a result leads to. Without it, `url`, `href`, `path` or `permalink` |
+| `category-field` | both | The field shown as a label. Without it, `category`, `type`, `section` or `group` |
+| `query-by` | both | Comma-separated fields to search, for the Typesense protocol. Without it, the title field and the `subtitle-field` you name. The collection must have each of them |
 | `typos` | both | How many typos a word may have, 0 to 2; 1 unless you say otherwise. With Meilisearch this is a setting of the index (`typoTolerance`), so it has no effect here |
 | `filter` | both | Applied to every search, written the way the protocol writes filters |
-| `facets` | both | Comma-separated fields visitors can narrow the results by. Several values of one field show results with any of them. Each field a visitor narrows by takes one more search, which counts its other values |
+| `facets` | both | Comma-separated fields visitors can narrow the results by |
 | `limit` | both | How many results to show, 6 unless you say otherwise and 100 at most |
-| `results-href` | both | Your own search page. When there is more to see, "See all results" leads there with the words in `?q=` |
+| `results-href` | both | Your own search page, which gets the words in `?q=`. "See all results" leads there, and so does Enter in the box while no result is listed |
 | `items` | both | Your own entries to list beside the results, as JSON |
 | `suggestions` | both | Comma-separated searches to offer |
-| `placeholder`, `theme`, `hide-branding` | both | Appearance |
+| `labels` | both | The widget's own words in another language, as JSON |
+| `placeholder` | both | The text in the empty search field |
+| `theme` | both | `auto`, `light` or `dark` |
+| `show-timing` | both | Show how long the engine took |
+| `hide-branding` | both | Leave out "Powered by SearchHQ" |
 | `label` | box | The search field's accessible name |
 | `aria-label` | palette | The accessible name of the button and the dialog |
 | `shortcut` | palette | A letter for Command or Ctrl, `/`, or `none` |
-| `button-label`, `hide-trigger`, `fallback-href` | palette | The button, and where results without an address lead |
+| `button-label` | palette | The text on the button |
+| `hide-trigger` | palette | No button: open it with the shortcut or its `open()` method |
+| `fallback-href` | palette | Where results without an address lead |
 | `no-history` | palette | Do not keep recent searches in the visitor's browser |
+
+Several values of one facet show results with any of them. Each field a visitor narrows by takes one more search, which counts its other values.
+
+`labels` takes any of the names in `LABELS` (`widget.ts`), where `%s` stands for the query, the field or the number: `labels='{"noResults":"Keine Treffer für %s","seeAll":"Alle Ergebnisse"}'`.
 
 Stemming is a setting of the collection, so searches stem whenever the index does.
 

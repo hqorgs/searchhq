@@ -14,6 +14,9 @@ export interface SearchPalette extends SearchWidget {
 
 interface ModalState {
   caret: number
+  /** The filter chip that has the focus: the redraw its choice causes must not take it away. */
+  chip?: string
+  watched?: boolean
   /** What had the focus before the palette opened. */
   opener?: HTMLElement
   unlock?: () => void
@@ -41,6 +44,13 @@ export function enterModal(palette: SearchPalette): void {
   const state = stateOf(palette)
   const focused = document.activeElement
   state.caret = 0
+  state.chip = undefined
+  if (!state.watched) {
+    state.watched = true
+    palette.shadowRoot?.addEventListener('focusin', (event) => {
+      state.chip = (event.target as Element).getAttribute('data-key') ?? undefined
+    })
+  }
   state.opener = focused instanceof HTMLElement && focused !== document.body && focused !== palette ? focused : undefined
   state.unlock ??= lockScroll(palette)
 }
@@ -62,11 +72,19 @@ export function syncModal(palette: SearchPalette): void {
   const dialog = find<HTMLDialogElement>(palette, '#shq-dialog')
   if (!dialog || !palette.opened)
     return
+  const state = stateOf(palette)
+  // Showing the new dialog focuses its first control, so read this before.
+  const chip = state.chip ? find<HTMLElement>(palette, `[data-key="${CSS.escape(state.chip)}"]`) : null
   if (!dialog.open)
     dialog.showModal()
-  const input = find<HTMLInputElement>(palette, '#shq-input')
-  input?.focus()
-  input?.setSelectionRange(stateOf(palette).caret, stateOf(palette).caret)
+  if (chip) {
+    chip.focus()
+  }
+  else {
+    const input = find<HTMLInputElement>(palette, '#shq-input')
+    input?.focus()
+    input?.setSelectionRange(state.caret, state.caret)
+  }
   find(palette, '.shq-item-active')?.scrollIntoView({ block: 'nearest' })
 }
 

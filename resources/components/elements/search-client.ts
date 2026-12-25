@@ -305,13 +305,21 @@ export function searchUrl(endpoint: string, protocol: keyof typeof SEARCH_PATHS,
 }
 
 /**
+ * A value as the native and Meilisearch filters take it. The engine refuses a
+ * quoted number for a number column, and takes a bare one for a text column
+ * too. Only a number written the usual way is one: `007` is text.
+ */
+export function filterValue(value: string): string {
+  return /^-?\d+(?:\.\d+)?$/.test(value) && String(Number(value)) === value ? value : `"${value.replace(/["\\]/g, '\\$&')}"`
+}
+
+/**
  * The page's own filter and one for each field the visitor chose values of.
  * All must hold; of several values of one field, any will do.
  */
 export function filtersFor(protocol: keyof typeof SEARCH_PATHS, filter = '', chosen: FacetChoice[] = []): string[] {
-  const quoted = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`
   const own = filter.trim()
-  const one = ({ field, value }: FacetChoice) => protocol === 'typesense' ? `${field}:=\`${value}\`` : `${field} = ${quoted(value)}`
+  const one = ({ field, value }: FacetChoice) => protocol === 'typesense' ? `${field}:=\`${value}\`` : `${field} = ${filterValue(value)}`
   return [
     ...(own ? [own] : []),
     ...chosenFields(chosen).map(field => chosen.filter(choice => choice.field === field).map(one).join(protocol === 'typesense' ? ' || ' : ' OR ')),
@@ -380,7 +388,8 @@ async function askEndpoint(opts: SearchQueryOptions): Promise<SearchQueryResult>
   const subtitleField = opts.subtitleField || 'subtitle'
   const urlField = opts.urlField || 'url'
   const categoryField = opts.categoryField || 'category'
-  const queryBy = opts.queryBy || `${titleField},${subtitleField}`
+  // Only fields somebody named: the engine refuses a search in one the collection does not have.
+  const queryBy = opts.queryBy || [titleField, opts.subtitleField].filter(Boolean).join(',')
   const filters = proto === 'demo' ? [] : filtersFor(proto, opts.filter, opts.chosen)
   const facets = opts.facets ?? []
   const started = performance.now()
