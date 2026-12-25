@@ -74,27 +74,31 @@ Three passes over the live release: the backend with a real engine, operations o
 383. Fonts were downloaded again on every page load.
 384. The API description lists each field, query parameter and refusal of the dashboard's endpoints. A test reads the actions to keep it so.
 
+**Finished after the audit, with the items of 2026-12-24 that were still open**
+
+389. The hosted widget can report what visitors search for and open, if the site's owner turns it on. Analytics shows it by day, with the searches that found nothing. It is off by default, and terms that look like an email address are not kept.
+390. Management keys: a script can create projects, keys and collections. A key belongs to a team, has one of three roles, and the audit log names it. There is a guide at `/docs/management-api`.
+391. A collection can be copied, also to another project.
+392. A team can require two-factor sign-in.
+393. Presets and stopwords have a page in the dashboard, with the aliases.
+394. A form makes a filtered key for one customer, in the browser.
+395. The status page lists incidents, with a feed at `/status.xml`. One opens by itself when search fails.
+396. Invoices carry a company name, address and tax number, and can be printed.
+397. The tests run in two halves, and the CI jobs share their setup.
+398. The unused code is gone.
+
 ### Still open
 
 **Belongs in another repository**
 
-385. zig-search: dropping a namespace leaves its snapshots and dumps on disk. Keys can no longer make them (343), so only older ones are affected.
-386. zig-search: an upgrade stops search for everybody while it restarts.
-387. Stacks: files under `/assets/` are sent `no-store`, which 383 works around for the fonts by keeping them in `public/`.
-388. Stacks: migrations wait for a lock without a limit, and every query on the table waits behind them.
+385. zig-search: dropping a namespace leaves its snapshots and dumps on disk. Keys can no longer make them (343), so only older ones are affected. Fixed on the branch `namespace-hosting`, whose CI has not passed yet.
+386. zig-search: an upgrade stops search for everybody while it restarts. The same branch lets a stopping server answer what it has taken; the gap itself stays.
+387. Stacks: files under `/assets/` are sent `no-store`, which 383 works around for the fonts by keeping them in `public/`. Fixed on a branch.
+388. Stacks: migrations wait for a lock without a limit, and every query on the table waits behind them. Fixed on a branch.
 
-**Worth doing next**
+**Kept as it is, on purpose**
 
-389. Report the searches made with the hosted widget, if the site's owner turns it on: the words, the hits and what was clicked. Analytics only knows the playground's.
-390. Keys for the management API, so that CI or Terraform can create projects, keys and collections.
-391. Copy a collection, also to another project.
-392. Let a team require two-factor sign-in.
-393. Presets and stopwords in the dashboard. The engine has both, and the site mentions presets.
-394. A form that makes a scoped key for one customer.
-395. Incidents on the status page, with a feed.
-396. Company name, address and VAT number on invoices, and a version to print.
-397. Split the test job in two, and stop repeating the setup in each CI job.
-398. Unused code: `teamHasFeature`, `resetHealthHistory`, and the Redis and SQS parts of `config/queue.ts`.
+- 390: a management key cannot see members, billing or settings. Those stay with people who sign in.
 
 ---
 
@@ -153,34 +157,34 @@ Three passes over the backend, the frontend and operations, followed by using ev
 321. The preview image is smaller, and there is a touch icon.
 322. More raw SQL runs on Postgres in CI. The documentation and billing tests no longer depend on their order.
 
+**Finished on 2026-12-25**
+
+334. Aliases have a page in the dashboard, so a site can move to a new version of a collection.
+335. A collection's fields can be changed, and documents deleted by filter.
+336. The synonyms and curations of a collection can be exported and imported.
+337. Webhooks announce limit warnings and closed invoices, and each address chooses what it gets. Invoices older than 24 months can be paged through.
+338. The dashboard finds a document by its id.
+340. Keys and projects are counted in the database.
+341. The in-memory engine that tests use has the limits of the real one.
+
 ### Still open
 
 **Needs a decision, an account or money**
 
 324. The production server's system disk is 90% full.
 325. The app runs as root on a server shared with other apps. Turning on isolation in ts-cloud changes how every release starts, so it needs a quiet moment and a way back.
-326. The off-site database backup was restored once by hand, on 2026-12-24. Nothing restores it on a schedule.
+326. The off-site database backup was restored once by hand, on 2026-12-24. `scripts/pool/restore-drill.sh` installs a weekly restore, and the app can alert when it stops passing. It still has to be run on the server, and `SEARCHHQ_RESTORE_STAMP` set after the first restore that passed.
 327. The site shows no way to contact anybody until `SEARCHHQ_CONTACT_EMAIL` is set.
 
 **Belongs in another repository**
 
 328. zig-search: a failed search through the API is counted, and so billed.
 329. zig-search: every use of a scoped key costs work in proportion to all keys that begin alike, and ours all do.
-330. zig-search: no quota in bytes, no "last used" for keys, and no highlights in the native API.
+330. zig-search: no quota in bytes, no "last used" for keys, and no highlights in the native API. The last two are on the branch `namespace-hosting`, as are 328 and 329.
 331. Stacks: the page server sets the CSRF cookie without `Secure`; the API server sets it right.
 332. Stacks: the sign-in card has an empty binding, which the content policy reports on three pages.
-333. ts-cloud: the memory limit of a queue worker is ignored.
-
-**Worth doing next**
-
-334. Aliases and moving to a new version of a collection, in the dashboard.
-335. Changing a collection's schema, and deleting documents by filter.
-336. Import and export of synonyms and curations.
-337. Webhooks for limits and billing, and invoices older than 24 months.
-338. Finding a document by its id in the dashboard. The API route exists.
-339. Block the engine's admin paths at the proxy for everybody but the app.
-340. The key check and the project list read more rows than they need. This matters with thousands of keys.
-341. The in-memory engine that tests use has fewer limits than the real one.
+333. ts-cloud: the memory limit of a queue worker is ignored. Fixed on a branch, as are 331 and 332.
+339. zig-search: the engine's admin paths cannot be blocked at the proxy. A rule for `/v1/keys` was tried and taken back, because the engine answers `//v1/keys` and `/v1/%6beys` as well. The branch `namespace-hosting` gives the engine a second port for them, which the proxy never sees.
 
 ---
 
@@ -204,16 +208,15 @@ Everything in this file is done, except what this section lists. Items 48-70 wer
 | Item | What is missing |
 |---|---|
 | 153 | Credentials of a mail provider. Mail is queued and a worker sends it, but nothing accepts it yet. |
-| 172 | `DB_BACKUP_DESTINATION`, so the nightly dump leaves the database's own host. |
 | 135 | Branch protection on `main`. |
-| 142 | BugHQ, LogHQ and Stripe keys. |
+| 142 | BugHQ and LogHQ keys. |
 | 189-205 | Building and signing the Mac app. Its screens were tested by driving the compiled views. |
 | 287 | A data processing agreement and a subprocessor list. Both need facts this repository does not hold: the legal entity and the hosting company. `security.txt` appears once `SEARCHHQ_CONTACT_EMAIL` is set. |
 | 288 | A first release. The changelog page, its feed and the footer link appear with it. |
 
 **Belongs in zig-search**
 
-- 154: limits on a key's origins and IP addresses. The dashboard refuses them until the engine enforces them.
+- 154: limits on a key's origins and IP addresses. The dashboard refuses them until the engine enforces them. This, 155 and 163 are on the branch `namespace-hosting`.
 - 155: synonyms and curations apply to searches through the Typesense API only.
 - 163: a document cannot have the id `..`.
 
