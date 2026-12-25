@@ -103,7 +103,7 @@ export const sqlProjectStore: ProjectStore = {
     if (!project)
       throw new HttpError(404, 'Project not found.')
     const max = config.searchhq.keys.maxPerProject
-    if (await activeKeyCount(Number(project.id)) + 2 > max)
+    if (activeKeyCount(Number(project.id)) + 2 > max)
       throw new HttpError(409, `${project.name} already has the most active keys a project may have (${max}); revoke one in the dashboard and run the command again.`)
     const ingest = await issueKey(project, `${project.name} (hq:connect ingest)`, INGEST_ACTIONS)
     try {

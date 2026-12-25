@@ -144,24 +144,31 @@ export function isKeyActive(key: Pick<ApiKeyRecord, 'revokedAt' | 'expiresAt'>, 
   return !key.revokedAt && (!key.expiresAt || key.expiresAt.getTime() > at.getTime())
 }
 
-/** How many of the project's keys count toward `keys.maxPerProject`: the active ones. */
-export async function activeKeyCount(projectId: number, upToId = Number.POSITIVE_INFINITY): Promise<number> {
-  return (await listApiKeys(projectOwner(projectId))).filter(key => isKeyActive(key) && Number(key.id) <= upToId).length
+/** How many of the project's keys count toward `keys.maxPerProject`: the active ones, up to the key `upToId`. */
+export function activeKeyCount(projectId: number, upToId?: number): number {
+  const { type, id } = projectOwner(projectId)
+  const [row] = run(
+    `SELECT COUNT(*) AS held FROM api_keys WHERE owner_type = ? AND owner_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)${upToId === undefined ? '' : ' AND id <= ?'}`,
+    [type, String(id), sqlDateTime(), ...(upToId === undefined ? [] : [upToId])],
+  )
+  return Number(row?.held ?? 0)
 }
 
 /** Refuses a key past `keys.maxPerProject`. With `madeId`, whether a key just made is within it. */
 export async function requireRoomForKey(projectId: number, madeId?: number): Promise<void> {
   const max = config.searchhq.keys.maxPerProject
-  if (madeId === undefined ? await activeKeyCount(projectId) >= max : await activeKeyCount(projectId, madeId) > max)
+  if (madeId === undefined ? activeKeyCount(projectId) >= max : activeKeyCount(projectId, madeId) > max)
     throw new HttpError(409, `A project can have at most ${max} active keys. Revoke one first.`)
 }
 
 /** How many active keys of each type the team's projects have. */
 export function activeKeysByProject(teamId: number): Map<number, Record<KeyType, number>> {
+  // By the owners' ids rather than a join: ids are text here, and a cast on
+  // this side of the comparison reads every key of every team.
   const rows = run(
-    `SELECT k.owner_id, k.kind, k.scopes FROM api_keys k JOIN projects p ON CAST(p.id AS TEXT) = CAST(k.owner_id AS TEXT)
-     WHERE p.team_id = ? AND k.owner_type = ? AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at > ?)`,
-    [teamId, projectOwner(0).type, sqlDateTime()],
+    `SELECT owner_id, kind, scopes FROM api_keys
+     WHERE owner_type = ? AND owner_id IN (SELECT CAST(id AS VARCHAR(255)) FROM projects WHERE team_id = ?) AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)`,
+    [projectOwner(0).type, teamId, sqlDateTime()],
   )
   const counts = new Map<number, Record<KeyType, number>>()
   for (const row of rows) {

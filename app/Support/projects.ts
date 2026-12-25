@@ -81,8 +81,8 @@ export async function withUniqueSlug<T>(pick: () => Promise<string>, save: (slug
 export async function requireRoomForProject(teamId: number, madeId?: number): Promise<void> {
   const tier = await resolveTeamPlanTier(teamId)
   const { maxProjects } = config.searchhq.pool.tiers[tier]
-  const active = (await Project.where('team_id', teamId).get()).filter(project => !project.archivedAt)
-  const counted = madeId === undefined ? active.length + 1 : active.filter(project => Number(project.id) <= madeId).length
+  const active = Project.where('team_id', teamId).whereNull('archived_at')
+  const counted = madeId === undefined ? await active.count() + 1 : await active.where('id', '<=', madeId).count()
   if (counted <= maxProjects)
     return
   if (madeId !== undefined)
