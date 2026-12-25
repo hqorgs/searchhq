@@ -192,7 +192,7 @@ onMount(() => {
           </Pressable>
         </View>
       </SettingsRow>
-      <SettingsRow label="Sidebar icons" description="Match the active theme, use Classic Rex Green, or switch to Monochrome." symbol="square.grid.2x2" tone="grey" setting="sidebar-icon-mode" keywords="icons color green monochrome rex theme sidebar">
+      <SettingsRow label="Sidebar icons" description="Match the active theme, use classic green, or switch to Monochrome." symbol="square.grid.2x2" tone="grey" setting="sidebar-icon-mode" keywords="icons color green monochrome theme sidebar">
         <Picker testID="sidebar-icon-mode" accessibilityLabel="Sidebar icons" class="h-[26px] w-[180px]" :options="sidebarIconModeOptions" :value="look().iconMode" @change="choose(selectSidebarIconMode, changed($event))" />
       </SettingsRow>
     </SettingsGroup>
@@ -221,7 +221,7 @@ onMount(() => {
   </SettingsPane>
 
   <SettingsPane id="themes" title="Themes" keywords="themes palette colors light dark swatch rex">
-    <SettingsGroup :header="scheme() === 'light' ? 'Light Mode (in use)' : 'Light Mode'" footer="Choose any of the 14 Rex light palettes. SearchHQ opens with Lavender Postcard.">
+    <SettingsGroup :header="scheme() === 'light' ? 'Light Mode (in use)' : 'Light Mode'" footer="Choose any of the 14 light palettes. SearchHQ opens with Lavender Postcard.">
       <View class="flex-col gap-[10px] p-[12px]">
         <ScrollView horizontal class="pb-[4px]">
           <View class="flex-row gap-[10px] items-start">
@@ -266,7 +266,7 @@ onMount(() => {
       </View>
     </SettingsGroup>
 
-    <SettingsGroup :header="scheme() === 'dark' ? 'Dark Mode (in use)' : 'Dark Mode'" footer="Choose any of the 27 Rex dark palettes. SearchHQ opens with Velvet Dusk.">
+    <SettingsGroup :header="scheme() === 'dark' ? 'Dark Mode (in use)' : 'Dark Mode'" footer="Choose any of the 27 dark palettes. SearchHQ opens with Velvet Dusk.">
       <View class="flex-col gap-[10px] p-[12px]">
         <ScrollView horizontal class="pb-[4px]">
           <View class="flex-row gap-[10px] items-start">
