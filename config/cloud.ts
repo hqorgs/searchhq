@@ -168,10 +168,13 @@ export const tsCloud: TsCloudConfig = {
       // have webhooks, because a receiver may take ten seconds to answer. A
       // worker is given as long to stop as its longest job may run: one that is
       // killed leaves its lock, and the job is skipped until that ends.
+      // `memory` restarts a worker between jobs once it uses more than that many
+      // MB. A fresh one already takes up to about 280, so 256 could restart it
+      // after every job.
       queues: [
-        { connection: 'database', queue: 'emails', processes: 1, timeout: 120, tries: 5, memory: 256, stopWaitSecs: 60 },
-        { connection: 'database', queue: 'default', processes: 1, timeout: 240, tries: 5, memory: 256, stopWaitSecs: 250 },
-        { connection: 'database', queue: 'webhooks', processes: 1, timeout: 60, tries: 5, memory: 256, stopWaitSecs: 60 },
+        { connection: 'database', queue: 'emails', processes: 1, timeout: 120, tries: 5, memory: 512, stopWaitSecs: 60 },
+        { connection: 'database', queue: 'default', processes: 1, timeout: 240, tries: 5, memory: 512, stopWaitSecs: 250 },
+        { connection: 'database', queue: 'webhooks', processes: 1, timeout: 60, tries: 5, memory: 512, stopWaitSecs: 60 },
       ],
       // Runs app/Scheduler.ts: usage metering and namespace provisioning.
       scheduler: true,
