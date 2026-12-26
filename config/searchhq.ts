@@ -159,11 +159,12 @@ const searchhq = {
     restoreStamp: process.env.SEARCHHQ_RESTORE_STAMP || '',
     /**
      * Whether the pool refuses a key used from an origin, or an address, it is
-     * not limited to. A limit it cannot hold is not offered. Addresses: requests
-     * come through Cloudflare, and the proxy passes on Cloudflare's address
-     * instead of the visitor's, so a limited key would be refused everywhere.
+     * not limited to. A limit it cannot hold is not offered. Addresses need a
+     * proxy in front that passes on the visitor's and not Cloudflare's: ts-cloud
+     * sets that up on rpx 0.11.68 or later. Behind an older one, a key limited
+     * to an address is refused everywhere.
      */
-    enforcesKeyLimits: { origins: true, ips: false },
+    enforcesKeyLimits: { origins: true, ips: true },
     /**
      * Whether paid tiers can be bought. This alone closes sales again: teams that
      * pay keep their plan, and can still move down or cancel.

@@ -292,12 +292,12 @@ X-TYPESENSE-API-KEY: $SEARCHHQ_SEARCH_KEY`,
         table: { columns: ['Action', 'What it allows'], rows: Object.entries(ACTIONS).map(([action, meaning]) => [code(action), meaning]) },
       },
       {
-        heading: 'Limit a key to collections, web sites or a date',
-        body: `A key can be limited to at most ${keys.maxCollectionsPerKey} collections. End a name with \`*\` to match every collection that starts with it, as in \`products*\`. Give a key an expiry date and it stops working then. A search-only key can also be limited to the web sites it is used on: list each as \`https://www.example.com\`, or \`https://*.example.com\` for every subdomain. Browsers say which site a page is from, so this keeps other sites from using your key; a program outside a browser can claim to be any site.${pool.enforcesKeyLimits.ips ? '' : ' Limits to IP addresses are not available yet.'} To change the limits of a key, rotate it.`,
+        heading: 'Limit a key to collections, web sites, IP addresses or a date',
+        body: `A key can be limited to at most ${keys.maxCollectionsPerKey} collections. End a name with \`*\` to match every collection that starts with it, as in \`products*\`. Give a key an expiry date and it stops working then. A search-only key can also be limited to the web sites it is used on: list each as \`https://www.example.com\`, or \`https://*.example.com\` for every subdomain. Browsers say which site a page is from, so this keeps other sites from using your key; a program outside a browser can claim to be any site.${pool.enforcesKeyLimits.ips ? ' An admin or scoped key can be limited to the IP addresses your servers call from: list each as `203.0.113.10`, or a range as `203.0.113.0/24`. IPv6 works too, so list both if your server uses both. From any other address the key is refused with 403.' : ' Limits to IP addresses are not available yet.'} To change the limits of a key, rotate it.`,
       },
       {
         heading: 'Replace a key without an interruption',
-        body: `Rotating makes a new key that may do the same, and lets the old one work a while longer so you can move to the new one. Choose how long: ${listOf(keys.rotationOverlapChoices.map(overlap), 'or')}. You can also change the actions, collections, web sites and expiry of the new key as you rotate. A key can be rotated once; after that, rotate the key that replaced it. An expired or revoked key cannot be rotated. Revoking stops a key at once.`,
+        body: `Rotating makes a new key that may do the same, and lets the old one work a while longer so you can move to the new one. Choose how long: ${listOf(keys.rotationOverlapChoices.map(overlap), 'or')}. You can also change the actions, collections, web sites, IP addresses and expiry of the new key as you rotate. A key can be rotated once; after that, rotate the key that replaced it. An expired or revoked key cannot be rotated. Revoking stops a key at once.`,
       },
       {
         heading: 'Show visitors only their own documents',

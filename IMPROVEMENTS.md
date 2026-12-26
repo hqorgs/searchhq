@@ -211,10 +211,6 @@ Everything in this file is done, except what this section lists. Items 48-70 wer
 | 287 | A data processing agreement and a subprocessor list. Both need facts this repository does not hold: the legal entity and the hosting company. `security.txt` appears once `SEARCHHQ_CONTACT_EMAIL` is set. |
 | 288 | A first release. The changelog page, its feed and the footer link appear with it. |
 
-**Belongs in zig-search**
-
-- 154: limits on a key's IP addresses. The engine enforces them, but requests come through Cloudflare and the proxy (rpx) passes on Cloudflare's address instead of the visitor's, so the dashboard refuses them until it does. Limits on origins work.
-
 **Kept as it is, on purpose**
 
 - 54: `_` in the audit log's `LIKE` can match any character, but no recorded action differs only there.

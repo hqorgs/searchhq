@@ -41,7 +41,7 @@ const keyLimits = {
   actions: texts('What the key may do. A search-only key only searches', { enum: [...KEY_ACTIONS] }),
   collections: texts('The collections it may use. Empty is all of them'),
   allowed_origins: texts('The sites a search-only key may be used on, like https://example.com. Empty is any'),
-  allowed_ips: texts('The addresses or CIDR ranges it may be used from. Not available yet, so leave it empty'),
+  allowed_ips: texts('The IP addresses or CIDR ranges an admin or scoped key may be used from, like 203.0.113.0/24. Empty is any'),
   expires_at: { type: ['string', 'null'], format: 'date-time', description: 'When it stops working. Null is never' },
 }
 const events = texts('What the address gets. `audit.entry` when left out', { enum: [...WEBHOOK_EVENTS] })

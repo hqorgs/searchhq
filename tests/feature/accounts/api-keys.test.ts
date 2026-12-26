@@ -27,10 +27,10 @@ async function created(body: Record<string, unknown>): Promise<Key> {
 
 const INDEXING = ['search', 'collections:read', 'documents:read', 'documents:write']
 
-/** With an engine that enforces IP limits too, as one will. */
-async function withLimits<T>(work: () => Promise<T>): Promise<T> {
+/** With an engine that cannot hold a key to IP addresses. */
+async function withoutIpLimits<T>(work: () => Promise<T>): Promise<T> {
   const before = config.searchhq.pool.enforcesKeyLimits
-  config.searchhq.pool.enforcesKeyLimits = { origins: true, ips: true }
+  config.searchhq.pool.enforcesKeyLimits = { origins: true, ips: false }
   try {
     return await work()
   }
@@ -77,9 +77,16 @@ describe('API keys', () => {
     expect((await create({ name: 'By IP', type: 'search', allowed_ips: ['203.0.113.7'] })).status).toBe(422)
   })
 
-  it('refuses IP limits while the pool cannot enforce them', async () => {
+  it('refuses IP limits while the pool cannot enforce them', () => withoutIpLimits(async () => {
     expect((await create({ name: 'Office', type: 'admin', allowed_ips: ['203.0.113.7'] })).status).toBe(422)
     expect((await create({ name: 'Shop', type: 'search', allowed_origins: ['https://shop.example'] })).status).toBe(201)
+  }))
+
+  it('hands a key\'s IP limits to the engine', async () => {
+    const allowed = ['203.0.113.7', '198.51.100.0/24', '2001:db8::/32']
+    const data = await created({ name: 'Office', type: 'admin', allowed_ips: allowed })
+    expect(data.allowedIps).toEqual(allowed)
+    expect([...memKeys.values()].find(({ key }) => key === data.key)!.allowedIps).toEqual(allowed)
   })
 
   it('keeps an origin as a browser sends it, and hands it to the engine', async () => {
@@ -92,7 +99,7 @@ describe('API keys', () => {
     expect((await create({ name: 'Many', type: 'search', allowed_origins: Array.from({ length: 101 }, (_, n) => `https://s${n}.example`) })).status).toBe(422)
   })
 
-  it('limits a search-only key to its origins and collections', () => withLimits(async () => {
+  it('limits a search-only key to its origins and collections', async () => {
     const data = await created({ name: 'Shop', type: 'search', allowed_origins: ['https://shop.example', 'https://*.shop.example'], collections: ['products', 'articles-*'] })
     expect(data).toMatchObject({ allowedOrigins: ['https://shop.example', 'https://*.shop.example'], collections: ['products', 'articles-*'] })
     expect((await verifyApiKey(keyed(data.key, 'https://shop.example'), { scopes: ['search'] })).ok).toBe(true)
@@ -104,9 +111,9 @@ describe('API keys', () => {
 
     expect((await create({ name: 'Wide', type: 'search', allowed_origins: ['*'] })).status).toBe(422)
     expect((await create({ name: 'Path', type: 'search', allowed_origins: ['https://shop.example/checkout'] })).status).toBe(422)
-  }))
+  })
 
-  it('gives a scoped key only the actions and collections it names', () => withLimits(async () => {
+  it('gives a scoped key only the actions and collections it names', async () => {
     const data = await created({ name: 'Indexer', type: 'scoped', actions: INDEXING, collections: ['products'], allowed_ips: ['203.0.113.0/24'] })
     expect(data.key.startsWith('searchhq_sk_')).toBe(true)
     expect(data).toMatchObject({ type: 'scoped', actions: INDEXING, collections: ['products'], allowedIps: ['203.0.113.0/24'] })
@@ -117,7 +124,7 @@ describe('API keys', () => {
     expect((await create({ name: 'Bad collection', type: 'scoped', actions: ['search'], collections: ['pro ducts'] })).status).toBe(422)
     expect((await create({ name: 'Bad IP', type: 'scoped', actions: ['search'], allowed_ips: ['not-an-ip'] })).status).toBe(422)
     expect((await create({ name: 'By origin', type: 'scoped', actions: ['search'], allowed_origins: ['https://shop.example'] })).status).toBe(422)
-  }))
+  })
 
   it('refuses an unknown type, a missing name and an expiry in the past', async () => {
     expect((await create({ name: 'Odd', type: 'root' })).status).toBe(422)

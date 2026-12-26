@@ -168,6 +168,16 @@ describe.skipIf(!ENGINE_BIN)('customer keys on a real engine', () => {
       expect([origin, await from(origin)]).toEqual([origin, 403])
   })
 
+  it('holds a key to the IP addresses it is limited to', async () => {
+    const { key } = await make({ type: 'scoped', actions: ['search'], allowed_ips: ['203.0.113.0/24', '2001:db8::/32'] })
+    // The proxy in front names the visitor as the last address.
+    const from = (visitor?: string) => call(key, '/v1/collections/products/search?q=red', { headers: visitor ? { 'X-Forwarded-For': visitor } : {} })
+    for (const visitor of ['203.0.113.7', '::ffff:203.0.113.7', '2001:db8::7', '192.0.2.1, 203.0.113.7'])
+      expect([visitor, await from(visitor)]).toEqual([visitor, 200])
+    for (const visitor of ['192.0.2.1', '2001:db9::1', '203.0.113.7, 192.0.2.1', undefined])
+      expect([visitor, await from(visitor)]).toEqual([visitor, 403])
+  })
+
   it('takes the root key on the app\'s port only', async () => {
     const paths = ['/v1/namespaces', '/v1/keys', '//v1/keys', '/v1/%6beys', '/metrics', '/keys']
     const status = async (url: string, path: string) => (await fetch(`${url}${path}`, { headers: { Authorization: `Bearer ${node.adminKey}` } })).status
