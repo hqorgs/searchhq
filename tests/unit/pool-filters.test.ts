@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { nativeFilter } from '../../app/Support/pool/filters'
+import { ensureMemNamespace, memPutDocuments, memSearch, resetMemoryPool } from '../../app/Support/pool/memory'
 
 describe('in-memory native geo filters', () => {
   const trails = [
@@ -21,5 +22,21 @@ describe('in-memory native geo filters', () => {
 
   it('rejects unknown geo columns with 422', () => {
     expect(() => nativeFilter('geo_radius(missing, 37.7, -119.5, 1000)', ['coords'])).toThrow()
+  })
+
+  it('sorts hits by geo distance in memSearch', () => {
+    resetMemoryPool()
+    const ns = ensureMemNamespace('geo-test', { tier: 'free', maxCollections: 5, maxDocuments: 100, searchesPerSecond: 10 })
+    ns.collections.set('trails', {
+      schema: { name: 'trails', fields: ['name'], columns: [{ name: 'country', type: 'keyword' }, { name: 'coords', type: 'geo' }] },
+      docs: new Map(),
+      synonyms: new Map(),
+      curations: new Map(),
+    })
+    memPutDocuments('geo-test', 'trails', trails)
+
+    const nearest = memSearch(ns, 'trails', { q: '*', sort: 'coords@37.27:-112.95' })
+    expect(nearest.hits.map(h => h.id)).toEqual(['2', '1', '3', '4'])
+    resetMemoryPool()
   })
 })

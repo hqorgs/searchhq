@@ -82,7 +82,7 @@ function nativeLiteral(reader: Reader): string {
   return quoted === null ? reader.need(/[^\s()[\],=!<>'"]+/) : quoted.slice(1, -1).replace(/\\(.)/g, '$1')
 }
 
-function parseGeoPoint(value: unknown): [number, number] | null {
+export function parseGeoPoint(value: unknown): [number, number] | null {
   if (Array.isArray(value) && value.length >= 2) {
     const lat = Number(value[0])
     const lng = Number(value[1])
@@ -99,7 +99,7 @@ function parseGeoPoint(value: unknown): [number, number] | null {
   return null
 }
 
-function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+export function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
   const R = 6_371_000
   const toRad = (deg: number) => (deg * Math.PI) / 180
   const dLat = toRad(lat2 - lat1)

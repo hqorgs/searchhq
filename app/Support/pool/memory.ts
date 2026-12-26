@@ -1,7 +1,7 @@
 import type { CollectionSchemaInput, CurationRule, NamespaceUsage, PoolQuota, SearchHit, SearchQueryInput, SearchResponse, StemLanguage, StopwordSet, SynonymRule, UpsertResult } from './types'
 import { Buffer } from 'node:buffer'
 import { HttpError } from '@stacksjs/error-handling'
-import { nativeFilter, typesenseFilter } from './filters'
+import { haversineMeters, nativeFilter, parseGeoPoint, typesenseFilter } from './filters'
 import { stemFallbackToken } from './stemming'
 
 /**
@@ -187,11 +187,24 @@ function withSynonyms(terms: string[], rules: Iterable<SynonymRule>): string[][]
   return terms.map(term => [term, ...known.filter(rule => rule.root ? rule.root === term : rule.synonyms.includes(term)).flatMap(rule => rule.synonyms)])
 }
 
-interface SortSpec { column: string, descending: boolean }
+interface SortSpec { column: string, descending: boolean, near?: [number, number] }
 
-/** `-price,name` for the native API, `price:desc,name:asc` for the Typesense one. */
+/** `-price,name` or `coords@lat:lng` for the native API, `price:desc,name:asc` for the Typesense one. */
 function sortSpecs(sort: string | undefined, typesense: boolean, columns: Set<string>): SortSpec[] {
   return (sort ?? '').split(',').map(part => part.trim()).filter(Boolean).map((part) => {
+    if (!typesense && part.includes('@')) {
+      const descending = part.startsWith('-')
+      const body = descending ? part.slice(1) : part
+      const [column, coords] = body.split('@')
+      const [latStr, lngStr] = (coords ?? '').split(':')
+      const lat = Number(latStr)
+      const lng = Number(lngStr)
+      if (!column || !columns.has(column))
+        throw unknownColumn()
+      if (!Number.isFinite(lat) || !Number.isFinite(lng))
+        throw new HttpError(400, `Invalid geo sort "${part}".`)
+      return { column, descending, near: [lat, lng] }
+    }
     const spec = typesense
       ? { column: part.split(':')[0]!, descending: part.split(':')[1]?.toLowerCase() === 'desc' }
       : { column: part.replace(/^-/, ''), descending: part.startsWith('-') }
@@ -295,8 +308,20 @@ export function memSearch(ns: MemNamespace, collection: string, query: SearchQue
 
   if (sorts.length) {
     hits.sort((a, b) => {
-      for (const { column, descending } of sorts) {
-        const order = compareValues(a.document[column], b.document[column], descending)
+      for (const { column, descending, near } of sorts) {
+        const left = near
+          ? (() => {
+              const pt = parseGeoPoint(a.document[column])
+              return pt ? haversineMeters(near[0], near[1], pt[0], pt[1]) : null
+            })()
+          : a.document[column]
+        const right = near
+          ? (() => {
+              const pt = parseGeoPoint(b.document[column])
+              return pt ? haversineMeters(near[0], near[1], pt[0], pt[1]) : null
+            })()
+          : b.document[column]
+        const order = compareValues(left, right, descending)
         if (order !== 0)
           return order
       }
