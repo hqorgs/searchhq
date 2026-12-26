@@ -149,16 +149,16 @@ export function estimatePricing(input: EstimateInput, catalog: PricingCatalog): 
   const searches = Math.max(0, Math.round(input.monthlySearches))
 
   // A lexical document as in the recorded MapsHQ run (resources/data/benchmarks.ts:
-  // 2.8 GB for 15.2 million streets), plus an int8-quantized HNSW vector
+  // 2.4 GB for 15.2 million streets), plus an int8-quantized HNSW vector
   // (~1.45 B a dimension + 96 B a document).
-  const lexicalBytes = 185
+  const lexicalBytes = 172
   const vectorBytes = input.vectorDims > 0 ? Math.round(input.vectorDims * 1.45) + 96 : 0
   const rawIndexGb = (docs * (lexicalBytes + vectorBytes)) / (1024 ** 3)
   // 2.2x disk headroom: a new release builds beside the live segments and WAL.
   const diskGb = Number(Math.max(0.2, rawIndexGb * 2.2).toFixed(2))
   // The most that run held at once, import and searches together: 61% of the
-  // index on top of 0.35 GB. Most of it is page cache, which can be given back.
-  const ramGb = Number(Math.max(0.5, rawIndexGb * 0.61 + 0.35).toFixed(1))
+  // index on top of 0.29 GB. Most of it is page cache, which can be given back.
+  const ramGb = Number(Math.max(0.5, rawIndexGb * 0.61 + 0.29).toFixed(1))
   const footprint = { diskGb, ramGb }
 
   if (input.hosting === 'pool') {

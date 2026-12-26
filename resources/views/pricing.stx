@@ -329,7 +329,7 @@ function copySummary(): void {
                 <p class="mt-0.5 font-mono font-semibold text-fg text-sm" :text="`~${estimate().ramGb} GB`">~{{ first.ramGb }} GB</p>
               </div>
             </div>
-            <p class="mt-3 pt-2.5 border-line border-t text-fg-muted text-xs">Worked out from our run with 15.2 million short documents. Longer ones need more. <a href="/benchmarks#mapshq-title" class="text-link underline underline-offset-4 hover:text-link-hover">The run, beside Typesense</a></p>
+            <p class="mt-3 pt-2.5 border-line border-t text-fg-muted text-xs">Worked out from our run with 15.2 million short documents. Longer ones need more. <a href="/benchmarks#mapshq-title" class="text-link underline underline-offset-4 hover:text-link-hover">The run, beside Typesense and Meilisearch</a></p>
           </div>
         </div>
 
