@@ -7,8 +7,8 @@ import { HttpError } from '@stacksjs/error-handling'
  * - Typesense: `country:=dk && (price:>=10 || kind:[a, b])`
  *
  * What the engine refuses is refused here too, with the same status, so a
- * filter that works in development works in production. Geo filters need a
- * real node.
+ * filter that works in development works in production. Supports native
+ * `geo_radius(col, lat, lng, meters)` and `geo_box(col, south, west, north, east)`.
  */
 export type Predicate = (doc: Record<string, unknown>) => boolean
 
@@ -82,6 +82,41 @@ function nativeLiteral(reader: Reader): string {
   return quoted === null ? reader.need(/[^\s()[\],=!<>'"]+/) : quoted.slice(1, -1).replace(/\\(.)/g, '$1')
 }
 
+function parseGeoPoint(value: unknown): [number, number] | null {
+  if (Array.isArray(value) && value.length >= 2) {
+    const lat = Number(value[0])
+    const lng = Number(value[1])
+    if (Number.isFinite(lat) && Number.isFinite(lng))
+      return [lat, lng]
+  }
+  else if (value && typeof value === 'object') {
+    const pt = value as { lat?: unknown, lng?: unknown }
+    const lat = Number(pt.lat)
+    const lng = Number(pt.lng)
+    if (Number.isFinite(lat) && Number.isFinite(lng))
+      return [lat, lng]
+  }
+  return null
+}
+
+function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6_371_000
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const a = Math.sin(dLat / 2) ** 2
+    + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+}
+
+function geoNumber(reader: Reader): number {
+  const raw = reader.need(/-?\d+(?:\.\d+)?/)
+  const value = Number(raw)
+  if (!Number.isFinite(value))
+    throw badFilter(reader.at)
+  return value
+}
+
 export function nativeFilter(text: string, columns: Iterable<string>): Predicate {
   const reader = new Reader(text, new Set(columns))
 
@@ -107,8 +142,45 @@ export function nativeFilter(text: string, columns: Iterable<string>): Predicate
       reader.need(/\)/)
       return inner
     }
-    if (reader.take(/geo_(?:radius|box)\b/))
-      throw new HttpError(422, 'Geo filters need a zig-search node; the in-memory engine has none.')
+    if (reader.take(/geo_radius\b/i)) {
+      reader.need(/\(/)
+      const column = reader.column(/[^\s()[\],=!<>'"]+/)
+      reader.need(/,/)
+      const lat = geoNumber(reader)
+      reader.need(/,/)
+      const lng = geoNumber(reader)
+      reader.need(/,/)
+      const radiusMeters = geoNumber(reader)
+      reader.need(/\)/)
+      if (radiusMeters < 0)
+        throw badFilter(reader.at)
+      return (doc) => {
+        const pt = parseGeoPoint(doc[column])
+        return pt !== null && haversineMeters(lat, lng, pt[0], pt[1]) <= radiusMeters
+      }
+    }
+    if (reader.take(/geo_box\b/i)) {
+      reader.need(/\(/)
+      const column = reader.column(/[^\s()[\],=!<>'"]+/)
+      reader.need(/,/)
+      const south = geoNumber(reader)
+      reader.need(/,/)
+      const west = geoNumber(reader)
+      reader.need(/,/)
+      const north = geoNumber(reader)
+      reader.need(/,/)
+      const east = geoNumber(reader)
+      reader.need(/\)/)
+      return (doc) => {
+        const pt = parseGeoPoint(doc[column])
+        if (!pt)
+          return false
+        const [lat, lng] = pt
+        const inLat = lat >= south && lat <= north
+        const inLng = west <= east ? (lng >= west && lng <= east) : (lng >= west || lng <= east)
+        return inLat && inLng
+      }
+    }
     const column = reader.column(/[^\s()[\],=!<>'"]+/)
     if (reader.take(/EXISTS\b/i))
       return doc => doc[column] !== undefined && doc[column] !== null
