@@ -337,7 +337,7 @@ const structuredData = [
 <section class="bg-content border-line border-t" aria-labelledby="measured-title">
   <div class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl">
     <h2 id="measured-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Measured beside Typesense and Meilisearch</h2>
-    <p class="mt-3 max-w-2xl text-fg-muted text-lg">The same {{ comparedDocuments }} documents, searches and laptop for all three engines. The benchmarks page has every search and how it was measured.</p>
+    <p class="mt-3 max-w-2xl text-fg-muted text-lg">The same {{ comparedDocuments }} documents, searches and server for all three engines. The benchmarks page has every search and how it was measured.</p>
     <div class="mt-8"><EngineMeasures only="mixed,memory,disk" /></div>
     <a href="/benchmarks" class="inline-flex gap-1.5 items-center mt-6 font-medium text-link text-sm hover:text-link-hover">
       See all the benchmarks

@@ -93,8 +93,8 @@ const vectorFigures = [
 const method = [
   { title: 'Same work for each engine', body: `Each engine ran alone with the same ${wholeNumber(engineComparison.documents)} generated streets, the same searchable, filterable and sortable fields, and ${engineComparison.threads} threads. The next one started only after it had stopped. The search within 15 km of Paris finds a single document in this data.` },
   { title: 'Release builds, no result cache', body: 'zig-search ran with --cache-mb 0 and Typesense with its search cache off. Meilisearch has no result cache. zig-search flushed each write to the drive before answering.' },
-  { title: 'One laptop, one day', body: `This is a single run on the version of zig-search from ${recordedOn}. Expect different times on your machine, above all when other programs keep it busy. Compare the engines with each other, not with another computer.` },
-  { title: 'Where the engines differ', body: 'In this run zig-search and Typesense count every match. Meilisearch estimates the count and stops at 1,000 by default, which is less work for it. Its write time runs until the task reports success, and nearly all of it goes to the index of locations, which this data has and yours may not.' },
+  { title: 'One server, three runs', body: `A rented AWS server (${engineComparison.machine.instanceType}) did nothing else while each engine ran three times. Every number for ${wholeNumber(engineComparison.documents)} streets is the middle one of the three. Expect other times on your machine: compare the engines with each other, not with another computer.` },
+  { title: 'Where the engines differ', body: 'zig-search and Typesense count every match here. Meilisearch estimates the count and stops at 1,000 by default, which is less work for it, and so does zig-search when you use its Meilisearch API. Its write time runs until the task reports success, and nearly all of it goes to the index of locations, which this data has and yours may not.' },
 ]
 </script>
 
@@ -123,20 +123,20 @@ const method = [
         </div>
       @endforeach
     </dl>
-    <p class="mt-4 max-w-3xl text-fg-muted text-sm">zig-search on {{ wholeNumber(engineComparison.documents) }} streets, by the time 95% of searches finish within. It does not win everything: Typesense changes a single document faster, and its index is slightly smaller.</p>
+    <p class="mt-4 max-w-3xl text-fg-muted text-sm">zig-search on {{ wholeNumber(engineComparison.documents) }} streets, by the time 95% of searches finish within. Changing a single document takes about as long as on Typesense.</p>
   </div>
 </section>
 
 <div class="mx-auto px-4 py-12 sm:px-6 sm:py-16 max-w-6xl">
-  <!-- Three engines, one laptop -->
+  <!-- Three engines, one server -->
   <section aria-labelledby="engines-title" data-comparison="engines">
     <h2 id="engines-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl scroll-mt-24">zig-search, Typesense and Meilisearch</h2>
     <p class="mt-3 max-w-3xl text-fg-muted">
-      {{ wholeNumber(engineComparison.documents) }} streets on an {{ engineComparison.machine.cpuModel }} with {{ engineComparison.machine.memoryGb }} GB of memory, recorded on {{ recordedOn }}.
+      {{ wholeNumber(engineComparison.documents) }} streets on a server with {{ engineComparison.machine.cpuCount }} vCPUs and {{ Math.round(engineComparison.machine.memoryGb) }} GB of memory, recorded on {{ recordedOn }}. Each engine ran alone, three times, and these are the middle results.
     </p>
 
     <div class="mt-6"><EngineMeasures /></div>
-    <p class="mt-4 max-w-3xl text-fg-muted text-sm">For a change to one document, zig-search answers once it is safely on the drive, and Typesense answers before that. Meilisearch spends most of its time on the index of locations, which your data may not have.</p>
+    <p class="mt-4 max-w-3xl text-fg-muted text-sm">For a change to one document, zig-search answers once it is safely on the drive. Meilisearch spends most of its time there on the index of locations, which your data may not have.</p>
 
     <h3 id="queries-title" class="mt-12 font-semibold text-fg text-xl scroll-mt-24">Every kind of search</h3>
     <p class="mt-2 max-w-3xl text-fg-muted">Typical time in milliseconds. zig-search was the fastest in {{ fastest === searchKinds.length ? `all ${fastest}` : `${fastest} of ${searchKinds.length}` }}.</p>

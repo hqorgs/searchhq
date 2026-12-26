@@ -33,7 +33,7 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
 
   it('says when and on what the engines were compared, and shows every search of each', async () => {
     const { html } = await renderView('benchmarks.stx')
-    expect(html).toContain('recorded on December 17, 2026')
+    expect(html).toContain('recorded on December 26, 2026')
     expect(html).toContain(`href="${engineComparison.reportUrl}"`)
     for (const run of [engineComparison.zigSearch, engineComparison.zigSearchTypesense, engineComparison.zigSearchMeilisearch, engineComparison.typesense, engineComparison.meilisearch]) {
       expect(run.queries.map(query => query.label)).toEqual(engineComparison.zigSearch.queries.map(query => query.label))
@@ -45,14 +45,16 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
       expect(html).toContain(kind.name)
   })
 
-  it('opens with how much faster and smaller zig-search was, and says where it was not', async () => {
+  it('opens with how much faster and smaller zig-search was, and says where it is level', async () => {
     const { html } = await renderView('benchmarks.stx')
     const headline = html.split('data-headline="engines"')[1]?.split('</dl>')[0] ?? ''
-    for (const times of ['17×', '3.2×', '3.3×', '6.0×', '5.7×', '3.5×', '5.8×'])
+    for (const times of ['15×', '4.7×', '18×', '9.2×', '2.9×', '2.8×', '6.1×', '9.0×'])
       expect(headline).toContain(`>${times}</span>`)
-    expect(engineComparison.typesense.liveUpsert.p50Ms).toBeLessThan(engineComparison.zigSearch.liveUpsert.p50Ms)
-    expect(engineComparison.typesense.diskMb).toBeLessThan(engineComparison.zigSearch.diskMb)
-    expect(html).toContain('It does not win everything')
+    // A tie, as the page says: neither is a quarter faster than the other.
+    const writes = engineComparison.typesense.liveUpsert.p50Ms / engineComparison.zigSearch.liveUpsert.p50Ms
+    expect(writes).toBeGreaterThan(0.8)
+    expect(writes).toBeLessThan(1.25)
+    expect(html).toContain('Changing a single document takes about as long as on Typesense')
   })
 
   it('renders the MapsHQ release run beside Typesense and Meilisearch, and the targets it met and missed', async () => {
