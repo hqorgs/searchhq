@@ -62,10 +62,11 @@ describe('pricing estimator', () => {
     expect(est.totalUsd).toBe(est.searchhqCents / 100 + est.cloudUsd)
   })
 
-  it('gives the memory and disk the recorded run used', () => {
+  it('gives the disk the recorded run used, and memory to spare for the file cache', () => {
     const measured = mapshqRun.engines[0]
     const est = estimatePricing({ hosting: 'dedicated', documents: mapshqRun.dataset.documents, monthlySearches: 1_000_000, vectorDims: 0 })
-    expect(Math.abs(est.ramGb - measured.peakRssBytes / 1024 ** 3)).toBeLessThan(0.1)
+    expect(est.ramGb).toBeGreaterThan(measured.peakRssBytes / 1024 ** 3)
+    expect(est.ramGb).toBeLessThan(measured.diskBytes / 1024 ** 3)
     expect(Math.abs(est.diskGb / 2.2 - measured.diskBytes / 1024 ** 3)).toBeLessThan(0.1)
   })
 

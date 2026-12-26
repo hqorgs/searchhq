@@ -156,8 +156,9 @@ export function estimatePricing(input: EstimateInput, catalog: PricingCatalog): 
   const rawIndexGb = (docs * (lexicalBytes + vectorBytes)) / (1024 ** 3)
   // 2.2x disk headroom: a new release builds beside the live segments and WAL.
   const diskGb = Number(Math.max(0.2, rawIndexGb * 2.2).toFixed(2))
-  // The most that run held at once, import and searches together: 61% of the
-  // index on top of 0.29 GB. Most of it is page cache, which can be given back.
+  // Room for most of the index to stay in the system's file cache: 61% of it on
+  // top of 0.29 GB. It is what that run held before zig-search let go of files it
+  // is done with. It holds less now, but searches are as fast only from the cache.
   const ramGb = Number(Math.max(0.5, rawIndexGb * 0.61 + 0.29).toFixed(1))
   const footprint = { diskGb, ramGb }
 
