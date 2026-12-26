@@ -68,9 +68,9 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
     const throughput = html.split('data-measure="streets-throughput"')[1]?.split('</figure>')[0] ?? ''
     for (const name of ['zig-search', 'Typesense 30.2', 'Meilisearch 1.60.0'])
       expect(throughput).toContain(`>${name}</dt>`)
-    expect(html).toContain('3 met, 1 partly met, 1 missed, 1 not measured')
+    expect(html).toContain('4 met, 1 partly met, 1 not measured')
     expect(html).toContain('Typesense was faster in 3 of the 19')
-    expect(html).toContain('Meilisearch was faster in 1, a long word with two typos')
+    expect(html).toContain('Meilisearch was faster in 2, both with a typo')
     expect(html).toContain(`${mapshqRun.engines[0].importDocsPerSec.toLocaleString()} docs/s`)
     expect(mapshqRun.engines.map(e => e.engine)).toEqual(['zig-search', 'zig-search (Typesense API)', 'zig-search (Meilisearch API)', 'Typesense', 'Meilisearch'])
   })

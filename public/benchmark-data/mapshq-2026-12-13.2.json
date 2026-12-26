@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T04:49:04.180Z",
+  "generatedAt": "2026-12-26T16:59:23.702Z",
   "machine": {
     "platform": "linux",
     "arch": "x64",
@@ -51,228 +51,228 @@
       "version": "0.1.1",
       "api": "native HTTP (durable sync, uncached)",
       "docs": 15245182,
-      "binaryBytes": 4061448,
+      "binaryBytes": 4063040,
       "startupMs": 27.1,
-      "importTimeMs": 139595.39,
-      "importDocsPerSec": 109210,
-      "rssAfterImportBytes": 1286545408,
-      "rssAfterQueriesBytes": 1914933248,
-      "peakRssBytes": 1914933248,
-      "diskBytes": 2621466345,
+      "importTimeMs": 136900.09,
+      "importDocsPerSec": 111360,
+      "rssAfterImportBytes": 98050048,
+      "rssAfterQueriesBytes": 945049600,
+      "peakRssBytes": 945049600,
+      "diskBytes": 2621614809,
       "queries": {
         "exact": {
           "label": "Exact phrase (\"hopeman close\")",
           "found": 2,
           "verified": true,
-          "p50Ms": 0.112,
-          "p95Ms": 0.187,
-          "p99Ms": 0.368,
-          "maxMs": 0.368,
-          "qps": 8069
+          "p50Ms": 0.093,
+          "p95Ms": 0.123,
+          "p99Ms": 0.146,
+          "maxMs": 0.146,
+          "qps": 10445
         },
         "prefix": {
           "label": "Prefix (\"hopeman\")",
           "found": 50,
           "verified": false,
-          "p50Ms": 0.086,
-          "p95Ms": 0.101,
-          "p99Ms": 0.109,
-          "maxMs": 0.109,
-          "qps": 11306
+          "p50Ms": 0.065,
+          "p95Ms": 0.082,
+          "p99Ms": 0.089,
+          "maxMs": 0.089,
+          "qps": 14716
         },
         "one_letter": {
           "label": "One-letter prefix (\"r\")",
           "found": 4129880,
           "verified": true,
-          "p50Ms": 5.558,
-          "p95Ms": 5.793,
-          "p99Ms": 5.927,
-          "maxMs": 5.927,
-          "qps": 179
+          "p50Ms": 4.907,
+          "p95Ms": 5.253,
+          "p99Ms": 5.284,
+          "maxMs": 5.284,
+          "qps": 202
         },
         "two_letter": {
           "label": "Two-letter prefix (\"ru\")",
           "found": 1058494,
           "verified": true,
-          "p50Ms": 1.771,
-          "p95Ms": 2.185,
-          "p99Ms": 2.199,
-          "maxMs": 2.199,
-          "qps": 557
+          "p50Ms": 1.66,
+          "p95Ms": 1.804,
+          "p99Ms": 1.891,
+          "maxMs": 1.891,
+          "qps": 610
         },
         "one_letter_last": {
           "label": "Rare word + trailing letter (\"hopeman c\")",
           "found": 8,
           "verified": true,
-          "p50Ms": 0.116,
-          "p95Ms": 0.71,
-          "p99Ms": 1.057,
-          "maxMs": 1.057,
-          "qps": 3689
+          "p50Ms": 0.418,
+          "p95Ms": 0.617,
+          "p99Ms": 0.662,
+          "maxMs": 0.662,
+          "qps": 2317
         },
         "common_trailing": {
           "label": "Common word + trailing letter (\"rue d\")",
           "found": 639908,
           "verified": true,
-          "p50Ms": 5.657,
-          "p95Ms": 5.827,
-          "p99Ms": 6.028,
-          "maxMs": 6.028,
-          "qps": 177
+          "p50Ms": 5.514,
+          "p95Ms": 5.723,
+          "p99Ms": 5.829,
+          "maxMs": 5.829,
+          "qps": 181
         },
         "common_word": {
           "label": "Common word (\"rue\")",
           "found": 916566,
           "verified": true,
-          "p50Ms": 1.993,
-          "p95Ms": 2.194,
-          "p99Ms": 2.232,
-          "maxMs": 2.232,
-          "qps": 507
+          "p50Ms": 1.895,
+          "p95Ms": 2.057,
+          "p99Ms": 2.109,
+          "maxMs": 2.109,
+          "qps": 537
         },
         "common_two": {
           "label": "Two common words (\"rue street\")",
           "found": 76,
           "verified": true,
-          "p50Ms": 0.921,
-          "p95Ms": 1.202,
-          "p99Ms": 1.389,
-          "maxMs": 1.389,
-          "qps": 1019
+          "p50Ms": 0.901,
+          "p95Ms": 1.169,
+          "p99Ms": 1.248,
+          "maxMs": 1.248,
+          "qps": 1027
         },
         "typo_1": {
           "label": "1-typo multi-word (\"hopman clse\")",
           "found": 12,
           "verified": true,
-          "p50Ms": 3.371,
-          "p95Ms": 3.509,
-          "p99Ms": 3.53,
-          "maxMs": 3.53,
-          "qps": 300
+          "p50Ms": 3.315,
+          "p95Ms": 3.46,
+          "p99Ms": 3.472,
+          "maxMs": 3.472,
+          "qps": 303
         },
         "typo_2": {
           "label": "2-typo long word (\"friedrychstrasze\")",
           "found": 765,
           "verified": false,
-          "p50Ms": 3.812,
-          "p95Ms": 4.123,
-          "p99Ms": 4.394,
-          "maxMs": 4.394,
-          "qps": 261
+          "p50Ms": 3.717,
+          "p95Ms": 4.005,
+          "p99Ms": 4.035,
+          "maxMs": 4.035,
+          "qps": 264
         },
         "filtered": {
           "label": "Equality filter (\"rue\", country = FR)",
           "found": 790607,
           "verified": true,
-          "p50Ms": 2.679,
-          "p95Ms": 2.811,
-          "p99Ms": 2.976,
-          "maxMs": 2.976,
-          "qps": 375
+          "p50Ms": 2.661,
+          "p95Ms": 2.856,
+          "p99Ms": 3.005,
+          "maxMs": 3.005,
+          "qps": 378
         },
         "range_filter": {
           "label": "Numeric range (\"rue\", importance 334833..535733)",
           "found": 582666,
           "verified": true,
-          "p50Ms": 4.4,
-          "p95Ms": 4.574,
-          "p99Ms": 5.322,
-          "maxMs": 5.322,
-          "qps": 226
+          "p50Ms": 4.022,
+          "p95Ms": 4.269,
+          "p99Ms": 4.33,
+          "maxMs": 4.33,
+          "qps": 246
         },
         "negation_filter": {
           "label": "Negation filter (\"rue\", country != FR)",
           "found": 125959,
           "verified": true,
-          "p50Ms": 4.843,
-          "p95Ms": 5.074,
-          "p99Ms": 5.156,
-          "maxMs": 5.156,
-          "qps": 205
+          "p50Ms": 4.771,
+          "p95Ms": 4.997,
+          "p99Ms": 5.119,
+          "maxMs": 5.119,
+          "qps": 209
         },
         "sorted": {
           "label": "Sorted (\"rue\", importance desc)",
           "found": 916566,
           "verified": true,
-          "p50Ms": 3.93,
-          "p95Ms": 4.111,
-          "p99Ms": 4.44,
-          "maxMs": 4.44,
-          "qps": 254
+          "p50Ms": 3.922,
+          "p95Ms": 4.121,
+          "p99Ms": 4.174,
+          "maxMs": 4.174,
+          "qps": 255
         },
         "faceted_low": {
           "label": "Facet low-card (\"rue\", country)",
           "found": 916566,
           "verified": true,
-          "p50Ms": 4.138,
-          "p95Ms": 4.522,
-          "p99Ms": 4.543,
-          "maxMs": 4.543,
-          "qps": 240
+          "p50Ms": 3.819,
+          "p95Ms": 4.03,
+          "p99Ms": 4.169,
+          "maxMs": 4.169,
+          "qps": 261
         },
         "faceted_high": {
           "label": "Facet high-card (\"hopeman\", city)",
           "found": 50,
           "verified": true,
-          "p50Ms": 0.095,
-          "p95Ms": 0.117,
-          "p99Ms": 0.169,
-          "maxMs": 0.169,
-          "qps": 10217
+          "p50Ms": 0.137,
+          "p95Ms": 0.54,
+          "p99Ms": 0.795,
+          "maxMs": 0.795,
+          "qps": 5187
         },
         "geo_radius": {
           "label": "Geo radius (15 km around Paris)",
           "found": 32900,
           "verified": true,
-          "p50Ms": 2.816,
-          "p95Ms": 3.061,
-          "p99Ms": 3.559,
-          "maxMs": 3.559,
-          "qps": 358
+          "p50Ms": 2.753,
+          "p95Ms": 2.923,
+          "p99Ms": 2.984,
+          "maxMs": 2.984,
+          "qps": 365
         },
         "geo_sort": {
           "label": "Geo distance sort (nearest to Copenhagen)",
           "found": 15245182,
           "verified": true,
-          "p50Ms": 0.762,
-          "p95Ms": 1.21,
-          "p99Ms": 1.263,
-          "maxMs": 1.263,
-          "qps": 1292
+          "p50Ms": 1.045,
+          "p95Ms": 1.208,
+          "p99Ms": 1.39,
+          "maxMs": 1.39,
+          "qps": 997
         },
         "deep_page": {
           "label": "Deep pagination (\"rue\", offset=200)",
           "found": 916566,
           "verified": true,
-          "p50Ms": 2.477,
-          "p95Ms": 2.743,
-          "p99Ms": 2.835,
-          "maxMs": 2.835,
-          "qps": 402
+          "p50Ms": 2.398,
+          "p95Ms": 2.601,
+          "p99Ms": 2.703,
+          "maxMs": 2.703,
+          "qps": 422
         }
       },
       "mixed": {
         "label": "Mixed workload (200 distinct queries)",
         "found": 200,
         "verified": true,
-        "p50Ms": 1.848,
-        "p95Ms": 7.543,
-        "p99Ms": 14.536,
-        "maxMs": 19.648,
-        "qps": 349
+        "p50Ms": 1.983,
+        "p95Ms": 7.225,
+        "p99Ms": 14.189,
+        "maxMs": 19.242,
+        "qps": 343
       },
       "concurrent": {
         "concurrency": 8,
         "requests": 4000,
-        "qps": 1046,
-        "p50Ms": 6.434,
-        "p95Ms": 19.614,
-        "p99Ms": 30.024
+        "qps": 1006,
+        "p50Ms": 6.852,
+        "p95Ms": 20.731,
+        "p99Ms": 28.201
       },
       "liveUpsert": {
         "writes": 15,
-        "p50Ms": 4.513,
-        "p95Ms": 5.342
+        "p50Ms": 4.644,
+        "p95Ms": 5.664
       }
     },
     {
@@ -280,228 +280,228 @@
       "version": "0.1.1",
       "api": "Typesense-compat HTTP (uncached)",
       "docs": 15245182,
-      "binaryBytes": 4061448,
-      "startupMs": 15.7,
-      "importTimeMs": 141091.53,
-      "importDocsPerSec": 108052,
-      "rssAfterImportBytes": 1319305216,
-      "rssAfterQueriesBytes": 1954525184,
-      "peakRssBytes": 1954525184,
-      "diskBytes": 2720170638,
+      "binaryBytes": 4063040,
+      "startupMs": 15.9,
+      "importTimeMs": 137973.22,
+      "importDocsPerSec": 110494,
+      "rssAfterImportBytes": 106369024,
+      "rssAfterQueriesBytes": 961753088,
+      "peakRssBytes": 961753088,
+      "diskBytes": 2720237246,
       "queries": {
         "exact": {
           "label": "Exact phrase (\"hopeman close\")",
           "found": 2,
           "verified": true,
-          "p50Ms": 0.106,
-          "p95Ms": 0.17,
-          "p99Ms": 0.579,
-          "maxMs": 0.579,
-          "qps": 7806
+          "p50Ms": 0.099,
+          "p95Ms": 0.122,
+          "p99Ms": 0.131,
+          "maxMs": 0.131,
+          "qps": 9783
         },
         "prefix": {
           "label": "Prefix (\"hopeman\")",
           "found": 50,
           "verified": false,
-          "p50Ms": 0.1,
-          "p95Ms": 0.116,
-          "p99Ms": 0.131,
-          "maxMs": 0.131,
-          "qps": 9668
+          "p50Ms": 0.099,
+          "p95Ms": 0.118,
+          "p99Ms": 0.149,
+          "maxMs": 0.149,
+          "qps": 9716
         },
         "one_letter": {
           "label": "One-letter prefix (\"r\")",
           "found": 4129880,
           "verified": true,
-          "p50Ms": 5.04,
-          "p95Ms": 5.631,
-          "p99Ms": 5.871,
-          "maxMs": 5.871,
-          "qps": 196
+          "p50Ms": 5.372,
+          "p95Ms": 5.714,
+          "p99Ms": 5.951,
+          "maxMs": 5.951,
+          "qps": 186
         },
         "two_letter": {
           "label": "Two-letter prefix (\"ru\")",
           "found": 1058494,
           "verified": true,
-          "p50Ms": 1.946,
-          "p95Ms": 2.23,
-          "p99Ms": 2.369,
-          "maxMs": 2.369,
-          "qps": 512
+          "p50Ms": 1.926,
+          "p95Ms": 2.163,
+          "p99Ms": 2.216,
+          "maxMs": 2.216,
+          "qps": 540
         },
         "one_letter_last": {
           "label": "Rare word + trailing letter (\"hopeman c\")",
           "found": 8,
           "verified": true,
-          "p50Ms": 0.623,
-          "p95Ms": 1.059,
-          "p99Ms": 1.098,
-          "maxMs": 1.098,
-          "qps": 1785
+          "p50Ms": 0.123,
+          "p95Ms": 0.152,
+          "p99Ms": 0.167,
+          "maxMs": 0.167,
+          "qps": 7940
         },
         "common_trailing": {
           "label": "Common word + trailing letter (\"rue d\")",
           "found": 639908,
           "verified": true,
-          "p50Ms": 5.883,
-          "p95Ms": 6.073,
-          "p99Ms": 6.186,
-          "maxMs": 6.186,
-          "qps": 170
+          "p50Ms": 5.347,
+          "p95Ms": 5.429,
+          "p99Ms": 5.465,
+          "maxMs": 5.465,
+          "qps": 187
         },
         "common_word": {
           "label": "Common word (\"rue\")",
           "found": 916566,
           "verified": true,
-          "p50Ms": 1.924,
-          "p95Ms": 2.596,
-          "p99Ms": 2.959,
-          "maxMs": 2.959,
-          "qps": 496
+          "p50Ms": 1.588,
+          "p95Ms": 1.639,
+          "p99Ms": 1.663,
+          "maxMs": 1.663,
+          "qps": 628
         },
         "common_two": {
           "label": "Two common words (\"rue street\")",
           "found": 76,
           "verified": true,
-          "p50Ms": 1.404,
-          "p95Ms": 1.641,
-          "p99Ms": 1.929,
-          "maxMs": 1.929,
-          "qps": 726
+          "p50Ms": 0.762,
+          "p95Ms": 0.898,
+          "p99Ms": 0.967,
+          "maxMs": 0.967,
+          "qps": 1284
         },
         "typo_1": {
           "label": "1-typo multi-word (\"hopman clse\")",
           "found": 12,
           "verified": true,
-          "p50Ms": 3.607,
-          "p95Ms": 3.931,
-          "p99Ms": 3.943,
-          "maxMs": 3.943,
-          "qps": 276
+          "p50Ms": 3.254,
+          "p95Ms": 3.446,
+          "p99Ms": 3.634,
+          "maxMs": 3.634,
+          "qps": 309
         },
         "typo_2": {
           "label": "2-typo long word (\"friedrychstrasze\")",
           "found": 765,
           "verified": false,
-          "p50Ms": 4.182,
-          "p95Ms": 4.42,
-          "p99Ms": 4.67,
-          "maxMs": 4.67,
-          "qps": 241
+          "p50Ms": 3.696,
+          "p95Ms": 3.999,
+          "p99Ms": 4.006,
+          "maxMs": 4.006,
+          "qps": 267
         },
         "filtered": {
           "label": "Equality filter (\"rue\", country = FR)",
           "found": 790607,
           "verified": true,
-          "p50Ms": 3.125,
-          "p95Ms": 3.355,
-          "p99Ms": 3.395,
-          "maxMs": 3.395,
-          "qps": 325
+          "p50Ms": 2.585,
+          "p95Ms": 2.916,
+          "p99Ms": 3.212,
+          "maxMs": 3.212,
+          "qps": 381
         },
         "range_filter": {
           "label": "Numeric range (\"rue\", importance 334833..535733)",
           "found": 582666,
           "verified": true,
-          "p50Ms": 4.824,
-          "p95Ms": 5.012,
-          "p99Ms": 5.024,
-          "maxMs": 5.024,
-          "qps": 209
+          "p50Ms": 4.231,
+          "p95Ms": 4.41,
+          "p99Ms": 4.469,
+          "maxMs": 4.469,
+          "qps": 236
         },
         "negation_filter": {
           "label": "Negation filter (\"rue\", country != FR)",
           "found": 125959,
           "verified": true,
-          "p50Ms": 6.12,
-          "p95Ms": 6.354,
-          "p99Ms": 6.434,
-          "maxMs": 6.434,
-          "qps": 164
+          "p50Ms": 5.419,
+          "p95Ms": 5.613,
+          "p99Ms": 5.672,
+          "maxMs": 5.672,
+          "qps": 185
         },
         "sorted": {
           "label": "Sorted (\"rue\", importance desc)",
           "found": 916566,
           "verified": true,
-          "p50Ms": 4.005,
-          "p95Ms": 4.266,
-          "p99Ms": 4.333,
-          "maxMs": 4.333,
-          "qps": 249
+          "p50Ms": 3.704,
+          "p95Ms": 4.02,
+          "p99Ms": 4.077,
+          "maxMs": 4.077,
+          "qps": 267
         },
         "faceted_low": {
           "label": "Facet low-card (\"rue\", country)",
           "found": 916566,
           "verified": true,
-          "p50Ms": 4.067,
-          "p95Ms": 4.303,
-          "p99Ms": 4.355,
-          "maxMs": 4.355,
-          "qps": 247
+          "p50Ms": 3.965,
+          "p95Ms": 4.137,
+          "p99Ms": 4.216,
+          "maxMs": 4.216,
+          "qps": 254
         },
         "faceted_high": {
           "label": "Facet high-card (\"hopeman\", city)",
           "found": 50,
           "verified": true,
-          "p50Ms": 0.099,
-          "p95Ms": 0.437,
-          "p99Ms": 0.586,
-          "maxMs": 0.586,
-          "qps": 6107
+          "p50Ms": 0.159,
+          "p95Ms": 0.605,
+          "p99Ms": 0.704,
+          "maxMs": 0.704,
+          "qps": 3618
         },
         "geo_radius": {
           "label": "Geo radius (15 km around Paris)",
           "found": 32900,
           "verified": true,
-          "p50Ms": 2.614,
-          "p95Ms": 2.744,
-          "p99Ms": 2.937,
-          "maxMs": 2.937,
-          "qps": 383
+          "p50Ms": 2.726,
+          "p95Ms": 3.041,
+          "p99Ms": 3.066,
+          "maxMs": 3.066,
+          "qps": 368
         },
         "geo_sort": {
           "label": "Geo distance sort (nearest to Copenhagen)",
           "found": 15245182,
           "verified": true,
-          "p50Ms": 0.841,
-          "p95Ms": 1.002,
-          "p99Ms": 1.031,
-          "maxMs": 1.031,
-          "qps": 1219
+          "p50Ms": 0.804,
+          "p95Ms": 1.223,
+          "p99Ms": 1.302,
+          "maxMs": 1.302,
+          "qps": 1280
         },
         "deep_page": {
           "label": "Deep pagination (\"rue\", offset=200)",
           "found": 916566,
           "verified": true,
-          "p50Ms": 2.389,
-          "p95Ms": 2.793,
-          "p99Ms": 2.825,
-          "maxMs": 2.825,
-          "qps": 413
+          "p50Ms": 2.293,
+          "p95Ms": 2.619,
+          "p99Ms": 2.67,
+          "maxMs": 2.67,
+          "qps": 425
         }
       },
       "mixed": {
         "label": "Mixed workload (200 distinct queries)",
         "found": 200,
         "verified": true,
-        "p50Ms": 1.994,
-        "p95Ms": 7.624,
-        "p99Ms": 17.226,
-        "maxMs": 21.342,
-        "qps": 321
+        "p50Ms": 1.776,
+        "p95Ms": 7.199,
+        "p99Ms": 16.593,
+        "maxMs": 20.237,
+        "qps": 351
       },
       "concurrent": {
         "concurrency": 8,
         "requests": 4000,
-        "qps": 893,
-        "p50Ms": 6.629,
-        "p95Ms": 26.107,
-        "p99Ms": 38.417
+        "qps": 982,
+        "p50Ms": 6.644,
+        "p95Ms": 23.772,
+        "p99Ms": 32.826
       },
       "liveUpsert": {
         "writes": 15,
-        "p50Ms": 4.425,
-        "p95Ms": 5.713
+        "p50Ms": 3.53,
+        "p95Ms": 4.422
       }
     },
     {
@@ -509,228 +509,228 @@
       "version": "0.1.1",
       "api": "Meilisearch-compat HTTP (uncached)",
       "docs": 15245182,
-      "binaryBytes": 4061448,
-      "startupMs": 15.9,
-      "importTimeMs": 139828.38,
-      "importDocsPerSec": 109028,
-      "rssAfterImportBytes": 1314246656,
-      "rssAfterQueriesBytes": 1858629632,
-      "peakRssBytes": 1858629632,
-      "diskBytes": 2649669545,
+      "binaryBytes": 4063040,
+      "startupMs": 16.6,
+      "importTimeMs": 137516.35,
+      "importDocsPerSec": 110861,
+      "rssAfterImportBytes": 83935232,
+      "rssAfterQueriesBytes": 864321536,
+      "peakRssBytes": 864321536,
+      "diskBytes": 2649398888,
       "queries": {
         "exact": {
           "label": "Exact phrase (\"hopeman close\")",
           "found": 2,
           "verified": true,
           "p50Ms": 0.08,
-          "p95Ms": 0.105,
-          "p99Ms": 0.106,
-          "maxMs": 0.106,
-          "qps": 11986
+          "p95Ms": 0.106,
+          "p99Ms": 0.368,
+          "maxMs": 0.368,
+          "qps": 10829
         },
         "prefix": {
           "label": "Prefix (\"hopeman\")",
           "found": 50,
           "verified": true,
-          "p50Ms": 0.073,
-          "p95Ms": 0.091,
-          "p99Ms": 0.098,
-          "maxMs": 0.098,
-          "qps": 13064
+          "p50Ms": 0.089,
+          "p95Ms": 0.147,
+          "p99Ms": 0.385,
+          "maxMs": 0.385,
+          "qps": 9217
         },
         "one_letter": {
           "label": "One-letter prefix (\"r\")",
           "found": 1000,
           "verified": true,
-          "p50Ms": 0.071,
-          "p95Ms": 0.089,
-          "p99Ms": 0.102,
-          "maxMs": 0.102,
-          "qps": 13558
+          "p50Ms": 0.086,
+          "p95Ms": 0.1,
+          "p99Ms": 0.237,
+          "maxMs": 0.237,
+          "qps": 11020
         },
         "two_letter": {
           "label": "Two-letter prefix (\"ru\")",
           "found": 1000,
           "verified": true,
-          "p50Ms": 0.081,
-          "p95Ms": 0.112,
-          "p99Ms": 0.143,
-          "maxMs": 0.143,
-          "qps": 12160
+          "p50Ms": 0.083,
+          "p95Ms": 0.098,
+          "p99Ms": 0.104,
+          "maxMs": 0.104,
+          "qps": 11800
         },
         "one_letter_last": {
           "label": "Rare word + trailing letter (\"hopeman c\")",
           "found": 8,
           "verified": true,
-          "p50Ms": 0.12,
-          "p95Ms": 0.149,
-          "p99Ms": 0.169,
-          "maxMs": 0.169,
-          "qps": 8222
+          "p50Ms": 0.152,
+          "p95Ms": 0.881,
+          "p99Ms": 0.918,
+          "maxMs": 0.918,
+          "qps": 2491
         },
         "common_trailing": {
           "label": "Common word + trailing letter (\"rue d\")",
           "found": 1000,
           "verified": true,
-          "p50Ms": 0.822,
-          "p95Ms": 0.865,
-          "p99Ms": 0.878,
-          "maxMs": 0.878,
-          "qps": 1213
+          "p50Ms": 1.163,
+          "p95Ms": 1.606,
+          "p99Ms": 1.624,
+          "maxMs": 1.624,
+          "qps": 798
         },
         "common_word": {
           "label": "Common word (\"rue\")",
           "found": 1000,
           "verified": true,
-          "p50Ms": 0.135,
-          "p95Ms": 0.153,
-          "p99Ms": 0.165,
-          "maxMs": 0.165,
-          "qps": 7464
+          "p50Ms": 0.155,
+          "p95Ms": 0.305,
+          "p99Ms": 0.489,
+          "maxMs": 0.489,
+          "qps": 4772
         },
         "common_two": {
           "label": "Two common words (\"rue street\")",
           "found": 76,
           "verified": true,
-          "p50Ms": 0.762,
-          "p95Ms": 0.796,
-          "p99Ms": 0.811,
-          "maxMs": 0.811,
-          "qps": 1311
+          "p50Ms": 1.146,
+          "p95Ms": 1.557,
+          "p99Ms": 1.627,
+          "maxMs": 1.627,
+          "qps": 858
         },
         "typo_1": {
           "label": "1-typo multi-word (\"hopman clse\")",
           "found": 7,
           "verified": false,
-          "p50Ms": 1.148,
+          "p50Ms": 1.037,
           "p95Ms": 1.516,
-          "p99Ms": 1.566,
-          "maxMs": 1.566,
-          "qps": 882
+          "p99Ms": 1.639,
+          "maxMs": 1.639,
+          "qps": 910
         },
         "typo_2": {
           "label": "2-typo long word (\"friedrychstrasze\")",
           "found": 765,
           "verified": false,
-          "p50Ms": 3.495,
-          "p95Ms": 3.881,
-          "p99Ms": 4.297,
-          "maxMs": 4.297,
-          "qps": 283
+          "p50Ms": 3.976,
+          "p95Ms": 4.278,
+          "p99Ms": 4.333,
+          "maxMs": 4.333,
+          "qps": 251
         },
         "filtered": {
           "label": "Equality filter (\"rue\", country = FR)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 0.143,
-          "p95Ms": 0.164,
-          "p99Ms": 0.182,
-          "maxMs": 0.182,
-          "qps": 6841
+          "p50Ms": 0.483,
+          "p95Ms": 0.963,
+          "p99Ms": 1.133,
+          "maxMs": 1.133,
+          "qps": 1921
         },
         "range_filter": {
           "label": "Numeric range (\"rue\", importance 334833..535733)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 0.365,
-          "p95Ms": 0.397,
-          "p99Ms": 0.413,
-          "maxMs": 0.413,
-          "qps": 2714
+          "p50Ms": 0.911,
+          "p95Ms": 1.154,
+          "p99Ms": 1.213,
+          "maxMs": 1.213,
+          "qps": 1111
         },
         "negation_filter": {
           "label": "Negation filter (\"rue\", country != FR)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 0.64,
-          "p95Ms": 1.094,
-          "p99Ms": 1.199,
-          "maxMs": 1.199,
-          "qps": 1653
+          "p50Ms": 0.354,
+          "p95Ms": 0.983,
+          "p99Ms": 1.135,
+          "maxMs": 1.135,
+          "qps": 2103
         },
         "sorted": {
           "label": "Sorted (\"rue\", importance desc)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 2.479,
-          "p95Ms": 2.809,
-          "p99Ms": 2.847,
-          "maxMs": 2.847,
-          "qps": 404
+          "p50Ms": 2.426,
+          "p95Ms": 2.672,
+          "p99Ms": 2.753,
+          "maxMs": 2.753,
+          "qps": 414
         },
         "faceted_low": {
           "label": "Facet low-card (\"rue\", country)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 4.299,
-          "p95Ms": 4.599,
-          "p99Ms": 4.66,
-          "maxMs": 4.66,
-          "qps": 232
+          "p50Ms": 4.045,
+          "p95Ms": 4.25,
+          "p99Ms": 4.498,
+          "maxMs": 4.498,
+          "qps": 246
         },
         "faceted_high": {
           "label": "Facet high-card (\"hopeman\", city)",
           "found": 50,
           "verified": true,
-          "p50Ms": 0.147,
-          "p95Ms": 0.879,
-          "p99Ms": 1.132,
-          "maxMs": 1.132,
-          "qps": 2775
+          "p50Ms": 0.655,
+          "p95Ms": 0.958,
+          "p99Ms": 0.971,
+          "maxMs": 0.971,
+          "qps": 1536
         },
         "geo_radius": {
           "label": "Geo radius (15 km around Paris)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 1.058,
-          "p95Ms": 1.571,
-          "p99Ms": 1.592,
-          "maxMs": 1.592,
-          "qps": 925
+          "p50Ms": 1.208,
+          "p95Ms": 1.527,
+          "p99Ms": 1.682,
+          "maxMs": 1.682,
+          "qps": 826
         },
         "geo_sort": {
           "label": "Geo distance sort (nearest to Copenhagen)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 0.878,
-          "p95Ms": 1.021,
-          "p99Ms": 1.051,
-          "maxMs": 1.051,
-          "qps": 1191
+          "p50Ms": 0.925,
+          "p95Ms": 1.291,
+          "p99Ms": 1.446,
+          "maxMs": 1.446,
+          "qps": 1071
         },
         "deep_page": {
           "label": "Deep pagination (\"rue\", offset=200)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 0.17,
-          "p95Ms": 0.742,
-          "p99Ms": 0.756,
-          "maxMs": 0.756,
-          "qps": 3352
+          "p50Ms": 0.325,
+          "p95Ms": 0.951,
+          "p99Ms": 1.191,
+          "maxMs": 1.191,
+          "qps": 2219
         }
       },
       "mixed": {
         "label": "Mixed workload (200 distinct queries)",
         "found": 200,
         "verified": true,
-        "p50Ms": 0.52,
-        "p95Ms": 3.062,
-        "p99Ms": 5.741,
-        "maxMs": 7.667,
-        "qps": 1041
+        "p50Ms": 1.053,
+        "p95Ms": 3.433,
+        "p99Ms": 5.91,
+        "maxMs": 7.902,
+        "qps": 724
       },
       "concurrent": {
         "concurrency": 8,
         "requests": 4000,
-        "qps": 2387,
-        "p50Ms": 2.722,
-        "p95Ms": 8.373,
-        "p99Ms": 10.178
+        "qps": 3047,
+        "p50Ms": 1.978,
+        "p95Ms": 7.264,
+        "p99Ms": 11.131
       },
       "liveUpsert": {
         "writes": 15,
-        "p50Ms": 4.856,
-        "p95Ms": 6.002
+        "p50Ms": 5.156,
+        "p95Ms": 6.049
       }
     },
     {
@@ -739,202 +739,202 @@
       "api": "HTTP (use_cache=false)",
       "docs": 15245182,
       "binaryBytes": 442999328,
-      "startupMs": 3121.2,
-      "importTimeMs": 526837.72,
-      "importDocsPerSec": 28937,
-      "rssAfterImportBytes": 3007979520,
-      "rssAfterQueriesBytes": 3018293248,
-      "peakRssBytes": 3748491264,
-      "diskBytes": 4537207173,
+      "startupMs": 3609.9,
+      "importTimeMs": 511369.98,
+      "importDocsPerSec": 29812,
+      "rssAfterImportBytes": 3016347648,
+      "rssAfterQueriesBytes": 3046690816,
+      "peakRssBytes": 3777105920,
+      "diskBytes": 4687404259,
       "queries": {
         "exact": {
           "label": "Exact phrase (\"hopeman close\")",
           "found": 2,
           "verified": true,
-          "p50Ms": 1.144,
-          "p95Ms": 1.54,
-          "p99Ms": 1.696,
-          "maxMs": 1.696,
-          "qps": 864
+          "p50Ms": 1.054,
+          "p95Ms": 1.375,
+          "p99Ms": 1.471,
+          "maxMs": 1.471,
+          "qps": 961
         },
         "prefix": {
           "label": "Prefix (\"hopeman\")",
           "found": 50,
           "verified": false,
-          "p50Ms": 0.901,
-          "p95Ms": 1.237,
-          "p99Ms": 1.262,
-          "maxMs": 1.262,
-          "qps": 1150
+          "p50Ms": 0.711,
+          "p95Ms": 1.222,
+          "p99Ms": 1.279,
+          "maxMs": 1.279,
+          "qps": 1214
         },
         "one_letter": {
           "label": "One-letter prefix (\"r\")",
           "found": 8010,
           "verified": true,
-          "p50Ms": 2.986,
-          "p95Ms": 3.408,
-          "p99Ms": 3.952,
-          "maxMs": 3.952,
-          "qps": 327
+          "p50Ms": 2.919,
+          "p95Ms": 3.327,
+          "p99Ms": 3.604,
+          "maxMs": 3.604,
+          "qps": 342
         },
         "two_letter": {
           "label": "Two-letter prefix (\"ru\")",
           "found": 549,
           "verified": true,
-          "p50Ms": 1.229,
-          "p95Ms": 1.627,
-          "p99Ms": 1.972,
-          "maxMs": 1.972,
-          "qps": 803
+          "p50Ms": 1.275,
+          "p95Ms": 1.739,
+          "p99Ms": 1.895,
+          "maxMs": 1.895,
+          "qps": 749
         },
         "one_letter_last": {
           "label": "Rare word + trailing letter (\"hopeman c\")",
           "found": 2,
           "verified": true,
-          "p50Ms": 579.415,
-          "p95Ms": 592.405,
-          "p99Ms": 593.319,
-          "maxMs": 593.319,
+          "p50Ms": 561.678,
+          "p95Ms": 570.568,
+          "p99Ms": 578.487,
+          "maxMs": 578.487,
           "qps": 2
         },
         "common_trailing": {
           "label": "Common word + trailing letter (\"rue d\")",
           "found": 254,
           "verified": true,
-          "p50Ms": 2.982,
-          "p95Ms": 3.092,
-          "p99Ms": 3.121,
-          "maxMs": 3.121,
-          "qps": 333
+          "p50Ms": 3.322,
+          "p95Ms": 3.575,
+          "p99Ms": 3.661,
+          "maxMs": 3.661,
+          "qps": 298
         },
         "common_word": {
           "label": "Common word (\"rue\")",
           "found": 898100,
           "verified": true,
-          "p50Ms": 211.86,
-          "p95Ms": 216.099,
-          "p99Ms": 218.333,
-          "maxMs": 218.333,
+          "p50Ms": 203.755,
+          "p95Ms": 205.772,
+          "p99Ms": 207.821,
+          "maxMs": 207.821,
           "qps": 5
         },
         "common_two": {
           "label": "Two common words (\"rue street\")",
           "found": 76,
           "verified": true,
-          "p50Ms": 2.559,
-          "p95Ms": 2.647,
-          "p99Ms": 2.654,
-          "maxMs": 2.654,
-          "qps": 390
+          "p50Ms": 2.996,
+          "p95Ms": 3.241,
+          "p99Ms": 3.32,
+          "maxMs": 3.32,
+          "qps": 334
         },
         "typo_1": {
           "label": "1-typo multi-word (\"hopman clse\")",
           "found": 7,
           "verified": false,
-          "p50Ms": 4.579,
-          "p95Ms": 4.868,
-          "p99Ms": 4.876,
-          "maxMs": 4.876,
-          "qps": 217
+          "p50Ms": 4.997,
+          "p95Ms": 5.379,
+          "p99Ms": 6.096,
+          "maxMs": 6.096,
+          "qps": 200
         },
         "typo_2": {
           "label": "2-typo long word (\"friedrychstrasze\")",
           "found": 765,
           "verified": false,
-          "p50Ms": 8.436,
-          "p95Ms": 8.711,
-          "p99Ms": 8.97,
-          "maxMs": 8.97,
+          "p50Ms": 8.378,
+          "p95Ms": 8.772,
+          "p99Ms": 9.066,
+          "maxMs": 9.066,
           "qps": 119
         },
         "filtered": {
           "label": "Equality filter (\"rue\", country = FR)",
           "found": 776286,
           "verified": true,
-          "p50Ms": 298.886,
-          "p95Ms": 306.971,
-          "p99Ms": 313.765,
-          "maxMs": 313.765,
+          "p50Ms": 287.628,
+          "p95Ms": 291.94,
+          "p99Ms": 297.35,
+          "maxMs": 297.35,
           "qps": 3
         },
         "range_filter": {
           "label": "Numeric range (\"rue\", importance 334833..535733)",
           "found": 577496,
           "verified": true,
-          "p50Ms": 4859.985,
-          "p95Ms": 4925.261,
-          "p99Ms": 4931.695,
-          "maxMs": 4931.695,
+          "p50Ms": 4608.22,
+          "p95Ms": 4694.93,
+          "p99Ms": 4762.538,
+          "maxMs": 4762.538,
           "qps": 0
         },
         "negation_filter": {
           "label": "Negation filter (\"rue\", country != FR)",
           "found": 122229,
           "verified": true,
-          "p50Ms": 294.194,
-          "p95Ms": 300.434,
-          "p99Ms": 301.667,
-          "maxMs": 301.667,
+          "p50Ms": 286.145,
+          "p95Ms": 291.43,
+          "p99Ms": 291.834,
+          "maxMs": 291.834,
           "qps": 3
         },
         "sorted": {
           "label": "Sorted (\"rue\", importance desc)",
           "found": 898100,
           "verified": true,
-          "p50Ms": 395.389,
-          "p95Ms": 413.556,
-          "p99Ms": 425.652,
-          "maxMs": 425.652,
-          "qps": 3
+          "p50Ms": 466.353,
+          "p95Ms": 483.498,
+          "p99Ms": 490.528,
+          "maxMs": 490.528,
+          "qps": 2
         },
         "faceted_low": {
           "label": "Facet low-card (\"rue\", country)",
           "found": 898100,
           "verified": true,
-          "p50Ms": 239.43,
-          "p95Ms": 243.232,
-          "p99Ms": 244.366,
-          "maxMs": 244.366,
+          "p50Ms": 229.718,
+          "p95Ms": 232.851,
+          "p99Ms": 236.061,
+          "maxMs": 236.061,
           "qps": 4
         },
         "faceted_high": {
           "label": "Facet high-card (\"hopeman\", city)",
           "found": 50,
           "verified": true,
-          "p50Ms": 1.426,
-          "p95Ms": 1.918,
-          "p99Ms": 1.997,
-          "maxMs": 1.997,
-          "qps": 708
+          "p50Ms": 1.107,
+          "p95Ms": 1.616,
+          "p99Ms": 1.706,
+          "maxMs": 1.706,
+          "qps": 843
         },
         "geo_radius": {
           "label": "Geo radius (15 km around Paris)",
           "found": 32900,
           "verified": true,
-          "p50Ms": 37.327,
-          "p95Ms": 62.929,
-          "p99Ms": 63.886,
-          "maxMs": 63.886,
-          "qps": 25
+          "p50Ms": 90.363,
+          "p95Ms": 93.994,
+          "p99Ms": 95.185,
+          "maxMs": 95.185,
+          "qps": 11
         },
         "geo_sort": {
           "label": "Geo distance sort (nearest to Copenhagen)",
           "found": 15245182,
           "verified": true,
-          "p50Ms": 2091.387,
-          "p95Ms": 2185.148,
-          "p99Ms": 2231.525,
-          "maxMs": 2231.525,
+          "p50Ms": 2239.213,
+          "p95Ms": 2433.107,
+          "p99Ms": 2856.604,
+          "maxMs": 2856.604,
           "qps": 0
         },
         "deep_page": {
           "label": "Deep pagination (\"rue\", offset=200)",
           "found": 898100,
           "verified": true,
-          "p50Ms": 215.559,
-          "p95Ms": 220.463,
-          "p99Ms": 227.243,
-          "maxMs": 227.243,
+          "p50Ms": 201.718,
+          "p95Ms": 205.023,
+          "p99Ms": 205.272,
+          "maxMs": 205.272,
           "qps": 5
         }
       },
@@ -942,24 +942,24 @@
         "label": "Mixed workload (200 distinct queries)",
         "found": 200,
         "verified": true,
-        "p50Ms": 13.248,
-        "p95Ms": 3491.813,
-        "p99Ms": 4768.227,
-        "maxMs": 5120.321,
+        "p50Ms": 13.256,
+        "p95Ms": 3393.447,
+        "p99Ms": 4620.488,
+        "maxMs": 4993.103,
         "qps": 2
       },
       "concurrent": {
         "concurrency": 8,
         "requests": 4000,
         "qps": 7,
-        "p50Ms": 573.02,
-        "p95Ms": 5362.099,
-        "p99Ms": 6710.182
+        "p50Ms": 553.073,
+        "p95Ms": 5218.582,
+        "p99Ms": 6520.045
       },
       "liveUpsert": {
         "writes": 15,
-        "p50Ms": 6.864,
-        "p95Ms": 9.223
+        "p50Ms": 6.638,
+        "p95Ms": 8.816
       }
     },
     {
@@ -968,236 +968,237 @@
       "api": "HTTP (auto-batched LMDB)",
       "docs": 15245182,
       "binaryBytes": 357502384,
-      "startupMs": 57.3,
-      "importTimeMs": 506708.14,
-      "importDocsPerSec": 30087,
-      "rssAfterImportBytes": 17880342528,
-      "rssAfterQueriesBytes": 11743993856,
-      "peakRssBytes": 30746902528,
-      "diskBytes": 25261510918,
+      "startupMs": 279.5,
+      "importTimeMs": 406585.67,
+      "importDocsPerSec": 37496,
+      "rssAfterImportBytes": 12854325248,
+      "rssAfterQueriesBytes": 11893092352,
+      "peakRssBytes": 31766167552,
+      "diskBytes": 20969296134,
       "queries": {
         "exact": {
           "label": "Exact phrase (\"hopeman close\")",
           "found": 77,
           "verified": true,
-          "p50Ms": 3.357,
-          "p95Ms": 4.327,
-          "p99Ms": 5.764,
-          "maxMs": 5.764,
-          "qps": 288
+          "p50Ms": 3.397,
+          "p95Ms": 3.835,
+          "p99Ms": 4.019,
+          "maxMs": 4.019,
+          "qps": 293
         },
         "prefix": {
           "label": "Prefix (\"hopeman\")",
           "found": 149,
           "verified": true,
-          "p50Ms": 2.902,
-          "p95Ms": 3.46,
-          "p99Ms": 3.491,
-          "maxMs": 3.491,
-          "qps": 342
+          "p50Ms": 2.346,
+          "p95Ms": 2.792,
+          "p99Ms": 2.971,
+          "maxMs": 2.971,
+          "qps": 427
         },
         "one_letter": {
           "label": "One-letter prefix (\"r\")",
           "found": 1000,
           "verified": true,
-          "p50Ms": 26.453,
-          "p95Ms": 27.551,
-          "p99Ms": 31.335,
-          "maxMs": 31.335,
-          "qps": 37
+          "p50Ms": 25.067,
+          "p95Ms": 25.725,
+          "p99Ms": 26.896,
+          "maxMs": 26.896,
+          "qps": 40
         },
         "two_letter": {
           "label": "Two-letter prefix (\"ru\")",
           "found": 1000,
           "verified": true,
-          "p50Ms": 14.697,
-          "p95Ms": 15.239,
-          "p99Ms": 16.646,
-          "maxMs": 16.646,
-          "qps": 68
+          "p50Ms": 13.059,
+          "p95Ms": 13.818,
+          "p99Ms": 14.046,
+          "maxMs": 14.046,
+          "qps": 76
         },
         "one_letter_last": {
           "label": "Rare word + trailing letter (\"hopeman c\")",
           "found": 77,
           "verified": true,
-          "p50Ms": 3.604,
-          "p95Ms": 4.063,
-          "p99Ms": 4.225,
-          "maxMs": 4.225,
-          "qps": 290
+          "p50Ms": 2.918,
+          "p95Ms": 3.202,
+          "p99Ms": 3.299,
+          "maxMs": 3.299,
+          "qps": 346
         },
         "common_trailing": {
           "label": "Common word + trailing letter (\"rue d\")",
           "found": 1000,
           "verified": true,
-          "p50Ms": 17.355,
-          "p95Ms": 18.317,
-          "p99Ms": 18.39,
-          "maxMs": 18.39,
-          "qps": 57
+          "p50Ms": 16.86,
+          "p95Ms": 17.58,
+          "p99Ms": 17.687,
+          "maxMs": 17.687,
+          "qps": 60
         },
         "common_word": {
           "label": "Common word (\"rue\")",
           "found": 1000,
           "verified": true,
-          "p50Ms": 7.863,
-          "p95Ms": 8.384,
-          "p99Ms": 8.563,
-          "maxMs": 8.563,
-          "qps": 130
+          "p50Ms": 6.788,
+          "p95Ms": 7.209,
+          "p99Ms": 7.239,
+          "maxMs": 7.239,
+          "qps": 147
         },
         "common_two": {
           "label": "Two common words (\"rue street\")",
           "found": 1000,
           "verified": true,
-          "p50Ms": 4.219,
-          "p95Ms": 4.685,
-          "p99Ms": 4.838,
-          "maxMs": 4.838,
-          "qps": 241
+          "p50Ms": 3.246,
+          "p95Ms": 3.538,
+          "p99Ms": 3.616,
+          "maxMs": 3.616,
+          "qps": 305
         },
         "typo_1": {
           "label": "1-typo multi-word (\"hopman clse\")",
           "found": 523,
           "verified": false,
-          "p50Ms": 3.472,
-          "p95Ms": 3.774,
-          "p99Ms": 3.82,
-          "maxMs": 3.82,
-          "qps": 291
+          "p50Ms": 3.141,
+          "p95Ms": 3.602,
+          "p99Ms": 4.307,
+          "maxMs": 4.307,
+          "qps": 323
         },
         "typo_2": {
           "label": "2-typo long word (\"friedrychstrasze\")",
           "found": 5,
           "verified": false,
-          "p50Ms": 3.215,
-          "p95Ms": 3.488,
-          "p99Ms": 3.556,
-          "maxMs": 3.556,
-          "qps": 319
+          "p50Ms": 3.39,
+          "p95Ms": 3.737,
+          "p99Ms": 4.259,
+          "maxMs": 4.259,
+          "qps": 302
         },
         "filtered": {
           "label": "Equality filter (\"rue\", country = FR)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 4.429,
-          "p95Ms": 4.873,
-          "p99Ms": 5.268,
-          "maxMs": 5.268,
-          "qps": 230
+          "p50Ms": 4.25,
+          "p95Ms": 4.626,
+          "p99Ms": 4.708,
+          "maxMs": 4.708,
+          "qps": 235
         },
         "range_filter": {
           "label": "Numeric range (\"rue\", importance 334833..535733)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 27.6,
-          "p95Ms": 28.914,
-          "p99Ms": 31.922,
-          "maxMs": 31.922,
-          "qps": 36
+          "p50Ms": 21.088,
+          "p95Ms": 21.828,
+          "p99Ms": 22.057,
+          "maxMs": 22.057,
+          "qps": 48
         },
         "negation_filter": {
           "label": "Negation filter (\"rue\", country != FR)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 5.252,
-          "p95Ms": 5.628,
-          "p99Ms": 5.734,
-          "maxMs": 5.734,
-          "qps": 195
+          "p50Ms": 5.385,
+          "p95Ms": 5.961,
+          "p99Ms": 6.24,
+          "maxMs": 6.24,
+          "qps": 186
         },
         "sorted": {
           "label": "Sorted (\"rue\", importance desc)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 6.052,
-          "p95Ms": 6.519,
-          "p99Ms": 6.614,
-          "maxMs": 6.614,
-          "qps": 165
+          "p50Ms": 6.945,
+          "p95Ms": 7.231,
+          "p99Ms": 7.528,
+          "maxMs": 7.528,
+          "qps": 146
         },
         "faceted_low": {
           "label": "Facet low-card (\"rue\", country)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 7.892,
-          "p95Ms": 8.402,
-          "p99Ms": 8.836,
-          "maxMs": 8.836,
-          "qps": 127
+          "p50Ms": 9.585,
+          "p95Ms": 10.261,
+          "p99Ms": 10.516,
+          "maxMs": 10.516,
+          "qps": 104
         },
         "faceted_high": {
           "label": "Facet high-card (\"hopeman\", city)",
           "found": 149,
           "verified": true,
-          "p50Ms": 2.815,
-          "p95Ms": 3.11,
-          "p99Ms": 3.309,
-          "maxMs": 3.309,
-          "qps": 366
+          "p50Ms": 2.935,
+          "p95Ms": 3.28,
+          "p99Ms": 3.449,
+          "maxMs": 3.449,
+          "qps": 364
         },
         "geo_radius": {
           "label": "Geo radius (15 km around Paris)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 1022,
-          "p95Ms": 1060.393,
-          "p99Ms": 1072.118,
-          "maxMs": 1072.118,
+          "p50Ms": 975.966,
+          "p95Ms": 1027.534,
+          "p99Ms": 1065.044,
+          "maxMs": 1065.044,
           "qps": 1
         },
         "geo_sort": {
           "label": "Geo distance sort (nearest to Copenhagen)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 1021.823,
-          "p95Ms": 1066.615,
-          "p99Ms": 1076.455,
-          "maxMs": 1076.455,
+          "p50Ms": 982.32,
+          "p95Ms": 1024.594,
+          "p99Ms": 1035.508,
+          "maxMs": 1035.508,
           "qps": 1
         },
         "deep_page": {
           "label": "Deep pagination (\"rue\", offset=200)",
           "found": 1000,
           "verified": true,
-          "p50Ms": 11.725,
-          "p95Ms": 20.037,
-          "p99Ms": 22.475,
-          "maxMs": 22.475,
-          "qps": 78
+          "p50Ms": 11.602,
+          "p95Ms": 14.558,
+          "p99Ms": 20.151,
+          "maxMs": 20.151,
+          "qps": 82
         }
       },
       "mixed": {
         "label": "Mixed workload (200 distinct queries)",
         "found": 200,
         "verified": true,
-        "p50Ms": 28.659,
-        "p95Ms": 958.136,
-        "p99Ms": 1111.023,
-        "maxMs": 1815.924,
-        "qps": 6
+        "p50Ms": 12.101,
+        "p95Ms": 809.8,
+        "p99Ms": 968.226,
+        "maxMs": 1357.892,
+        "qps": 10
       },
       "concurrent": {
         "concurrency": 8,
         "requests": 4000,
         "qps": 26,
-        "p50Ms": 32.394,
-        "p95Ms": 2688.707,
-        "p99Ms": 3007.849
+        "p50Ms": 35.966,
+        "p95Ms": 2623.983,
+        "p99Ms": 2960.958
       },
       "liveUpsert": {
         "writes": 15,
-        "p50Ms": 57525.255,
-        "p95Ms": 61284.035
+        "p50Ms": 52907.332,
+        "p95Ms": 55072.878
       }
     }
   ],
   "failures": [],
-  "harnessCommit": "fc71c42",
+  "harnessCommit": "2a6b13e",
+  "note": "All five ran one after another on one server with zig-search ff046e9. The three zig-search setups were then measured again on that server, with the same settings, after 2a6b13e. Those are the ones here.",
   "ownMemoryPeakBytes": {
     "note": "Most memory each server process held that was its own rather than files the system keeps for it (RssAnon in /proc), read every 5 seconds during the run. For zig-search, the most of its three runs.",
-    "zig-search": 109187072,
-    "Typesense": 3610976256,
-    "Meilisearch": 21547499520
+    "zig-search": 112644096,
+    "Typesense": 3661688832,
+    "Meilisearch": 22196486144
   }
 }

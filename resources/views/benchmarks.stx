@@ -68,12 +68,13 @@ const targetTone = { met: 'text-success', partial: 'text-warning', missed: 'text
 type TargetStatus = keyof typeof targetWord
 const rare = queryOf(zigRun, 'one_letter_last').p95Ms
 const common = queryOf(zigRun, 'common_word').p95Ms
+const concurrentMet = Number(zigRun.concurrent.p95Ms < 20) + Number(zigRun.concurrent.qps >= 1000)
 const targetRows: Array<{ name: string, before: string, target: string, measured: string, status: TargetStatus }> = [
   { name: 'Memory in use', before: '3.5 GB', target: '1 GB or less', measured: fileSize(zigRun.rssAfterQueriesBytes), status: zigRun.rssAfterQueriesBytes <= 1024 ** 3 ? 'met' : 'missed' },
   { name: 'Import', before: '28,000 to 42,000 docs/s, in more than twice the memory', target: '100,000 docs/s or more, in 1 GB or less', measured: `${wholeNumber(zigRun.importDocsPerSec)} docs/s, in ${fileSize(zigRun.peakRssBytes)}`, status: zigRun.importDocsPerSec >= 100_000 ? (zigRun.peakRssBytes <= 1024 ** 3 ? 'met' : 'partial') : 'missed' },
   { name: 'Rare word and a letter', before: '300 to 1,300 ms', target: 'Under 10 ms', measured: milliseconds(rare), status: rare < 10 ? 'met' : 'missed' },
   { name: 'Common word', before: '400 ms', target: 'Under 10 ms', measured: milliseconds(common), status: common < 10 ? 'met' : 'missed' },
-  { name: `${zigRun.concurrent.clients} clients at once`, before: '111 to 173 ms, 80 to 140 a second', target: 'Under 20 ms, 1,000 a second or more', measured: `${milliseconds(zigRun.concurrent.p95Ms)}, ${wholeNumber(zigRun.concurrent.qps)} a second`, status: zigRun.concurrent.p95Ms < 20 && zigRun.concurrent.qps >= 1000 ? 'met' : 'missed' },
+  { name: `${zigRun.concurrent.clients} clients at once`, before: '111 to 173 ms, 80 to 140 a second', target: 'Under 20 ms, 1,000 a second or more', measured: `${milliseconds(zigRun.concurrent.p95Ms)}, ${wholeNumber(zigRun.concurrent.qps)} a second`, status: concurrentMet === 2 ? 'met' : concurrentMet === 1 ? 'partial' : 'missed' },
   { name: 'Rebuild beside the live index', before: 'Did not fit in memory', target: 'No dropped searches', measured: '', status: 'open' },
 ]
 const targets = targetRows.map(row => ({ ...row, word: targetWord[row.status], tone: targetTone[row.status] }))
@@ -211,7 +212,7 @@ const method = [
     <details class="mt-6 bg-panel border border-line rounded-panel">
       <summary class="px-4 py-3.5 font-medium text-fg text-sm sm:px-6 cursor-pointer">Every kind of search on {{ million }} streets</summary>
       <div class="px-4 pb-4 sm:px-6">
-        <p class="max-w-3xl text-fg-muted text-sm">Typical time, and how many matches the engine found. Typesense was faster in {{ typesenseFaster }} of the {{ searchKinds.length }}, all with only a letter or two to go on. It found far fewer matches there, so those times do not compare directly. Meilisearch was faster in {{ meilisearchFaster }}, a long word with two typos. It stops counting at 1,000.</p>
+        <p class="max-w-3xl text-fg-muted text-sm">Typical time, and how many matches the engine found. Typesense was faster in {{ typesenseFaster }} of the {{ searchKinds.length }}, all with only a letter or two to go on. It found far fewer matches there, so those times do not compare directly. Meilisearch was faster in {{ meilisearchFaster }}, both with a typo. It stops counting at 1,000.</p>
         <table class="mt-3 w-full text-sm">
           <thead class="text-fg-muted text-xs border-b border-line">
             <tr>
