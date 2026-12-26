@@ -55,7 +55,7 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
     expect(html).toContain('It does not win everything')
   })
 
-  it('renders the MapsHQ release run beside Typesense, and the targets it met and missed', async () => {
+  it('renders the MapsHQ release run beside Typesense and Meilisearch, and the targets it met and missed', async () => {
     const { status, html } = await renderView('benchmarks.stx')
     expect(status).toBe(200)
     expect(html).toContain(`data-dataset="${mapshqRun.dataset.name}"`)
@@ -63,11 +63,14 @@ describe('S6 benchmarks, instant-search demo & docs', () => {
     expect(html).toContain('Typesense 30.2')
     expect(html).toContain(`href="/benchmark-data/mapshq-${mapshqRun.release}.json"`)
     expect(existsSync(resolve(`public/benchmark-data/mapshq-${mapshqRun.release}.json`))).toBe(true)
-    expect(html).toContain('data-measure="streets-throughput"')
-    expect(html).toContain('2 met, 1 partly met, 2 missed, 1 not measured')
+    const throughput = html.split('data-measure="streets-throughput"')[1]?.split('</figure>')[0] ?? ''
+    for (const name of ['zig-search', 'Typesense 30.2', 'Meilisearch 1.60.0'])
+      expect(throughput).toContain(`>${name}</dt>`)
+    expect(html).toContain('3 met, 1 partly met, 1 missed, 1 not measured')
     expect(html).toContain('Typesense was faster in 3 of the 19')
+    expect(html).toContain('Meilisearch was faster in 2, both with a typo')
     expect(html).toContain(`${mapshqRun.engines[0].importDocsPerSec.toLocaleString()} docs/s`)
-    expect(mapshqRun.engines.map(e => e.engine)).toEqual(['zig-search', 'zig-search (Typesense API)', 'Typesense'])
+    expect(mapshqRun.engines.map(e => e.engine)).toEqual(['zig-search', 'zig-search (Typesense API)', 'zig-search (Meilisearch API)', 'Typesense', 'Meilisearch'])
   })
 
   it('renders /demo and answers live prefix, typo and faceted queries via /api/demo/search', async () => {

@@ -46,19 +46,22 @@ const detailRows = searchKinds.map((kind, index) => ({
   cells: detailColumns.map(({ run }) => `${twoDigits(run.queries[index]!.p50Ms)} / ${twoDigits(run.queries[index]!.p95Ms)}`),
 }))
 
-// Every street of a real MapsHQ release, zig-search beside Typesense on one server.
+// Every street of a real MapsHQ release, the three engines one after another on one server.
 const zigRun = mapshqRun.engines[0]
-const typesenseRun = mapshqRun.engines[2]
+const typesenseRun = mapshqRun.engines[3]
+const meilisearchRun = mapshqRun.engines[4]
 const queryOf = (engine: typeof mapshqRun.engines[number], id: string) => engine.queries.find(query => query.id === id)!
 const reportUrl = `/benchmark-data/mapshq-${mapshqRun.release}.json`
 const streetRows = searchKinds.map((kind) => {
-  const cells = [zigRun, typesenseRun].map((engine) => {
+  const cells = [zigRun, typesenseRun, meilisearchRun].map((engine) => {
     const row = queryOf(engine, kind.id)
-    return { time: milliseconds(row.p50Ms), found: `${wholeNumber(row.found)} found` }
+    return { time: milliseconds(row.p50Ms), found: wholeNumber(row.found) }
   })
-  return { ...kind, cells, typesenseFaster: queryOf(typesenseRun, kind.id).p50Ms < queryOf(zigRun, kind.id).p50Ms }
+  return { ...kind, cells }
 })
-const typesenseFaster = streetRows.filter(row => row.typesenseFaster).length
+const fasterThanZig = (engine: typeof mapshqRun.engines[number]) => searchKinds.filter(kind => queryOf(engine, kind.id).p50Ms < queryOf(zigRun, kind.id).p50Ms).length
+const typesenseFaster = fasterThanZig(typesenseRun)
+const meilisearchFaster = fasterThanZig(meilisearchRun)
 
 const targetWord = { met: 'Met', partial: 'Partly met', missed: 'Missed', open: 'Not measured' } as const
 const targetTone = { met: 'text-success', partial: 'text-warning', missed: 'text-danger', open: 'text-fg-muted' } as const
@@ -194,24 +197,28 @@ const method = [
   <section class="mt-16" aria-labelledby="mapshq-title" data-dataset="{{ mapshqRun.dataset.name }}">
     <h2 id="mapshq-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl scroll-mt-24">{{ million }} streets</h2>
     <p class="mt-3 max-w-3xl text-fg-muted">
-      All {{ wholeNumber(mapshqRun.dataset.documents) }} real streets of a MapsHQ release, Europe and North America, on a server with {{ mapshqRun.machine.cpuCount }} vCPUs and {{ Math.round(mapshqRun.machine.memoryGb) }} GB of memory. Meilisearch was not part of this run.
+      All {{ wholeNumber(mapshqRun.dataset.documents) }} real streets of a MapsHQ release, Europe and North America, on a server with {{ mapshqRun.machine.cpuCount }} vCPUs and {{ Math.round(mapshqRun.machine.memoryGb) }} GB of memory. Each engine had the server to itself.
     </p>
 
     <div class="mt-6"><EngineMeasures run="streets" /></div>
     <p class="mt-4 max-w-3xl text-fg-muted text-sm">
+      One in ten of the mixed searches is by distance. Those take Meilisearch about a second, which sets its search time here, and most of its time for a changed document goes to its index of locations. Its memory includes files the system keeps at hand for it. Without those it held {{ fileSize(mapshqRun.ownMemoryPeakBytes.meilisearch) }} at most, Typesense {{ fileSize(mapshqRun.ownMemoryPeakBytes.typesense) }} and zig-search {{ fileSize(mapshqRun.ownMemoryPeakBytes.zigSearch) }}.
+    </p>
+    <p class="mt-3 max-w-3xl text-fg-muted text-sm">
       Recorded on {{ longDate(mapshqRun.generatedAt) }}. The street files are not public, so you can read the <a href="{{ reportUrl }}" class="font-medium text-link hover:text-link-hover">full report (JSON)</a> but not repeat the run.
     </p>
 
     <details class="mt-6 bg-panel border border-line rounded-panel">
       <summary class="px-4 py-3.5 font-medium text-fg text-sm sm:px-6 cursor-pointer">Every kind of search on {{ million }} streets</summary>
       <div class="px-4 pb-4 sm:px-6">
-        <p class="max-w-3xl text-fg-muted text-sm">Typical time, and how many matches the engine found. Typesense was faster in {{ typesenseFaster }} of the {{ searchKinds.length }}, all with only a letter or two to go on. It found far fewer matches there, so those times do not compare directly.</p>
+        <p class="max-w-3xl text-fg-muted text-sm">Typical time, and how many matches the engine found. Typesense was faster in {{ typesenseFaster }} of the {{ searchKinds.length }}, all with only a letter or two to go on. It found far fewer matches there, so those times do not compare directly. Meilisearch was faster in {{ meilisearchFaster }}, both with a typo. It stops counting at 1,000.</p>
         <table class="mt-3 w-full text-sm">
           <thead class="text-fg-muted text-xs border-b border-line">
             <tr>
               <th scope="col" class="pr-2 py-2.5 font-medium text-left">Search</th>
               <th scope="col" class="pl-2 py-2.5 font-semibold text-fg text-right whitespace-nowrap">zig-search</th>
               <th scope="col" class="pl-2 py-2.5 font-medium text-right">Typesense</th>
+              <th scope="col" class="pl-2 py-2.5 font-medium text-right">Meilisearch</th>
             </tr>
           </thead>
           <tbody class="divide-line divide-y">
@@ -219,7 +226,7 @@ const method = [
               <tr>
                 <th scope="row" class="pr-2 py-2.5 font-medium text-fg text-left">{{ row.name }} <span class="block font-normal text-fg-muted text-xs sm:inline sm:ml-2 sm:text-sm">{{ row.example }}</span></th>
                 @foreach(row.cells as cell)
-                  <td class="pl-2 py-2.5 text-fg text-right tabular-nums whitespace-nowrap">{{ cell.time }}<span class="block text-fg-muted text-xs">{{ cell.found }}</span></td>
+                  <td class="pl-2 py-2.5 text-fg text-right tabular-nums whitespace-nowrap">{{ cell.time }}<span class="block text-fg-muted text-xs">{{ cell.found }}<span class="hidden sm:inline"> found</span></span></td>
                 @endforeach
               </tr>
             @endforeach

@@ -1,7 +1,7 @@
 {{-- The engines of a recorded run side by side, a card for each measure
   (resources/data/benchmarks.ts). Bars start at zero and are to scale within their card.
   Props: `run`, "engines" for zig-search, Typesense and Meilisearch on 100,000 streets
-  (the default) or "streets" for zig-search and Typesense on every MapsHQ street.
+  (the default) or "streets" for the same three on every MapsHQ street.
   `only`, the ids of the measures to show, separated by commas. All when left out. --}}
 <script server>
 import { engineComparison, mapshqRun } from '~/resources/data/benchmarks'
@@ -19,7 +19,7 @@ const threeEngines: Contender[] = [zigSearch, typesense, meilisearch].map(run =>
   ours: run === zigSearch,
   values: { mixed: run.mixed.p95Ms, throughput: run.concurrentQps, import: run.importDocsPerSec, memory: run.rssAfterImportMb, disk: run.diskMb, write: run.liveUpsert.p50Ms },
 }))
-const everyStreet: Contender[] = [mapshqRun.engines[0], mapshqRun.engines[2]].map((run, index) => ({
+const everyStreet: Contender[] = [mapshqRun.engines[0], mapshqRun.engines[3], mapshqRun.engines[4]].map((run, index) => ({
   name: index === 0 ? run.engine : `${run.engine} ${run.version}`,
   ours: index === 0,
   values: { mixed: run.mixed.p95Ms, throughput: run.concurrent.qps, import: run.importDocsPerSec, memory: run.peakRssBytes, disk: run.diskBytes, write: run.liveUpsert.p50Ms },
