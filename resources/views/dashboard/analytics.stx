@@ -50,6 +50,18 @@ const shownDay = derived(() => {
   const days = analytics()?.traffic.days ?? []
   return days.find(day => day.day === pointedDay()) ?? days[days.length - 1] ?? null
 })
+/** The arrow keys, Home and End walk the chart a day at a time, as the pointer does. */
+function stepDay(event: KeyboardEvent): void {
+  const days = analytics()?.traffic.days ?? []
+  if (days.length === 0)
+    return
+  const at = Math.max(0, days.findIndex(day => day.day === shownDay()?.day))
+  const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: days.length - 1 }[event.key]
+  if (next === undefined)
+    return
+  event.preventDefault()
+  pointedDay.set(days[Math.min(days.length - 1, Math.max(0, next))]!.day)
+}
 
 /** A plan's limit, where 0 is none. */
 const limitText = (limit: number): string => limit === 0 ? 'Unlimited' : limit.toLocaleString()
@@ -185,10 +197,10 @@ load()
         <h2 class="text-fg-muted text-xs">Searches, last {{ data().range.days }} days</h2>
         <p class="mt-1 font-semibold text-fg text-2xl">{{ data().traffic.total.toLocaleString() }}</p>
       </div>
-      <p :if="shownDay()" class="text-fg-muted text-xs" aria-hidden="true">{{ dayName(shownDay()?.day ?? '') }}: <span class="font-semibold text-fg">{{ (shownDay()?.searches ?? 0).toLocaleString() }}</span></p>
+      <p :if="shownDay()" class="text-fg-muted text-xs" aria-live="polite">{{ dayName(shownDay()?.day ?? '') }}: <span class="font-semibold text-fg">{{ (shownDay()?.searches ?? 0).toLocaleString() }}</span></p>
     </div>
-    <div class="flex gap-0.5 items-stretch mt-4 h-28 border-line border-b" aria-hidden="true" @mouseleave="pointedDay.set('')">
-      <div :for="day in data().traffic.days" :key="day.day" class="flex flex-1 items-end justify-center hover:bg-surface" @mouseenter="pointedDay.set(day.day)">
+    <div tabindex="0" role="group" aria-label="Searches per day. Use the left and right arrow keys to read each day." class="flex gap-0.5 items-stretch mt-4 h-28 border-line border-b rounded-t focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2" @mouseleave="pointedDay.set('')" @keydown="stepDay">
+      <div :for="day in data().traffic.days" :key="day.day" aria-hidden="true" :class="pointedDay() === day.day ? 'flex flex-1 items-end justify-center bg-surface' : 'flex flex-1 items-end justify-center hover:bg-surface'" @mouseenter="pointedDay.set(day.day)">
         <div class="w-full max-w-6 bg-accent-solid rounded-t" :style="`height: ${barHeight(day.searches)}`"></div>
       </div>
     </div>
