@@ -419,8 +419,14 @@ samp {
   cursor: pointer;
 }
 
+/* The framework's sign-in and sign-up forms render their checkbox labels
+   with no hover of their own; this warms them so the whole row reads as the
+   control it is. */
+label:has(> input[type="checkbox"]) { transition: color var(--t-interactive); }
+label:has(> input[type="checkbox"]):hover { color: var(--shq-color-fg-strong); }
+
 @media (prefers-reduced-motion: no-preference) {
-  .site-card { transition: border-color 0.18s ease, transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.22s ease; }
+  .site-card { transition: border-color var(--t-interactive), background-color var(--t-interactive), transform 0.22s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow var(--t-interactive); }
   a.site-card:hover {
     transform: translateY(-2px);
     box-shadow: var(--shq-shadow-md);
