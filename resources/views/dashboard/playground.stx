@@ -452,7 +452,7 @@ load()
 
     <div class="flex flex-wrap gap-3 items-center justify-between">
       <div class="flex gap-3 items-center">
-        <button type="submit" :disabled="busy() || !selectedCollection()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Run search</button>
+        <button type="submit" :disabled="busy() || !selectedCollection()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Run search</button>
         <button type="button" @click="showCurl.set(!showCurl())" :aria-expanded="showCurl()" aria-controls="pg-curl" class="px-3 py-2 font-mono text-fg-muted text-xs hover:text-fg bg-surface border border-line rounded-control">{{ showCurl() ? 'Hide cURL' : 'Show cURL' }}</button>
       </div>
       <span :if="!selectedCollection() && !loadingCollections() && !searchError()" class="text-fg-muted text-xs">Create a collection first on the Collections page.</span>

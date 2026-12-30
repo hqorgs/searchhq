@@ -629,7 +629,7 @@ load()
         <label for="col-dims" class="block mb-1 font-medium text-fg-muted text-xs">Dims</label>
         <input id="col-dims" type="number" min="2" max="4096" :model="newVectorDims" class="px-2 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
       </div>
-      <button type="submit" :disabled="busy()" class="flex-1 px-3 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">Create</button>
+      <button type="submit" :disabled="busy()" class="flex-1 px-3 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control">Create</button>
     </div>
     <p class="text-fg-muted text-xs sm:col-span-2 lg:col-span-3">You can change fields and columns later, but not stemming or the vector field.</p>
   </form>
@@ -669,7 +669,7 @@ load()
         <label for="doc-json" class="font-medium text-fg-muted text-xs">Upsert JSON document (or array)</label>
         <textarea id="doc-json" ref="docEditor" :rows="newDocJson().includes('\n') ? 12 : 3" :model="newDocJson" class="p-3 font-mono text-fg text-xs bg-surface border border-line-strong rounded-control"></textarea>
         <div>
-          <button type="submit" :disabled="busy() || unverified()" class="px-4 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Index document(s)</button>
+          <button type="submit" :disabled="busy() || unverified()" class="px-4 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Index document(s)</button>
         </div>
       </form>
 
@@ -689,7 +689,7 @@ load()
             </ul>
           </div>
           <div class="flex gap-2">
-            <button :if="!imported() && importTotal() > 0" type="button" :disabled="importing()" @click="startImport" class="px-4 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Import {{ count(importTotal(), 'document') }}</button>
+            <button :if="!imported() && importTotal() > 0" type="button" :disabled="importing()" @click="startImport" class="px-4 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Import {{ count(importTotal(), 'document') }}</button>
             <button :if="canContinue()" type="button" @click="startImport" class="px-4 py-1.5 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control">Continue with the other {{ count(importTotal() - (imported()?.sent ?? 0), 'document') }}</button>
             <button :if="importing()" type="button" :disabled="stopImport()" @click="stopImport.set(true)" class="px-4 py-1.5 font-medium text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Stop</button>
             <button :if="!importing()" type="button" @click="clearImport" class="px-4 py-1.5 font-medium text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Clear</button>
@@ -772,7 +772,7 @@ load()
       </div>
       <div class="flex gap-3 justify-end">
         <button type="button" @click="changing.set(false)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
-        <button type="submit" :disabled="busy() || changes().length === 0" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Change fields</button>
+        <button type="submit" :disabled="busy() || changes().length === 0" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Change fields</button>
       </div>
     </form>
   </DialogPanel>
@@ -796,7 +796,7 @@ load()
       </div>
       <div class="flex gap-3 justify-end">
         <button type="button" @click="copying.set(false)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
-        <button type="submit" :disabled="busy() || !copyName().trim()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Copy collection</button>
+        <button type="submit" :disabled="busy() || !copyName().trim()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Copy collection</button>
       </div>
     </form>
   </DialogPanel>

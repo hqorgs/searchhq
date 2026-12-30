@@ -337,7 +337,7 @@ load()
     </div>
     <div class="flex flex-col gap-3 items-start sm:col-span-2 xl:col-span-3">
       <p class="text-fg-muted text-xs" data-clusters="cost">{{ formCost().nodes }} {{ formCost().nodes === 1 ? 'node' : 'nodes' }}: SearchHQ costs {{ formCost().fee }} an hour once the cluster runs.<span :if="formCost().server"> Your cloud provider bills its servers separately ({{ formCost().server }}, disks and traffic extra).</span></p>
-      <button type="submit" :disabled="busy()" class="px-5 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Plan cluster</button>
+      <button type="submit" :disabled="busy()" class="px-5 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Plan cluster</button>
     </div>
   </form>
 

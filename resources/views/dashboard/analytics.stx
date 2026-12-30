@@ -210,7 +210,7 @@ load()
     </div>
     <p class="mt-3 text-fg-muted text-xs">Every search the engine served for this project, through any API or the playground. Updated every five minutes.</p>
     <details class="mt-2 text-xs">
-      <summary class="text-fg-muted cursor-pointer">Show as a table</summary>
+      <summary class="text-fg-muted hover:text-fg cursor-pointer">Show as a table</summary>
       <table class="mt-2 text-left">
         <thead><tr><th scope="col" class="pr-6 py-1 font-medium text-fg-muted">Day</th><th scope="col" class="py-1 font-medium text-fg-muted text-right">Searches</th></tr></thead>
         <tbody>

@@ -118,7 +118,7 @@ load()
         <span>{{ choice.label }}<span class="block text-fg-muted text-xs">{{ choice.description }}</span></span>
       </label>
     </fieldset>
-    <button type="submit" :disabled="busy() || !name().trim()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Create key</button>
+    <button type="submit" :disabled="busy() || !name().trim()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Create key</button>
   </form>
 </section>
 

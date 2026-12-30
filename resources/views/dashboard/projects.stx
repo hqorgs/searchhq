@@ -320,7 +320,7 @@ load()
       <label for="project-name" class="block mb-1.5 font-medium text-fg-muted text-xs">New project</label>
       <input id="project-name" type="text" required maxlength="100" placeholder="Checkout" :model="newName" class="px-3.5 py-2 w-64 text-fg text-sm bg-surface border border-line-strong rounded-control">
     </div>
-    <button type="submit" :disabled="busy() || unverified()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Create project</button>
+    <button type="submit" :disabled="busy() || unverified()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Create project</button>
     <p :if="createError()" role="alert" class="w-full text-danger text-sm">{{ createError() }}</p>
   </form>
 
@@ -387,7 +387,7 @@ load()
       </div>
       <div class="flex gap-3 justify-end">
         <button type="button" @click="renaming.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
-        <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save</button>
+        <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Save</button>
       </div>
     </form>
   </DialogPanel>

@@ -495,7 +495,7 @@ load()
           <input id="syn-terms" type="text" required placeholder="sneaker, trainer, running shoe" :model="synTerms" class="px-3 py-2 w-full text-fg text-sm bg-surface border border-line-strong rounded-control">
         </div>
         <div class="flex gap-2">
-          <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save synonym</button>
+          <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Save synonym</button>
           <button type="button" :disabled="busy()" @click="previewSynonym()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Preview</button>
           <button :if="editingSynonym()" type="button" @click="clearSynonymForm()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Cancel</button>
         </div>
@@ -552,7 +552,7 @@ load()
           </div>
         </div>
         <div class="flex gap-2">
-          <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save curation</button>
+          <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-xs bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Save curation</button>
           <button type="button" :disabled="busy()" @click="previewCuration()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control disabled:opacity-60">Preview</button>
           <button :if="editingCuration()" type="button" @click="clearCurationForm()" class="px-4 py-2 text-fg text-xs hover:bg-surface-hover border border-line rounded-control">Cancel</button>
         </div>

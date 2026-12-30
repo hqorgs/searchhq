@@ -128,7 +128,7 @@ useHotkey(['meta+k', 'ctrl+k'], (event: KeyboardEvent) => {
 
   <button
     type="button"
-    class="flex flex-1 gap-2 items-center px-3 h-9 max-w-md text-fg-soft text-left text-sm bg-field border border-line rounded-control hover:border-line-strong"
+    class="flex flex-1 gap-2 items-center px-3 h-9 max-w-md text-fg-soft text-left text-sm bg-field border border-line rounded-control hover:border-line-strong hover:bg-surface-hover hover:text-fg"
     aria-haspopup="dialog"
     @click="openPalette()"
   >

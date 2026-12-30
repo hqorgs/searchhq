@@ -165,7 +165,7 @@ describe()
         <form @submit="approve">
           <label for="connect-confirm" class="block mb-1.5 font-medium text-fg-muted text-xs">Confirmation code from your terminal</label>
           <input id="connect-confirm" name="confirm" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="ABC-DEF" :model="confirm" class="mb-4 px-3.5 py-2.5 w-full font-mono text-center text-fg text-sm tracking-[0.2em] uppercase bg-surface border border-line-strong rounded-control" aria-describedby="connect-confirm-help">
-          <button type="submit" :disabled="busy()" class="py-2.5 w-full font-semibold text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">{{ busy() ? 'Connecting…' : 'Approve connection' }}</button>
+          <button type="submit" :disabled="busy()" class="py-2.5 w-full font-semibold text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">{{ busy() ? 'Connecting…' : 'Approve connection' }}</button>
         </form>
         <p id="connect-confirm-help" class="mt-4 text-center text-fg-muted text-xs">The command you ran printed this code. If you did not just run a connect command yourself, or you were sent this link, close this page.</p>
       </div>

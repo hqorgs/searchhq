@@ -281,7 +281,7 @@ load()
           <input id="team-name" type="text" required maxlength="100" :model="nameValue" class="px-3.5 py-2 max-w-full w-72 text-fg text-sm bg-surface border border-line-strong rounded-control" :aria-invalid="nameError() ? 'true' : 'false'">
           <p :if="nameError()" role="alert" class="mt-1 text-danger text-xs">{{ nameError() }}</p>
         </div>
-        <button type="submit" :disabled="busy() !== '' || nameValue().trim() === context().team.name" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save</button>
+        <button type="submit" :disabled="busy() !== '' || nameValue().trim() === context().team.name" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Save</button>
       </form>
       <p :if="!canManage()" class="mt-4 font-medium text-fg text-sm">{{ context().team.name }}</p>
     </section>
@@ -369,7 +369,7 @@ load()
     <DialogDescription>{{ settings().without_two_factor.length === 0 ? 'Every member has set it up, so nobody is interrupted.' : `${settings().without_two_factor.join(', ')} will see nothing of the team until they set it up under Account.` }} API keys keep working.</DialogDescription>
     <div class="flex gap-3 justify-end mt-6">
       <button type="button" @click="closeConfirm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
-      <button type="button" :disabled="busy() !== ''" @click="saveTwoFactorRule" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Require it</button>
+      <button type="button" :disabled="busy() !== ''" @click="saveTwoFactorRule" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Require it</button>
     </div>
   </DialogPanel>
 </Dialog>

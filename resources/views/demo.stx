@@ -160,7 +160,7 @@ onDestroy(() => session.cancel())
           type="button"
           @click="selectCategory(f.value)"
           :aria-pressed="category() === f.value"
-          :class="category() === f.value ? 'px-2.5 py-1 font-medium bg-accent-solid text-accent-ink rounded-pill' : 'px-2.5 py-1 bg-surface text-fg border border-line rounded-pill hover:border-accent'"
+          :class="category() === f.value ? 'px-2.5 py-1 font-medium bg-accent-solid text-accent-ink rounded-pill' : 'px-2.5 py-1 bg-surface text-fg border border-line rounded-pill hover:border-accent hover:bg-surface-hover'"
         >
           {{ f.value }} ({{ f.count }})
         </button>

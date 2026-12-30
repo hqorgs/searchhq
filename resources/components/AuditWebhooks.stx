@@ -190,7 +190,7 @@ load()
         <span>{{ choice.label }}<span class="block text-fg-muted text-xs">{{ choice.description }}</span></span>
       </label>
     </fieldset>
-    <button type="submit" :disabled="busy() || events().length === 0" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Add webhook</button>
+    <button type="submit" :disabled="busy() || events().length === 0" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Add webhook</button>
   </form>
 </div>
 
@@ -243,7 +243,7 @@ load()
     </div>
     <div class="flex gap-3 justify-end mt-6">
       <button type="button" @click="choosing.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
-      <button type="button" :disabled="busy() || chosen().length === 0" @click="saveEvents()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save</button>
+      <button type="button" :disabled="busy() || chosen().length === 0" @click="saveEvents()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Save</button>
     </div>
   </DialogPanel>
 </Dialog>

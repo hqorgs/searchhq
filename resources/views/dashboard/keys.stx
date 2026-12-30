@@ -518,7 +518,7 @@ load()
           <label for="new-project-name" class="block mb-1.5 font-medium text-fg-muted text-xs">Project name</label>
           <input id="new-project-name" type="text" required maxlength="100" placeholder="Checkout" :model="newProjectName" class="px-3.5 py-2 w-64 text-fg text-sm bg-surface border border-line-strong rounded-control">
         </div>
-        <button type="submit" :disabled="busy() || unverified()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Create project</button>
+        <button type="submit" :disabled="busy() || unverified()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Create project</button>
       </form>
       <p :if="projectError()" role="alert" class="text-danger text-sm">{{ projectError() }}</p>
     </EmptyState>
@@ -534,7 +534,7 @@ load()
       </div>
       <div class="flex flex-wrap gap-3 items-center">
         <p class="text-fg-muted text-xs">{{ activeKeys().length }} of {{ keyRules.maxPerProject }} active keys</p>
-        <button :if="canManage()" type="button" :disabled="atLimit() || unverified()" @click="openCreate" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60" data-keys="create">Create key</button>
+        <button :if="canManage()" type="button" :disabled="atLimit() || unverified()" @click="openCreate" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60" data-keys="create">Create key</button>
       </div>
     </div>
     <p :if="canManage() && atLimit()" class="mt-2 text-warning text-xs">This project has {{ keyRules.maxPerProject }} active keys, the most it can have. Revoke one to create or rotate another.</p>
@@ -545,7 +545,7 @@ load()
 
       <div :if="!keysLoading() && !keysError() && activeKeys().length === 0" data-keys="empty">
         <EmptyState title="No active keys" :description="canManage() ? 'Create a search-only key for your website or app, or an admin key for your server.' : 'This project has no active keys yet.'">
-          <button :if="canManage()" type="button" :disabled="unverified()" @click="openCreate" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Create key</button>
+          <button :if="canManage()" type="button" :disabled="unverified()" @click="openCreate" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Create key</button>
         </EmptyState>
       </div>
 
@@ -676,7 +676,7 @@ load()
 
       <div class="flex gap-3 justify-end">
         <button type="button" @click="closeForm()" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
-        <button type="submit" :disabled="busy() || tooManyCollections()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">{{ FORM_BUTTONS[formMode()] }}</button>
+        <button type="submit" :disabled="busy() || tooManyCollections()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">{{ FORM_BUTTONS[formMode()] }}</button>
       </div>
     </form>
   </DialogPanel>

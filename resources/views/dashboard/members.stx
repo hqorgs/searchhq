@@ -374,7 +374,7 @@ load()
             <option :for="role in assignableRoles" :key="role" :value="role" :selected="role === inviteRole()">{{ roleName(role) }}</option>
           </select>
         </div>
-        <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Send invitation</button>
+        <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Send invitation</button>
         <p :if="inviteError()" role="alert" class="w-full text-danger text-sm" data-members="invite-error">{{ inviteError() }}</p>
       </form>
       <p class="mt-2 text-fg-muted text-xs">Nobody is invited as owner: ownership moves only by a transfer, from <a href="/dashboard/settings" class="text-link underline underline-offset-4 hover:text-link-hover">Settings</a>.</p>
@@ -512,7 +512,7 @@ load()
     </div>
     <div class="flex gap-3 justify-end mt-6">
       <button type="button" @click="changing.set(null)" class="px-4 py-2 text-fg text-sm hover:bg-surface-hover border border-line rounded-control">Cancel</button>
-      <button type="button" :disabled="busy() || newRole() === changing()?.role" @click="changeRole" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Change role</button>
+      <button type="button" :disabled="busy() || newRole() === changing()?.role" @click="changeRole" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Change role</button>
     </div>
   </DialogPanel>
 </Dialog>

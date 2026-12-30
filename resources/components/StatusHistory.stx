@@ -60,7 +60,7 @@ onMount(async () => {
     </div>
     <p :if="service.troubled.length === 0" class="mt-3 text-fg-muted text-sm">Every check passed.</p>
     <details :if="service.troubled.length > 0" class="mt-3 text-sm">
-      <summary class="text-fg-muted cursor-pointer">Days with a failed or missed check ({{ service.troubled.length }})</summary>
+      <summary class="text-fg-muted hover:text-fg cursor-pointer">Days with a failed or missed check ({{ service.troubled.length }})</summary>
       <table class="mt-2 text-left text-xs">
         <thead><tr><th scope="col" class="pr-6 py-1 font-medium text-fg-muted">Day</th><th scope="col" class="pr-6 py-1 font-medium text-fg-muted text-right">Passed</th><th scope="col" class="pr-6 py-1 font-medium text-fg-muted text-right">Failed</th><th scope="col" class="py-1 font-medium text-fg-muted text-right">Missed</th></tr></thead>
         <tbody>

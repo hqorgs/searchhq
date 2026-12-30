@@ -275,7 +275,7 @@ load()
           <option :for="name in collections()" :key="name" :value="name" :selected="name === aliasCollection()">{{ name }}</option>
         </select>
       </div>
-      <button type="submit" :disabled="busy() || collections().length === 0" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Add alias</button>
+      <button type="submit" :disabled="busy() || collections().length === 0" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Add alias</button>
     </form>
     <p :if="aliases().length === 0 && !loadError()" class="text-fg-muted text-xs">{{ loading() ? 'Loading...' : collections().length === 0 ? 'An alias needs a collection to point at, and this project has none yet.' : 'This project has no aliases yet.' }}</p>
     <ul :if="aliases().length > 0" class="flex flex-col gap-2">
@@ -308,7 +308,7 @@ load()
           <textarea id="preset-value" rows="6" required spellcheck="false" :placeholder="PRESET_EXAMPLE" :model="presetValue" class="p-3 w-full font-mono text-fg text-xs bg-surface border border-line-strong rounded-control"></textarea>
         </div>
         <div>
-          <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save preset</button>
+          <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Save preset</button>
         </div>
       </form>
       <p :if="presets().length === 0 && !loadError()" class="text-fg-muted text-xs">{{ loading() ? 'Loading...' : 'This project has no presets yet.' }}</p>
@@ -344,7 +344,7 @@ load()
           <textarea id="stopwords-words" rows="4" required placeholder="the, a, an, of" :model="setWords" class="p-3 w-full text-fg text-sm bg-surface border border-line-strong rounded-control"></textarea>
         </div>
         <div>
-          <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control disabled:opacity-60">Save stopwords</button>
+          <button type="submit" :disabled="busy()" class="px-4 py-2 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover disabled:hover:bg-accent-solid rounded-control disabled:opacity-60">Save stopwords</button>
         </div>
       </form>
       <p :if="stopwords().length === 0 && !loadError()" class="text-fg-muted text-xs">{{ loading() ? 'Loading...' : 'This project has no stopwords yet.' }}</p>

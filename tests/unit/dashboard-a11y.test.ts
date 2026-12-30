@@ -34,7 +34,7 @@ describe('the analytics chart', () => {
 
   test('reads the chosen day out, and keeps the table for every day', () => {
     expect(page).toMatch(/<p :if="shownDay\(\)" class="[^"]*" aria-live="polite">/)
-    expect(page).toContain('<summary class="text-fg-muted cursor-pointer">Show as a table</summary>')
+    expect(page).toContain('<summary class="text-fg-muted hover:text-fg cursor-pointer">Show as a table</summary>')
   })
 })
 
