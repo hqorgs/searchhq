@@ -1,0 +1,242 @@
+<script client>
+import type { Account, Overview } from '../account'
+import { confirmSignIn, currentAccount, isSignedOut, loadOverview, onAccountChange, openPage, problem, signIn } from '../account'
+import { onScreenAppear, useMobileTheme } from '../mobile-theme'
+import { clusterStatus, count, freshness, headline } from '../status'
+
+const { ui, follow } = useMobileTheme()
+
+// Undefined until secure storage has been read.
+const account = state<Account | null | undefined>(undefined)
+const overview = state<Overview | null>(null)
+const loadError = state('')
+const loading = state(false)
+const summary = derived(() => headline(overview(), loadError()))
+const clusters = derived(() => overview()?.clusters ?? [])
+const openAlerts = derived(() => overview()?.alerts ?? [])
+const searches = derived(() => (overview()?.usage.searches ?? 0).toLocaleString())
+const included = derived(() => {
+  const usage = overview()?.usage
+  if (!usage)
+    return ''
+  return (usage.includedSearches === 0 ? 'Unlimited' : `${usage.includedSearches.toLocaleString()} included`) + (usage.plan ? ` in ${usage.plan}` : '')
+})
+// Null for a role that may not open Billing: then the card is left out.
+const hourly = derived(() => {
+  const cents = overview()?.usage.dedicatedHourlyCents
+  return typeof cents === 'number' ? `$${(cents / 100).toFixed(2)} per hour` : ''
+})
+
+const email = state('')
+const password = state('')
+const code = state('')
+const challenge = state('')
+const signingIn = state(false)
+const signInError = state('')
+
+function tone(name: 'good' | 'caution' | 'alert' | 'secondary'): { color: string } {
+  return ui()[name]
+}
+
+/** The text of an input event, however the host words it. */
+function typed(event: unknown): string {
+  const e = event as { value?: string, text?: string, target?: { value?: string } } | string
+  return typeof e === 'string' ? e : String(e?.value ?? e?.text ?? e?.target?.value ?? '')
+}
+
+async function refresh(): Promise<void> {
+  if (loading() || !account())
+    return
+  loading.set(true)
+  try {
+    const next = await loadOverview()
+    // Signed out while it loaded: these numbers are nobody's.
+    if (!account())
+      return
+    overview.set(next)
+    loadError.set('')
+  }
+  catch (error) {
+    if (isSignedOut(error)) {
+      showSignedOut()
+      signInError.set('Your session has ended. Sign in again.')
+    }
+    else {
+      loadError.set(problem(error))
+    }
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+function showSignedOut(): void {
+  account.set(null)
+  overview.set(null)
+  loadError.set('')
+}
+
+/** Read the stored session again: the Settings tab may have signed out. */
+function readAccount(): void {
+  void currentAccount().then((stored) => {
+    if (stored) {
+      account.set(stored)
+      void refresh()
+    }
+    else {
+      showSignedOut()
+    }
+  }, (error) => {
+    showSignedOut()
+    signInError.set(`Your saved session could not be read. ${problem(error)}`)
+  })
+}
+
+async function submitSignIn(): Promise<void> {
+  if (signingIn())
+    return
+  if (challenge() ? !code().trim() : (!email().trim() || !password())) {
+    signInError.set(challenge() ? 'Enter the code from your authenticator app.' : 'Enter your email address and password.')
+    return
+  }
+  signingIn.set(true)
+  signInError.set('')
+  try {
+    const result = challenge() ? await confirmSignIn(challenge(), code(), email()) : await signIn(email(), password())
+    password.set('')
+    code.set('')
+    challenge.set(result.done ? '' : result.challenge)
+  }
+  catch (error) {
+    // A code works once with its challenge, so a wrong one starts over.
+    challenge.set('')
+    code.set('')
+    signInError.set(problem(error))
+  }
+  finally {
+    signingIn.set(false)
+  }
+}
+
+onMount(() => {
+  const stops = [
+    follow(),
+    onAccountChange((next) => {
+      if (!next) {
+        showSignedOut()
+        return
+      }
+      account.set(next)
+      void refresh()
+    }),
+    onScreenAppear(readAccount),
+  ]
+  readAccount()
+  return () => stops.forEach(stop => stop())
+})
+</script>
+
+<scroll-view class="flex-1" :style="ui().canvas" :refreshing="loading()" @refresh="refresh()">
+  <view class="gap-4 pb-8 pt-5 px-4">
+    @if(account() === null)
+      <view testID="sign-in" class="gap-3 p-5 border rounded-2xl" :style="ui().card">
+        <text class="font-bold text-xl" :style="ui().text">Sign in to SearchHQ</text>
+        <text class="text-sm" :style="ui().secondary" :text="challenge() ? 'Enter the code from your authenticator app, or a recovery code.' : 'Use your SearchHQ account. You stay signed in on this phone.'"></text>
+        @if(challenge())
+          <text-input testID="code" accessibilityLabel="Two-factor code" class="px-3.5 py-2.5 text-base border rounded-xl" :style="ui().field" placeholder="Code" textContentType="oneTimeCode" autoCapitalize="none" autoCorrect="off" returnKeyType="go" :value="code()" @input="code.set(typed($event))" @submit="submitSignIn()"></text-input>
+        @else
+          <view class="gap-3">
+            <text-input testID="email" accessibilityLabel="Email address" class="px-3.5 py-2.5 text-base border rounded-xl" :style="ui().field" placeholder="Email address" keyboardType="email-address" textContentType="username" autoCapitalize="none" autoCorrect="off" returnKeyType="next" :value="email()" @input="email.set(typed($event))"></text-input>
+            <text-input testID="password" accessibilityLabel="Password" class="px-3.5 py-2.5 text-base border rounded-xl" :style="ui().field" placeholder="Password" textContentType="password" :secureTextEntry="true" autoCapitalize="none" autoCorrect="off" returnKeyType="go" :value="password()" @input="password.set(typed($event))" @submit="submitSignIn()"></text-input>
+          </view>
+        @endif
+        @if(signInError())
+          <text testID="sign-in-error" class="text-sm" :style="ui().errorText" :text="signInError()"></text>
+        @endif
+        <a testID="sign-in-submit" class="items-center justify-center min-h-[44px] rounded-xl" :style="ui().primary" accessibilityRole="button" accessibilityLabel="Sign in" :accessibilityState="{ busy: signingIn() }" @click="submitSignIn()">
+          <text class="font-semibold text-sm" :style="ui().onPrimary" :text="signingIn() ? 'Signing in...' : 'Sign in'"></text>
+        </a>
+        <view class="flex-row justify-between">
+          <a class="justify-center min-h-[44px]" accessibilityRole="link" accessibilityLabel="Create an account in your browser" @click="openPage('/register')">
+            <text class="text-sm" :style="ui().accentText">Create an account</text>
+          </a>
+          <a class="justify-center min-h-[44px]" accessibilityRole="link" accessibilityLabel="Reset your password in your browser" @click="openPage('/forgot-password')">
+            <text class="text-sm" :style="ui().accentText">Forgot password?</text>
+          </a>
+        </view>
+      </view>
+    @elseif(account())
+      <view class="gap-4">
+        <view class="flex-row items-center justify-between">
+          <text class="font-bold text-2xl" :style="ui().text">Status</text>
+          <a testID="refresh" class="items-center justify-center px-4 min-h-[44px] border rounded-full" :style="ui().chip" accessibilityRole="button" :accessibilityLabel="loading() ? 'Refreshing' : 'Refresh'" @click="refresh()">
+            <text class="font-semibold text-xs" :style="ui().text" :text="loading() ? 'Refreshing...' : 'Refresh'"></text>
+          </a>
+        </view>
+
+        <view class="gap-1.5 p-4 border rounded-2xl" :style="ui().card">
+          <text testID="headline" class="font-bold text-lg" :style="tone(summary().tone)" :text="summary().text"></text>
+          @if(overview())
+            <text testID="team" class="text-sm" :style="ui().text" :text="overview()?.team + ' · ' + count(overview()?.projects ?? 0, 'project') + ' in the shared pool'"></text>
+          @endif
+          <text testID="freshness" class="text-xs" :style="ui().secondary" :text="freshness(overview(), loadError())"></text>
+        </view>
+
+        @if(overview())
+          <view class="gap-4">
+            <view class="gap-2">
+              <text class="px-1 font-medium text-xs tracking-wide uppercase" :style="ui().secondary">Dedicated clusters</text>
+              @if(clusters().length === 0)
+                <view class="p-4 border rounded-2xl" :style="ui().card">
+                  <text class="text-sm" :style="ui().secondary">None. Your projects are searched in the shared pool.</text>
+                </view>
+              @else
+                <view class="overflow-hidden border rounded-2xl" :style="ui().card">
+                  @foreach(clusters() as c)
+                    <view class="gap-0.5 px-4 py-3 border-b" :style="ui().line">
+                      <text class="font-semibold text-sm" :style="ui().text" :text="c.name + ' (' + clusterStatus(c.status) + ')'"></text>
+                      <text class="text-xs" :style="ui().secondary" :text="c.size + ' in ' + c.region + ' · ' + c.hostname"></text>
+                    </view>
+                  @endforeach
+                </view>
+              @endif
+            </view>
+
+            <view class="gap-2">
+              <text class="px-1 font-medium text-xs tracking-wide uppercase" :style="ui().secondary">Search usage</text>
+              <view class="gap-1 p-4 border rounded-2xl" :style="ui().card">
+                <text class="text-xs" :style="ui().secondary">Searches this period</text>
+                <text testID="searches" class="font-bold text-2xl" :style="ui().text" :text="searches()"></text>
+                <text class="text-xs" :style="ui().secondary" :text="included()"></text>
+              </view>
+              @if(hourly())
+                <view testID="hourly" class="gap-1 p-4 border rounded-2xl" :style="ui().card">
+                  <text class="text-xs" :style="ui().secondary">Dedicated clusters, billed now</text>
+                  <text class="font-bold text-2xl" :style="ui().text" :text="hourly()"></text>
+                </view>
+              @endif
+            </view>
+
+            <view class="gap-2">
+              <text class="px-1 font-medium text-xs tracking-wide uppercase" :style="ui().secondary" :text="'Open alerts (' + openAlerts().length + ')'"></text>
+              @if(openAlerts().length === 0)
+                <view class="p-4 border rounded-2xl" :style="ui().card">
+                  <text class="text-sm" :style="ui().secondary">No open alerts for your clusters or your search limit.</text>
+                </view>
+              @else
+                <view class="overflow-hidden border rounded-2xl" :style="ui().card">
+                  @foreach(openAlerts() as a)
+                    <view class="gap-0.5 px-4 py-3 border-b" :style="ui().line">
+                      <text class="font-semibold text-sm" :style="a.severity === 'critical' ? ui().alert : ui().caution" :text="a.subject"></text>
+                      <text class="text-xs" :style="ui().secondary" :text="a.message"></text>
+                    </view>
+                  @endforeach
+                </view>
+              @endif
+            </view>
+          </view>
+        @endif
+      </view>
+    @endif
+  </view>
+</scroll-view>

@@ -1,0 +1,145 @@
+<script client>
+import type { DesktopScheme } from '@stacksjs/stx/native/desktop'
+import type { Account } from '../account'
+import type { DesktopAppearanceMode } from '../desktop/appearance'
+import { currentAccount, onAccountChange, signOut } from '../account'
+import { chooseAppearanceMode, chooseTheme, defaultThemes, paletteFor, themeSwatches } from '../desktop/appearance'
+import { appVersionLabel } from '../desktop-sync'
+import { onScreenAppear, useMobileTheme } from '../mobile-theme'
+
+const { look, scheme, ui, follow, refreshLook } = useMobileTheme()
+const APPEARANCE_MODES: ReadonlyArray<{ value: DesktopAppearanceMode, label: string }> = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
+const swatches = { light: themeSwatches('light'), dark: themeSwatches('dark') }
+const themeGroups = derived(() => (['light', 'dark'] as const).map(group => ({
+  scheme: group,
+  header: (group === 'light' ? 'Light theme' : 'Dark theme') + (scheme() === group ? ' (Active)' : ''),
+  footer: `${swatches[group].length} shared Rex themes. SearchHQ opens with ${paletteFor(group, defaultThemes[group]).name}.`,
+  swatches: swatches[group],
+  selected: look()[group],
+})))
+const appVersion = appVersionLabel()
+
+const account = state<Account | null>(null)
+const signingOut = state(false)
+
+function pickAppearance(mode: DesktopAppearanceMode): void {
+  chooseAppearanceMode(mode)
+  refreshLook()
+}
+
+function pickTheme(group: DesktopScheme, id: string): void {
+  chooseTheme(group, id)
+  refreshLook()
+}
+
+/** Read the stored session again: the Status tab may have signed in. */
+function readAccount(): void {
+  void currentAccount().then(stored => account.set(stored), () => account.set(null))
+}
+
+async function leave(): Promise<void> {
+  if (signingOut())
+    return
+  signingOut.set(true)
+  try {
+    await signOut()
+    account.set(null)
+  }
+  finally {
+    signingOut.set(false)
+  }
+}
+
+onMount(() => {
+  readAccount()
+  const stops = [
+    follow(),
+    onAccountChange(next => account.set(next)),
+    onScreenAppear(readAccount),
+  ]
+  return () => stops.forEach(stop => stop())
+})
+</script>
+
+<scroll-view class="flex-1" :style="ui().canvas">
+  <view class="pb-8 px-4">
+    <text class="pb-2 pt-5 px-1 font-medium text-xs tracking-wide uppercase" :style="ui().secondary">Account</text>
+    <view class="gap-3 p-4 border rounded-2xl" :style="ui().card">
+      <view class="gap-0.5">
+        <text class="text-xs" :style="ui().secondary">Signed in as</text>
+        <text testID="account" class="font-semibold text-sm" :style="ui().text" :text="account()?.email || 'Nobody. Sign in on the Status tab.'"></text>
+      </view>
+      @if(account())
+        <a testID="sign-out" class="items-center justify-center min-h-[44px] border rounded-xl" :style="ui().error" accessibilityRole="button" accessibilityLabel="Sign out" :accessibilityState="{ busy: signingOut() }" @click="leave()">
+          <text class="font-semibold text-sm" :style="ui().errorText" :text="signingOut() ? 'Signing out...' : 'Sign out'"></text>
+        </a>
+      @endif
+    </view>
+
+    <text class="pb-2 pt-5 px-1 font-medium text-xs tracking-wide uppercase" :style="ui().secondary">Appearance</text>
+    <view class="gap-3 p-4 border rounded-2xl" :style="ui().card">
+      <view class="flex-row gap-2" accessibilityLabel="Appearance">
+        @foreach(APPEARANCE_MODES as mode)
+          <a class="flex-1 items-center justify-center min-h-[44px] border rounded-xl" :testID="'mobile-appearance-' + mode.value" :style="look().appearanceMode === mode.value ? ui().chipActive : ui().chip" accessibilityRole="button" :accessibilityLabel="mode.label + ' appearance'" :accessibilityState="{ selected: look().appearanceMode === mode.value }" @click="pickAppearance(mode.value)">
+            <text class="font-semibold text-xs" :style="look().appearanceMode === mode.value ? ui().onPrimary : ui().text" :text="mode.label"></text>
+          </a>
+        @endforeach
+      </view>
+      <text testID="showing" class="text-xs" :style="ui().secondary" :text="'Showing ' + ui().name + '. System follows the Light and Dark setting of this phone.'"></text>
+    </view>
+
+    @foreach(themeGroups() as group)
+      <view>
+        <text class="pb-2 pt-5 px-1 font-medium text-xs tracking-wide uppercase" :style="ui().secondary" :text="group.header"></text>
+        <view class="py-3 border rounded-2xl" :style="ui().card">
+          <view class="overflow-x-auto px-3 py-1">
+            <view class="flex-row gap-2.5 items-start">
+              @foreach(group.swatches as sw)
+                <a
+                  :testID="'mobile-swatch-' + sw.id"
+                  accessibilityRole="button"
+                  :accessibilityLabel="sw.name + (sw.isDefault ? ', SearchHQ default' : '')"
+                  :accessibilityState="{ selected: group.selected === sw.id }"
+                  class="flex-col gap-1.5 items-center w-[104px]"
+                  @click="pickTheme(group.scheme, sw.id)"
+                >
+                  <view
+                    class="flex-col justify-between p-2 h-[60px] w-[100px] rounded-[11px]"
+                    :style="{
+                      backgroundColor: sw.backgroundHex,
+                      borderColor: group.selected === sw.id ? sw.accentSolid : ui().line.borderColor,
+                      borderWidth: group.selected === sw.id ? 2.5 : 1,
+                    }"
+                  >
+                    <view class="flex-row items-center justify-between">
+                      <text class="font-bold text-sm" :style="{ color: sw.foregroundHex }" text="Aa"></text>
+                      <view class="h-3.5 w-2 rounded-sm" :style="{ backgroundColor: sw.cursorHex }"></view>
+                    </view>
+                    <view class="flex-row gap-1 items-center">
+                      @foreach(sw.ansi as dot)
+                        <view class="h-2 w-2 rounded-full" :style="{ backgroundColor: dot }"></view>
+                      @endforeach
+                    </view>
+                  </view>
+                  <text class="text-[11px] text-center" :class="group.selected === sw.id ? 'font-semibold' : ''" :style="group.selected === sw.id ? ui().text : ui().secondary" :numberOfLines="1" :text="sw.name"></text>
+                  <text class="text-[10px] text-center" :style="ui().accentText" :text="sw.isDefault ? 'Default' : ' '"></text>
+                </a>
+              @endforeach
+            </view>
+          </view>
+        </view>
+        <text class="pt-1.5 px-1 text-[11px]" :style="ui().secondary" :text="group.footer"></text>
+      </view>
+    @endforeach
+
+    <text class="pb-2 pt-5 px-1 font-medium text-xs tracking-wide uppercase" :style="ui().secondary">About</text>
+    <view class="flex-row items-center justify-between px-4 py-3 border rounded-2xl" :style="ui().card">
+      <text class="text-sm" :style="ui().text">Version</text>
+      <text testID="version" class="text-sm" :style="ui().secondary" :text="appVersion"></text>
+    </view>
+  </view>
+</scroll-view>
