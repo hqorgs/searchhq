@@ -68,11 +68,6 @@ export function onSystemScheme(handler: (scheme: Scheme) => void): () => void {
   return craft()?.appearance?.onChange(handler) ?? (() => {})
 }
 
-/** Pin the app's windows to light or dark, or let them follow macOS. */
-export function pinAppearance(mode: 'system' | Scheme): void {
-  void desktop()?.appearance?.set(mode)
-}
-
 /** Show the open alerts beside the menu-bar icon; nothing when there are none. */
 export function showInMenuBar(alerts: number, tooltip: string): void {
   void desktop()?.statusItem?.update({ id: 'searchhq', title: alerts > 0 ? String(alerts) : '', tooltip })

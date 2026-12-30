@@ -1,5 +1,4 @@
 import type {
-  DesktopAppearanceMode,
   DesktopScheme,
   DesktopShortcutHintMode,
   DesktopSidebarIconMode,
@@ -11,7 +10,7 @@ import {
   sidebarIconFrameStyle as stxSidebarIconFrameStyle,
   sidebarIconScreenStyle as stxSidebarIconScreenStyle,
 } from '@stacksjs/stx/native/desktop'
-import { notifyOtherWindows, onDesktopMessage, onSystemScheme, pinAppearance, readCraftStorage, systemScheme, writeCraftStorage } from '../desktop-sync'
+import { notifyOtherWindows, onDesktopMessage, onSystemScheme, readCraftStorage, systemScheme, writeCraftStorage } from '../desktop-sync'
 
 const BRAND_TINT_HEX = '#7c3aed'
 const DEFAULT_LIGHT_ID = 'lavender-postcard'
@@ -38,11 +37,8 @@ export const sidebarIconModeOptions = appearance.sidebarIconModeOptions
 export const selectedSidebarIconMode = appearance.selectedSidebarIconMode
 export const selectSidebarIconMode = appearance.selectSidebarIconMode
 export const selectedAppearanceMode = appearance.selectedAppearanceMode
-export function selectAppearanceMode(mode: DesktopAppearanceMode | string): DesktopAppearanceMode {
-  const selected = appearance.selectAppearanceMode(mode)
-  pinAppearance(selected)
-  return selected
-}
+// stx pins the Craft host to the saved mode when it loads and on every change.
+export const selectAppearanceMode = appearance.selectAppearanceMode
 export const selectedShortcutHintMode = appearance.selectedShortcutHintMode
 export const selectShortcutHintMode = appearance.selectShortcutHintMode
 export const selectedCompactSidebar = appearance.selectedCompactSidebar
@@ -127,7 +123,6 @@ export function currentLook(system: DesktopScheme = systemScheme()): Look {
 
 /** Hear the look after macOS or another window changed it. */
 export function onLookChange(listener: (look: Look) => void): () => void {
-  pinAppearance(appearance.selectedAppearanceMode())
   const stops = [
     onSystemScheme(system => listener(currentLook(system))),
     onDesktopMessage((message) => {
