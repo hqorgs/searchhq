@@ -29,6 +29,11 @@ describe('the interaction baseline', () => {
     expect(css).not.toMatch(/transition-property:[^;]*\b(width|height)\b/)
   })
 
+  it('draws the focus ring in the theme\'s accent before falling back to the control\'s own ink', () => {
+    // currentColor on a filled button is its dark label, invisible on a dark page.
+    expect(flat(INTERACTION_CSS)).toContain('outline: 2px solid var(--focus-ring, var(--accent, var(--stx-accent, currentColor)));')
+  })
+
   it('ships the link shortcuts', () => {
     const shortcuts = (theme as { shortcuts?: Record<string, string> }).shortcuts ?? {}
     for (const name of Object.keys(INTERACTION_SHORTCUTS))
@@ -64,6 +69,10 @@ describe('the homepage controls', () => {
     expect(home).toContain('.faq-stack summary:hover, .faq-stack summary:hover i { color: var(--home-accent); }')
     expect(home).toContain('.wf-label:hover { color: var(--bento-ink); }')
     expect(home).toContain('.faq-more a:hover { text-decoration-color: currentColor; }')
+  })
+
+  it('pills on the navy band ring in white, not the navy accent', () => {
+    expect(home).toContain('.cta-card .cta-pill:focus-visible, .cta-pill--on-wallpaper:focus-visible { outline-color: #f1f5fc; }')
   })
 
   it('reduced motion keeps the fades and drops the lift', () => {

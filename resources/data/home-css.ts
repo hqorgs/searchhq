@@ -878,6 +878,8 @@ ${workflowSelectors()}
   .cta-card .hero-ctas { margin-top: 0.25rem; }
   .cta-card .cta-pill--primary { background: #f1f5fc; color: #0a1f45; }
   .cta-card .cta-pill--primary .cta-pill-disc { background: rgba(10, 31, 69, 0.1); }
+  /* The band stays navy in light too, where the accent ring is navy as well. */
+  .cta-card .cta-pill:focus-visible, .cta-pill--on-wallpaper:focus-visible { outline-color: #f1f5fc; }
   .cta-compare { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
   .cta-compare-label { margin: 0.5rem 0 -0.5rem; color: rgba(246, 248, 253, 0.88); font-size: 0.82rem; font-weight: 600; }
 

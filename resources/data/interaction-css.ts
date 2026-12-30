@@ -47,8 +47,10 @@ html { --t-interactive: 150ms ease-in-out; }
   transition: translate 150ms ease-in-out;
 }
 
+/* The theme's accent first: currentColor on a filled button is its own ink, a
+   dark ring that vanishes against a dark page (the playground's Run search). */
 :where(${INTERACTIVE}, input, select, textarea):focus-visible {
-  outline: 2px solid var(--focus-ring, var(--accent, currentColor));
+  outline: 2px solid var(--focus-ring, var(--accent, var(--stx-accent, currentColor)));
   outline-offset: 2px;
 }
 
