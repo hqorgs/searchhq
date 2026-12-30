@@ -2,476 +2,369 @@
 @section('content')
 <script server>
 /**
- * SearchHQ home page (/). Every figure is read from the recorded benchmark run
- * or the price catalog, so none can drift from the page that explains it.
+ * SearchHQ home page (/). Every animated line, tab, step and pillar is plain
+ * data in resources/data/home.ts, highlighted on the server and timed on one
+ * clock; every figure is read from the recorded benchmark run or the price
+ * catalog. This page ships no client script: tabs and steps are radios,
+ * Play/Pause is a checkbox, the FAQ is details.
  */
 import { faqPage, softwareApplication } from '~/resources/data/structuredData'
-import { engineComparison, mapshqRun } from '~/resources/data/benchmarks'
-import { fileSize } from '~/resources/functions/measurements'
-import { featureFamilies } from '~/resources/data/features'
-import { catalog } from '~/resources/data/pricing'
-import { formatCents } from '~/resources/data/pricing-estimate'
+import {
+  benchmarkEngines,
+  boxHits,
+  boxNote,
+  boxQuery,
+  collectionActivity,
+  collectionFields,
+  collectionStatus,
+  COLLECTION,
+  ctaBody,
+  ctaTitle,
+  engineRepository,
+  explorerTabs,
+  faqs,
+  freeAllowance,
+  heroSnippetHtml,
+  phoneHits,
+  phoneKey,
+  phoneKeyStyle,
+  phoneTyped,
+  phoneUrl,
+  pillars,
+  platforms,
+  platformTargets,
+  rivals,
+  searchKeyStates,
+  terminalLines,
+  terminalStats,
+  workflowSteps,
+} from '~/resources/data/home'
 
 const pageTitle = 'Fast on-disk search in your own cloud or ours'
 const pageDescription = 'Full-text, vector and hybrid search on open-source zig-search. Keep your Typesense or Meilisearch client, and start free on our shared pool.'
 const canonicalPath = '/'
 const navActive = '/'
-const families = featureFamilies
-
-// The recorded run on a real dataset, the same one /benchmarks opens with.
-const measured = mapshqRun.engines[0]
-const p50Of = (id: string) => `${measured.queries.find(query => query.id === id)!.p50Ms.toFixed(2)} ms`
-const stats = [
-  { label: 'Rare word and a letter', value: p50Of('one_letter_last') },
-  { label: 'Common word', value: p50Of('common_word') },
-  { label: 'Index on disk', value: fileSize(measured.diskBytes) },
-  { label: 'Peak memory', value: fileSize(measured.peakRssBytes) },
-]
-const measuredDocuments = `${(mapshqRun.dataset.documents / 1_000_000).toFixed(1)} million`
-
-const comparedDocuments = engineComparison.documents.toLocaleString('en-US')
-
-const apis = [
-  {
-    href: '/features/typesense-api',
-    tag: 'Drop-in SDK',
-    title: 'Typesense-compatible',
-    body: 'Collections, JSONL import, stemming (stem + locale), search, multi_search, aliases, HMAC scoped keys, synonym sets, curation sets and presets.',
-  },
-  {
-    href: '/features/meilisearch-api',
-    tag: 'Drop-in SDK',
-    title: 'Meilisearch-compatible',
-    body: 'Schemaless indexes, partial merges, all 15 settings endpoints including localizedAttributes stemming, _formatted highlights, async tasks and JWT tenant tokens.',
-  },
-  {
-    href: '/features/native-api',
-    tag: 'Direct + FFI',
-    title: 'Native v1 & Bun FFI',
-    body: 'Direct HTTP API for hybrid RRF, Raft quorum status, hard-link snapshots and multi-tenant namespaces. Also embeds in-process inside Bun with no server daemon.',
-  },
-]
-
-// Prices come from config/searchhq.ts through resources/data/pricing.ts, as on /pricing.
-const freeTier = catalog.tiers[0]!
-const firstPaidTier = catalog.tiers.find(tier => tier.monthlyCents > 0)!
-const cheapestNode = catalog.sizes[0]!
-const freeAllowance = `${freeTier.maxDocuments.toLocaleString('en-US')} documents and ${freeTier.includedSearches.toLocaleString('en-US')} searches a month`
-
-/** Nobody can buy a paid plan before they open. */
-const soon = (price: string) => catalog.paidTiersEnabled ? price : `Coming soon · ${price.replace('From', 'from')}`
-
-const hostingModes = [
-  {
-    href: '/register',
-    icon: 'i-hugeicons-cloud',
-    badge: '$0 forever',
-    title: 'Free shared pool',
-    body: `Sign up and get an isolated namespace on our shared pool at once, with ${freeAllowance}. No cloud account or credit card required.`,
-  },
-  {
-    href: '/pricing',
-    icon: 'i-hugeicons-chart-increase',
-    badge: soon(`From ${formatCents(firstPaidTier.monthlyCents)} / mo`),
-    title: 'Pay as you grow',
-    body: `Paid plans raise the allowance to ${firstPaidTier.includedSearches.toLocaleString('en-US')} searches a month and more, bill each 100,000 searches past it, and email you as you near a spend cap you set.`,
-  },
-  {
-    href: '/pricing#clusters',
-    icon: 'i-hugeicons-server-stack-01',
-    badge: soon(`From ${formatCents(cheapestNode.hourlyCents)} / node-hour`),
-    title: 'Dedicated clusters in your cloud',
-    body: 'On paid plans, SearchHQ plans a tuned cluster for your AWS, Hetzner, Google Cloud or DigitalOcean account, and you run the plan. Your provider bills you for the servers, with no markup.',
-  },
-]
-
-const steps = [
-  {
-    num: '1',
-    title: 'Pick the free pool or your own cloud',
-    body: 'Start at once on the free shared pool, or have SearchHQ plan a cluster for your cloud account: machines, commands and a least-privilege policy. SearchHQ never needs your cloud credentials.',
-  },
-  {
-    num: '2',
-    title: 'Swap two lines in your existing search client',
-    body: 'Point your current Typesense SDK, Meilisearch SDK or Native HTTP client at your SearchHQ host and key. Export your data and import it as JSON or JSONL.',
-  },
-  {
-    num: '3',
-    title: 'Publish new data without downtime',
-    body: 'Build the next version of a collection beside the live one, then move its alias in one step. Move it back the same way if the new data is wrong.',
-  },
-]
-
-const homeFaqs = [
-  {
-    q: 'Do my search queries pass through SearchHQ servers?',
-    a: 'On the shared pool, yes: the engine runs on our servers, and your app talks to it directly. On a dedicated cluster, no: the engine runs in your own cloud account, and your app and browsers talk to it there.',
-  },
-  {
-    q: 'Can I really keep my Typesense or Meilisearch client library?',
-    a: 'Yes. zig-search implements both wire protocols directly in the engine binary, including Typesense collections/aliases/scoped keys/stemming and Meilisearch indexes/all 15 settings/localizedAttributes/JWT tenant tokens.',
-  },
-  {
-    q: 'Why does on-disk search cost so much less than in-memory search?',
-    a: 'In-memory engines need enough memory for your entire index, and about twice that while a rebuilt copy lies beside the live one. zig-search writes immutable .zseg files to NVMe and reads hot blocks through the OS page cache, so indexes can outgrow RAM cleanly.',
-  },
-  {
-    q: 'What happens if I cancel my SearchHQ subscription?',
-    a: 'A dedicated cluster runs in your own cloud account, so its servers and data stay yours and keep running. On the shared pool you move to the Free plan at the end of the month; if you hold more than it allows, export your documents first. zig-search is MIT open source, so you can always run it yourself.',
-  },
-  {
-    q: 'Does SearchHQ support stemming and replicas?',
-    a: 'Yes. zig-search ships zero-allocation stemming for English (Porter2), French, German, Spanish, Portuguese, Italian and Dutch, and read replicas that receive finished index segments. Raft clusters of three or five nodes are experimental, and not yet for data you cannot rebuild.',
-  },
-]
 
 const structuredData = [
   softwareApplication('SearchHQ', pageDescription, 'https://searchhq.org'),
-  faqPage(homeFaqs.map(item => ({ question: item.q, answer: item.a }))),
+  faqPage(faqs.map(item => ({ question: item.q, answer: item.a }))),
 ]
+
+const collection = COLLECTION
+const engineCount = benchmarkEngines.length
 </script>
 
-<section class="border-b border-line site-hero" aria-labelledby="home-title">
-  <div class="site-grid" aria-hidden="true"></div>
-  <div class="site-glow" aria-hidden="true"></div>
-  <div class="grid relative gap-10 items-center lg:grid-cols-12 mx-auto pb-16 pt-12 px-4 sm:pb-24 sm:pt-20 sm:px-6 max-w-6xl">
-    <div class="lg:col-span-6 min-w-0">
-      <div class="site-pill-live" data-status="launch-ready">
-        <span class="site-pulse-dot" aria-hidden="true"></span>
-        <span>Hosted and BYOC search on open-source zig-search</span>
-      </div>
-      <h1 id="home-title" class="mt-5 font-bold text-4xl text-fg tracking-tight sm:text-5xl xl:leading-[1.06] xl:text-[3.5rem] site-balance">
-        Search that keeps its index <span class="site-gradient-text">on disk, not in RAM</span>
-      </h1>
-      <p class="mt-5 max-w-xl leading-relaxed text-fg-muted text-lg sm:text-xl">
-        Run full-text, stemmed, vector and hybrid search from NVMe using your existing Typesense or Meilisearch client. Start free on our pool, or run a cluster we plan for you in your own cloud account.
-      </p>
-      <div class="flex flex-wrap gap-3 mt-8">
-        <a href="/register" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-accent-ink text-base whitespace-nowrap bg-accent-solid hover:bg-accent-solid-hover rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 shadow-sm transition-colors active:translate-y-px">
-          Start on the free pool
-          <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
-        </a>
-        <a href="/pricing#calculator" class="inline-flex gap-2 items-center px-5 py-3 font-medium text-base text-fg whitespace-nowrap bg-panel hover:bg-surface-hover border border-line-strong rounded-control transition-colors active:translate-y-px">
-          Estimate my cloud bill
-        </a>
-      </div>
-      <p class="mt-3 text-fg-soft text-xs">
-        No credit card required · {{ freeAllowance }} free · MIT open-source engine · <a href="/demo" class="text-link underline underline-offset-2 hover:text-link-hover">Try the full demo</a>
-      </p>
+<div class="home-bento">
+  {{-- Band 1: the masthead. The checkbox comes first so the label in the
+      desktop pane can pause the desktop and phone panes in lockstep through
+      sibling selectors, with no script. --}}
+  <section class="home-hero" aria-labelledby="home-title">
+    <input type="checkbox" id="hero-pause" class="hero-pause-input" aria-label="Pause the demo animation">
 
-      <dl class="grid gap-4 grid-cols-2 sm:grid-cols-4 mt-8 pt-6 border-line border-t">
-        @foreach(stats as stat)
-          <div>
-            <dt class="text-fg-muted text-xs">{{ stat.label }}</dt>
-            <dd class="mt-1 font-semibold text-fg text-sm tabular-nums">{{ stat.value }}</dd>
+    <div class="bento-pane hero-pitch">
+      <a class="hero-announcement" data-status="launch-ready" href="{{ engineRepository }}" target="_blank" rel="noopener">
+        <i class="i-hugeicons-github" aria-hidden="true"></i>
+        Built on zig-search, MIT open source
+      </a>
+      <div class="hero-pitch-main">
+        <img class="hero-mark" src="/favicon.svg" width="64" height="64" alt="">
+        <h1 id="home-title" class="home-title">Search that keeps its index on disk, not in RAM.</h1>
+        <p class="hero-lead">Full-text, typo-tolerant, vector and hybrid search. Keep your Typesense or Meilisearch client, and start free on our shared pool.</p>
+        <div class="hero-ctas">
+          <a class="cta-pill cta-pill--primary" href="/register">
+            Start on the free pool
+            <span class="cta-pill-disc"><i class="i-hugeicons-arrow-right-02" aria-hidden="true"></i></span>
+          </a>
+          <a class="cta-pill cta-pill--ghost" href="/demo">Try the demo</a>
+        </div>
+        <p class="hero-free">{{ freeAllowance }} free. No credit card required.</p>
+        <p class="hero-snippet"><code>{!! heroSnippetHtml !!}</code></p>
+        <div class="hero-platforms-wrap">
+          <p class="hero-platforms-label">Works with</p>
+          <ul class="hero-platforms">
+            @foreach(platforms as platform)
+              <li title="{{ platform.label }}"><i class="{{ platform.icon }}" aria-hidden="true"></i><span class="home-sr">{{ platform.label }}</span></li>
+            @endforeach
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="bento-pane hero-backdrop hero-desktop-card">
+      <label for="hero-pause" class="hero-pause-btn">
+        <span class="when-playing"><i class="i-hugeicons-pause" aria-hidden="true"></i>Pause</span>
+        <span class="when-paused"><i class="i-hugeicons-play" aria-hidden="true"></i>Play</span>
+      </label>
+      <div class="hero-window term-surface">
+        <div class="hero-window-bar">
+          <img src="/favicon.svg" width="16" height="16" alt="">
+          <span class="hero-window-title">SearchHQ</span>
+          <span>{{ collection }}, shared pool</span>
+          <span class="hero-window-live"><span class="live-pulse" aria-hidden="true"></span>Live</span>
+        </div>
+        <div class="hero-window-grid">
+          <div class="hero-pane hero-pane--term">
+            <div class="hero-pane-head"><span>Terminal</span><span>admin key, then search-only</span></div>
+            <div class="term-body">
+              @foreach(terminalLines as line)
+                <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+              @endforeach
+            </div>
+            <dl class="pane-stats">
+              @foreach(terminalStats as stat)
+                <div class="pane-stat">
+                  <dt class="pane-stat-label">{{ stat.label }}</dt>
+                  <dd class="pane-stat-value state-stack">
+                    @foreach(stat.states as st)
+                      <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                    @endforeach
+                  </dd>
+                </div>
+              @endforeach
+            </dl>
+          </div>
+          <div class="hero-pane-stack">
+            <div class="hero-pane">
+              <div class="hero-pane-head">
+                <span class="collection-key">Collection</span>
+                <span class="state-stack">
+                  @foreach(collectionStatus as st)
+                    <span class="state status-badge status-badge--{{ st.tone }} {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                  @endforeach
+                </span>
+              </div>
+              <p class="collection-title">{{ collection }}</p>
+              <dl class="collection-fields">
+                @foreach(collectionFields as field)
+                  <dt>{{ field.label }}</dt>
+                  <dd>{{ field.value }}</dd>
+                @endforeach
+                <dt>Search key</dt>
+                <dd class="collection-search-key state-stack">
+                  @foreach(searchKeyStates as st)
+                    <span class="state {{ st.final ? 'state--final' : '' }}" style="{{ st.style }}" aria-hidden="{{ st.final ? 'false' : 'true' }}">{{ st.label }}</span>
+                  @endforeach
+                </dd>
+              </dl>
+              <span class="activity-head">Activity</span>
+              <div class="activity term-body">
+                @foreach(collectionActivity as line)
+                  <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                @endforeach
+              </div>
+            </div>
+            <div class="hero-pane">
+              <div class="hero-pane-head"><span>Your search box</span><span>search-only key</span></div>
+              <div class="box-field">
+                <i class="i-hugeicons-search-01" aria-hidden="true"></i>
+                <span class="{{ boxQuery.kind }} typed" style="{{ boxQuery.style }}">{!! boxQuery.html !!}</span>
+              </div>
+              <ul class="box-hits">
+                @foreach(boxHits as hit)
+                  <li class="{{ hit.kind }} typed" style="{{ hit.style }}">{!! hit.html !!}</li>
+                @endforeach
+              </ul>
+              <span class="{{ boxNote.kind }} typed" style="{{ boxNote.style }}">{!! boxNote.html !!}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bento-pane hero-backdrop hero-phone-card">
+      <div class="hero-phone" role="group" aria-label="A store's search page on a phone, searching with SearchHQ">
+        <div class="hero-phone-screen">
+          <span class="hero-phone-island" aria-hidden="true"></span>
+          <p class="phone-url">{{ phoneUrl }}</p>
+          <p class="phone-title">Search <span class="phone-live"><span class="live-pulse" aria-hidden="true"></span>Live</span></p>
+          <div class="phone-field">
+            <i class="i-hugeicons-search-01" aria-hidden="true"></i>
+            <span class="{{ phoneTyped.kind }} typed" style="{{ phoneTyped.style }}">{!! phoneTyped.html !!}</span>
+          </div>
+          <ul class="phone-hits">
+            @foreach(phoneHits as hit)
+              <li class="phone-hit">
+                <span class="{{ hit.kind }} typed" style="{{ hit.style }}">{!! hit.html !!}</span>
+                <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+              </li>
+            @endforeach
+          </ul>
+          <div class="phone-key" style="{{ phoneKeyStyle }}">
+            <span class="phone-key-from"><i class="i-hugeicons-key-01" aria-hidden="true"></i>Search-only key</span>
+            @foreach(phoneKey as line)
+              <span class="{{ line.kind }} typed" style="{{ line.style }}">{{ line.text }}</span>
+            @endforeach
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {{-- Band 2: the explorer. Five radios, then the UI they drive;
+      resources/data/home-css.ts holds one :checked rule per id. --}}
+  <section id="explore" class="bento-pane home-band" aria-labelledby="explore-heading">
+    <div class="band-head lead-group">
+      <h2 id="explore-heading">One engine, three APIs.</h2>
+      <p>Typo-tolerant search, the clients you already use, an index on disk, vectors, and the numbers to check it by.</p>
+    </div>
+    @foreach(explorerTabs as tab)
+      @if(tab.id === 'search')
+      <input type="radio" name="explorer-tab" id="it-{{ tab.id }}" class="tab-input" checked>
+      @endif
+      @if(tab.id !== 'search')
+      <input type="radio" name="explorer-tab" id="it-{{ tab.id }}" class="tab-input">
+      @endif
+    @endforeach
+    <div class="tabs-ui">
+      <div class="tab-list">
+        @foreach(explorerTabs as tab)
+          <label for="it-{{ tab.id }}" class="tab-pill"><i class="{{ tab.icon }}" aria-hidden="true"></i>{{ tab.label }}</label>
+        @endforeach
+      </div>
+      @foreach(explorerTabs as tab)
+        <div class="tab-panel" data-tab="{{ tab.id }}">
+          <div class="tab-copy">
+            <h3>{{ tab.title }}</h3>
+            <p>{{ tab.lead }}</p>
+            <ul class="tab-points">
+              @foreach(tab.points as point)
+                <li><i class="i-hugeicons-tick-02" aria-hidden="true"></i>{{ point }}</li>
+              @endforeach
+            </ul>
+            <a class="text-link" href="{{ tab.href }}">Learn more<span class="home-sr"> about {{ tab.label }}</span><i class="i-hugeicons-arrow-right-02" aria-hidden="true"></i></a>
+          </div>
+          <div class="term-card term-surface">
+            <div class="term-card-head"><i class="{{ tab.icon }}" aria-hidden="true"></i>{{ tab.panelTitle }}</div>
+            @if(tab.scroll)
+              <div class="term-body term-scroll" tabindex="0" aria-label="{{ tab.panelTitle }}">
+                @foreach(tab.lines as line)
+                  <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                @endforeach
+              </div>
+            @else
+              <div class="term-body">
+                @foreach(tab.lines as line)
+                  <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                @endforeach
+              </div>
+            @endif
+          </div>
+        </div>
+      @endforeach
+    </div>
+    <p class="faq-more">The same searches on {{ engineCount }} engines, with every command to run them again, are on <a href="/benchmarks">the benchmarks page</a>.</p>
+  </section>
+
+  {{-- Band 3: where it runs, each with its honest status. --}}
+  <section class="bento-pane home-band" aria-labelledby="targets-heading">
+    <div class="band-head lead-group">
+      <h2 id="targets-heading">Where you can run it today.</h2>
+      <p>Our pool, your cloud, your own servers or inside your app.</p>
+    </div>
+    <div class="target-grid">
+      @foreach(platformTargets as target)
+        <a class="target" href="{{ target.href }}">
+          <span class="target-top"><i class="{{ target.icon }}" aria-hidden="true"></i><span class="target-status">{{ target.status }}</span></span>
+          <h3>{{ target.title }}</h3>
+          <p>{{ target.text }}</p>
+        </a>
+      @endforeach
+    </div>
+    <a class="band-link" href="/pricing#calculator">Estimate my cloud bill<i class="i-hugeicons-arrow-right-02" aria-hidden="true"></i></a>
+  </section>
+
+  {{-- Band 4: six steps from sign-up to production, as a radio accordion with a live stage. --}}
+  <section id="steps" class="bento-pane" aria-labelledby="steps-heading">
+    <div class="home-band">
+      <div class="lead-group">
+        <h2 id="steps-heading">From sign-up to production search.</h2>
+        <p>Six steps, each one a real request or a line of HTML.</p>
+      </div>
+    </div>
+    @foreach(workflowSteps as step)
+      @if(step.id === 'signup')
+      <input type="radio" name="workflow-step" id="wf-{{ step.id }}" class="tab-input" checked>
+      @endif
+      @if(step.id !== 'signup')
+      <input type="radio" name="workflow-step" id="wf-{{ step.id }}" class="tab-input">
+      @endif
+    @endforeach
+    <div class="wf-grid">
+      <div class="wf-list">
+        @foreach(workflowSteps as step)
+          <div class="wf-item" data-step="{{ step.id }}">
+            <label for="wf-{{ step.id }}" class="wf-label"><span class="wf-num">{{ step.num }}</span><span class="wf-title">{{ step.title }}</span></label>
+            <div class="wf-detail">
+              <p>{{ step.text }}</p>
+              <code class="wf-command">{!! step.command !!}</code>
+            </div>
           </div>
         @endforeach
-      </dl>
-      <p class="mt-3 text-fg-soft text-xs">Typical times, on {{ measuredDocuments }} streets and {{ mapshqRun.machine.cpuCount }} vCPUs. <a href="/benchmarks#mapshq-title" class="text-link underline underline-offset-2 hover:text-link-hover">See the run</a></p>
-    </div>
-
-    <div class="lg:col-span-6 min-w-0">
-      <HeroSearchPreview />
-    </div>
-  </div>
-</section>
-
-<HomeLiveSearch />
-
-<section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="architecture-title">
-  <div class="flex flex-wrap gap-4 items-end justify-between">
-    <div class="max-w-2xl">
-      <h2 id="architecture-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Stop paying double RAM just to reindex</h2>
-      <p class="mt-3 text-fg-muted text-lg">An in-memory engine needs memory for the whole index, and for a second copy while you rebuild it beside the live one. zig-search streams immutable memory-mapped segments from NVMe through the OS page cache.</p>
-    </div>
-    <a href="/benchmarks" class="inline-flex gap-1.5 items-center font-medium text-link text-sm hover:text-link-hover">
-      See the benchmarks
-      <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
-    </a>
-  </div>
-
-  <ArchitectureDiagram />
-
-  <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 mt-6">
-    <!-- Card 1: NVMe Segments -->
-    <a href="/features/on-disk-indexes" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
-      <div>
-        <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-hard-drive"></span></span>
-          <h3 class="font-semibold text-base text-fg">Memory-mapped NVMe segments</h3>
-        </div>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Immutable .zseg files store SIMD bit-packed postings and Roaring bitmap filters on disk. The OS page cache keeps hot data warm while cold blocks stay on NVMe.</p>
       </div>
-      <div class="grid gap-2 grid-cols-3 mt-5 p-2.5 font-mono bg-surface border border-line rounded-control">
-        <div class="p-2 bg-panel border border-line rounded-md">
-          <p class="font-semibold text-[10px] text-fg truncate">seg-01.zseg</p>
-          <p class="mt-0.5 text-[9px] text-fg-muted truncate">FST + SIMD</p>
-        </div>
-        <div class="p-2 bg-panel border border-line rounded-md">
-          <p class="font-semibold text-[10px] text-fg truncate">seg-02.zseg</p>
-          <p class="mt-0.5 text-[9px] text-fg-muted truncate">Roaring + Geo</p>
-        </div>
-        <div class="p-2 bg-accent-soft border border-accent/25 rounded-md">
-          <p class="font-semibold text-[10px] text-accent-soft-ink truncate">wal.log</p>
-          <p class="mt-0.5 text-[9px] text-accent-soft-ink/80 truncate">crash-safe</p>
-        </div>
-      </div>
-    </a>
-
-    <!-- Card 2: Short Prefixes & FST -->
-    <a href="/features/instant-search" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
-      <div>
-        <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-flash"></span></span>
-          <h3 class="font-semibold text-base text-fg">Precomputed short prefixes &amp; FST</h3>
-        </div>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Documents are ordered by static importance at build time and one- and two-letter prefixes keep ready top-K lists, removing typeahead tail spikes.</p>
-      </div>
-      <div class="flex flex-col gap-2 mt-5 p-2.5 font-mono bg-surface border border-line rounded-control">
-        <div class="flex gap-1.5 items-center text-[10px]">
-          <span class="px-2 py-1 font-semibold text-accent-soft-ink bg-accent-soft border border-accent/25 rounded-md">"hopeman c"</span>
-          <span class="text-fg-soft" aria-hidden="true">&rarr;</span>
-          <span class="px-2 py-1 text-fg bg-panel border border-line rounded-md">FST</span>
-          <span class="text-fg-soft" aria-hidden="true">&rarr;</span>
-          <span class="ml-auto px-2 py-1 font-semibold text-success-soft-ink bg-success-soft rounded-md">Top-K</span>
-        </div>
-        <div class="flex items-center justify-between px-2 py-1 text-[10px] bg-panel border border-line rounded-md">
-          <span class="text-fg truncate">Hopeman Close, Elgin</span>
-          <span class="shrink-0 ml-2 text-fg-muted">WAND</span>
-        </div>
-      </div>
-    </a>
-
-    <!-- Card 3: Quantized HNSW Vectors -->
-    <a href="/features/vector-search" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
-      <div>
-        <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-ai-network"></span></span>
-          <h3 class="font-semibold text-base text-fg">Quantized HNSW vectors &amp; hybrid</h3>
-        </div>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Memory-mapped int8 and binary HNSW graphs share the exact same Roaring bitmaps for filtered kNN and Reciprocal Rank Fusion alongside BM25.</p>
-      </div>
-      <div class="flex gap-3 items-center justify-between mt-5 p-2.5 bg-surface border border-line rounded-control">
-        <svg class="shrink-0 h-11 w-24" viewBox="0 0 96 44" fill="none" aria-hidden="true">
-          <line x1="12" y1="34" x2="40" y2="10" stroke="var(--shq-color-line-strong)" stroke-width="1.4" />
-          <line x1="40" y1="10" x2="64" y2="32" stroke="var(--shq-color-accent)" stroke-width="1.5" />
-          <line x1="12" y1="34" x2="64" y2="32" stroke="var(--shq-color-line-strong)" stroke-width="1.2" />
-          <line x1="64" y1="32" x2="84" y2="12" stroke="var(--shq-color-accent)" stroke-width="1.8" />
-          <circle cx="12" cy="34" r="4" fill="var(--shq-color-panel)" stroke="var(--shq-color-line-strong)" stroke-width="1.5" />
-          <circle cx="40" cy="10" r="4.5" fill="var(--shq-color-fg)" />
-          <circle cx="64" cy="32" r="4.5" fill="var(--shq-color-accent)" />
-          <circle cx="84" cy="12" r="5" fill="var(--shq-color-success)" />
-        </svg>
-        <div class="flex flex-1 flex-col gap-1 min-w-0 font-mono">
-          <span class="px-2 py-1 font-semibold text-[10px] text-fg truncate bg-panel border border-line rounded-md">int8 / 1-bit HNSW</span>
-          <span class="px-2 py-1 text-[9.5px] text-fg-muted truncate bg-panel border border-line rounded-md">BM25 + kNN &rarr; RRF</span>
-        </div>
-      </div>
-    </a>
-
-    <!-- Card 4: Per-request Deadlines -->
-    <a href="/features/deadlines" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
-      <div>
-        <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-timer-02"></span></span>
-          <h3 class="font-semibold text-base text-fg">Per-request deadlines</h3>
-        </div>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Set a hard latency budget on any search. If a heavy query runs out of time, zig-search stops cleanly and returns the best results found so far with a partial flag.</p>
-      </div>
-      <div class="flex flex-col gap-2 mt-5 p-2.5 font-mono bg-surface border border-line rounded-control">
-        <div class="flex items-center justify-between text-[10px]">
-          <span class="text-fg-muted">timeout_ms: 25</span>
-          <span class="px-1.5 py-0.5 font-semibold text-warning-soft-ink bg-warning-soft rounded-md">partial: true</span>
-        </div>
-        <div class="overflow-hidden p-0.5 h-4 w-full bg-panel border border-line rounded-pill">
-          <div class="h-full w-[72%] bg-accent-solid rounded-pill"></div>
-        </div>
-      </div>
-    </a>
-
-    <!-- Card 5: Multi-language Stemming -->
-    <a href="/features/languages" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
-      <div>
-        <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-translate"></span></span>
-          <h3 class="font-semibold text-base text-fg">Zero-alloc multi-language stemming</h3>
-        </div>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">In-place Porter2 English plus French, German, Spanish, Portuguese, Italian and Dutch stemmers run alongside Unicode folding and CJK bigrams with zero heap allocation per token.</p>
-      </div>
-      <div class="flex flex-col gap-2 mt-5 p-2.5 font-mono bg-surface border border-line rounded-control">
-        <div class="flex gap-1.5 items-center text-[10px]">
-          <span class="px-2 py-1 text-fg bg-panel border border-line rounded-md">"running"</span>
-          <span class="font-semibold text-accent" aria-hidden="true">&rarr;</span>
-          <span class="px-2 py-1 font-semibold text-success-soft-ink bg-success-soft border border-success/30 rounded-md">"run"</span>
-          <span class="ml-auto text-[9.5px] text-fg-muted">0 allocs</span>
-        </div>
-        <p class="text-[9.5px] text-fg-muted tracking-wider">EN · FR · DE · ES · PT · IT · NL · CJK</p>
-      </div>
-    </a>
-
-    <!-- Card 6: Replicas, and experimental Raft clusters -->
-    <a href="/features/replicas-and-failover" class="flex flex-col justify-between p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
-      <div>
-        <div class="flex gap-3 items-center">
-          <span class="grid place-items-center shrink-0 size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 i-hugeicons-copy-01"></span></span>
-          <h3 class="font-semibold text-base text-fg">Raft clusters (experimental)</h3>
-        </div>
-        <p class="mt-3 leading-relaxed text-fg-muted text-sm">Three or five nodes across zones that elect a leader and forward writes to it. To try, not yet for data you cannot rebuild. Read replicas are ready today.</p>
-      </div>
-      <div class="flex flex-col gap-2 mt-5 p-2.5 font-mono bg-surface border border-line rounded-control">
-        <div class="grid gap-1.5 grid-cols-3 text-[9.5px]">
-          <span class="inline-flex gap-1 items-center justify-center py-1 font-semibold text-accent-ink bg-accent-solid rounded-md"><span class="size-1.5 bg-success-solid rounded-full"></span>AZ-A</span>
-          <span class="inline-flex gap-1 items-center justify-center py-1 text-fg bg-panel border border-line rounded-md"><span class="size-1.5 bg-success-solid rounded-full"></span>AZ-B</span>
-          <span class="inline-flex gap-1 items-center justify-center py-1 text-fg bg-panel border border-line rounded-md"><span class="size-1.5 bg-success-solid rounded-full"></span>AZ-C</span>
-        </div>
-        <div class="flex items-center justify-between text-[9.5px] text-fg-muted">
-          <span>CRC32 raft.bin</span>
-          <span class="font-semibold text-success">quorum 2/3</span>
-        </div>
-      </div>
-    </a>
-  </div>
-</section>
-
-<section class="bg-content border-line border-t" aria-labelledby="measured-title">
-  <div class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl">
-    <h2 id="measured-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Measured beside Typesense and Meilisearch</h2>
-    <p class="mt-3 max-w-2xl text-fg-muted text-lg">The same {{ comparedDocuments }} documents, searches and server for all three engines. The benchmarks page has every search and how it was measured.</p>
-    <div class="mt-8"><EngineMeasures only="mixed,memory,disk" /></div>
-    <a href="/benchmarks" class="inline-flex gap-1.5 items-center mt-6 font-medium text-link text-sm hover:text-link-hover">
-      See all the benchmarks
-      <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
-    </a>
-  </div>
-</section>
-
-<section class="bg-content border-line border-y" aria-labelledby="byoc-title">
-  <div class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl">
-    <div class="flex flex-wrap gap-4 items-end justify-between">
-      <div class="max-w-2xl">
-        <h2 id="byoc-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl site-balance">Choose your cloud. We plan the cluster, you own it.</h2>
-        <p class="mt-3 text-fg-muted text-lg">On a paid plan, pick AWS, Hetzner, Google Cloud or DigitalOcean and get the machines, commands and permissions to run it. SearchHQ bills a fee per node-hour, and your provider bills you for the servers directly with no markup.</p>
-      </div>
-      <a href="/pricing#calculator" class="inline-flex gap-2 items-center px-4 py-2.5 font-medium text-accent-ink text-sm bg-accent-solid hover:bg-accent-solid-hover rounded-control">
-        Estimate my cloud bill
-        <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
-      </a>
-    </div>
-
-    <div class="mt-8">
-      <CloudProvisionDiagram />
-    </div>
-
-    <ul class="grid gap-4 md:grid-cols-3 mt-6">
-      @foreach(hostingModes as mode)
-        <li class="flex">
-          <a href="{{ mode.href }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
-            <div class="flex gap-2 items-center justify-between">
-              <span class="grid place-items-center size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 {{ mode.icon }}"></span></span>
-              <span class="px-2.5 py-0.5 font-mono text-fg-muted text-xs bg-surface border border-line rounded-pill">{{ mode.badge }}</span>
+      <div class="wf-stage">
+        @foreach(workflowSteps as step)
+          <div class="wf-out" data-step="{{ step.id }}">
+            <div class="term-card term-surface">
+              <div class="term-card-head">{{ step.paneTitle }}</div>
+              <div class="term-body">
+                @foreach(step.output as line)
+                  <span class="{{ line.kind }} typed" style="{{ line.style }}">{!! line.html !!}</span>
+                @endforeach
+              </div>
             </div>
-            <span class="mt-4 font-semibold text-fg text-lg">{{ mode.title }}</span>
-            <span class="mt-2 leading-relaxed text-fg-muted text-sm">{{ mode.body }}</span>
-          </a>
-        </li>
-      @endforeach
-    </ul>
-  </div>
-</section>
-
-<!-- How it works in 3 steps -->
-<section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="how-title">
-  <div class="max-w-2xl">
-    <h2 id="how-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl">From signup to production search in three steps</h2>
-    <p class="mt-3 text-fg-muted text-lg">No custom query DSL to learn and no multi-week migration project.</p>
-  </div>
-  <ol class="grid gap-4 md:grid-cols-3 mt-8">
-    @foreach(steps as step)
-      <li class="p-6 bg-panel border border-line rounded-panel">
-        <span class="grid place-items-center size-9 font-mono font-semibold text-accent-ink text-sm bg-accent-solid rounded-pill" aria-hidden="true">{{ step.num }}</span>
-        <h3 class="mt-4 font-semibold text-fg text-lg">{{ step.title }}</h3>
-        <p class="mt-2 leading-relaxed text-fg-muted text-sm">{{ step.body }}</p>
-      </li>
-    @endforeach
-  </ol>
-</section>
-
-<section class="bg-content border-line border-y" aria-labelledby="apis-title">
-  <div class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl">
-    <div class="max-w-2xl">
-      <h2 id="apis-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-4xl">Three APIs, one engine</h2>
-      <p class="mt-3 text-fg-muted text-lg">Keep the official Typesense or Meilisearch client library you already ship. Point the client at your SearchHQ host and API key, and your existing queries keep working.</p>
-    </div>
-    <ul class="grid gap-4 md:grid-cols-3 mt-8">
-      @foreach(apis as api)
-        <li class="flex">
-          <a href="{{ api.href }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-accent site-card">
-            <span class="self-start px-2 py-0.5 font-mono text-accent-soft-ink text-xs bg-accent-soft rounded-pill">{{ api.tag }}</span>
-            <span class="mt-3 font-semibold text-fg text-lg">{{ api.title }}</span>
-            <span class="mt-2 leading-relaxed text-fg-muted text-sm">{{ api.body }}</span>
-          </a>
-        </li>
-      @endforeach
-    </ul>
-
-    <HomeQuickstart />
-
-    <p class="mt-6 text-fg-muted text-sm">
-      Evaluating engines? Read the technical comparisons with
-      <a href="/compare/typesense" class="font-medium text-link hover:text-link-hover">Typesense</a>,
-      <a href="/compare/meilisearch" class="font-medium text-link hover:text-link-hover">Meilisearch</a> and
-      <a href="/compare/algolia" class="font-medium text-link hover:text-link-hover">Algolia</a>,
-      review our <a href="/benchmarks" class="font-medium text-link hover:text-link-hover">reproducible benchmarks</a>, or follow the
-      <a href="/migrate" class="font-medium text-link hover:text-link-hover">migration guides</a>.
-    </p>
-  </div>
-</section>
-
-<section class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl" aria-labelledby="families-title">
-  <div class="flex flex-wrap gap-4 items-end justify-between">
-    <div>
-      <h2 id="families-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Everything in one binary and control plane</h2>
-    </div>
-    <a href="/features" class="inline-flex gap-1.5 items-center font-medium text-link text-sm hover:text-link-hover">
-      Explore all features
-      <span class="size-4 i-hugeicons-arrow-right-02" aria-hidden="true"></span>
-    </a>
-  </div>
-  <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-8">
-    @foreach(families as family)
-      <li class="flex">
-        <a href="/features#{{ family.id }}" class="flex flex-1 flex-col p-6 bg-panel border border-line rounded-panel hover:border-line-strong group site-card">
-          <span class="grid place-items-center size-9 text-fg group-hover:text-accent bg-surface border border-line rounded-control group-hover:border-accent/40 transition-colors" aria-hidden="true"><span class="size-4 {{ family.icon }}"></span></span>
-          <span class="mt-4 font-semibold text-fg text-lg">{{ family.title }}</span>
-          <span class="mt-2 text-fg-muted text-sm">{{ family.body }}</span>
-          <span class="mt-4 text-fg-soft text-xs">{{ family.features.map(f => f.name).join(' · ') }}</span>
-        </a>
-      </li>
-    @endforeach
-  </ul>
-</section>
-
-<!-- Objection-handling FAQ -->
-<section class="bg-content border-line border-y" aria-labelledby="faq-title">
-  <div class="mx-auto px-4 py-14 sm:px-6 sm:py-20 max-w-6xl">
-    <div class="flex flex-wrap gap-4 items-end justify-between">
-      <div class="max-w-2xl">
-        <h2 id="faq-title" class="font-semibold text-2xl text-fg tracking-tight sm:text-3xl">Common questions</h2>
-        <p class="mt-2 text-fg-muted">Direct answers on data residency, SDK compatibility, pricing and lock-in.</p>
+          </div>
+        @endforeach
       </div>
-      <a href="/pricing" class="font-medium text-link text-sm hover:text-link-hover">Full pricing FAQ</a>
     </div>
-    <dl class="grid gap-4 md:grid-cols-2 mt-8">
-      @foreach(homeFaqs as item)
-        <div class="p-6 bg-panel border border-line rounded-panel">
-          <dt class="font-semibold text-base text-fg">{{ item.q }}</dt>
-          <dd class="mt-2 leading-relaxed text-fg-muted text-sm">{{ item.a }}</dd>
-        </div>
-      @endforeach
-    </dl>
-  </div>
-</section>
+  </section>
 
-<CallToAction />
+  {{-- Band 5: pillars. --}}
+  <section class="bento-pane home-band" aria-labelledby="pillars-heading">
+    <div class="band-head lead-group">
+      <h2 id="pillars-heading">Everything in one binary and control plane.</h2>
+      <p>Search, vectors, the engine, its APIs and the platform around them.</p>
+    </div>
+    <div class="pillar-grid">
+      @foreach(pillars as pillar)
+        <a class="pillar" href="{{ pillar.href }}">
+          <i class="{{ pillar.icon }}" aria-hidden="true"></i>
+          <h3>{{ pillar.title }}</h3>
+          <p>{{ pillar.text }}</p>
+        </a>
+      @endforeach
+    </div>
+    <a class="band-link" href="/features">Explore all features<i class="i-hugeicons-arrow-right-02" aria-hidden="true"></i></a>
+  </section>
+
+  {{-- Band 6: FAQ (mirrors the FAQPage structured data) and the closing call to action. --}}
+  <div class="bento-pair">
+    <section id="faq" class="bento-pane home-band" aria-labelledby="faq-heading">
+      <div class="lead-group">
+        <h2 id="faq-heading">Common questions.</h2>
+      </div>
+      <div class="faq-stack">
+        @foreach(faqs as item)
+          <details name="faq">
+            <summary>{{ item.q }}<i class="i-hugeicons-add-01" aria-hidden="true"></i></summary>
+            <p>{{ item.a }}</p>
+          </details>
+        @endforeach
+      </div>
+      <p class="faq-more">Plans, limits and billing are answered in the <a href="/pricing">pricing FAQ</a>. Moving from another engine? <a href="/migrate">Follow a migration guide.</a></p>
+    </section>
+    <section class="bento-pane cta-card hero-backdrop" aria-labelledby="cta-heading">
+      <h2 id="cta-heading">{{ ctaTitle }}</h2>
+      <p>{{ ctaBody }}</p>
+      <div class="hero-ctas">
+        <a class="cta-pill cta-pill--primary" href="/register">Start on the free pool<span class="cta-pill-disc"><i class="i-hugeicons-arrow-right-02" aria-hidden="true"></i></span></a>
+      </div>
+      <p class="cta-compare-label">Evaluating engines?</p>
+      <ul class="cta-compare">
+        @foreach(rivals as rival)
+          <li><a class="cta-pill cta-pill--on-wallpaper" href="/compare/{{ rival.id }}">SearchHQ vs {{ rival.name }}</a></li>
+        @endforeach
+      </ul>
+    </section>
+  </div>
+</div>
 @endsection

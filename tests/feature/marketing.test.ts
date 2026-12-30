@@ -70,7 +70,7 @@ describe('marketing pages', () => {
   it('serves the first samples, estimate and script as text, not as templates', async () => {
     const start = estimatePricing({ hosting: 'pool', documents: 250_000, monthlySearches: 1_000_000, vectorDims: 0, provider: 'aws', consensus: 'single-writer', replicas: 1, clusters: 1 })
     const served: Array<[string, Record<string, string>, string[]]> = [
-      ['index.stx', {}, ['>/v1/collections/streets/search<', 'With an admin key from your dashboard']],
+      ['index.stx', {}, ['>runing shoes<', '>Trail running shoes<', '&lt;searchhq-search-box']],
       ['pricing.stx', {}, [`>$${Math.round(start.totalUsd)}<`, `>${start.tier.name} plan<`]],
       ['migrate/[engine].stx', { engine: 'typesense' }, ['set -eu']],
       ['demo.stx', {}, ['>Searching<']],
@@ -144,8 +144,8 @@ describe('marketing pages', () => {
       expect(status).toBe(200)
       expect(html).toContain('id="home-title"')
       expect(html).toContain('data-status="launch-ready"')
-      expect(html).toContain('Cluster plan')
-      expect(html).toContain('OS PAGE CACHE')
+      expect(html).toContain('SearchHQ plans a cluster for your')
+      expect(html).toContain('>OS page cache<')
       for (const href of ['/features', '/pricing', '/demo', '/benchmarks', '/compare/typesense', '/compare/meilisearch', '/migrate', '/register'])
         expect(html, href).toContain(`href="${href}"`)
       for (const family of featureFamilies)
