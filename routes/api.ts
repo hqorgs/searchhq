@@ -149,6 +149,11 @@ route.get('/team', 'Actions/Team/TeamContextAction').middleware('auth')
 route.get('/team/settings', 'Actions/Team/TeamSettingsAction').middleware(['auth', 'team'])
 route.patch('/team/settings', 'Actions/Team/UpdateTeamSettingsAction').middleware(['auth', 'team', teamCan('settings.manage')]).rateLimit(60, 'minute')
 
+// The dashboard's Rex theme (#2): a plain form POST from the account page that
+// stores a cookie and redirects back. No session needed; SaveThemeAction checks
+// the request came from one of our own pages instead of a CSRF token.
+route.post('/theme', 'Actions/Account/SaveThemeAction').skipCsrf().rateLimit(30, 'minute')
+
 // The Mac app's one read. Its sign-in has no page to take a CSRF token from, so
 // it asks for one here.
 route.get('/desktop/overview', 'Actions/Desktop/OverviewAction').middleware(['auth', 'team'])

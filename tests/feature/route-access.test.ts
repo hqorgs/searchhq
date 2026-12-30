@@ -18,7 +18,10 @@ const WRITERS: Role[] = ['owner', 'admin', 'member']
 const MANAGERS: Role[] = ['owner', 'admin']
 const PAYERS: Role[] = ['owner', 'billing']
 
-interface Access { route: string, who: Role[] | 'public', body?: Record<string, unknown> }
+interface Access { route: string, who: Role[] | 'public', body?: Record<string, unknown>, headers?: Record<string, string> }
+
+/** What a browser adds to a form post from one of our own pages. */
+const OWN_PAGE = { 'sec-fetch-site': 'same-origin' }
 
 const collection = '/projects/{project}/collections/{collection}'
 const routes: Access[] = [
@@ -97,6 +100,8 @@ const routes: Access[] = [
   { route: 'get /team', who: EVERYONE },
   { route: 'get /team/settings', who: EVERYONE },
   { route: 'patch /team/settings', who: MANAGERS, body: {} },
+  // A display preference in a cookie: no session, but only from our own pages.
+  { route: 'post /theme', who: 'public', body: { scheme: 'dark', theme: 'velvet-dusk' }, headers: OWN_PAGE },
   { route: 'get /desktop/overview', who: EVERYONE },
   { route: 'get /csrf-token', who: 'public' },
   { route: 'get /audit-log', who: MANAGERS },
@@ -132,10 +137,11 @@ let globex: Awaited<ReturnType<typeof teamWithRoles>>
 type Params = Record<string, string>
 const NOWHERE: Params = { project: crypto.randomUUID(), cluster: crypto.randomUUID(), key: crypto.randomUUID(), webhook: crypto.randomUUID(), collection: 'none', doc: 'none', rule: 'none', alias: 'none', preset: 'none', set: 'none' }
 
-async function call(as: Person | null, { route, body }: Access, params: Params): Promise<number> {
+async function call(as: Person | null, { route, body, headers }: Access, params: Params): Promise<number> {
   const [method, path] = route.split(' ') as ['get' | 'post' | 'put' | 'patch' | 'delete', string]
   const url = `/api${path.replace(/\{(\w+)\}/g, (_, name) => params[name]!)}`
-  const client = as ? actingAs(as) : featureTest()
+  const signedIn = as ? actingAs(as) : featureTest()
+  const client = headers ? signedIn.withHeaders(headers) : signedIn
   return (await (method === 'get' ? client.get(url) : method === 'delete' ? client.delete(url) : client[method](url, body ?? {}))).status
 }
 
@@ -183,6 +189,14 @@ describe('who may call each route', () => {
     }
     expect(wrong).toEqual([])
   }, 60_000)
+
+  it('stores a dashboard theme only for a post from our own pages', async () => {
+    const theme = routes.find(entry => entry.route === 'post /theme')!
+    expect(await call(null, theme, NOWHERE)).toBe(303)
+    expect(await call(null, { ...theme, headers: undefined }, NOWHERE)).toBe(403)
+    expect(await call(null, { ...theme, headers: { 'origin': 'https://evil.example', 'sec-fetch-site': 'cross-site' } }, NOWHERE)).toBe(403)
+    expect(await call(null, { ...theme, body: { scheme: 'dark', theme: 'not-a-theme' } }, NOWHERE)).toBe(422)
+  })
 
   it('makes keys only for a verified address, and still lets the others be revoked', async () => {
     const { owner } = acme.people

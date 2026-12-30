@@ -18,7 +18,7 @@ interface Operation {
 }
 
 // Handshakes of our own pages and clients, and Stripe's, left out on purpose.
-const NOT_DESCRIBED = ['/widget-searches', '/webhooks/stripe', '/site-search', '/desktop/overview', '/csrf-token', '/csp-report']
+const NOT_DESCRIBED = ['/widget-searches', '/webhooks/stripe', '/site-search', '/desktop/overview', '/csrf-token', '/csp-report', '/theme']
 
 describe('the API description', () => {
   let paths: Record<string, Record<string, Operation>>
