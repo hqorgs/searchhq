@@ -1,3 +1,4 @@
+import type { CollectionSchemaInput } from '../../Support/pool/types'
 import { Action } from '@stacksjs/actions/runtime'
 import { HttpError } from '@stacksjs/error-handling'
 import { response } from '@stacksjs/router'
@@ -21,8 +22,11 @@ export default new Action({
     const fields = Array.isArray(rawFields)
       ? rawFields.map(String).map(s => s.trim()).filter(Boolean)
       : String(rawFields ?? '').split(',').map(s => s.trim()).filter(Boolean)
-    const columns = Array.isArray(request.get('columns')) ? request.get('columns') : []
-    const vectors = Array.isArray(request.get('vectors')) ? request.get('vectors') : []
+    // createCollection checks every column and vector field before it creates anything.
+    const rawColumns = request.get('columns')
+    const columns: CollectionSchemaInput['columns'] = Array.isArray(rawColumns) ? rawColumns : []
+    const rawVectors = request.get('vectors')
+    const vectors: CollectionSchemaInput['vectors'] = Array.isArray(rawVectors) ? rawVectors : []
     const rawText = request.get('text') as { stem?: unknown } | undefined
     const stem = validateStemLanguage(request.get('stem') ?? rawText?.stem)
 
