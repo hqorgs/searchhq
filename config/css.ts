@@ -1,5 +1,6 @@
 import type { ThemeRoleOverrides } from '@stacksjs/stx/theme-tokens'
 import type { CssOptions } from '@stacksjs/ts-css/engine'
+import { HOME_CSS } from '../resources/data/home-css'
 
 /**
  * The stx colour roles SearchHQ answers, each pointed at its token in
@@ -61,6 +62,12 @@ export default {
    * for.
    */
   minify: false,
+
+  // The homepage's cinema-bento sheet (resources/data/home-css.ts), scoped to
+  // the page that renders it.
+  preflights: [
+    { getCSS: () => HOME_CSS },
+  ],
 
   /*
    * Design tokens (#114). The values live in
