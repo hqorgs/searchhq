@@ -13,7 +13,8 @@
  *                  the element or its first descendants
  *   - ghost        a hover that only swaps border-color reads as a snap, not a
  *                  state, so it is reported on its own
- *   - focus        :focus-visible forced draws an outline or a ring
+ *   - focus        :focus-visible forced draws an outline or a ring, and an
+ *                  outline clears 3:1 against the surface it sits on
  *   - disabled     a disabled control does not lift or change on hover
  *
  * Elements are grouped by tag and class list, so a table of fifty identical row
@@ -21,6 +22,11 @@
  *
  *   bun run build && bun run interactions:validate
  *   BASE_URL=http://127.0.0.1:3000 bun scripts/validate-interactions.ts
+ *
+ * Signed-in pages need a session: COOKIE takes `name=value` pairs, separated
+ * by `; ` as a browser sends them, and ROUTES names the pages, for example
+ *
+ *   BASE_URL=http://127.0.0.1:3000 COOKIE='auth-token=...' ROUTES=/dashboard,/dashboard/playground bun scripts/validate-interactions.ts
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -41,6 +47,8 @@ interface Group {
   timings: Set<string>
   hoverChange: string[]
   focus: boolean
+  /** The weakest focus-ring contrast in the group, when it draws an outline. */
+  ringContrast: number | null
   disabled: boolean
   current: boolean
   label: boolean
@@ -172,6 +180,36 @@ const SNAPSHOT = (i: number): string => `(() => {
   return nodes.map(read)
 })()`
 
+/**
+ * The focused ring's contrast against what it is drawn on. An outline set
+ * outside the control sits on the surface behind it, so that is the nearest
+ * ancestor background (the control's own when the outline is inset). A canvas
+ * resolves display-p3 and oklch to sRGB and composites translucent layers, the
+ * way the page paints them. WCAG 2.2 asks 3:1 of a focus indicator.
+ */
+const RING = (i: number): string => `(() => {
+  const el = document.querySelector('[data-ix="${i}"]')
+  const style = el && getComputedStyle(el)
+  if (!style || style.outlineStyle === 'none' || !(parseFloat(style.outlineWidth) > 0)) return null
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  const layers = []
+  for (let node = parseFloat(style.outlineOffset) < 0 ? el : el.parentElement; node; node = node.parentElement)
+    layers.unshift(getComputedStyle(node).backgroundColor)
+  const paint = colors => {
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, 1, 1)
+    for (const color of colors) { ctx.fillStyle = color; ctx.fillRect(0, 0, 1, 1) }
+    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
+    const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+  }
+  const surface = paint(layers)
+  const ring = paint([...layers, style.outlineColor])
+  return Math.round(((Math.max(surface, ring) + 0.05) / (Math.min(surface, ring) + 0.05)) * 100) / 100
+})()`
+
 function diff(before: Array<Record<string, string>>, after: Array<Record<string, string>>, focus = false): string[] {
   const changed = new Set<string>()
   before.forEach((node, index) => {
@@ -226,6 +264,10 @@ async function main(): Promise<void> {
     await cdp.send('DOM.enable')
     await cdp.send('CSS.enable')
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false })
+    for (const pair of (process.env.COOKIE ?? '').split(';').map(part => part.trim()).filter(Boolean)) {
+      const at = pair.indexOf('=')
+      await cdp.send('Network.setCookie', { name: pair.slice(0, at), value: pair.slice(at + 1), url: origin })
+    }
 
     for (const route of ROUTES) {
       for (const theme of THEMES) {
@@ -254,16 +296,19 @@ async function main(): Promise<void> {
           const hovered = await cdp.evaluate<Array<Record<string, string>>>(SNAPSHOT(item.i))
           await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus', 'focus-visible'] })
           const focused = await cdp.evaluate<Array<Record<string, string>>>(SNAPSHOT(item.i))
+          const ringContrast = await cdp.evaluate<number | null>(RING(item.i))
           await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] })
           const focusChange = diff(before, focused, true)
           const first = focused[0] ?? {}
           const ring = first.outlineStyle !== 'none' && Number.parseFloat(first.outlineWidth ?? '0') > 0
           const focus = item.label || ring || focusChange.includes('boxShadow') || focusChange.some(p => p.startsWith('outline'))
-          const group = groups.get(item.key) || { key: item.key, count: 0, sample: item.sample, transition: item.transition, timings: new Set<string>(), hoverChange: [], focus, disabled: item.disabled, current: item.current, label: item.label }
+          const group = groups.get(item.key) || { key: item.key, count: 0, sample: item.sample, transition: item.transition, timings: new Set<string>(), hoverChange: [], focus, ringContrast: null, disabled: item.disabled, current: item.current, label: item.label }
           // A group passes when any member shows it: the first of a row of
           // tabs is often the selected one, which rightly does not change.
           group.hoverChange = [...new Set([...group.hoverChange, ...diff(before, hovered)])]
           group.focus = group.focus && focus
+          if (ringContrast !== null && !item.label)
+            group.ringContrast = Math.min(group.ringContrast ?? Infinity, ringContrast)
           group.transition = group.transition || item.transition
           if (item.timing) group.timings.add(item.timing)
           group.count++
@@ -283,6 +328,7 @@ async function main(): Promise<void> {
             if (!group.hoverChange.length && !group.current) problems.push('hover changes nothing')
             else if (!group.current && group.hoverChange.every(p => p === 'borderTopColor')) problems.push('hover only swaps border-color')
             if (!group.focus) problems.push('no focus-visible ring')
+            else if (group.ringContrast !== null && group.ringContrast < 3) problems.push(`focus ring ${group.ringContrast}:1 against its surface, under 3:1`)
           }
           const line = `${route} [${theme}] ${group.key} x${group.count} "${group.sample}"`
           if (problems.length) failures.push(`${line}: ${problems.join('; ')}`)
