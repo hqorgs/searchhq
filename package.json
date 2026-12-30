@@ -46,6 +46,7 @@
     "changelog": "./buddy changelog",
     "generate": "./buddy generate",
     "typecheck": "bun x --bun tsc --noEmit -p tsconfig.tests.json --pretty false",
+    "interactions:validate": "bun scripts/validate-interactions.ts",
     "typecheck:views": "bun x --bun stx typecheck --lib node_modules/@stacksjs/defaults/project/storage/framework/types/request-context.d.ts --lib node_modules/@stacksjs/defaults/project/storage/framework/types/browser-composables.d.ts --lib config/searchhq.ts 'resources/**/*.stx'",
     "types:check": "bun run typecheck",
     "types:fix": "./buddy types:fix",
