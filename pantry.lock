@@ -5,17 +5,18 @@
     "": {
       "name": "searchhq",
       "dependencies": {
-        "@stacksjs/actions": "^0.75.852",
-        "@stacksjs/env": "^0.75.852",
-        "@stacksjs/path": "^0.75.852",
-        "@stacksjs/stx": "0.2.1030",
-        "stacks": "^0.75.852"
+        "@stacksjs/actions": "^0.76.34",
+        "@stacksjs/env": "^0.76.34",
+        "@stacksjs/path": "^0.76.34",
+        "@stacksjs/stx": "0.2.1100",
+        "craft-native": "^0.0.618",
+        "stacks": "^0.76.34"
       },
       "devDependencies": {
         "@actions/expressions": "0.3.61",
-        "@stacksjs/components": "0.2.1030",
+        "@stacksjs/components": "0.2.1100",
         "better-dx": "^0.2.42",
-        "bun-plugin-stx": "0.2.1030"
+        "bun-plugin-stx": "0.2.1100"
       },
       "system": {
         "bun.sh": "1.4.4",
@@ -27,7 +28,7 @@
     },
     "storage/framework": {
       "name": "stacks-framework",
-      "version": "0.75.852"
+      "version": "0.76.34"
     }
   },
   "packages": {
