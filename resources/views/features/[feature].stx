@@ -127,7 +127,7 @@ const nextFeature = currentIndex >= 0 && currentIndex < features.length - 1 ? fe
       @if(prevFeature || nextFeature)
       <nav aria-label="Feature navigation" class="grid gap-3 sm:grid-cols-2 mt-8 pt-8 border-line border-t">
         @if(prevFeature)
-          <a href="/features/{{ prevFeature.slug }}" class="flex flex-col p-4 bg-panel border border-line rounded-panel hover:border-accent transition-colors">
+          <a href="/features/{{ prevFeature.slug }}" class="flex flex-col p-4 bg-panel hover:bg-surface-hover border border-line rounded-panel hover:border-accent hover:shadow-md transition-colors">
             <span class="font-mono text-fg-soft text-xs uppercase">Previous feature</span>
             <span class="mt-1 font-semibold text-fg text-sm">{{ prevFeature.name }}</span>
           </a>
@@ -135,7 +135,7 @@ const nextFeature = currentIndex >= 0 && currentIndex < features.length - 1 ? fe
           <div></div>
         @endif
         @if(nextFeature)
-          <a href="/features/{{ nextFeature.slug }}" class="flex flex-col sm:items-end p-4 bg-panel border border-line rounded-panel hover:border-accent transition-colors">
+          <a href="/features/{{ nextFeature.slug }}" class="flex flex-col sm:items-end p-4 bg-panel hover:bg-surface-hover border border-line rounded-panel hover:border-accent hover:shadow-md transition-colors">
             <span class="font-mono text-fg-soft text-xs uppercase">Next feature</span>
             <span class="mt-1 font-semibold text-fg text-sm">{{ nextFeature.name }}</span>
           </a>

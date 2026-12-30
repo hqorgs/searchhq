@@ -165,7 +165,7 @@ const method = [
     </div>
 
     <details class="mt-4 bg-panel border border-line rounded-panel">
-      <summary class="px-4 py-3.5 font-medium text-fg text-sm sm:px-6 cursor-pointer">Slower searches, and zig-search through the Typesense and Meilisearch APIs</summary>
+      <summary class="px-4 py-3.5 font-medium text-fg hover:text-accent text-sm sm:px-6 cursor-pointer">Slower searches, and zig-search through the Typesense and Meilisearch APIs</summary>
       <div class="px-4 pb-4 sm:px-6">
         <p class="max-w-3xl text-fg-muted text-sm">Milliseconds: the typical time, then the time 95% of searches finish within.</p>
         <div class="overflow-x-auto mt-3" role="region" aria-label="Typical and slower times on every API" tabindex="0">
@@ -210,7 +210,7 @@ const method = [
     </p>
 
     <details class="mt-6 bg-panel border border-line rounded-panel">
-      <summary class="px-4 py-3.5 font-medium text-fg text-sm sm:px-6 cursor-pointer">Every kind of search on {{ million }} streets</summary>
+      <summary class="px-4 py-3.5 font-medium text-fg hover:text-accent text-sm sm:px-6 cursor-pointer">Every kind of search on {{ million }} streets</summary>
       <div class="px-4 pb-4 sm:px-6">
         <p class="max-w-3xl text-fg-muted text-sm">Typical time, and how many matches the engine found. Typesense was faster in {{ typesenseFaster }} of the {{ searchKinds.length }}, all with only a letter or two to go on. It found far fewer matches there, so those times do not compare directly. Meilisearch was faster in {{ meilisearchFaster }}, both with a typo. It stops counting at 1,000.</p>
         <table class="mt-3 w-full text-sm">
@@ -237,7 +237,7 @@ const method = [
     </details>
 
     <details class="mt-4 bg-panel border border-line rounded-panel">
-      <summary id="targets-title" class="px-4 py-3.5 font-medium text-fg text-sm sm:px-6 cursor-pointer">The targets MapsHQ set: {{ targetSummary }}</summary>
+      <summary id="targets-title" class="px-4 py-3.5 font-medium text-fg hover:text-accent text-sm sm:px-6 cursor-pointer">The targets MapsHQ set: {{ targetSummary }}</summary>
       <div class="px-4 pb-4 sm:px-6">
         <p class="max-w-3xl text-fg-muted text-sm">Before the move, MapsHQ ran Typesense {{ typesenseRun.version }} in production. Those numbers are from then, not from this run. For zig-search, 95% of searches finish within the time shown.</p>
         <div class="overflow-x-auto mt-3" role="region" aria-labelledby="targets-title" tabindex="0">

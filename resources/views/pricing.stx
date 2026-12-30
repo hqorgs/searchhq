@@ -93,7 +93,7 @@ function copySummary(): void {
     <p class="mt-5 max-w-2xl text-fg-muted text-lg sm:text-xl">
       Every plan runs on the shared SearchHQ pool with Native, Typesense and Meilisearch compatible APIs. Paid plans add a larger allowance, spend caps, and dedicated clusters in your own {{ providers }} account.
     </p>
-    <p class="mt-4 text-fg text-sm">Running Stacks? <a class="underline underline-offset-4" href="https://hqorgs.com/?searchhq=starter#bundle">Save 20% on monthly platform fees for 12 months with two or more paid HQ apps</a>. SearchHQ's own plans are not in the bundle yet.</p>
+    <p class="mt-4 text-fg text-sm">Running Stacks? <a class="link-underline" href="https://hqorgs.com/?searchhq=starter#bundle">Save 20% on monthly platform fees for 12 months with two or more paid HQ apps</a>. SearchHQ's own plans are not in the bundle yet.</p>
   </div>
 </section>
 
@@ -193,11 +193,11 @@ function copySummary(): void {
         <fieldset>
           <legend class="font-medium text-fg text-sm">Where it runs</legend>
           <div class="grid gap-2 sm:grid-cols-2 mt-2.5">
-            <button type="button" @click="hosting.set('pool')" :aria-pressed="hosting() === 'pool'" :class="hosting() === 'pool' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'">
+            <button type="button" @click="hosting.set('pool')" :aria-pressed="hosting() === 'pool'" :class="hosting() === 'pool' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">
               <span class="block font-semibold text-sm">Shared pool</span>
               <span class="block mt-0.5 text-xs opacity-80">A plan's allowance, then overage</span>
             </button>
-            <button type="button" @click="hosting.set('dedicated')" :aria-pressed="hosting() === 'dedicated'" :class="hosting() === 'dedicated' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'">
+            <button type="button" @click="hosting.set('dedicated')" :aria-pressed="hosting() === 'dedicated'" :class="hosting() === 'dedicated' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">
               <span class="block font-semibold text-sm">Dedicated cluster</span>
               <span class="block mt-0.5 text-xs opacity-80">In your own cloud account</span>
             </button>
@@ -224,10 +224,10 @@ function copySummary(): void {
         <fieldset>
           <legend class="font-medium text-fg text-sm">Vector dimensions</legend>
           <div class="grid gap-1 grid-cols-4 mt-2 max-w-xs">
-            <button type="button" @click="vectorDims.set(0)" :aria-pressed="vectorDims() === 0" :class="vectorDims() === 0 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">None</button>
-            <button type="button" @click="vectorDims.set(128)" :aria-pressed="vectorDims() === 128" :class="vectorDims() === 128 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">128</button>
-            <button type="button" @click="vectorDims.set(768)" :aria-pressed="vectorDims() === 768" :class="vectorDims() === 768 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">768</button>
-            <button type="button" @click="vectorDims.set(1536)" :aria-pressed="vectorDims() === 1536" :class="vectorDims() === 1536 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">1536</button>
+            <button type="button" @click="vectorDims.set(0)" :aria-pressed="vectorDims() === 0" :class="vectorDims() === 0 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">None</button>
+            <button type="button" @click="vectorDims.set(128)" :aria-pressed="vectorDims() === 128" :class="vectorDims() === 128 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">128</button>
+            <button type="button" @click="vectorDims.set(768)" :aria-pressed="vectorDims() === 768" :class="vectorDims() === 768 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">768</button>
+            <button type="button" @click="vectorDims.set(1536)" :aria-pressed="vectorDims() === 1536" :class="vectorDims() === 1536 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">1536</button>
           </div>
         </fieldset>
 
@@ -236,7 +236,7 @@ function copySummary(): void {
             <legend class="font-medium text-fg text-sm">Cloud account</legend>
             <div class="grid gap-2 grid-cols-2 sm:grid-cols-4 mt-2.5">
               @foreach(catalog.providers as cp)
-                <button type="button" @click="providerId.set('{{ cp.id }}')" :aria-pressed="providerId() === '{{ cp.id }}'" :class="providerId() === '{{ cp.id }}' ? 'p-3 text-left text-sm font-semibold bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left text-sm font-semibold bg-surface text-fg border border-line hover:border-line-strong rounded-control'">{{ cp.shortName }}</button>
+                <button type="button" @click="providerId.set('{{ cp.id }}')" :aria-pressed="providerId() === '{{ cp.id }}'" :class="providerId() === '{{ cp.id }}' ? 'p-3 text-left text-sm font-semibold bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left text-sm font-semibold bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">{{ cp.shortName }}</button>
               @endforeach
             </div>
           </fieldset>
@@ -244,11 +244,11 @@ function copySummary(): void {
           <fieldset>
             <legend class="font-medium text-fg text-sm">Consensus</legend>
             <div class="grid gap-2 sm:grid-cols-2 mt-2">
-              <button type="button" @click="selectConsensus('single-writer')" :aria-pressed="consensus() === 'single-writer'" :class="consensus() === 'single-writer' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'">
+              <button type="button" @click="selectConsensus('single-writer')" :aria-pressed="consensus() === 'single-writer'" :class="consensus() === 'single-writer' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">
                 <span class="block font-semibold text-sm">Single writer</span>
                 <span class="block mt-0.5 text-xs opacity-80">One primary with optional read replicas</span>
               </button>
-              <button type="button" @click="selectConsensus('raft')" :aria-pressed="consensus() === 'raft'" :class="consensus() === 'raft' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface text-fg border border-line hover:border-line-strong rounded-control'">
+              <button type="button" @click="selectConsensus('raft')" :aria-pressed="consensus() === 'raft'" :class="consensus() === 'raft' ? 'p-3 text-left bg-accent-soft text-accent-soft-ink border-2 border-accent rounded-control' : 'p-3 text-left bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">
                 <span class="block font-semibold text-sm">Multi-writer Raft (experimental)</span>
                 <span class="block mt-0.5 text-xs opacity-80">3 or 5 voters across zones</span>
               </button>
@@ -259,26 +259,26 @@ function copySummary(): void {
             <fieldset>
               <legend class="font-medium text-fg text-sm">Clusters</legend>
               <div class="grid gap-1 grid-cols-4 mt-2">
-                <button type="button" @click="clusters.set(1)" :aria-pressed="clusters() === 1" :class="clusters() === 1 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">1</button>
-                <button type="button" @click="clusters.set(2)" :aria-pressed="clusters() === 2" :class="clusters() === 2 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">2</button>
-                <button type="button" @click="clusters.set(3)" :aria-pressed="clusters() === 3" :class="clusters() === 3 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">3</button>
-                <button type="button" @click="clusters.set(5)" :aria-pressed="clusters() === 5" :class="clusters() === 5 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">5</button>
+                <button type="button" @click="clusters.set(1)" :aria-pressed="clusters() === 1" :class="clusters() === 1 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">1</button>
+                <button type="button" @click="clusters.set(2)" :aria-pressed="clusters() === 2" :class="clusters() === 2 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">2</button>
+                <button type="button" @click="clusters.set(3)" :aria-pressed="clusters() === 3" :class="clusters() === 3 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">3</button>
+                <button type="button" @click="clusters.set(5)" :aria-pressed="clusters() === 5" :class="clusters() === 5 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">5</button>
               </div>
             </fieldset>
             <fieldset :if="consensus() === 'single-writer'">
               <legend class="font-medium text-fg text-sm">Read replicas</legend>
               <div class="grid gap-1 grid-cols-4 mt-2">
-                <button type="button" @click="replicas.set(0)" :aria-pressed="replicas() === 0" :class="replicas() === 0 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">None</button>
-                <button type="button" @click="replicas.set(1)" :aria-pressed="replicas() === 1" :class="replicas() === 1 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">1</button>
-                <button type="button" @click="replicas.set(2)" :aria-pressed="replicas() === 2" :class="replicas() === 2 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">2</button>
-                <button type="button" @click="replicas.set(3)" :aria-pressed="replicas() === 3" :class="replicas() === 3 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">3</button>
+                <button type="button" @click="replicas.set(0)" :aria-pressed="replicas() === 0" :class="replicas() === 0 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">None</button>
+                <button type="button" @click="replicas.set(1)" :aria-pressed="replicas() === 1" :class="replicas() === 1 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">1</button>
+                <button type="button" @click="replicas.set(2)" :aria-pressed="replicas() === 2" :class="replicas() === 2 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">2</button>
+                <button type="button" @click="replicas.set(3)" :aria-pressed="replicas() === 3" :class="replicas() === 3 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">3</button>
               </div>
             </fieldset>
             <fieldset :if="consensus() === 'raft'">
               <legend class="font-medium text-fg text-sm">Raft voters</legend>
               <div class="grid gap-1 grid-cols-2 mt-2">
-                <button type="button" @click="replicas.set(2)" :aria-pressed="replicas() < 4" :class="replicas() < 4 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">3</button>
-                <button type="button" @click="replicas.set(4)" :aria-pressed="replicas() >= 4" :class="replicas() >= 4 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface text-fg border border-line rounded-control'">5</button>
+                <button type="button" @click="replicas.set(2)" :aria-pressed="replicas() < 4" :class="replicas() < 4 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">3</button>
+                <button type="button" @click="replicas.set(4)" :aria-pressed="replicas() >= 4" :class="replicas() >= 4 ? 'py-1.5 font-mono text-xs bg-accent-solid text-accent-ink rounded-control' : 'py-1.5 font-mono text-xs bg-surface hover:bg-surface-hover text-fg border border-line hover:border-line-strong rounded-control'">5</button>
               </div>
             </fieldset>
           </div>

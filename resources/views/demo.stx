@@ -145,9 +145,9 @@ onDestroy(() => session.cancel())
         >English stemming: {{ stemEnabled() ? 'on' : 'off' }}</button>
         <div class="inline-flex items-center p-0.5 bg-surface border border-line rounded-control" role="group" aria-label="Typos allowed">
           <span class="px-2 text-fg-muted" aria-hidden="true">Typos</span>
-          <button type="button" @click="setTypos(0)" :aria-pressed="maxTypos() === 0" aria-label="No typos" :class="maxTypos() === 0 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">0</button>
-          <button type="button" @click="setTypos(1)" :aria-pressed="maxTypos() === 1" aria-label="Up to 1 typo" :class="maxTypos() === 1 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">1</button>
-          <button type="button" @click="setTypos(2)" :aria-pressed="maxTypos() === 2" aria-label="Up to 2 typos" :class="maxTypos() === 2 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted'">2</button>
+          <button type="button" @click="setTypos(0)" :aria-pressed="maxTypos() === 0" aria-label="No typos" :class="maxTypos() === 0 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted hover:text-fg'">0</button>
+          <button type="button" @click="setTypos(1)" :aria-pressed="maxTypos() === 1" aria-label="Up to 1 typo" :class="maxTypos() === 1 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted hover:text-fg'">1</button>
+          <button type="button" @click="setTypos(2)" :aria-pressed="maxTypos() === 2" aria-label="Up to 2 typos" :class="maxTypos() === 2 ? 'px-2 py-0.5 font-mono bg-accent-solid text-accent-ink rounded-control' : 'px-2 py-0.5 font-mono text-fg-muted hover:text-fg'">2</button>
         </div>
       </div>
     </div>
