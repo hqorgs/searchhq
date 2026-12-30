@@ -9,6 +9,9 @@
  * confirms a new address lands on `auth.emailChange.redirectTo` with
  * `?email_changed=1`, or `0` and a `reason`.
  */
+import type { ThemeCard } from '~/app/Support/web-theme'
+import { paletteFor } from '@stacksjs/stx/native/desktop'
+import { resolveThemeIds, THEME_DEFAULTS, themeCards } from '~/app/Support/web-theme'
 import auth from '~/config/auth'
 
 definePageMeta({ middleware: ['auth'] })
@@ -16,6 +19,24 @@ definePageMeta({ middleware: ['auth'] })
 const pageTitle = 'Your account'
 const navActive = '/dashboard/account'
 const shortest = auth.passwordPolicy.minLength
+
+/*
+ * Appearance (#2): the dashboard's Rex theme. It is the person's choice, not
+ * the team's, so it is here and not in team settings. Each theme button
+ * submits a plain form to /api/theme, which stores a cookie and answers with
+ * a 303 back to #appearance, so the picker needs no client code and the next
+ * page is themed from its first paint. System, Light and Dark are the colour
+ * mode the top bar's toggle already sets, so both controls show one setting.
+ */
+const themeIds = resolveThemeIds(typeof cookies !== 'undefined' ? cookies : undefined)
+const lightThemeName = paletteFor('light', themeIds.light, THEME_DEFAULTS).name
+const darkThemeName = paletteFor('dark', themeIds.dark, THEME_DEFAULTS).name
+// The class lists are spelled out here, where ts-css reads them.
+const THEME_CARD = 'flex flex-col gap-1.5 p-1.5 text-left text-fg bg-panel border border-line rounded-control hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const THEME_CARD_ON = 'flex flex-col gap-1.5 p-1.5 text-left text-fg bg-panel border border-accent ring-1 ring-accent rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const withClass = (card: ThemeCard) => ({ ...card, cls: card.isOn ? THEME_CARD_ON : THEME_CARD })
+const lightCards = themeCards('light', themeIds.light).map(withClass)
+const darkCards = themeCards('dark', themeIds.dark).map(withClass)
 
 defineClientPayload({ shortest })
 </script>
@@ -319,7 +340,7 @@ load()
 
 @extends('dashboard')
 @section('content')
-<PageHeader title="Your account" description="Your name, how you sign in, and where you are signed in. This is yours, whichever team you are in." />
+<PageHeader title="Your account" description="Your name, how you sign in, where you are signed in and how your dashboard looks. This is yours, whichever team you are in." />
 
 <div class="flex flex-col py-8 max-w-3xl">
   <p :if="view() === 'loading'" class="text-fg-muted text-sm">Loading...</p>
@@ -430,7 +451,41 @@ load()
       </ul>
       <button type="button" :disabled="busy() !== ''" @click="ask('everywhere')" class="mt-4 px-4 py-2 font-medium text-danger text-sm hover:bg-danger-soft border border-danger-line rounded-control disabled:opacity-60">Sign out everywhere</button>
     </section>
+  </div>
 
+  <section id="appearance" class="mt-8 p-6 bg-panel border border-line rounded-panel" data-account="appearance" aria-labelledby="appearance-title">
+    <h2 id="appearance-title" class="font-semibold text-base text-fg">Appearance</h2>
+    <p class="mt-1 text-fg-muted text-sm">Pick a light and a dark theme from the Rex catalog the SearchHQ Mac and phone apps use. The colour mode decides which one shows. This changes your dashboard in this browser only; the SearchHQ website keeps its own colours.</p>
+    <div class="mt-4">
+      <ThemeToggle label="Colour mode" />
+    </div>
+    <form method="POST" action="/api/theme" class="mt-6" aria-labelledby="light-themes-title">
+      <input type="hidden" name="scheme" value="light">
+      <div class="flex gap-3 items-baseline justify-between mb-2">
+        <h3 id="light-themes-title" class="font-medium text-fg text-sm">Light theme</h3>
+        <span class="text-fg-muted text-xs" data-theme-current="light">{{ lightThemeName }}</span>
+      </div>
+      <div class="grid gap-2 grid-cols-2 sm:grid-cols-3 md:grid-cols-4">
+        @foreach(lightCards as c)
+          <button type="submit" name="theme" value="{{ c.id }}" class="{{ c.cls }}" aria-pressed="{{ c.pressed }}"><span class="flex flex-col gap-1.5 p-2 h-12 border rounded-control" style="{{ c.previewStyle }}" aria-hidden="true"><span class="block h-1 w-4/5 rounded-pill opacity-70" style="{{ c.inkStyle }}"></span><span class="block h-1 w-1/2 rounded-pill" style="{{ c.accentStyle }}"></span><span class="flex gap-1 mt-auto"><span class="size-1.5 rounded-pill" style="{{ c.dotStyles[0] }}"></span><span class="size-1.5 rounded-pill" style="{{ c.dotStyles[1] }}"></span><span class="size-1.5 rounded-pill" style="{{ c.dotStyles[2] }}"></span></span></span><span class="flex flex-col gap-0.5 items-start px-0.5 font-medium text-xs"><span class="truncate max-w-full">{{ c.name }}</span>@if(c.isDefault)<span class="shrink-0 text-[10px] text-fg-muted tracking-wide uppercase">Default</span>@endif</span></button>
+        @endforeach
+      </div>
+    </form>
+    <form method="POST" action="/api/theme" class="mt-6" aria-labelledby="dark-themes-title">
+      <input type="hidden" name="scheme" value="dark">
+      <div class="flex gap-3 items-baseline justify-between mb-2">
+        <h3 id="dark-themes-title" class="font-medium text-fg text-sm">Dark theme</h3>
+        <span class="text-fg-muted text-xs" data-theme-current="dark">{{ darkThemeName }}</span>
+      </div>
+      <div class="grid gap-2 grid-cols-2 sm:grid-cols-3 md:grid-cols-4">
+        @foreach(darkCards as c)
+          <button type="submit" name="theme" value="{{ c.id }}" class="{{ c.cls }}" aria-pressed="{{ c.pressed }}"><span class="flex flex-col gap-1.5 p-2 h-12 border rounded-control" style="{{ c.previewStyle }}" aria-hidden="true"><span class="block h-1 w-4/5 rounded-pill opacity-70" style="{{ c.inkStyle }}"></span><span class="block h-1 w-1/2 rounded-pill" style="{{ c.accentStyle }}"></span><span class="flex gap-1 mt-auto"><span class="size-1.5 rounded-pill" style="{{ c.dotStyles[0] }}"></span><span class="size-1.5 rounded-pill" style="{{ c.dotStyles[1] }}"></span><span class="size-1.5 rounded-pill" style="{{ c.dotStyles[2] }}"></span></span></span><span class="flex flex-col gap-0.5 items-start px-0.5 font-medium text-xs"><span class="truncate max-w-full">{{ c.name }}</span>@if(c.isDefault)<span class="shrink-0 text-[10px] text-fg-muted tracking-wide uppercase">Default</span>@endif</span></button>
+        @endforeach
+      </div>
+    </form>
+  </section>
+
+  <div :if="view() === 'ready'" class="flex flex-col gap-8 mt-8">
     <section class="p-6 bg-panel border border-line rounded-panel" data-account="data" aria-labelledby="data-title">
       <h2 id="data-title" class="font-semibold text-base text-fg">Your data</h2>
       <p class="mt-1 text-fg-muted text-sm">Everything SearchHQ keeps about you, as a JSON file. Up to three downloads an hour.</p>

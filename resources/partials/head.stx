@@ -8,6 +8,8 @@
                      names no canonical address
     noindex          true for pages that must not be indexed (the dashboard)
     structuredData   JSON-LD items (resources/data/structuredData.ts)
+    dashboardTheme   true on the dashboard layout only: print the Rex theme the
+                     person picked on their account page
 
   A page that declares none of them describes the site. Stylesheets, fonts,
   favicons and the colour-mode boot script come from config/ui.ts `app`, which
@@ -17,6 +19,7 @@ import type { StructuredData } from '~/resources/data/structuredData'
 import { config } from '@stacksjs/config'
 import { jsonLdDocument } from '~/resources/data/structuredData'
 import { THEME_COLORS } from '~/resources/functions/themeColor'
+import { themeBarColors, themeStyleTag } from '~/app/Support/web-theme'
 
 interface InheritedContext {
   pageTitle?: string
@@ -24,6 +27,8 @@ interface InheritedContext {
   canonicalPath?: string
   noindex?: boolean
   structuredData?: Array<StructuredData | ((siteUrl: string) => StructuredData)>
+  dashboardTheme?: boolean
+  cookies?: Record<string, string | undefined>
 }
 
 const appName = config.app.name || 'SearchHQ'
@@ -47,12 +52,24 @@ const pageData = typeof structuredData !== 'undefined' && structuredData ? struc
 const jsonLd = !isNoIndex && pageData.length > 0
   ? jsonLdDocument(pageData.map(item => typeof item === 'function' ? item(siteUrl) : item))
   : ''
+
+// The dashboard wears the Rex theme the person picked on their account page
+// (app/Support/web-theme.ts, #2), read from its cookies so the first paint is
+// already themed. Every other page keeps the SearchHQ brand tokens.
+const themedDashboard = typeof dashboardTheme !== 'undefined' && dashboardTheme === true
+const themeCookies = typeof cookies !== 'undefined' ? cookies : undefined
+const dashboardThemeStyle = themedDashboard ? themeStyleTag(themeCookies) : ''
+const barColors = themedDashboard ? themeBarColors(themeCookies) : THEME_COLORS
 </script>
 <title>{{ headTitle }}</title>
 <meta name="description" content="{{ headDescription }}">
 <meta name="robots" content="{{ robots }}">
-<meta name="theme-color" content="{{ THEME_COLORS.light }}" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="{{ THEME_COLORS.dark }}" media="(prefers-color-scheme: dark)">
+{{-- data-light and data-dark let applyThemeColor() follow a pinned colour mode. --}}
+<meta name="theme-color" content="{{ barColors.light }}" media="(prefers-color-scheme: light)" data-light="{{ barColors.light }}" data-dark="{{ barColors.dark }}">
+<meta name="theme-color" content="{{ barColors.dark }}" media="(prefers-color-scheme: dark)" data-light="{{ barColors.light }}" data-dark="{{ barColors.dark }}">
+@if(themedDashboard)
+  {!! dashboardThemeStyle !!}
+@endif
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 @if(canonicalUrl)
   <link rel="canonical" href="{{ canonicalUrl }}">

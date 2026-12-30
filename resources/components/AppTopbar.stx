@@ -17,6 +17,7 @@ defineClientPayload({ commands })
 </script>
 
 <script client>
+import { applyThemeColor } from '~/resources/functions/themeColor'
 import { onRenamed, responseMessage, sendSettingsRequest, settingsApi } from './SettingsApi'
 // The composable's own module, not the barrel: a page's module registry
 // serves an imported module whole, and the barrel is every composable.
@@ -52,6 +53,16 @@ onMount(() => {
   if (!/Mac|iPhone|iPad/.test(navigator.platform))
     shortcut.set('Ctrl K')
 })
+
+// The browser bar follows the colour mode the toggle pins, in the Rex theme
+// the head printed for it (resources/partials/head.stx).
+const colorMode = useColorMode()
+let stopThemeColor: (() => void) | null = null
+onMount(() => {
+  applyThemeColor(colorMode.mode)
+  stopThemeColor = colorMode.subscribe(applyThemeColor)
+})
+onDestroy(() => stopThemeColor?.())
 
 function openPalette() {
   query.set('')

@@ -6,6 +6,10 @@
   pageTitle and navActive (the href of the current page). The switcher and the
   user menu ask the API who is signed in. Dashboard pages are never indexed.
 
+  The dashboard wears the Rex theme picked on the account page; the head
+  partial prints it from the person's cookies before the first paint, and the
+  theme toggle decides whether its light or its dark half shows.
+
   Directive names are spelled without their at sign in this comment on
   purpose: stx reads directives inside comments too. --}}
 <script server>
@@ -19,7 +23,7 @@ interface InheritedContext {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    @include('head', { noindex: true })
+    @include('head', { noindex: true, dashboardTheme: true })
   </head>
   <body class="min-h-screen antialiased text-fg bg-page">
     <a href="#main" class="focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:px-4 focus:py-2 focus:text-fg focus:bg-panel focus:rounded-control focus:shadow-lg sr-only focus:not-sr-only">Skip to content</a>
