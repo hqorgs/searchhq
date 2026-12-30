@@ -1,6 +1,7 @@
 import type { ThemeRoleOverrides } from '@stacksjs/stx/theme-tokens'
 import type { CssOptions } from '@stacksjs/ts-css/engine'
 import { HOME_CSS } from '../resources/data/home-css'
+import { INTERACTION_CSS, INTERACTION_SHORTCUTS } from '../resources/data/interaction-css'
 
 /**
  * The stx colour roles SearchHQ answers, each pointed at its token in
@@ -66,8 +67,15 @@ export default {
   // The homepage's cinema-bento sheet (resources/data/home-css.ts), scoped to
   // the page that renders it.
   preflights: [
+    // Hover, press and focus easing for every link and control. Zero
+    // specificity, so the homepage sheet and any utility that names its own
+    // transition win.
+    { getCSS: () => INTERACTION_CSS },
     { getCSS: () => HOME_CSS },
   ],
+
+  // link-underline, link-quiet, link-fade: see resources/data/interaction-css.ts.
+  shortcuts: { ...INTERACTION_SHORTCUTS },
 
   /*
    * Design tokens (#114). The values live in
