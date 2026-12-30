@@ -153,7 +153,9 @@ describe('deleting for good', () => {
       await actingAs(alice.user).get('/api/billing')
       const cluster = await Cluster.create({ team_id: alice.teamId, name: 'Past', slug: 'past', region: 'fsn1', size: 's-2vcpu-4gb', replicas: 0, vcpus: 2, memoryMb: 4096, storageGb: 80, hourlyCents: 11, hostname: `past-t${alice.teamId}.clusters.searchhq.org`, version: '0.1.1', status: 'deleted', planJson: '{}' })
       run('UPDATE clusters SET deleted_at = ? WHERE id = ?', [new Date().toISOString(), Number(cluster.id)])
-      const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000).toISOString()
+      // One clock reading, so the segment is exactly three hours and never 3h and 1ms, a fourth started hour.
+      const now = Date.now()
+      const at = (hoursAgo: number) => new Date(now - hoursAgo * 3_600_000).toISOString()
       run('UPDATE team_billings SET period_start = ? WHERE team_id = ?', [at(48), alice.teamId])
       run('INSERT INTO cluster_usage_segments (cluster_id, team_id, size, nodes, rate_cents, running_since, started_at, ended_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [Number(cluster.id), alice.teamId, 'small', 1, 11, at(5), at(5), at(2)])
       expect((await remove()).status).toBe(200)
