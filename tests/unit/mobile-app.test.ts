@@ -42,7 +42,10 @@ describe('the phone app config', () => {
 
     it(`${platform}: carries the SearchHQ icon, tint and the system appearance`, () => {
       expect(fs.existsSync(path.join(ROOT, config.appIcon))).toBe(true)
-      expect(config.appIcon).toBe('resources/assets/images/app-icon.png')
+      // The phone gets its own full-bleed, opaque icon: iOS fills a transparent margin with white.
+      expect(config.appIcon).toBe('resources/assets/images/app-icon-phone.png')
+      const header = fs.readFileSync(path.join(ROOT, config.appIcon)).subarray(0, 26)
+      expect({ width: header.readUInt32BE(16), height: header.readUInt32BE(20), colorType: header[25] }).toEqual({ width: 1024, height: 1024, colorType: 2 })
       expect(config.tintColor).toBe(BRAND_TINT_HEX)
       expect(config.splash.accent).toBe(BRAND_TINT_HEX)
       expect(config.appearance).toBe('system')
