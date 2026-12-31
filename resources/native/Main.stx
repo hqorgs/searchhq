@@ -3,7 +3,7 @@ import type { LaunchSplashFrame, LaunchSplashPhase } from '@stacksjs/stx/native/
 import type { Account, Overview } from './account'
 import { computeLaunchSplashVisuals, playLaunchSplash, takeLaunchSplash } from '@stacksjs/stx/native/desktop'
 import { confirmSignIn, currentAccount, isSignedOut, loadOverview, onAccountChange, openPage, problem, signIn } from './account'
-import { currentLook, desktopTheme, onLookChange, sidebarIconFrameStyle, sidebarIconPath, sidebarIconScreenStyle, sidebarIconStroke } from './desktop/appearance'
+import { currentLook, desktopTheme, onLookChange, sidebarIconPath, sidebarIconStroke, sidebarIconTileStyle } from './desktop/appearance'
 import { desktop, openSettings, runTrayCommand, showInMenuBar } from './desktop-sync'
 import { clusterStatus, count, freshness, headline, REFRESH_MS } from './status'
 
@@ -211,12 +211,10 @@ onMount(() => {
         </View>
         <DesktopSidebarList :if="account()">
           <DesktopSidebarItem :for="item in TABS" :key="item.id" :testID="'nav-' + item.id" :accessibilityLabel="item.title" :class="look().compact ? 'h-[28px]' : 'h-[34px]'" :style="tab() === item.id ? theme().selection : theme().plain" @click="tab.set(item.id)">
-            <View class="items-center justify-center shrink-0 h-[18px] w-[22px] rounded-[5px]" :style="sidebarIconFrameStyle(look().scheme, look().themeId, look().iconMode, tab() === item.id)">
-              <View class="items-center justify-center h-[14px] w-[18px] rounded-[3px]" :style="sidebarIconScreenStyle(look().scheme, look().themeId, look().iconMode, tab() === item.id)">
-                <svg viewBox="8 5 24 24" class="h-[11px] w-[11px]">
-                  <path :d="sidebarIconPath(item.id)" fill="none" :stroke="sidebarIconStroke(look().scheme, look().themeId, look().iconMode, tab() === item.id)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </View>
+            <View class="items-center justify-center shrink-0 h-[20px] w-[20px] rounded-[5px]" :style="sidebarIconTileStyle(look().scheme, look().themeId, look().iconMode, tab() === item.id)">
+              <svg viewBox="8 5 24 24" class="h-[14px] w-[14px]">
+                <path :d="sidebarIconPath(item.id)" fill="none" :stroke="sidebarIconStroke(look().scheme, look().themeId, look().iconMode, tab() === item.id)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
             </View>
             <DesktopSidebarLabel :style="tab() === item.id ? theme().text : theme().sidebarText" :text="item.label" />
             <View :if="item.id === 'alerts' && openAlerts().length > 0" class="min-w-[18px] h-[18px] px-[5px] rounded-full items-center justify-center" :style="theme().primary">
