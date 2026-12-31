@@ -80,3 +80,10 @@ describe('the homepage controls', () => {
     expect(reduce).toContain('.target { transition: border-color var(--t-interactive, 150ms ease-in-out), background-color var(--t-interactive, 150ms ease-in-out), box-shadow var(--t-interactive, 150ms ease-in-out); }')
   })
 })
+
+describe('the sweep through buddy serve', () => {
+  it('marks the engine you are comparing against as the current page', () => {
+    const page = readFileSync(new URL('../../resources/views/compare/[engine].stx', import.meta.url), 'utf8')
+    expect(page).toContain('aria-current="{{ item.id === engine.id ? \'page\' : \'false\' }}"')
+  })
+})
