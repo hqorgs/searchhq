@@ -21,7 +21,7 @@ const TINT = '#7c3aed'
 // launch and the first frame share a colour.
 const BACKGROUND = '#f7f4fb'
 const BACKGROUND_DARK = '#171122'
-const ICON = 'resources/assets/images/app-icon.png'
+const ICON = 'resources/assets/images/app-icon-phone.png'
 
 /** Each tab is its own screen file in resources/native/mobile. */
 const nativeScreens = {
