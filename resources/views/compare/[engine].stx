@@ -42,6 +42,7 @@ const allEngines = engines
         @foreach(allEngines as item)
           <a
             href="/compare/{{ item.id }}"
+            aria-current="{{ item.id === engine.id ? 'page' : 'false' }}"
             class="inline-flex gap-2 items-center px-3.5 py-1.5 font-medium text-sm rounded-pill border transition-colors {{ item.id === engine.id ? 'bg-accent-solid text-accent-ink border-accent-solid shadow-sm' : 'bg-panel text-fg-muted border-line hover:border-accent hover:text-fg' }}"
           >
             <span>vs {{ item.name }}</span>
